@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import socket
+from types import SimpleNamespace
 
 import pytest
 
@@ -79,3 +80,49 @@ def test_port_is_in_use_reflects_a_bound_listener() -> None:
         holder.listen(1)
 
         assert guard.port_is_in_use(port) is True
+
+
+# What `connect_ex` returns on each platform: refused, and timed out. On Windows a closed
+# loopback port usually shows as the timeout code, since the stack retries the SYN.
+_NOT_ACCEPTED_CODES = {
+    "win32": {"refused": 10061, "timed-out": 10035},
+    "darwin": {"refused": 61, "timed-out": 35},
+    "linux": {"refused": 111, "timed-out": 11},
+}
+
+
+def _fake_connect(monkeypatch: pytest.MonkeyPatch, code: int) -> list[tuple[str, int]]:
+    """Replace the guard's socket module with one whose `connect_ex` returns *code*."""
+    asked: list[tuple[str, int]] = []
+
+    class FakeSocket:
+        def __init__(self, *_: object) -> None:
+            pass
+
+        def __enter__(self) -> FakeSocket:
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            pass
+
+        def settimeout(self, seconds: float) -> None:
+            assert seconds > 0
+
+        def connect_ex(self, address: tuple[str, int]) -> int:
+            asked.append(address)
+            return code
+
+    fake = SimpleNamespace(socket=FakeSocket, AF_INET=socket.AF_INET, SOCK_STREAM=socket.SOCK_STREAM)
+    monkeypatch.setattr(guard, "socket", fake)
+    return asked
+
+
+@pytest.mark.parametrize("platform", list(_NOT_ACCEPTED_CODES))
+def test_only_an_accepted_connect_reads_as_in_use(monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+    asked = _fake_connect(monkeypatch, 0)
+    assert guard.port_is_in_use(8501) is True
+    assert asked == [("127.0.0.1", 8501)]
+
+    for outcome, code in _NOT_ACCEPTED_CODES[platform].items():
+        _fake_connect(monkeypatch, code)
+        assert guard.port_is_in_use(8501) is False, f"{platform} {outcome}"

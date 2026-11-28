@@ -2,18 +2,23 @@
 
 Hermetic and platform-agnostic: no sleeping (the retry helper takes an injectable
 ``sleep``), no threads for the edge-transition cases (``tick()`` is driven
-directly), and the breadcrumb file is written under ``tmp_path``.
+directly), and the breadcrumb file is written under ``tmp_path``. The pid probe
+and the tree kill are pinned per platform with a fake OS, whatever host runs them.
 """
 
 from __future__ import annotations
 
+import ctypes
+import signal
 import subprocess
 import sys
 import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from app.tray import watchdog
 from app.tray.watchdog import (
     DEFAULT_STARTUP_RETRY_DELAYS_S,
     BreadcrumbLog,
@@ -625,3 +630,122 @@ def test_a_boot_slower_than_the_window_is_backed_off_until_it_answers() -> None:
     assert world.answering()
     assert len(world.stopped) == 1  # cut once at 300 s, the 600 s window let it finish
     assert watchdog.state is WatchState.HEALTHY
+
+
+# ------------------------------------------- pid probe and tree kill, per platform
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+@pytest.mark.parametrize(
+    ("raised", "token"),
+    [(None, 0), (PermissionError, 0), (ProcessLookupError, None)],
+    ids=["alive", "someone-elses", "gone"],
+)
+def test_posix_process_identity_reads_signal_zero(
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+    raised: type[OSError] | None,
+    token: int | None,
+) -> None:
+    sent: list[tuple[int, int]] = []
+
+    def kill(pid: int, sig: int) -> None:
+        sent.append((pid, sig))
+        if raised is not None:
+            raise raised()
+
+    monkeypatch.setattr(watchdog.sys, "platform", platform)
+    monkeypatch.setattr(watchdog.os, "kill", kill)
+
+    assert process_identity(4242) == token
+    assert sent == [(4242, 0)]  # a probe, never a real signal
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+@pytest.mark.parametrize("gone", [False, True], ids=["alive", "already-gone"])
+def test_posix_stop_signals_the_tracked_pid_only(
+    monkeypatch: pytest.MonkeyPatch, platform: str, gone: bool
+) -> None:
+    sent: list[tuple[int, int]] = []
+
+    def kill(pid: int, sig: int) -> None:
+        sent.append((pid, sig))
+        if gone:
+            raise ProcessLookupError
+
+    monkeypatch.setattr(watchdog.sys, "platform", platform)
+    monkeypatch.setattr(watchdog.os, "kill", kill)
+    monkeypatch.setattr(watchdog.subprocess, "run", lambda *a, **k: pytest.fail("no taskkill off Windows"))
+
+    stop_process_tree(4242)
+
+    assert sent == [(4242, signal.SIGTERM)]
+
+
+def test_win32_stop_taskkills_the_whole_tree(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+    monkeypatch.setattr(watchdog.sys, "platform", "win32")
+    monkeypatch.setattr(watchdog.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    monkeypatch.setattr(watchdog.subprocess, "run", lambda argv, **kw: calls.append((argv, kw)))
+    monkeypatch.setattr(watchdog.os, "kill", lambda *a: pytest.fail("Windows stops by taskkill"))
+
+    stop_process_tree(4242)
+
+    [(argv, kwargs)] = calls
+    assert argv == ["taskkill", "/PID", "4242", "/T", "/F"]
+    assert kwargs["creationflags"] == 0x08000000
+    assert kwargs["timeout"] > 0
+
+
+class _Win32Call:
+    """A kernel32 export: accepts the ``argtypes``/``restype`` the probe assigns."""
+
+    def __init__(self, fn: Any) -> None:
+        self._fn = fn
+
+    def __call__(self, *args: Any) -> Any:
+        return self._fn(*args)
+
+
+class _FakeKernel32:
+    """One scripted process as ``OpenProcess``/``GetExitCodeProcess``/``GetProcessTimes`` report it."""
+
+    def __init__(self, *, handle: int = 7, exit_code: int = 259, times_ok: bool = True) -> None:
+        self.closed: list[int] = []
+
+        def exit_code_of(_handle: int, out: Any) -> int:
+            out._obj.value = exit_code
+            return 1
+
+        def times_of(_handle: int, created: Any, *_rest: Any) -> int:
+            created._obj.dwHighDateTime, created._obj.dwLowDateTime = 2, 5
+            return int(times_ok)
+
+        self.OpenProcess = _Win32Call(lambda *_a: handle)
+        self.GetExitCodeProcess = _Win32Call(exit_code_of)
+        self.GetProcessTimes = _Win32Call(times_of)
+        self.CloseHandle = _Win32Call(self.closed.append)
+
+
+@pytest.mark.parametrize(
+    ("kernel_kwargs", "token", "closed"),
+    [
+        ({}, (2 << 32) | 5, [7]),
+        ({"handle": 0}, None, []),
+        ({"exit_code": 0}, None, [7]),
+        ({"times_ok": False}, None, [7]),
+    ],
+    ids=["running", "no-such-pid", "exited", "unreadable-times"],
+)
+def test_win32_process_identity_is_the_creation_time(
+    monkeypatch: pytest.MonkeyPatch,
+    kernel_kwargs: dict[str, Any],
+    token: int | None,
+    closed: list[int],
+) -> None:
+    kernel = _FakeKernel32(**kernel_kwargs)
+    monkeypatch.setattr(watchdog.sys, "platform", "win32")
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *a, **k: kernel, raising=False)
+
+    assert process_identity(4242) == token
+    assert kernel.closed == closed

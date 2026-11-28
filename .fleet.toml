@@ -724,11 +724,21 @@ enabled = true
 # beyond the committed baseline, or when the branch's diff changes a probe
 # module with no change to a test that imports it (never baselined). A run whose
 # diff touches a probe prints `MAC_NIGHTLY: unverified`. Opt-in per repo through
-# this table; `probes` names the modules. Mechanism + limits:
+# this table; `probes` names the modules. A vendored probe is declared here, by
+# its publisher, never by an adopter. Mechanism + limits:
 # docs/probe-fake-ratchet.md.
 [probe_fake_ratchet]
 enabled = true
-probes  = ["src/installer_migrate.py", "src/resource_probe.py", "src/self_restart.py", "tests/_port_probe.py"]
+probes  = [
+    "app/tray/watchdog.py",
+    "src/installer_migrate.py",
+    "src/resource_probe.py",
+    "src/self_restart.py",
+    "tests/_port_probe.py",
+    "tests/e2e/_browser_sweep.py",
+    "tests/e2e/_e2e_live_guard.py",
+    "tests/e2e/_paced_browser.py",
+]
 
 # ---------------------------------------------------------------------------
 # Port host ratchet. scripts/verify-before-ship.ps1 runs

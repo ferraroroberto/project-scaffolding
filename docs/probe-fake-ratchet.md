@@ -59,6 +59,10 @@ The finish report carries that state for the Mac nightly as **unverified**, neve
 
 Probe modules are the tracked and untracked-but-not-ignored `.py` files matching a `probes` glob. Test modules are files named `test_*.py` or `*_test.py` matching a `test_paths` glob (default `tests/**`).
 
+### Vendored probes belong to the publisher
+
+A repo declares the probes it owns. A vendored probe is the scaffold's: it declares the module and pins it per platform, and an adopter declares only its own probes and leaves vendored copies out of `probes`. A re-vendor changes a copy with no local test change, which a declared copy fails as `probe-changed-no-fake`. A new vendor-verbatim module that probes processes, ports or listeners joins the scaffold's `probes` in the change that publishes it.
+
 ## What is not checked
 
 - **That the fake is right.** The ratchet sees that a test reaches the probe and names a platform; whether the recorded output is the real macOS shape is review's call, and the Mac nightly's.
@@ -99,7 +103,7 @@ test_paths = ["tests/**"]                       # default
 base_ref   = "origin/main"                      # default
 ```
 
-Then `scripts/tools/adopt_ratchets.py <target> --ratchets probe_fake` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](adopting-ratchets.md)). The scaffold enables it for itself and declares its own probes: the installer's listener check, the resource sampler, the self-restart and the tests' port probe.
+Then `scripts/tools/adopt_ratchets.py <target> --ratchets probe_fake` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](adopting-ratchets.md)). The scaffold enables it for itself and declares its probes: the tray watchdog's pid check and tree kill, the installer's listener check, the resource sampler, the self-restart, the tests' port probe, and the e2e browser sweep, live-instance guard and paced browser.
 
 ## Tests
 
