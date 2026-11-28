@@ -19,6 +19,7 @@ The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-on
 - [Machine-local values: port host, clean tree](#machine-local-values)
 - [Install standard: install standard](#install-standard)
 - [Personal data: personal data](#personal-data)
+- [Shared vocabulary: glossary](#shared-vocabulary)
 - [Test value: test value](#test-value)
 - [Exceptions and burn-down](#exceptions-and-burn-down)
 - [Adoption order](#adoption-order)
@@ -1602,6 +1603,50 @@ The term rules read the machine-local list (`~/.config/personal-data/terms.toml`
 | `term-domain` | a listed personal domain |
 | `term-app` | a listed private app or repository name |
 
+## Shared vocabulary
+
+### Glossary ratchet
+
+[glossary-ratchet.md](glossary-ratchet.md). One thing keeps one name across every app. The ratchet reads the vendored fleet glossary (`docs/fleet-glossary.md`) and the repo's `GLOSSARY.md` (format: [glossary.md](glossary.md)); a missing fleet glossary is exit 3, a missing repo glossary narrows the check to the fleet's words. **Every rule is on**; only `avoided-word` has a baseline, the other three fail on any finding. **Except** one avoided word with `glossary-exempt: <reason>` on its line or the comment line right above it; a marker with no reason is not honoured.
+
+```toml
+[glossary_ratchet]
+enabled = true
+```
+
+#### `avoided-word`
+
+A word either glossary lists under `_Avoid_`, in any casing or separator, in any tracked text file. Counted per file.
+
+```python
+# bad: the glossary avoids "gizmo panel" in favour of "Widget pane"
+def open_gizmo_panel(): ...
+
+# fixed
+def open_widget_pane(): ...
+```
+
+#### `glossary-format`
+
+A glossary entry with no definition, more than two sentences, a repeated term, an unknown, repeated or empty field, a field outside an entry, or a bold term alone on its line.
+
+```markdown
+<!-- bad -->
+**Widget pane**
+_Avoids_: gizmo panel
+
+<!-- fixed -->
+**Widget pane**: The panel that shows one widget._Avoid_: gizmo panel
+```
+
+#### `avoided-defined`
+
+A word a glossary avoids that a glossary also defines as a term or a spelling: fixed by choosing one.
+
+#### `fleet-redefined`
+
+A repo glossary entry whose term or spelling is a fleet term in any casing: fixed by using the fleet term as defined, or naming the app's own thing with a new word.
+
 ## Test value
 
 ### Test value ratchet
@@ -1683,6 +1728,7 @@ Which ratchets take which:
 | install standard | none: the baseline names a piece that is missing on purpose | `playbook` |
 | clean tree | none: the baseline names a path that must stay | `smoke`, `ready_path`, `timeout_s`, `settle_s`, `data_dir_env` |
 | personal data | `<rule>-exempt: <reason>` | `exclude`, `rules` |
+| glossary | `glossary-exempt: <reason>` (avoided words only) | `exclude`, `fleet_glossary`, `glossary` |
 | test value | `test-value-exempt: <reason>` (new units only) | `unit_roots` |
 
 **A baseline is a ledger to burn to zero, never a permanent allowance.** It records debt, not approval:
@@ -1694,4 +1740,4 @@ Which ratchets take which:
 
 ## Adoption order
 
-[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, and personal data in any repo other people will read. Run `--init` on each, review the baseline, and burn it down in later changes.
+[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, and glossary in any fleet repo once the fleet glossary is vendored. Run `--init` on each, review the baseline, and burn it down in later changes.

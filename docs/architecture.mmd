@@ -242,6 +242,16 @@ opt-in via .fleet.toml [install_standard_ratchet]; exit 3 = not confirmed"]
   VERIFY -->|runs, opt-in, after the clean tree ratchet| PDRATCHET
   PDRATCHET -.->|reads [personal_data_ratchet] + [vendored] from| FLEETTOML
   ADOPTKIT -->|copies into an outside repo + runs there| PDRATCHET
+  GLRATCHET["glossary_ratchet.py (vendor-verbatim, stdlib)
+avoided words in tracked text may not rise vs .ratchets/glossary.json
+malformed, self-contradicting or fleet-redefining entries always fail
+opt-in via .fleet.toml [glossary_ratchet]; exit 3 = not confirmed"]
+  FLEETGLOSS["fleet-glossary.md (vendored component)
+the words every repo shares; GLOSSARY.md holds this repo's own"]
+  VERIFY -->|runs, opt-in, after the personal data ratchet| GLRATCHET
+  GLRATCHET -.->|reads [glossary_ratchet] + [vendored] from| FLEETTOML
+  GLRATCHET -.->|reads the terms and avoided words of| FLEETGLOSS
+  ADOPTKIT -->|copies into an outside repo + runs there| GLRATCHET
   ADOPTKIT -->|writes the adopter's files through| RUNTIMEFILES
   VERIFY -->|runs after the e2e stage| SHOTBASE
   SHOTBASE -.->|reads [shot_baseline] from| FLEETTOML
