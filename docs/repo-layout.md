@@ -38,7 +38,7 @@ A config template (`*.example.*`, `*.sample.*`, `*.json.example`) is the committ
 
 | Common root files (every shape) |
 |---|
-| `README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`, `.fleet.toml`, `.gitignore`, `.gitattributes`, `.ignore`, `.env.example`, `requirements*.txt`, `pyproject.toml`, `pytest.ini`, `package*.json` |
+| `README.md`, `CLAUDE.md`, `AGENTS.md`, `GLOSSARY.md`, `LICENSE`, `.fleet.toml`, `.gitignore`, `.gitattributes`, `.ignore`, `.env.example`, `requirements*.txt`, `pyproject.toml`, `pytest.ini`, `package*.json` |
 
 ### Folder types
 

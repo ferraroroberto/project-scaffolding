@@ -233,3 +233,13 @@ Why: lanes gate on Windows only, so a probe that reads macOS differently reached
 Enforcement: the [probe fake ratchet](probe-fake-ratchet.md) counts each declared probe module and platform that no test fakes, in a shrink-only baseline; fails any branch whose probe edits leave every test of that probe untouched, a hit no baseline can hold; and prints the Mac nightly's `unverified` line whenever probes moved.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1018
+
+### One fleet glossary plus a glossary per repo
+
+Every thing has one name across the fleet, in code, UI text, docs and issue titles. Two glossaries hold the names: the [fleet glossary](fleet-glossary.md), a vendored component (`fleet_glossary`) for the words every repo shares, and one `GLOSSARY.md` per repo for the app's own words, which never defines a fleet term again. Each entry is a bold term, a definition of one or two sentences, and optional `_Avoid_` (rejected synonyms) and `_Spellings_` lines; casing variants of a term are one term ([glossary.md](glossary.md)). Agents read both before naming anything, through one pointer line in `CLAUDE.md`, with no glossary text in always-on context. Terms are written in as decisions settle them, in the PR that applies them, and the owner reviews them there.
+
+Why: the same thing had several names across repos and inside one repo, so an agent arriving cold coined another and a reader could not tell whether two words meant one thing.
+
+Enforcement: the [glossary ratchet](glossary-ratchet.md) counts avoided words per file in a shrink-only baseline and fails, with no baseline, a malformed entry, an avoided word that is also defined, and a repo glossary that defines a fleet term. A word used in the wrong sense, a wrong definition or an unlisted synonym is left to review and the weekly audit.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1021

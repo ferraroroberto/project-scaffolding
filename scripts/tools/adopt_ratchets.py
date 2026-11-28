@@ -85,6 +85,9 @@ RATCHETS: tuple[Ratchet, ...] = (
             'docs/clean-tree-ratchet.md\n'),
     Ratchet("personal_data", ("ratchet_baseline",),
             "a machine-local term list for the term rules, else narrow `rules` (docs/personal-data-ratchet.md)"),
+    Ratchet("glossary", ("ratchet_baseline",),
+            "the vendored fleet glossary docs/fleet-glossary.md (manifest key fleet_glossary), copied first "
+            "(docs/glossary-ratchet.md)"),
 )
 BY_NAME = {r.name: r for r in RATCHETS}
 #: Ratchets that read a recorded test run, so they run after the tests and are wired by hand

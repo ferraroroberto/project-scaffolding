@@ -145,6 +145,14 @@
                          [personal_data_ratchet]; a term rule with no list is
                          unknown, "exit 3, not confirmed": a failure, never a
                          pass (docs/personal-data-ratchet.md)
+     12j. glossary ratchet — scripts/glossary_ratchet.py: fails when a tracked
+                         file gains a word the fleet glossary or GLOSSARY.md
+                         lists under _Avoid_ beyond the committed baseline, or
+                         on any malformed, self-contradicting or fleet-redefining
+                         glossary entry (never baselined); opt-in via
+                         .fleet.toml [glossary_ratchet]; a missing fleet
+                         glossary is "exit 3, not confirmed": a failure, never
+                         a pass (docs/glossary-ratchet.md)
      13. mypy --strict — the vendor-verbatim primitives only; the list is
                          derived from .fleet.toml's [components] catalog via
                          scripts/vendored_catalog.py, never hand-maintained here
@@ -315,6 +323,7 @@ Invoke-Stage "port host ratchet"                  { & $py "scripts/port_host_rat
 Invoke-Stage "install standard ratchet"           { & $py "scripts/install_standard_ratchet.py" }
 Invoke-Stage "clean tree ratchet"                 { & $py "scripts/clean_tree_ratchet.py" }
 Invoke-Stage "personal data ratchet"              { & $py "scripts/personal_data_ratchet.py" }
+Invoke-Stage "glossary ratchet"                   { & $py "scripts/glossary_ratchet.py" }
 Invoke-Stage "mypy --strict (vendored)"           { & $py -m mypy @VendoredModules }
 Invoke-Stage "py39 (vendored)"                    { & $py "scripts/tools/vendored_py39_check.py" }
 # Runtime write probe, first half: what already sits untracked or ignored under

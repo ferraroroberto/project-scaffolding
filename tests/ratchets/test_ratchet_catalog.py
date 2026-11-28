@@ -14,6 +14,7 @@ from scripts import (
     clean_tree_ratchet,
     comment_ratchet,
     conventions_ratchet,
+    glossary_ratchet,
     install_standard_ratchet,
     instruction_ratchet,
     personal_data_ratchet,
@@ -60,6 +61,7 @@ def expected_rules() -> list[str]:
         *probe_fake_ratchet.RULES,
         *clean_tree_ratchet.RULES,
         *install_standard_ratchet.RULES,
+        *glossary_ratchet.RULES,
         # `bare-exempt` is one rule shared with the request budget and port host rows.
         *(r for r in personal_data_ratchet.RULES if r != "bare-exempt"),
         *instruction_ratchet.RULES,
