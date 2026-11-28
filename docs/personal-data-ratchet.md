@@ -92,6 +92,12 @@ Write `<rule>-exempt: <reason>` on the hit's line, or on the comment line right 
 
 The marker covers only the rule it names. Every exemption is printed on every run. A format without comments (JSON) has no exemption; its hits stay in the baseline.
 
+### The licence copyright line
+
+One exemption is built in and needs no marker: a `term-name` hit on a line starting exactly `Copyright`, in a `LICENSE` or `LICENSE.*` file at the repository root. The attribution is meant to be there, and licence text should not carry a ratchet marker. It is listed with the other exemptions on every run, with a fixed reason.
+
+It is deliberately narrow. Every other rule still reads that line, so a listed email, domain, handle or app name on it is a hit. A name on any other line of the file, on an indented or differently capitalised line, or in a licence below the root is a hit. A repository that had baselined the line sees that hit as gone and can shrink its baseline.
+
 ## Fixing a hit
 
 - A path: derive it from the file's own location or an environment variable in code; write `<root>/<repo>` or `<drive>:\Users\<you>` in documents.
@@ -151,4 +157,4 @@ The scaffold enables it for itself with the pattern rules only, so its gate need
 
 ## Tests
 
-`tests/ratchets/personal_data/test_personal_data_ratchet.py`: each rule and each allowed placeholder on in-memory files; a planted term that fails and passes once removed; the no-list, missing-key and narrowed cases; every mode on a throwaway git repository; the not-confirmed exits; and this repository's own adoption. Every term, handle, address and path in it is invented.
+`tests/ratchets/personal_data/test_personal_data_ratchet.py`: each rule and each allowed placeholder on in-memory files; a planted term that fails and passes once removed; the no-list, missing-key and narrowed cases; the licence copyright line and each way a hit near it still counts; every mode on a throwaway git repository; the not-confirmed exits; and this repository's own adoption. Every term, handle, address and path in it is invented.
