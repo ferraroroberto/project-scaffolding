@@ -6,10 +6,12 @@ The layout lint: a broken fixture fails by name, its fixed twin passes.
 overflowing a phone sheet, a clipped chip label, an overlapping button);
 `?fixed=1` repairs them. Each case runs one `capture_states` call, which
 covers phone and desktop in light and dark, so the matrix costs one case per
-page, not four. A Streamlit case proves the same helper runs against a real
-`streamlit run` with no per-engine code. A gallery case holds the vendored
-component gallery to the lint with no `allow` entries: every adopter copies
-those components, so a defect there ships fleet-wide.
+page, not four. `fixtures/layout/intended.html` carries layouts that are not
+defects (a closed disclosure, an absolutely positioned avatar badge) and must
+lint clean until the disclosure is opened. A Streamlit case proves the same
+helper runs against a real `streamlit run` with no per-engine code. A gallery
+case holds the vendored component gallery to the lint with no `allow` entries:
+every adopter copies those components, so a defect there ships fleet-wide.
 
 The surface hook (`_surface.py`) is driven against the hermetic static page in
 `fixtures/surface/` with a stub in-page script, so nothing here depends on
@@ -32,7 +34,7 @@ from playwright.sync_api import Browser, Page, Playwright
 
 from tests.e2e import _cwd_isolation_checks, _loopback, _surface_hook_checks
 from tests.e2e._cases import cases
-from tests.e2e._layout_lint import Finding, capture_states
+from tests.e2e._layout_lint import Finding, capture_states, lint_layout
 from tests.e2e.conftest import serve_directory
 
 _FIXTURES = Path(__file__).resolve().parent / "fixtures" / "layout"
@@ -115,6 +117,15 @@ def _check_fixed_sheet_passes_and_allow_needs_a_reason(layout_server: str, brows
         capture_states(browser, {"fixture.sheet-fixed": sheet}, out_dir=_FIXTURES)
 
 
+def _check_closed_disclosure_and_corner_badge_are_not_findings(layout_server: str, page: Page) -> None:
+    page.goto(f"{layout_server}/intended.html")
+    assert [f.line() for f in lint_layout(page)] == []
+    page.goto(f"{layout_server}/intended.html?open=1")
+    assert [(f.kind, f.element, f.other) for f in lint_layout(page)] == [
+        ("overlap", "button#under", "button#over"), ("tap-target", "button#tiny", None),
+    ]
+
+
 def _check_component_gallery_lints_clean(static_server: str, browser: Browser, out_dir: Path) -> None:
     def gallery(page: Page) -> None:
         page.goto(f"{static_server}/_vendored/demo.html")
@@ -163,6 +174,8 @@ def test_harness_helpers(
             _check_broken_sheet_fails_with_three_named_findings(layout_server=layout_server, browser=browser, out_dir=out_dir)
         with c.case("fixed_sheet_passes_and_allow_needs_a_reason"), nullcontext(tmp_path_factory.mktemp("ui-proof")) as out_dir:
             _check_fixed_sheet_passes_and_allow_needs_a_reason(layout_server=layout_server, browser=browser, out_dir=out_dir)
+        with c.case("closed_disclosure_and_corner_badge_are_not_findings"), new_page(viewport={"width": 390, "height": 844}) as page:
+            _check_closed_disclosure_and_corner_badge_are_not_findings(layout_server=layout_server, page=page)
         with c.case("component_gallery_lints_clean"), nullcontext(tmp_path_factory.mktemp("ui-proof")) as out_dir:
             _check_component_gallery_lints_clean(static_server=static_server, browser=browser, out_dir=out_dir)
         with c.case("streamlit_welcome_view_lints_clean"), nullcontext(tmp_path_factory.mktemp("ui-proof")) as out_dir:

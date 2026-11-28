@@ -1279,9 +1279,12 @@ already driving, without capturing.
 composited background) is a **warning**: in the manifest, never a failure,
 and text over a background image is not measured.
 
-What the lint deliberately does not count: a hit-area `::before` that
-reaches past its button (the content range, not `scrollWidth`, decides
-`overflow`); a 1px screen-reader-only box; nested controls; a control
+What the lint deliberately does not count: an element `checkVisibility()`
+reports as not rendered (the content of a closed `<details>` still has
+layout boxes and a visible computed style); a hit-area `::before` or an
+absolutely positioned or fixed descendant, such as an avatar's corner
+badge, that reaches past its box (the in-flow content, not `scrollWidth`,
+decides `overflow`); a 1px screen-reader-only box; nested controls; a control
 scrolling beneath a fixed or sticky layer (the floating nav pill); a
 focusable region that wraps controls (a scroll pane, Streamlit's main
 section); an element inside a horizontal scroller; an inline link inside
@@ -1331,6 +1334,9 @@ line in a `white-space: nowrap` span overflowing a phone sheet, an
 ellipsized chip label with no title, and a button laid over another, and
 fails with exactly those three findings by name (the sheet line fits at
 desktop width, so desktop names two); `?fixed=1` repairs each and passes.
+`fixtures/layout/intended.html` holds the layouts that are not defects, a
+closed disclosure and a corner badge: it lints clean, and `?open=1` brings
+back the disclosure's own findings.
 
 **Adopting.** Copy `_layout_lint.py` byte-identical beside `_geometry.py`
 and `_shot.py` (it imports both from `tests.e2e`) and record all three in
