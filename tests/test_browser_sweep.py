@@ -1,9 +1,10 @@
 """Unit + integration coverage for the leaked-browser-helper sweep (#203).
 
 The classification core is pure, so most of this drives `classify()` with
-synthetic process rows. The two integration tests prove the parts that only
-the OS can answer: that `enumerate_browser_helpers()` reads the real process
-table without raising, and that a nominated process really is tree-killed.
+synthetic process rows, and the non-Windows answers are pinned by faking the
+platform. The two integration tests prove the parts that only the OS can
+answer: that `enumerate_browser_helpers()` reads the real process table without
+raising, and that a nominated process really is tree-killed.
 """
 
 from __future__ import annotations
@@ -199,6 +200,39 @@ def test_unsupported_platform_reports_unknown_not_clean() -> None:
     result = sweep.SweepResult(supported=False, scope=str(SCOPE), entries=())
     assert "UNKNOWN" in result.summary()
     assert "no helper processes" not in result.summary()
+
+
+def _fake_unix(monkeypatch: pytest.MonkeyPatch, platform: str) -> None:
+    monkeypatch.setattr(sweep.sys, "platform", platform)
+    monkeypatch.setattr(sweep.subprocess, "run", lambda *a, **k: pytest.fail("nothing to spawn off Windows"))
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_off_windows_the_sweep_says_unknown_and_exits_nonzero(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, platform: str
+) -> None:
+    _fake_unix(monkeypatch, platform)
+
+    assert sweep.enumerate_browser_helpers() == []
+    result = sweep.sweep_browser_helpers(tmp_path)
+
+    assert result.supported is False and result.entries == ()
+    assert sweep.main([str(tmp_path)]) == 1
+    assert f"unsupported on {platform}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("platform", ["darwin", "linux"])
+def test_off_windows_a_nominated_row_is_never_reported_killed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, platform: str
+) -> None:
+    """A supplied table is still classified, but no kill is attempted or claimed."""
+    _fake_unix(monkeypatch, platform)
+    row = _helper(name="com.apple.WebKit.Networking", cwd=str(tmp_path / "tests"))
+
+    result = sweep.sweep_browser_helpers(tmp_path, processes=[row])
+
+    assert [entry.verdict for entry in result.entries] == [sweep.VERDICT_KILL_FAILED]
+    assert result.killed == ()
 
 
 @WINDOWS_ONLY

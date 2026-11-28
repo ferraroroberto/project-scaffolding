@@ -216,16 +216,39 @@ def _netstat(monkeypatch: pytest.MonkeyPatch, lines: list[str], returncode: int 
     monkeypatch.setattr(_paced_browser.subprocess, "run", lambda *a, **k: _Completed(body, returncode))
 
 
-def test_count_time_wait_counts_lines_with_the_port_at_either_end(monkeypatch: pytest.MonkeyPatch) -> None:
-    _netstat(monkeypatch, [
+class _OemBytes(bytes):
+    """Windows `netstat` output; decodes on any host, where the `oem` codec may not exist."""
+
+    def decode(self, encoding: str = "utf-8", errors: str = "strict") -> str:
+        assert encoding == "oem"
+        return super().decode("ascii", errors)
+
+
+def test_count_time_wait_reads_win32_netstat(monkeypatch: pytest.MonkeyPatch) -> None:
+    lines = [
+        "",
+        "Active Connections",
+        "",
+        "  Proto  Local Address          Foreign Address        State",
         "  TCP    127.0.0.1:50001        127.0.0.1:8501         TIME_WAIT",
         "  TCP    127.0.0.1:50002        127.0.0.1:8501         TIME_WAIT",
         "  TCP    127.0.0.1:8501         127.0.0.1:50003        TIME_WAIT",
+        "  TCP    [::1]:50006            [::1]:8501             TIME_WAIT",
         "  TCP    127.0.0.1:50004        127.0.0.1:8501         ESTABLISHED",
         "  TCP    127.0.0.1:50005        127.0.0.1:9999         TIME_WAIT",
         "  TCP    127.0.0.1:85011        127.0.0.1:18501        TIME_WAIT",
-    ])
-    assert count_time_wait(8501) == 3
+    ]
+    commands: list[list[str]] = []
+
+    def run(command: list[str], **_: object) -> _Completed:
+        commands.append(command)
+        return _Completed(_OemBytes("\r\n".join(lines).encode()))
+
+    monkeypatch.setattr(_paced_browser.sys, "platform", "win32")
+    monkeypatch.setattr(_paced_browser.subprocess, "run", run)
+
+    assert count_time_wait(8501) == 4
+    assert commands == [["netstat", "-n", "-p", "tcp"]]
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
