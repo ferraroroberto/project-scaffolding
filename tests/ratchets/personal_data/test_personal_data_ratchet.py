@@ -198,6 +198,47 @@ def test_a_marker_with_no_reason_exempts_nothing_and_is_itself_a_hit() -> None:
     assert sorted(rules(f"TO = '{mail()}'  # personal-email-exempt\n")) == ["bare-exempt:1", "personal-email:1"]
 
 
+# ------------------------------------------------- licence copyright line
+
+NOTICE = "Copyright (c) 2001 Quillon Vantablatt"
+
+
+@pytest.mark.parametrize("path", ["LICENSE", "LICENSE.md", "LICENSE.txt"])
+def test_a_licence_copyright_line_is_a_listed_name_exemption(path: str) -> None:
+    scan = pd.scan_source(f"MIT License\n\n{NOTICE}\n", path, terms(term_name="Quillon Vantablatt"))
+    assert scan.findings == []
+    assert scan.exempted == [(3, "term-name", pd.LICENCE_REASON)]
+
+
+@pytest.mark.parametrize(("path", "line"), [
+    ("LICENSE", "Thanks to Quillon Vantablatt."),
+    ("LICENSE", "  " + NOTICE),
+    ("LICENSE", NOTICE.lower()),
+    ("LICENSE", "(c) " + NOTICE),
+    ("pkg/LICENSE", NOTICE),
+    ("pkg/LICENSE.md", NOTICE),
+    ("LICENSE-notes", NOTICE),
+    ("LICENSES", NOTICE),
+    ("docs/a.md", NOTICE),
+])
+def test_the_name_still_counts_off_the_copyright_line_or_the_root_licence(path: str, line: str) -> None:
+    assert rules(line + "\n", path, terms(term_name="Quillon Vantablatt")) == ["term-name:1"]
+
+
+def test_every_other_rule_still_reads_the_licence_copyright_line() -> None:
+    address = mail("q", "vantablatt.dev")
+    known = terms(term_name="Quillon Vantablatt", term_email=address, term_domain="vantablatt.dev",
+                  term_handle="qvantablatt", term_app="flumewidget")
+    line = f"{NOTICE} {address} qvantablatt flumewidget {drive('Users', 'alice')}\n"
+    assert sorted(rules(line, "LICENSE", known)) == sorted(
+        f"{rule}:1" for rule in ("user-path", "personal-email", "term-handle", "term-email", "term-domain", "term-app"))
+
+
+def test_a_bare_name_marker_on_the_copyright_line_is_still_a_hit() -> None:
+    known = terms(term_name="Quillon Vantablatt")
+    assert sorted(rules(f"{NOTICE} term-name-exempt\n", "LICENSE", known)) == ["bare-exempt:1", "term-name:1"]
+
+
 # ------------------------------------------------- config and term list
 
 def test_absent_or_disabled_table_is_not_enabled_and_the_default_runs_every_rule() -> None:
@@ -258,6 +299,18 @@ def test_a_planted_term_fails_and_passes_once_removed_without_being_echoed(
     assert "flumewidget" not in out.lower() and "quillon" not in out.lower()
     write(repo, "docs/flumewidget.md", "The sample app.\n")
     assert run_mode(repo) == pd.EXIT_PASS
+
+
+def test_a_new_licence_passes_and_prints_its_copyright_line_exemption(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_mode(repo, init=True) == pd.EXIT_PASS
+    write(repo, "LICENSE", f"MIT License\n\n{NOTICE}\n")
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_PASS
+    out = capsys.readouterr().out
+    assert f"1 exemption(s):\n    LICENSE:3: [term-name] {pd.LICENCE_REASON}" in out
+    assert "quillon" not in out.lower()
 
 
 def test_pattern_findings_are_not_echoed_either(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
