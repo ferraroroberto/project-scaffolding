@@ -27,10 +27,10 @@ from __future__ import annotations
 import logging
 import subprocess
 import sys
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from typing import NoReturn, Union
-from collections.abc import Callable, Sequence
 
 logger = logging.getLogger(__name__)
 
