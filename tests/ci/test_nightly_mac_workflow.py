@@ -95,6 +95,8 @@ def _evaluate(guard: str, repository: str, event_name: str, fork: bool | None, c
     }
 
     def atom(text: str) -> bool:
+        if text.strip() == "!cancelled":
+            return True  # `!cancelled()` with its parentheses stripped; no event here is a cancelled run
         match = _ATOM.match(text)
         assert match, f"guard atom the dry run cannot read: {text!r}"
         name, op, raw = match.groups()
@@ -140,7 +142,7 @@ def test_schedule_is_in_the_quiet_hours() -> None:
     ],
 )
 def test_job_guard_dry_run(repository: str, event: str, fork: bool | None, runs: bool) -> None:
-    assert set(_jobs()) == {"select", "platform"}
+    assert set(_jobs()) == {"select", "platform", "report"}
     for job in _jobs():
         assert _evaluate(_job_guard(job), repository, event, fork) is runs, job
 
@@ -149,6 +151,20 @@ def test_an_empty_matrix_skips_the_platform_job() -> None:
     guard = _job_guard("platform")
     assert not _evaluate(guard, HOME, "schedule", None, count="0")
     assert re.search(r"^    needs: select$", _jobs()["platform"], re.M)
+
+
+def test_an_adopter_red_never_fails_the_run_and_the_report_decides_it() -> None:
+    jobs = _jobs()
+    assert re.search(r"^    continue-on-error: true$", jobs["platform"], re.M), "an adopter's red is its own"
+    assert not re.search(r"continue-on-error", jobs["select"] + jobs["report"]), "a selection or report failure is the run's"
+    report = jobs["report"]
+    assert re.search(r"^    needs: \[select, platform\]$", report, re.M)
+    assert _job_guard("report").startswith("!cancelled() &&"), "the report runs after a failed or skipped platform job"
+    assert "SELECT_RESULT: ${{ needs.select.result }}" in report, "a failed selection turns the run red"
+    assert "MATRIX: ${{ needs.select.outputs.matrix }}" in report
+    assert "scaffold/scripts/ci/nightly_matrix.py report" in report
+    assert '--state-root "$HOME/mac-nightly-results" --run "$GITHUB_RUN_ID"' in report
+    assert 'rm -f "$root/$GITHUB_RUN_ID/READY"' in jobs["platform"], "a re-run attempt must not reuse an old READY"
 
 
 def test_runs_only_on_the_labelled_mac() -> None:

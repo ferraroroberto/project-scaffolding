@@ -10,9 +10,12 @@ Mac (docs/mac-runner.md):
 * ``leg`` runs one pytest leg (unit or e2e) and re-runs its failures once. A
   pass on the retry is ``flaky`` (the test ids go to the run folder), a second
   failure is ``fail``.
-* ``ready`` computes the night's result from the legs, writes ``READY`` by
-  write-then-rename and, on a green night, records the tested SHA as the last
-  green one in ``state.json``.
+* ``ready`` computes the night's result and its cause from the legs, writes
+  ``READY`` by write-then-rename and, on a green night, records the tested SHA
+  as the last green one in ``state.json``.
+* ``report`` reads every adopter's ``READY`` for the run, writes one summary
+  table and decides the run: an adopter's own red is reported, not failed; a
+  scaffold-caused failure or an unknown fails it.
 
 Adopter code and adopter ``.fleet.toml`` files are untrusted data here: every
 value that reaches a command is checked against a conservative character set,
@@ -59,6 +62,10 @@ _MARKER = re.compile(r"^[A-Za-z0-9_ ()]{1,200}$")
 KEYS = {"python", "requirements", "samples", "unit", "e2e", "views", "exclude_marker", "skip_reason"}
 DEFAULT_EXCLUDE = "not windows_only"
 LEG_RESULTS = ("pass", "flaky", "fail", "not-run", "unknown", "no-plugin")
+# Why a night is not green: `adopter` is the adopter's own test, reported to it;
+# `scaffold` and `unknown` are the run's own failures and turn it red.
+CAUSES = ("none", "adopter", "scaffold", "unknown")
+SHORT_SHA = 12
 # The e2e leg appends pytest-playwright options; pytest rejects them at once when the plugin is absent.
 PLUGIN_OPTION = "--browser"
 PROBE_TIMEOUT_S = 120
@@ -410,6 +417,28 @@ def night_result(status: str, legs: dict[str, str], declared: set[str]) -> str:
     return "green"
 
 
+def failure_cause(status: str, legs: dict[str, str], declared: set[str], audit: str) -> str:
+    """none, adopter, scaffold or unknown: who a night's failure belongs to.
+
+    A refused or unreadable adopter is unknown, and any declared leg that never
+    ran (the install or setup before its gate failed) is the scaffold's. A
+    declared leg with no established result is unknown. Only then is a failed
+    leg the adopter's own. An unknown routing audit counts only on a night with
+    no failed leg: after a red leg it follows from that red and goes with it.
+    """
+    if status != "run":
+        return "unknown"
+    if any(legs[name] == "not-run" for name in declared):
+        return "scaffold"
+    if any(legs[name] in ("unknown", "no-plugin") for name in declared):
+        return "unknown"
+    if any(value == "fail" for value in legs.values()):
+        return "adopter"
+    if audit == "unknown":
+        return "unknown"
+    return "none"
+
+
 def _count_lines(path: Path) -> int:
     try:
         return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
@@ -442,17 +471,99 @@ def cmd_ready(args: argparse.Namespace) -> int:
     }
     declared = {name for name in args.declared.split(",") if name}
     result = night_result(args.status, legs, declared)
+    cause = failure_cause(args.status, legs, declared, args.audit or "not-run")
     flaky = _count_lines(results / "unit-flaky.txt") + _count_lines(results / "e2e-flaky.txt")
     sha = args.sha if _SHA.match(args.sha) else "unknown"
     write_ready(results, {
         "run": args.run, "repo": args.repo, "sha": sha, "result": result,
         "unit": legs["unit"], "e2e": legs["e2e"], "smoke": legs["smoke"],
-        "flaky": str(flaky), "audit": args.audit or "not-run",
+        "flaky": str(flaky), "audit": args.audit or "not-run", "cause": cause,
     })
     if result == "green" and sha != "unknown":
         record_green(Path(args.state), sha, args.run)
-    print(f"NIGHT={result} unit={legs['unit']} e2e={legs['e2e']} smoke={legs['smoke']} flaky={flaky}")
+    print(f"NIGHT={result} cause={cause} unit={legs['unit']} e2e={legs['e2e']} smoke={legs['smoke']} flaky={flaky}")
     return 0 if result == "green" else 1
+
+
+# ------------------------------------------------------------------ report
+def read_ready(path: Path) -> dict[str, str] | None:
+    """The fields of a READY file; None when it is missing or not key=value lines."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    if not lines or not all("=" in line for line in lines):
+        return None
+    return {k: clean_reason(v) for k, v in (line.split("=", 1) for line in lines)}
+
+
+def adopter_outcome(repo: str, run: str, state_root: Path) -> dict[str, str]:
+    """One adopter's row for the run: its READY fields, or unknown when it is missing or not this run's."""
+    blank = {"repo": repo, "sha": "unknown", "unit": "-", "e2e": "-", "smoke": "-", "cause": "unknown"}
+    if not _REPO_NAME.match(repo):
+        return {**blank, "repo": clean_reason(repo), "reason": "not a repo name"}
+    ready = read_ready(state_root / repo / run / "READY")
+    if ready is None:
+        return {**blank, "reason": "no READY, the job did not finish"}
+    if ready.get("repo") != repo or ready.get("run") != run:
+        return {**blank, "reason": "READY belongs to another repo or run"}
+    row = {**blank, **{k: ready.get(k, "-") for k in ("sha", "unit", "e2e", "smoke")}, "reason": ""}
+    cause = ready.get("cause", "")
+    if cause not in CAUSES:
+        return {**row, "cause": "unknown", "reason": "READY names no cause"}
+    return {**row, "cause": cause}
+
+
+def run_verdict(select_result: str, outcomes: list[dict[str, str]]) -> tuple[str, str]:
+    """(green|red|unknown, reason) for the whole run; an adopter's own red never fails it."""
+    if select_result != "success":
+        return "red", f"the selection job ended {clean_reason(select_result) or 'without a result'}"
+    if any(o["cause"] == "scaffold" for o in outcomes):
+        return "red", "an adopter's setup failed before its gate"
+    if any(o["cause"] == "unknown" for o in outcomes):
+        return "unknown", "an adopter's result is not established"
+    return "green", ""
+
+
+def matrix_repos(text: str) -> list[str] | None:
+    """The repo of each row of the select job's matrix JSON; None when it is not that shape."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    rows = data.get("include") if isinstance(data, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and isinstance(r.get("repo"), str) for r in rows):
+        return None
+    return [r["repo"] for r in rows]
+
+
+def _report_summary(outcomes: list[dict[str, str]], verdict: str, reason: str) -> str:
+    lines = ["### Nightly result per adopter\n",
+             "| Repo | Commit | Unit | WebKit e2e | iOS smoke | Cause |\n|---|---|---|---|---|---|\n"]
+    for o in outcomes:
+        cause = o["cause"] + (f": {o['reason']}" if o["reason"] else "")
+        lines.append(f"| {o['repo']} | {o['sha'][:SHORT_SHA]} | {o['unit']} | {o['e2e']} | {o['smoke']} | {cause} |\n")
+    if not outcomes:
+        lines.append("\nNo adopter ran tonight.\n")
+    lines.append(f"\nRun: **{verdict}**{': ' + reason if reason else ''}. An adopter's own red is reported "
+                 "here and in its READY, not as a failed run.\n\n")
+    return "".join(lines)
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    repos = matrix_repos(args.matrix) if args.select_result == "success" else []
+    if repos is None:
+        print("NIGHTLY=unknown reason=the matrix is unreadable")
+        return 3
+    state_root = Path(args.state_root).expanduser()
+    outcomes = [adopter_outcome(repo, args.run, state_root) for repo in repos]
+    verdict, reason = run_verdict(args.select_result, outcomes)
+    if args.summary_file:
+        runtime_files.append_text(args.summary_file, _report_summary(outcomes, verdict, reason))
+    counts = {c: sum(1 for o in outcomes if o["cause"] == c) for c in CAUSES}
+    print(f"NIGHTLY={verdict} adopters={len(outcomes)} adopter_red={counts['adopter']} "
+          f"scaffold={counts['scaffold']} unknown={counts['unknown']}" + (f" reason={reason}" if reason else ""))
+    return {"green": 0, "red": 1}.get(verdict, 3)
 
 
 # ------------------------------------------------------------------ cli
@@ -495,6 +606,14 @@ def main(argv: list[str] | None = None) -> int:
         r.add_argument(f"--{name}-step", default="", help=f"the {name} step's outcome")
     r.add_argument("--audit", default="")
     r.set_defaults(func=cmd_ready)
+
+    rp = sub.add_parser("report", help="summarize every adopter's READY and decide the run")
+    rp.add_argument("--select-result", required=True, help="the select job's result (success, failure, ...)")
+    rp.add_argument("--matrix", default="", help="the select job's matrix JSON")
+    rp.add_argument("--state-root", required=True, help="folder holding <repo>/<run id>/READY")
+    rp.add_argument("--run", required=True)
+    rp.add_argument("--summary-file", default="")
+    rp.set_defaults(func=cmd_report)
 
     args = parser.parse_args(argv)
     return int(args.func(args))

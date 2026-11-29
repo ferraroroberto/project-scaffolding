@@ -265,7 +265,7 @@ At least one of `unit` and `e2e` is required. A repo that is listed but cannot r
 
 Tests that need the tray, toasts, PowerShell, real audio devices or other Windows-desktop state carry `@pytest.mark.windows_only` (the marker is registered in the adopter's `pytest.ini`) and are excluded from the unit leg. They are not ported: the local gate keeps covering them, and the PR that marks them lists them. The [windows-only ratchet](windows-only-ratchet.md) enforces the marker in the adopter's gate: a test that uses a Windows-only API without it fails before the merge instead of on the next night.
 
-A listed repo whose `main` cannot be fetched, or whose table is missing or refused, is not dropped: it gets a matrix row marked unknown, its job fails at once with the reason, and its `READY` says `result=unknown`.
+A listed repo whose `main` cannot be fetched, or whose table is missing or refused, is not dropped: it gets a matrix row marked unknown, its job fails at once with the reason, and its `READY` says `result=unknown` and `cause=unknown`, which turns the run red (see "What makes the run red").
 
 ### Selection and state
 
@@ -305,8 +305,31 @@ One `key=value` per line, every value a single token:
 | `unit`, `e2e`, `smoke` | `pass`, `flaky`, `fail`, `not-run`, `unknown` or `no-plugin` |
 | `flaky` | how many tests passed only on the retry |
 | `audit` | the routing audit's `clean`, `miss` or `unknown`, or `not-run` |
+| `cause` | who a non-green night belongs to: `none`, `adopter`, `scaffold` or `unknown` (see "What makes the run red") |
 
 No logs, paths, test names or images. The test ids behind `flaky` stay in the run folder.
+
+### What makes the run red
+
+The run goes red only for a failure that is the scaffold's or that nobody can establish. An adopter's own red test is reported to that adopter, not counted as a failed run. Each adopter's job runs with `continue-on-error`, and a final `report` job decides the run from every adopter's `READY` (`scripts/ci/nightly_matrix.py report`).
+
+`ready` sets each adopter's `cause`, the first that applies:
+
+| `cause` | When | Run |
+|---|---|---|
+| `unknown` | the adopter was refused or unreadable (matrix row marked unknown) | red |
+| `scaffold` | a declared leg never ran: the install or config seeding before its gate failed, or the job was cut short | red |
+| `unknown` | a declared leg is `unknown` or `no-plugin`: no result was established | red |
+| `adopter` | a leg is `fail` (unit, WebKit e2e or iOS smoke) | green |
+| `unknown` | the routing audit is `unknown` on a night with no failed leg (after a red leg it follows from that red and stays the adopter's) | red |
+| `none` | every leg is `pass` or `flaky` | green |
+
+The `report` job also turns the run red when the selection job did not succeed (an unusable adopter list, a matrix build error), and treats an adopter whose job wrote no `READY` for this run (a runner that died, a `READY` left from another run) as `unknown`. A re-run attempt deletes the earlier attempt's `READY` before it starts. Unknown is never folded into green. The `report` job ends on one line: `NIGHTLY=<green|red|unknown> adopters=N adopter_red=A scaffold=S unknown=U`, exit 0, 1 or 3.
+
+Where an adopter's red is reported, for tooling that routes it to the adopter instead of to this repo:
+
+- **The run on GitHub:** the adopter's job (named after the repo) shows failed while the run concludes green, and the failed step names the leg. The `report` job's step summary has one public-safe row per adopter: repo, commit, each leg's result and the cause.
+- **The run folder:** the adopter's `READY` carries `result=red` and `cause=adopter` with each leg's result, for the trusted puller.
 
 ## Smoke results
 
