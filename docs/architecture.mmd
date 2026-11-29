@@ -344,7 +344,8 @@ schedule + dispatch only, fork-guarded, no secrets
 select job: scripts/ci/nightly_matrix.py reads the NIGHTLY_ADOPTERS repository variable
 + each adopter's [ci.nightly] table, changed repos only (all on Sunday)
 per adopter: unit + WebKit e2e (one retry) + scripts/ci/ios_sim_smoke.py
-results + READY stay on the runner host"]
+results + READY stay on the runner host
+report job: red only for a scaffold cause or unknown; an adopter's red is reported per adopter"]
   MACDOC["docs/mac-runner.md + scripts/ci/mac_runner_setup.sh
 runner install, labels, safety settings
 scripts/ci/audio_latency_probe.py: speech-to-text p95 during a run

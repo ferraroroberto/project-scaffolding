@@ -374,7 +374,7 @@ def test_a_green_night_writes_ready_and_records_the_sha(tmp_path: Path) -> None:
     ready = dict(line.split("=", 1) for line in (results / "READY").read_text(encoding="utf-8").splitlines())
     assert ready == {
         "run": "42", "repo": "repo-a", "sha": SHA_B, "result": "green",
-        "unit": "pass", "e2e": "flaky", "smoke": "pass", "flaky": "2", "audit": "clean",
+        "unit": "pass", "e2e": "flaky", "smoke": "pass", "flaky": "2", "audit": "clean", "cause": "none",
     }
     assert all(" " not in v for v in ready.values()), "the puller reads READY values as single tokens"
     assert not (results / "READY.tmp").exists()
@@ -397,3 +397,107 @@ def test_an_unusable_state_file_means_no_green_night(tmp_path: Path) -> None:
     assert nm.last_green(state) is None
     state.write_text(json.dumps({"last_green_sha": "zz"}), encoding="utf-8")
     assert nm.last_green(state) is None
+
+
+# ------------------------------------------------------------------ report
+ALL_LEGS = {"unit", "e2e", "smoke"}
+
+
+@pytest.mark.parametrize(
+    ("status", "legs", "declared", "audit", "expected"),
+    [
+        ("run", {"unit": "pass", "e2e": "flaky", "smoke": "pass"}, ALL_LEGS, "clean", "none"),
+        ("run", {"unit": "fail", "e2e": "pass", "smoke": "pass"}, ALL_LEGS, "clean", "adopter"),
+        ("run", {"unit": "pass", "e2e": "pass", "smoke": "fail"}, ALL_LEGS, "clean", "adopter"),
+        # After a red leg the audit's unknown follows from that red: still the adopter's.
+        ("run", {"unit": "pass", "e2e": "fail", "smoke": "pass"}, ALL_LEGS, "unknown", "adopter"),
+        ("run", {"unit": "pass", "e2e": "pass", "smoke": "pass"}, ALL_LEGS, "unknown", "unknown"),
+        # Install or config seeding failed: no declared leg reached its gate.
+        ("run", {"unit": "not-run", "e2e": "not-run", "smoke": "not-run"}, ALL_LEGS, "unknown", "scaffold"),
+        ("run", {"unit": "fail", "e2e": "not-run", "smoke": "not-run"}, ALL_LEGS, "not-run", "scaffold"),
+        ("run", {"unit": "pass", "e2e": "unknown", "smoke": "pass"}, ALL_LEGS, "clean", "unknown"),
+        ("run", {"unit": "fail", "e2e": "no-plugin", "smoke": "not-run"}, {"unit", "e2e"}, "not-run", "unknown"),
+        ("unknown", {"unit": "not-run", "e2e": "not-run", "smoke": "not-run"}, set(), "not-run", "unknown"),
+    ],
+)
+def test_failure_cause(status: str, legs: dict[str, str], declared: set[str], audit: str, expected: str) -> None:
+    assert nm.failure_cause(status, legs, declared, audit) == expected
+
+
+def _ready(root: Path, repo: str, run: str = "7", **legs: str) -> None:
+    results = root / repo / run
+    args = ["ready", "--results", str(results), "--state", str(root / repo / "state.json"), "--run", run,
+            "--repo", repo, "--sha", SHA_A, "--status", legs.pop("status", "run"), "--declared", "unit,e2e"]
+    for name, value in legs.items():
+        args += [f"--{name.replace('_', '-')}", value]
+    nm.main(args)
+
+
+def _report(root: Path, repos: list[str], select: str = "success", run: str = "7") -> tuple[int, str]:
+    summary = root / "summary.md"
+    matrix = json.dumps({"include": [{"repo": r} for r in repos]})
+    rc = nm.main(["report", "--select-result", select, "--matrix", matrix, "--state-root", str(root),
+                  "--run", run, "--summary-file", str(summary)])
+    return rc, summary.read_text(encoding="utf-8") if summary.exists() else ""
+
+
+def test_an_adopter_red_is_reported_but_the_run_is_green(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _ready(tmp_path, "repo-a", unit="pass", e2e="pass", audit="clean")
+    _ready(tmp_path, "repo-b", unit="fail", e2e="pass", audit="clean")
+    capsys.readouterr()
+    rc, summary = _report(tmp_path, ["repo-a", "repo-b"])
+    assert rc == 0
+    assert "NIGHTLY=green adopters=2 adopter_red=1 scaffold=0 unknown=0" in capsys.readouterr().out
+    assert f"| repo-b | {SHA_A[:12]} | fail | pass | not-run | adopter |" in summary
+    assert "| repo-a |" in summary and "Run: **green**" in summary
+
+
+def test_a_setup_failure_before_the_gate_turns_the_run_red(tmp_path: Path) -> None:
+    _ready(tmp_path, "repo-a", unit="fail", e2e="pass")
+    _ready(tmp_path, "repo-b", unit_step="skipped", e2e_step="skipped")
+    rc, summary = _report(tmp_path, ["repo-a", "repo-b"])
+    assert rc == 1
+    assert "| not-run | not-run | not-run | scaffold |" in summary and "Run: **red**" in summary
+
+
+def test_a_refused_adopter_is_unknown_and_fails_the_run(tmp_path: Path) -> None:
+    _ready(tmp_path, "repo-a", status="unknown")
+    rc, summary = _report(tmp_path, ["repo-a"])
+    assert rc == 3
+    assert "Run: **unknown**" in summary
+
+
+def test_an_unknown_leg_fails_the_run(tmp_path: Path) -> None:
+    _ready(tmp_path, "repo-a", unit="pass", e2e="unknown")
+    assert _report(tmp_path, ["repo-a"])[0] == 3
+
+
+def test_a_job_that_wrote_no_ready_is_unknown(tmp_path: Path) -> None:
+    _ready(tmp_path, "repo-a", unit="pass", e2e="pass", audit="clean")
+    rc, summary = _report(tmp_path, ["repo-a", "repo-b"])
+    assert rc == 3
+    assert "| repo-b | unknown | - | - | - | unknown: no READY, the job did not finish |" in summary
+
+
+def test_a_ready_from_another_run_or_without_a_cause_is_unknown(tmp_path: Path) -> None:
+    _ready(tmp_path, "repo-a", run="6", unit="pass", e2e="pass", audit="clean")
+    stale = (tmp_path / "repo-a" / "6" / "READY").read_text(encoding="utf-8")
+    (tmp_path / "repo-a" / "7").mkdir(parents=True)
+    (tmp_path / "repo-a" / "7" / "READY").write_text(stale, encoding="utf-8")
+    assert nm.adopter_outcome("repo-a", "7", tmp_path)["reason"] == "READY belongs to another repo or run"
+    (tmp_path / "repo-a" / "7" / "READY").write_text("run=7\nrepo=repo-a\nunit=pass\n", encoding="utf-8")
+    assert nm.adopter_outcome("repo-a", "7", tmp_path)["cause"] == "unknown"
+
+
+def test_a_failed_selection_turns_the_run_red(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    rc = nm.main(["report", "--select-result", "failure", "--state-root", str(tmp_path), "--run", "7"])
+    assert rc == 1
+    assert "NIGHTLY=red" in capsys.readouterr().out
+
+
+def test_an_empty_night_is_green_and_an_unreadable_matrix_is_unknown(tmp_path: Path) -> None:
+    rc, summary = _report(tmp_path, [])
+    assert rc == 0 and "No adopter ran tonight." in summary
+    assert nm.main(["report", "--select-result", "success", "--matrix", "{oops", "--state-root", str(tmp_path),
+                    "--run", "7"]) == 3
+
