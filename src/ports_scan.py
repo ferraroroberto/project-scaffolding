@@ -17,7 +17,7 @@ table (``netstat`` / ``ss``), which shows every user's listeners but no owner,
 then ``lsof`` for the owners, which skips other users' processes: a port in the
 table with no ``lsof`` owner makes the answer partial.
 
-Vendor-verbatim: consuming apps copy this file byte-identical into their own
+Vendor-verbatim: adopters copy this file byte-identical into their own
 ``src/`` (like ``src/pooled_http.py``). Stdlib only, so it derives the no-window
 flag locally.
 """
