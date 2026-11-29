@@ -32,7 +32,7 @@ Clone this directory, rename it, and start building.
 - `tests/e2e/_paced_browser.py` — vendor-verbatim paced browser for any capture or design walk (manifest key `paced_browser`): one reused context and page, a hard cap of 4 parallel pages, and a pause while TIME_WAIT on the target port is above a budget; the conventions ratchet's `browser-per-iteration` rule fails a context opened per loop pass. See [`docs/playwright-ui-testing.md`](docs/playwright-ui-testing.md) ("One paced, reused browser for every walk").
 - `tests/e2e/conftest.py`'s `_neutral_driver_cwd` — roots the Playwright driver in `%TEMP%` so a wedged helper can't pin the worktree. See [`docs/playwright-ui-testing.md`](docs/playwright-ui-testing.md) ("Freeing a pinned directory").
 - `src/pooled_http.py` — vendor-verbatim pooled outbound HTTP client (manifest key `pooled_http`): keep-alive session + single-retry dispatch. See `CLAUDE.md` ("Outbound-connection discipline").
-- `src/ports_scan.py` — vendor-verbatim listener scan (manifest key `ports_scan`): a refused, timed-out or partial scan is unknown with a reason, never an empty list. See [`docs/listener-scan.md`](docs/listener-scan.md).
+- `src/ports_scan.py` — vendor-verbatim listener scan (manifest key `ports_scan`); a failed scan is unknown. See [`docs/listener-scan.md`](docs/listener-scan.md).
 - `src/request_timing.py` — vendor-verbatim request-timing middleware (manifest key `request_timing`): `Server-Timing` queue/worker split, slow and over-budget lines, timed named pools; with the `poll` helper and the `tests/e2e/budget/_request_budget.py` probe it makes up the [polling budget](docs/polling-budget.md).
 - `src/usage_log.py` + `scripts/usage_summary.py` — vendor-verbatim server half of the local-only usage log (manifest key `usage_log`). See `CLAUDE.md` ("Usage log").
 - `src/usage_log_starlette.py` — vendor-verbatim Starlette route for the usage log, with `GET` limited to the owner (manifest key `usage_log_starlette`). See the usage-log [README](app/webapp/static/_vendored/usage-log/README.md) ("Starlette apps").
@@ -139,13 +139,13 @@ src/
   logger.py                 the elegant logger
   no_window.py              the one CREATE_NO_WINDOW flag every spawn imports
   ps_script.py              vendor-verbatim AllSigned-safe PowerShell launcher
-  pooled_http.py            vendor-verbatim pooled outbound HTTP client (keep-alive session + single-retry dispatch)
-  ports_scan.py             vendor-verbatim listener scan: a failed or partial scan is unknown, never an empty list
-  request_timing.py         vendor-verbatim request-timing middleware (Server-Timing queue/worker, budgets, timed pools)
+  pooled_http.py            vendor-verbatim pooled outbound HTTP client
+  ports_scan.py             vendor-verbatim listener scan
+  request_timing.py         vendor-verbatim request-timing middleware
   runtime_files.py          repo-local guarded writer for caller-named paths (refuses a code folder at run time)
   runtime_data.py           vendor-verbatim SQLite-location resolver (C:\sqlite\<app>\, off the spinning disk)
   fleet_root.py             vendor-verbatim fleet-root resolver (FLEET_ROOT -> machine config -> checkout parent)
-  usage_log.py              vendor-verbatim local-only usage-log router (views, taps, device class -> usage.sqlite3)
+  usage_log.py              vendor-verbatim local-only usage-log router
   usage_log_starlette.py    vendor-verbatim Starlette route + owner-only reads for the usage log
   compression.py            vendor-verbatim stream-safe gzip middleware
   shell_etag.py             vendor-verbatim shell ETag + bodiless 304 (`shell_response`, weak tag)
@@ -155,9 +155,9 @@ src/
   resource_probe.py         vendor-verbatim thread/handle/RSS sampler + runtime breadcrumb
   build_info.py             vendor-verbatim process build-identity capture (git_sha + built_at, captured once at import)
   health_routes.py          vendor-verbatim /healthz + /api/version router
-  self_restart.py           vendor-verbatim page-foot restart: /api/restart, detached runner, recorded endings
+  self_restart.py           vendor-verbatim page-foot restart
   notify/                   vendor-verbatim Telegram notifier (send_text + factory/config)
-  doc_capture/              vendor-verbatim doc-capture screenshot engine (manifest-driven, fail-safe-masked, input-hash-idempotent + README tour regen)
+  doc_capture/              vendor-verbatim doc-capture screenshot engine + README tour regen
   pipelines/                one run() per file
 brand/                      curated, vendor-verbatim Lucide SVG masters + catalog.json (fleet icon identity)
 scripts/
