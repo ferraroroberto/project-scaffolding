@@ -12,6 +12,7 @@ import codecs
 import datetime
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -426,6 +427,62 @@ def test_a_registry_that_is_a_json_list_is_ok(tmp_path: Path) -> None:
 def test_setup_bat_runs_the_module_isolated_with_its_flags_passed_through() -> None:
     template = (REPO_ROOT / "scripts" / "templates" / "setup.bat").read_text(encoding="ascii")
     assert r'"%PY_EXE%" %PY_ARGS% -I "%SCRIPT_DIR%src\installer.py" %*' in template
+
+
+def _staged_run(tmp_path: Path, temp: Path, flag: str) -> subprocess.CompletedProcess[str]:
+    """`setup.bat -InPlace` / `-Replace` for real, with a stand-in for the staged module that prints where it ran from.
+
+    A set RANDOM variable replaces cmd's own, so every run draws the same stage name, as two runs
+    started in the same second do.
+    """
+    app = tmp_path / "app.incoming"
+    (app / "src").mkdir(parents=True)
+    shutil.copyfile(REPO_ROOT / "scripts" / "templates" / "setup.bat", app / "setup.bat")
+    for name in ("installer_migrate.py", "installer_declaration.py"):
+        (app / "src" / name).write_text("", encoding="utf-8")
+    (app / "src" / "installer_inplace.py").write_text("print('RAN-FROM', __file__)\n", encoding="utf-8")
+    env = {**os.environ, "TEMP": str(temp), "TMP": str(temp), "RANDOM": "7"}
+    args = "-InPlace" if flag == "-InPlace" else "-Replace app"
+    return subprocess.run(f'cmd.exe /d /s /c ""{app / "setup.bat"}" {args}"', cwd=tmp_path, env=env,
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=60,
+                          check=False, creationflags=NO_WINDOW)
+
+
+needs_cmd = pytest.mark.skipif(sys.platform != "win32" or not (shutil.which("py") or shutil.which("python")),
+                               reason="needs cmd.exe and a system python")
+
+
+@pytest.mark.windows_only
+@needs_cmd
+@pytest.mark.parametrize("flag", ["-InPlace", "-Replace"])
+def test_a_taken_stage_folder_name_is_passed_over_and_left_alone(tmp_path: Path, flag: str) -> None:
+    temp = tmp_path / "temp"
+    taken = temp / "setup-inplace-77"
+    taken.mkdir(parents=True)
+    (taken / "theirs.txt").write_text("another run's\n", encoding="utf-8")
+    done = _staged_run(tmp_path, temp, flag)
+    assert done.returncode == 0, done.stdout + done.stderr
+    [ran] = [line for line in done.stdout.splitlines() if line.startswith("RAN-FROM ")]
+    stage = Path(ran.removeprefix("RAN-FROM ")).parent
+    assert stage.name.startswith("setup-inplace-") and stage.name != taken.name
+    # The run removed its own stage folder and nothing else.
+    assert list(temp.iterdir()) == [taken]
+    assert [p.name for p in taken.iterdir()] == ["theirs.txt"]
+
+
+@pytest.mark.windows_only
+@needs_cmd
+@pytest.mark.parametrize("flag", ["-InPlace", "-Replace"])
+def test_no_stage_folder_to_be_had_says_so_and_changes_nothing(tmp_path: Path, flag: str) -> None:
+    temp = tmp_path / "temp"
+    temp.write_text("a file, so no folder can be made under it\n", encoding="utf-8")
+    done = _staged_run(tmp_path, temp, flag)
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "could not create a folder for this run" in done.stdout
+    assert "nothing was changed" in done.stdout
+    assert "RAN-FROM" not in done.stdout
+    assert temp.read_text(encoding="utf-8") == "a file, so no folder can be made under it\n"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["app.incoming", "temp"]
 
 
 def test_isolated_script_run_keeps_a_failed_steps_output_and_never_imports_the_apps_src_package(tmp_path: Path) -> None:
