@@ -61,6 +61,8 @@ git pull --ff-only
 
 What moves is declared in `[install.migrate]` of `.fleet.toml`: <LIST THE APP'S CONFIGS, STATE AND CERTIFICATES, e.g. config/config.json, data/, webapp/certificates/, .env>. Its runtime data under <e.g. C:\sqlite\<app>> stays where it is and is shared. The installer does the whole move; nothing here or in `setup.bat` deletes the old copy.
 
+**Local git work does not move.** The new copy is a fresh clone, so it has none of the old checkout's local branches or stashes: they stay in `<FOLDER>.bak-YYYYMMDD-N` (in `<OLD FOLDER>` after a `-MigrateFrom`). A git worktree of the old checkout keeps its files, but once that checkout is renamed git no longer works in the worktree, because it still points at the old path. Push or finish this work before migrating, or recover it from the backup (`git -C <FOLDER>.bak-YYYYMMDD-N worktree repair <WORKTREE FOLDER>` reconnects a worktree).
+
 **Reinstall in the same folder (the usual case).** It works whatever version the installed copy is, because it runs from a fresh clone and never runs the old copy's code. Run these in order from `<PARENT FOLDER>`, the folder that holds `<FOLDER>` (<DELETE FOR AN APP THAT HOSTS NO SESSIONS:> in a plain terminal, never a session <APP NAME> hosts, because the run stops <APP NAME> and every session in it):
 
 ```powershell
