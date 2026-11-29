@@ -22,7 +22,7 @@ Everything else is contract: change it here, for every site.
 
 ## Image roles
 
-One size per role whatever the column: feature `min(520px, half the row)` from 768 px (the whole width on a phone), tile half then a third of the row, thumb 96 then 160 px. A feature is a `min()` of the role and half the row, not a `minmax(0, 520px)` grid track: a fixed max track grows to its max before an `fr` track gets anything, which left a 152 px text column at 800 px. `.wrap` (in [`site-section`](../site-section/)) is the size container, so `100cqi` is the content width.
+One size per role whatever the column: feature `min(520px, half the row)` from 768 px (the whole width on a phone), tile half then a third of the row, thumb 96 then 160 px. A feature is a `min()` of the role and half the row, not a `minmax(0, 520px)` grid track: a fixed max track grows to its max before an `fr` track gets anything, which left a 152 px text column at 800 px. `.wrap` (in [`site-section`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-section)) is the size container, so `100cqi` is the content width.
 
 ## Files
 
@@ -32,4 +32,4 @@ One size per role whatever the column: feature `min(520px, half the row)` from 7
 
 ## How to vendor
 
-Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-tokens/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-tokens`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](../site-tokens/)). Load order and the whole set: [`../README.md`](../README.md).
+Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-tokens/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-tokens`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](../site-tokens/)). Load order and the whole set: [`../README.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/site/static/_vendored/README.md).

@@ -2,9 +2,9 @@
 
 The fleet's canonical **toggle chip**: a pill with `aria-pressed` that joins or leaves a filter or a set, with an optional trailing count. It is the shape a store filter (`All 24`, `North 9`), a weekday set (`Mon`, `Tue`, …) and a zone strip share. Any number of chips in a group may be pressed at once.
 
-It is the "Bucket 3" toggle chip of the [`button` README's](../button/README.md#bespoke-buttons-which-component-each-shape-moves-to) bespoke-button classification: two apps drew the same pill, so it is one component rather than two local classes.
+It is the "Bucket 3" toggle chip of the [`button` README's](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/webapp/static/_vendored/button/README.md#bespoke-buttons-which-component-each-shape-moves-to) bespoke-button classification: two apps drew the same pill, so it is one component rather than two local classes.
 
-**One choice among 2–5 peers is not this shape.** A control where choosing one option unchooses the others is a [`segmented`](../segmented/); more than five is a [`select-native`](../select-native/). A chip is for membership: each one is on or off by itself.
+**One choice among 2–5 peers is not this shape.** A control where choosing one option unchooses the others is a [`segmented`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/segmented); more than five is a [`select-native`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/select-native). A chip is for membership: each one is on or off by itself.
 
 ## Files
 

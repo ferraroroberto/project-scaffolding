@@ -16,7 +16,7 @@ The fleet's canonical **icon tile**: a squircle at `rounded.md` filled with **on
    ```html
    <link rel="stylesheet" href="/static/_vendored/icon-tile/icon-tile.css">
    ```
-3. Icons come from the vendored [`icons/`](../icons/) sprite.
+3. Icons come from the vendored [`icons/`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/icons) sprite.
 
 ## Markup contract
 
