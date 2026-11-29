@@ -15,6 +15,7 @@ Three layers, mirroring `test_personal_data_ratchet.py`:
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -324,6 +325,17 @@ def test_the_fleet_glossary_holds_the_approved_terms_and_is_well_formed() -> Non
     fleet = gr.parse_glossary((REPO_ROOT / gr.DEFAULT_FLEET).read_text(encoding="utf-8"), gr.DEFAULT_FLEET)
     assert fleet.problems == []
     assert sorted(e.term for e in fleet.entries) == sorted(FLEET_TERMS)
+
+
+def test_the_fleet_glossary_links_nothing_an_adopter_lacks() -> None:
+    # An adopter vendors this file alone, so only a URL or an in-page anchor resolves there.
+    text = (REPO_ROOT / gr.DEFAULT_FLEET).read_text(encoding="utf-8")
+    targets = re.findall(r"\]\(\s*<?([^)\s>]+)", text)
+    assert [t for t in targets if not t.startswith(("https://", "#"))] == []
+    # A URL into this repo has to name a file that is here, or it rots unseen.
+    here = "https://github.com/ferraroroberto/project-scaffolding/blob/main/"
+    paths = [t.removeprefix(here).partition("#")[0] for t in targets if t.startswith(here)]
+    assert [p for p in paths if not (REPO_ROOT / p).is_file()] == []
 
 
 def test_this_repo_adopts_the_ratchet_last_in_the_gate() -> None:
