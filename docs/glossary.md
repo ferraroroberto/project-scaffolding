@@ -21,6 +21,7 @@ _Spellings_: widget sheet
 - **`_Spellings_:`** (optional): other accepted names for the same thing, such as a script name.
 - A trailing `\` is a Markdown line break, so each field renders on its own line.
 - An entry ends at the next `**Term**:` line or the next heading. Headings group entries; text before the first entry is the introduction.
+- Text inside an HTML comment (`<!-- … -->`) is not read, so a commented-out entry defines and avoids nothing. A comment that is never closed hides nothing.
 
 Casing variants are derived, never listed: `widget pane`, `widget_pane`, `WidgetPane`, `WIDGET_PANE` and `widget-pane` are one term, and the same holds for every avoided word.
 

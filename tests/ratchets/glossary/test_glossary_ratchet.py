@@ -83,6 +83,33 @@ def test_a_fenced_block_and_the_intro_are_not_entries() -> None:
     assert gloss.entries == [] and gloss.problems == []
 
 
+def test_the_templates_commented_example_is_not_an_entry() -> None:
+    template = (REPO_ROOT / "docs" / "templates" / "GLOSSARY.md").read_text(encoding="utf-8")
+    assert "<!--" in template and "_Avoid_:" in template  # or this proves nothing
+    gloss = parse(template)
+    assert gloss.entries == [] and gloss.problems == []
+    assert gr.avoided_words([gloss]) == {}
+
+
+def test_only_the_text_inside_a_comment_is_dropped() -> None:
+    text = ("<!--\n**Fake**: Commented out.\n_Avoid_: nothing\n```\n-->\n"
+            "**Flange**: The bundle. <!-- one. two. three. -->\n"
+            "_Avoid_: setting blob <!-- , old blob -->\n")
+    gloss = parse(text)
+    assert [(e.term, e.line) for e in gloss.entries] == [("Flange", 6)] and gloss.problems == []
+    assert gr.avoided_words([gloss]) == {"setting blob": "Flange"}
+
+
+@pytest.mark.parametrize(("before", "after"), [
+    ("```\n<!--\n```\n", "<!-- later -->\n"),  # literal in a fence
+    ("Write `<!--` to start.\n", "<!-- later -->\n"),  # literal in a code span
+    ("<!-- never closed\n", ""),  # a typo must not silently switch the ratchet off
+])
+def test_a_literal_or_unclosed_comment_marker_hides_no_entry(before: str, after: str) -> None:
+    gloss = parse(f"{before}**Flange**: The bundle.\n_Avoid_: setting blob\n{after}")
+    assert gr.avoided_words([gloss]) == {"setting blob": "Flange"}
+
+
 @pytest.mark.parametrize(("text", "says"), [
     ("**Term**:\n", "has no definition"),
     ("**Term**: One. Two. Three.\n", "longer than 2 sentences"),
