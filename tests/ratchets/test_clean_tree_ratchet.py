@@ -12,8 +12,11 @@ Three layers, mirroring `test_port_host_ratchet.py`:
 
 from __future__ import annotations
 
+import shutil
+import socket
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -214,6 +217,72 @@ def test_a_server_that_dies_or_never_answers_is_not_confirmed(
     write(repo, "server.py", server + "\n")
     assert run_mode(repo, init=True) == ct.EXIT_NOT_CONFIRMED
     assert says in capsys.readouterr().out
+
+
+@pytest.fixture()
+def scratch_root(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where the smoke's scratch folder lands, so a test can see what was left behind."""
+    root = tmp_path_factory.mktemp("scratch")
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    return root
+
+
+# Holds the smoke's log (its inherited stdout) and a socket the test reads to see it die.
+CHILD_PY = """\
+import pathlib, socket, time
+conn = socket.create_connection(("127.0.0.1", PORT))
+pathlib.Path("data/up").write_text("up")
+time.sleep(30)
+"""
+# Starts the child above and returns once it is up, leaving it running.
+LEAVE_CHILD = """\
+import pathlib, subprocess, sys, time
+pathlib.Path("data").mkdir(exist_ok=True)
+subprocess.Popen([sys.executable, "child.py"], stdout=sys.stdout, stderr=sys.stderr)
+while not pathlib.Path("data/up").exists():
+    time.sleep(0.05)
+"""
+# A server whose child's parent has already exited, so a walk down parent ids cannot reach it.
+ORPHANING_SERVER = ("import subprocess, sys\n"
+                    "subprocess.run([sys.executable, 'leave.py'], stdout=sys.stdout, check=True)\n") + SERVER_PY
+
+
+@pytest.mark.parametrize(("toml", "script", "body"), [
+    (FINITE, "smoke.py", LEAVE_CHILD),
+    (SERVER, "server.py", ORPHANING_SERVER),
+], ids=["the-smoke-exited", "the-childs-parent-exited"])
+def test_a_child_still_holding_the_log_is_stopped_before_the_scratch_folder_goes(
+    repo: Path, scratch_root: Path, capsys: pytest.CaptureFixture[str], toml: str, script: str, body: str
+) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.settimeout(10)
+        write(repo, ".fleet.toml", toml)
+        write(repo, "child.py", CHILD_PY.replace("PORT", str(listener.getsockname()[1])))
+        write(repo, "leave.py", LEAVE_CHILD)
+        write(repo, script, body)
+        assert run_mode(repo, init=True) == ct.EXIT_PASS
+        conn, _ = listener.accept()
+        with conn:
+            conn.settimeout(10)
+            try:
+                assert conn.recv(1) == b""
+            except ConnectionResetError:
+                pass  # how Windows reports a peer that was terminated
+    assert "could not remove" not in capsys.readouterr().out
+    assert not list(scratch_root.iterdir())
+
+
+def test_a_scratch_folder_that_cannot_be_removed_is_named_and_the_check_still_passes(
+    repo: Path, scratch_root: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def held(path: str, *args: object, **kwargs: object) -> None:
+        raise PermissionError(13, "used by another process", str(Path(path) / "smoke.log"))
+
+    monkeypatch.setattr(shutil, "rmtree", held)
+    assert run_mode(repo, init=True) == ct.EXIT_PASS
+    out = capsys.readouterr().out
+    left = next(scratch_root.iterdir())
+    assert f"could not remove the scratch folder {left}" in out
 
 
 def test_a_rerun_of_a_red_check_stays_red_until_the_write_is_reverted(

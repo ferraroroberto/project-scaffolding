@@ -30,14 +30,23 @@ The repo declares the argv of a short, disposable start in `smoke`. It runs from
 
 Two kinds of smoke:
 
-- **A server** (`ready_path` set): the smoke is started, `GET http://127.0.0.1:{port}<ready_path>` is polled until it answers 200 within `timeout_s`, the server keeps running `settle_s` more seconds so its start-up writes land, and its whole process tree is stopped (`taskkill /T` on Windows, the process group on POSIX). The argv must take `{port}`.
+- **A server** (`ready_path` set): the smoke is started, `GET http://127.0.0.1:{port}<ready_path>` is polled until it answers 200 within `timeout_s`, the server keeps running `settle_s` more seconds so its start-up writes land, and is stopped. The argv must take `{port}`.
 - **A command** (`ready_path` absent): the smoke runs to completion within `timeout_s` and must exit 0, for a repo whose start is a one-shot (a CLI, a pipeline's dry run, a restart script with a `--dry-run`).
 
 Never point `smoke` at the live tray or its restart recipe: the check boots its own copy. The restart path of a tray app is covered by the same boot, since a restart is a stop plus this start.
 
+## Stopping the smoke
+
+When the smoke is done, ready or failed, **everything it started is stopped**, including a child whose parent has already exited, and the stage waits for the exit before it removes the scratch folder. A surviving child holds the smoke's log open, and Windows refuses to remove an open file.
+
+- **Windows**: the smoke is started suspended, put in a job object, then resumed, so every descendant is a member. The job is terminated and each member's process handle is waited on, which signals once its files are closed. A walk down parent ids (`taskkill /T`) cannot reach a child whose parent has exited. A smoke cannot detach a child from the job: `CREATE_BREAKAWAY_FROM_JOB` is refused.
+- **POSIX**: the smoke has its own process group, which gets `SIGTERM`, then `SIGKILL`. A child that starts a new session of its own leaves the group and is not reached.
+
+A scratch folder that still cannot be removed (another program has a file in it open) is named in a `WARN` line. The verdict is the tree check's own: the folder is outside the work tree.
+
 ## What is not checked
 
-- **Writes at shutdown on Windows.** The server is stopped with `taskkill /F /T`, so a file an app writes only on a graceful exit is not observed there. POSIX sends `SIGTERM` first.
+- **Writes at shutdown on Windows.** The server's job is terminated, so a file an app writes only on a graceful exit is not observed there. POSIX sends `SIGTERM` first.
 - **Writes outside the repo.** The machine's runtime data root, `%TEMP%` and the user profile are not the work tree; the runtime write ratchet and the runtime data convention cover where state goes.
 - **Concurrent edits.** A file someone saves while the smoke runs is counted as the smoke's write. Re-run once the editor is idle.
 - **Code paths the smoke never reaches.** Only what the boot does is observed; a write behind a button is the e2e suite's and the runtime write ratchet's to find.
@@ -49,7 +58,7 @@ Never point `smoke` at the live tray or its restart recipe: the check boots its 
 | 0 | pass, or the table is absent or `enabled = false` |
 | 1 | the smoke wrote a path beyond the baseline, the baseline is missing, or `--update-baseline` met an addition without `--allow-additions` |
 | 2 | bad configuration (unknown key, no `smoke`, a server smoke without `{port}`, a value of the wrong type), a malformed baseline, `--init` over an existing baseline |
-| 3 | **not confirmed**: `git` could not list the tree, a listed file cannot be read, or the smoke could not start, exited non-zero, died before it was ready, was not ready within `timeout_s`, or did not stop. The last lines of the smoke's output are printed. The gate fails on it |
+| 3 | **not confirmed**: `git` could not list the tree, a listed file cannot be read, or the smoke could not start, exited non-zero, died before it was ready, was not ready within `timeout_s`, could not be held in a job object, or did not stop. The last lines of the smoke's output are printed. The gate fails on it |
 
 ## The baseline file
 
