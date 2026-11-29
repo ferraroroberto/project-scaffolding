@@ -50,6 +50,10 @@ flowchart TB
     NOTIFY["notify/\nbase.py, factory.py, config.py, telegram.py\nvendor-verbatim Telegram notifier"]
     DOCCAP["doc_capture/\nengine.py + adapters.py (streamlit | url)\n+ launch.py + __main__.py (CLI)\nvendor-verbatim doc-capture screenshot engine\n(manifest-driven, fail-safe-masked,\ninput-hash-idempotent + README tour regen)"]
     POOLEDHTTP["pooled_http.py (#192)\nbuild_session() / pooled_request()\nvendor-verbatim pooled requests.Session\n+ single-retry-on-ConnectionError"]
+    PORTSSCAN["ports_scan.py
+scan_listeners(port): a list only when the whole
+answer was read, else ScanUnknown with a reason
+vendor-verbatim; netstat (win32), netstat/ss + lsof (POSIX)"]
     RUNTIMEDATA["runtime_data.py (#243)\nruntime_db_path(app, file, env_var=)\nvendor-verbatim SQLite-location resolver\nFLEET_DATA_ROOT -> C:/sqlite/&lt;app&gt;/\n(off the spinning disk, one dir per app)"]
     RUNTIMEFILES["runtime_files.py (repo-local, not vendored)
 save_text / append_text / make_dirs / copy_file

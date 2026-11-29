@@ -732,6 +732,7 @@ enabled = true
 probes  = [
     "app/tray/watchdog.py",
     "src/installer_migrate.py",
+    "src/ports_scan.py",
     "src/resource_probe.py",
     "src/self_restart.py",
     "tests/_port_probe.py",
@@ -1021,6 +1022,8 @@ shot_baseline   = { src = "scripts/shot_baseline.py" }
 # Dot-sourced at the top of a gate script; holds the shared box load lock for the run.
 box_lock_gate   = { src = "scripts/box_lock_gate.ps1" }
 pooled_http     = { src = "src/pooled_http.py" }
+# Who listens on a TCP port; a refused, timed-out or partial scan is unknown, never an empty list (docs/listener-scan.md).
+ports_scan      = { src = "src/ports_scan.py" }
 no_window       = { src = "src/no_window.py" }
 # tray.bat starts the shared tray helper through it: -File, or a ScriptBlock under AllSigned / Restricted.
 # A re-vendor also re-copies tray.bat.template's launch lines (copy-to-adapt, so no hash shows it behind):
