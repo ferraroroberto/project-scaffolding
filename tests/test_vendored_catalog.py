@@ -21,6 +21,8 @@ that, one component at a time.
 from __future__ import annotations
 
 import ast
+import posixpath
+import re
 import tomllib
 from pathlib import Path
 
@@ -37,6 +39,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 VENDORED_UI_DIR = REPO_ROOT / "app" / "webapp" / "static" / "_vendored"
 VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify-before-ship.ps1"
 ARCHITECTURE_DOC = REPO_ROOT / "docs" / "architecture.mmd"
+# Not catalogued, but an adopter copies them beside the component folders they index.
+SHARED_READMES = ("app/webapp/static/_vendored/README.md", "app/site/static/_vendored/README.md")
+# A markdown inline or reference link, or an HTML href/src.
+LINK = re.compile(
+    r"""\]\(\s*<?([^)\s>]+)|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)|\b(?:href|src)=["']([^"'$]+)["']""", re.M
+)
+REPO_URL = re.compile(r"https://github\.com/ferraroroberto/project-scaffolding/(blob|tree)/main/([^#?]*)")
 
 # The mypy --strict list `verify-before-ship.ps1` carried by hand before #230.
 # Every one of these must still be derived from the catalog — a refactor that
@@ -234,3 +243,34 @@ def test_every_declared_component_is_in_the_architecture_diagram(
         f"docs/architecture.mmd has no node naming: {missing} — add one in the "
         f"same PR that added the component (CLAUDE.md 'Internal architecture')"
     )
+
+
+def _linking_files(real_catalog: dict[str, dict[str, str]]) -> list[tuple[str, Path]]:
+    """Each published markdown or HTML file with the path an adopter copies with it."""
+    found = [(Path(readme).parent.as_posix(), REPO_ROOT / readme) for readme in SHARED_READMES]
+    for entry in real_catalog.values():
+        src = REPO_ROOT / entry["src"]
+        found += [(entry["src"], path) for path in (src.rglob("*") if src.is_dir() else [src])
+                  if path.suffix in (".md", ".html")]
+    return found
+
+
+def test_no_published_file_links_what_an_adopter_lacks(real_catalog: dict[str, dict[str, str]]) -> None:
+    """An adopter copies a component without the rest of this tree, so a relative
+    link that leaves it is dead there; a URL into this repo has to name a path that
+    is here, or it rots unseen."""
+    dead: list[str] = []
+    for home, path in _linking_files(real_catalog):
+        name = path.relative_to(REPO_ROOT).as_posix()
+        for match in LINK.finditer(path.read_text(encoding="utf-8")):
+            target = next(group for group in match.groups() if group)
+            url = REPO_URL.match(target)
+            if url:
+                exists = Path.is_file if url[1] == "blob" else Path.is_dir
+                if not exists(REPO_ROOT / url[2]):
+                    dead.append(f"{name}: no such path in this repo: {target}")
+            elif not re.match(r"[a-z][a-z0-9+.-]*:|[#/]", target):
+                resolved = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.partition("#")[0]))
+                if resolved != home and not resolved.startswith(f"{home}/"):
+                    dead.append(f"{name}: relative link leaves {home}: {target}")
+    assert not dead, "link by URL (…/blob/main/<file> or …/tree/main/<folder>) instead:\n" + "\n".join(dead)

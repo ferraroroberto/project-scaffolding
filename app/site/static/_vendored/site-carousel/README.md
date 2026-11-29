@@ -16,7 +16,7 @@ A row of whole cards that scrolls sideways with scroll snap: three from 1024 px,
 <script type="module" src="/_vendored/site-carousel/site-carousel.js"></script>
 ```
 
-The selectors also cover the reference site's `.gallery.slides` and `.gallery.reel`. Needs [`site-tokens`](../site-tokens/) and [`site-card`](../site-card/).
+The selectors also cover the reference site's `.gallery.slides` and `.gallery.reel`. Needs [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens) and [`site-card`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-card).
 
 ## Files
 
@@ -27,4 +27,4 @@ The selectors also cover the reference site's `.gallery.slides` and `.gallery.re
 
 ## How to vendor
 
-Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-carousel/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-carousel`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](../site-tokens/)). Load order and the whole set: [`../README.md`](../README.md).
+Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-carousel/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-carousel`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens)). Load order and the whole set: [`../README.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/site/static/_vendored/README.md).

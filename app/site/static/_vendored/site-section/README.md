@@ -20,7 +20,7 @@ A page is a stack of white `section.band`s, separated by space and one hand-draw
 </main>
 ```
 
-The build marks `media` and its role. Needs [`site-tokens`](../site-tokens/) and [`site-image`](../site-image/).
+The build marks `media` and its role. Needs [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens) and [`site-image`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-image).
 
 ## Files
 
@@ -30,4 +30,4 @@ The build marks `media` and its role. Needs [`site-tokens`](../site-tokens/) and
 
 ## How to vendor
 
-Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-section/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-section`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](../site-tokens/)). Load order and the whole set: [`../README.md`](../README.md).
+Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-section/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-section`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens)). Load order and the whole set: [`../README.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/site/static/_vendored/README.md).

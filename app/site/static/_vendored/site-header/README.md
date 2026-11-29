@@ -27,7 +27,7 @@ The brand on the left, the text nav on the right; under the nav breakpoint (1024
 <script type="module" src="/_vendored/site-header/site-header.js"></script>
 ```
 
-Needs [`site-tokens`](../site-tokens/) (`--header`, `--pen-marker`).
+Needs [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens) (`--header`, `--pen-marker`).
 
 ## Files
 
@@ -38,4 +38,4 @@ Needs [`site-tokens`](../site-tokens/) (`--header`, `--pen-marker`).
 
 ## How to vendor
 
-Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-header/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-header`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](../site-tokens/)). Load order and the whole set: [`../README.md`](../README.md).
+Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-header/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-header`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens)). Load order and the whole set: [`../README.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/site/static/_vendored/README.md).

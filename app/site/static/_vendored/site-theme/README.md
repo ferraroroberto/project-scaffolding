@@ -48,7 +48,7 @@ Its dark values, in its own stylesheet (loaded last), as `light-dark()` tokens:
 <script type="module" src="/_vendored/site-theme/site-theme.js"></script>
 ```
 
-Instead of the `theme-boot.js` request, paste its one code line inline as `<script>…</script>`; a test holds the two equal. Load `site-theme.css` after `site-tokens.css` and before the site's own stylesheet. Needs [`site-tokens`](../site-tokens/) (`--s2`, `--radius`, `--line`) and [`site-header`](../site-header/) (`.icon`, the header it sits in).
+Instead of the `theme-boot.js` request, paste its one code line inline as `<script>…</script>`; a test holds the two equal. Load `site-theme.css` after `site-tokens.css` and before the site's own stylesheet. Needs [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens) (`--s2`, `--radius`, `--line`) and [`site-header`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-header) (`.icon`, the header it sits in).
 
 The icons are static [Lucide](https://lucide.dev) SVGs (ISC licence, [`LICENSE-lucide.txt`](LICENSE-lucide.txt)); they use `currentColor`, so they follow the text colour in both themes.
 
@@ -63,4 +63,4 @@ The icons are static [Lucide](https://lucide.dev) SVGs (ISC licence, [`LICENSE-l
 
 ## How to vendor
 
-Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-theme/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-theme`, never by hand. Do not edit the files per site: the dark brand is token values in the site's own stylesheet. Load order and the whole set: [`../README.md`](../README.md).
+Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-theme/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-theme`, never by hand. Do not edit the files per site: the dark brand is token values in the site's own stylesheet. Load order and the whole set: [`../README.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/site/static/_vendored/README.md).

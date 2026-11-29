@@ -30,7 +30,7 @@ Optional attributes on the bar: `data-consent-cookie="name"` (letters, digits, `
 - **Reopen and withdraw:** any `[data-consent-open]` link reopens the bar and moves focus to it; one click on **Reject** then withdraws. Escape closes a reopened bar unchanged. Focus returns to the link.
 - **Page space:** while the bar shows, `--consent-h` carries its height and the page keeps that clearance at the bottom and for focused controls (WCAG 2.4.11).
 
-Cookie: `Path=/; SameSite=Lax`, `Secure` on https. Styled only from [`site-tokens`](../site-tokens/) values, so it follows the site's brand; it needs no other component.
+Cookie: `Path=/; SameSite=Lax`, `Secure` on https. Styled only from [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens) values, so it follows the site's brand; it needs no other component.
 
 ## Files
 
@@ -41,4 +41,4 @@ Cookie: `Path=/; SameSite=Lax`, `Secure` on https. Styled only from [`site-token
 
 ## How to vendor
 
-Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-consent/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-consent`, never by hand. Do not edit the files per site. Load order and the whole set: [`../README.md`](../README.md).
+Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-consent/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-consent`, never by hand. Do not edit the files per site. Load order and the whole set: [`../README.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/site/static/_vendored/README.md).

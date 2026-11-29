@@ -1,6 +1,6 @@
 # `range-tab` — the ghost segmented control
 
-> **Deprecated: use [`segmented`](../segmented/).** The fleet uses one shape for a choice among 2–5 peers, and that shape is `segmented` (`project-scaffolding#353`). `range-tab` is kept only until every adopter has migrated, then it is removed. Do not use it in a new control, and do not vendor it into a new app. Migration recipe: "Migrating to `segmented`" below.
+> **Deprecated: use [`segmented`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/segmented).** The fleet uses one shape for a choice among 2–5 peers, and that shape is `segmented` (`project-scaffolding#353`). `range-tab` is kept only until every adopter has migrated, then it is removed. Do not use it in a new control, and do not vendor it into a new app. Migration recipe: "Migrating to `segmented`" below.
 
 The fleet's canonical **range-tab**: a row of equal-width pills (Day/Week/Month, timer presets, …) — resting is the control fill (`--input-bg`: `card-off` in light, `border-muted` `#21262d` in dark, never a black well) + hairline border + muted text (`--ink` in dark, since muted is 4.08:1 on the dark fill), active is `accent-soft` fill + `accent-text` text + a solid `accent` border. One height everywhere (`--control-h`, 36px — a census found 34/32/24px across five call sites before this settled on one canonical height). At most five pills per row, each label on one line. The fleet design system has no range-tab entry yet, so this README is the contract. It draws on the spec's `control` height, the `accent-soft` active tint (shared with `nav-tab-active`) and "Touch targets".
 
@@ -77,7 +77,7 @@ The two controls hold the same thing (2–5 peers, one selected), so a migration
    ```
    Keep every `data-*` attribute and the `aria-label`.
 3. In your click handler, replace `btn.classList.toggle('active', …)` with `btn.setAttribute('aria-pressed', String(…))`, and any `.range-tab.active` selector with `.segmented-item[aria-pressed="true"]`.
-4. **Text size:** the [`text-size`](../text-size/) binder already sets `aria-pressed` on every `[data-textsize]` button, so swapping the markup is the whole change. Keep `data-textsize` and the `bindTextSize` call; there is no binder change.
+4. **Text size:** the [`text-size`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/text-size) binder already sets `aria-pressed` on every `[data-textsize]` button, so swapping the markup is the whole change. Keep `data-textsize` and the `bindTextSize` call; there is no binder change.
 5. A `disabled` pill stays `disabled`, but add a `title` saying why: `segmented` keeps the label colour and shows the cursor, where `range-tab` dimmed it.
 6. More than five options stays a `select-native`, as before.
 

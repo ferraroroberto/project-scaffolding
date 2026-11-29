@@ -24,7 +24,7 @@ The rules were first built and proven on the fleet's first web page and extracte
 | [`site-theme/`](site-theme/) | The light/dark switch: system default, saved choice applied before the first paint, Lucide sun and moon. Ships no dark colours; a site sets them as `light-dark()` tokens. |
 | [`site-consent/`](site-consent/) | The non-modal consent bar: Accept and Reject as equals, one cookie, a `consent:change` event; it knows nothing about what the choice gates. |
 
-The build-side Python is in `scripts/` (manifest keys `site_images`, `site_routes`, `site_serve`, `site_check`); [`docs/components.md`](../../../../docs/components.md) lists the whole set.
+The build-side Python is in `scripts/` (manifest keys `site_images`, `site_routes`, `site_serve`, `site_check`); [`docs/components.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/components.md) lists the whole set.
 
 ## Load order
 

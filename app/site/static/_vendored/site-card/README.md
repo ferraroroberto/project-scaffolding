@@ -15,7 +15,7 @@ A framed square picture with the words underneath on the paper, and no box aroun
 </div>
 ```
 
-Needs [`site-tokens`](../site-tokens/), [`site-image`](../site-image/) and [`site-button`](../site-button/).
+Needs [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens), [`site-image`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-image) and [`site-button`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-button).
 
 ## Files
 
@@ -25,4 +25,4 @@ Needs [`site-tokens`](../site-tokens/), [`site-image`](../site-image/) and [`sit
 
 ## How to vendor
 
-Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-card/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-card`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](../site-tokens/)). Load order and the whole set: [`../README.md`](../README.md).
+Copy this folder **verbatim** into the site's static source (for example `content/static/_vendored/site-card/`) and declare it in the site's `.fleet.toml` `[vendored]` table; re-vendor with `/propagate-vendored site-card`, never by hand. Do not edit the files per site: the brand is token values in the site's own stylesheet (see [`site-tokens`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/site/static/_vendored/site-tokens)). Load order and the whole set: [`../README.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/site/static/_vendored/README.md).
