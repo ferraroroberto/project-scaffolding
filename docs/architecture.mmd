@@ -39,7 +39,7 @@ flowchart TB
   INPLACE -->|uses| MIGRATE
   REPLACEAPP -->|loads by path| INPLACE
   MIGRATE -->|loads| DECLARATION
-  TRAYTMPL -.->|calls by path, not vendored (#153)| FLEETCFGTRAY["fleet-config: tray/tray_lifecycle.ps1\nONE shared machine-local copy\n(external repo, ~/.claude/tray junction)"]
+  TRAYTMPL -.->|calls by path, not vendored (#153)| FLEETCFGTRAY["fleet-config: scripts/tray/tray_lifecycle.ps1\nONE shared machine-local copy\n(external repo, ~/.claude/tray junction)"]
 
   subgraph srcdir["src/ — non-UI Python (reusable from CLI + tests)"]
     CONFIG["config.py\npaths + env-driven settings"]
