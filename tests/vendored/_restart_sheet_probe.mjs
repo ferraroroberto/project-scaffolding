@@ -202,6 +202,66 @@ async function updateScenario({ update = true, check, pull = null, restart = fal
   return shown;
 }
 
+// One sheet living across several restarts against a server whose checkout
+// moves. `reportsHead` false is a server whose restart record names no commit.
+// Each step: `{ pull: sha }`, `{ move: sha }` (the checkout moves outside the
+// sheet), `{ check: state }` or `{ restart: servedSha }`.
+async function lifeScenario(steps, { reportsHead = true, headUnreadable = false } = {}) {
+  readout = element('p');
+  body.children = [];
+  let clock = 0;
+  let head = 'aaa1111';
+  let minute = 0;
+  let live = { ...before };
+  let last = null;
+  let pending = null;
+  let checkState = 'behind';
+  await initRestartSheet({
+    readout,
+    fetchJson: async (url) => (url === '/api/restart' ? { targets: app, last, update: true } : live),
+    postJson: async (url) => {
+      if (url === '/api/restart/check') return { status: 200, body: { state: checkState, branch: 'main', behind: 1 } };
+      if (url === '/api/restart/pull') {
+        head = pending;
+        return { status: 200, body: { state: 'pulled', sha: head, pulled: 1 } };
+      }
+      minute += 1;
+      live = { git_sha: pending, built_at: '2026-11-21T10:0' + minute + ':00' };
+      last = { id: 'r1', state: 'ok', exit_code: 0 };
+      if (reportsHead) last.head = headUnreadable ? null : head;
+      return accepted;
+    },
+    sleep: async (ms) => { clock += ms; }, now: () => clock, reload: () => {},
+  });
+  const card = body.children[0].children[0];
+  const block = card.children.find((c) => c.className === 'restart-sheet-update');
+  const [checkBtn, status, , pullBtn] = block.children;
+  const confirm = card.children[card.children.length - 1].children[0];
+  const note = card.children.find((c) => c.className === 'restart-sheet-note');
+  const restarts = [];
+  for (const step of steps) {
+    await readout.listeners.click();
+    if (step.pull) {
+      checkState = 'behind';
+      await checkBtn.listeners.click();
+      pending = step.pull;
+      await pullBtn.listeners.click();
+    } else if (step.move) {
+      head = step.move;
+    } else if (step.check) {
+      checkState = step.check;
+      await checkBtn.listeners.click();
+    } else {
+      const opened = status.textContent;
+      pending = step.restart;
+      confirm.listeners.click();
+      await settle();
+      restarts.push({ opened, note: note.textContent, tone: note.dataset.tone || null });
+    }
+  }
+  return restarts;
+}
+
 const result = {
   constants: { timeout: RESTART_TIMEOUT_MS, poll: POLL_INTERVAL_MS },
   outcomes,
@@ -263,6 +323,19 @@ const result = {
     behind_one: updateText({ state: 'behind', branch: 'main', behind: 1 }),
   },
   update_check_unreachable: await updateScenario({ check: { status: 500, body: null } }),
+  moved_then_checked: await lifeScenario([
+    { pull: 'bbb2222' }, { restart: 'bbb2222' }, { move: 'ccc3333' }, { check: 'up-to-date' }, { restart: 'ccc3333' },
+  ]),
+  moved_after_pull_unchecked: await lifeScenario([{ pull: 'bbb2222' }, { move: 'ccc3333' }, { restart: 'ccc3333' }]),
+  older_than_checkout: await lifeScenario([{ move: 'ccc3333' }, { restart: 'bbb2222' }]),
+  head_unreadable: await lifeScenario([{ restart: 'aaa1111' }], { headUnreadable: true }),
+  no_head_moved_then_checked: await lifeScenario([
+    { pull: 'bbb2222' }, { restart: 'bbb2222' }, { move: 'ccc3333' }, { check: 'up-to-date' }, { restart: 'ccc3333' },
+  ], { reportsHead: false }),
+  no_head_after_a_matched_restart: await lifeScenario(
+    [{ pull: 'bbb2222' }, { restart: 'bbb2222' }, { move: 'ccc3333' }, { restart: 'ccc3333' }], { reportsHead: false }),
+  no_head_unknown_check_keeps_the_pull: await lifeScenario(
+    [{ pull: 'bbb2222' }, { check: 'unknown' }, { restart: 'aaa1111' }], { reportsHead: false }),
   sha_matches: [shaMatches('bbb2222', 'bbb2222'), shaMatches('bbb22224', 'bbb2222'), shaMatches('aaa1111', 'bbb2222'), shaMatches('', 'b')],
 };
 

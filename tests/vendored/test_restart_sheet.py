@@ -163,6 +163,38 @@ def test_a_restart_that_comes_back_on_another_sha_says_so(probe: dict[str, Any])
         "Restarted, but the app serves aaa1111, not the pulled bbb2222.", "warning")
 
 
+@pytest.mark.parametrize(("case", "served"), [
+    ("moved_then_checked", "ccc3333"),
+    ("moved_after_pull_unchecked", "ccc3333"),
+    ("no_head_moved_then_checked", "ccc3333"),
+    ("no_head_after_a_matched_restart", "ccc3333"),
+])
+def test_an_earlier_pull_never_flags_a_newer_build(probe: dict[str, Any], case: str, served: str) -> None:
+    last = probe[case][-1]
+    assert last["note"].startswith(f"Restarted · Build: {served} ")
+    assert last["tone"] is None
+
+
+@pytest.mark.parametrize("case", ["moved_then_checked", "no_head_moved_then_checked"])
+def test_a_check_drops_the_pulled_hint(probe: dict[str, Any], case: str) -> None:
+    assert probe[case][-1]["opened"] == "Check whether the remote has a newer version."
+
+
+@pytest.mark.parametrize(("case", "note"), [
+    ("older_than_checkout", "Restarted, but the app serves bbb2222, not the checkout's ccc3333."),
+    ("no_head_unknown_check_keeps_the_pull", "Restarted, but the app serves aaa1111, not the pulled bbb2222."),
+])
+def test_a_build_older_than_the_checkout_still_warns(probe: dict[str, Any], case: str, note: str) -> None:
+    last = probe[case][-1]
+    assert (last["note"], last["tone"]) == (note, "warning")
+
+
+def test_an_unreadable_checkout_commit_is_not_confirmed(probe: dict[str, Any]) -> None:
+    last = probe["head_unreadable"][-1]
+    assert last["note"].startswith("Restarted, but the build is not confirmed: the checkout's commit could not be read.")
+    assert last["tone"] == "warning"
+
+
 def test_a_refused_pull_says_why(probe: dict[str, Any]) -> None:
     run = probe["update_pull_refused"]
     assert run["pulled"].startswith("Pull refused: the pull would delete live files")

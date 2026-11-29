@@ -9,7 +9,9 @@ TestClient; nothing here touches this repo's own checkout.
 from __future__ import annotations
 
 import subprocess
+import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from src import self_restart
 from src.no_window import NO_WINDOW
-from src.self_restart import RestartStore, RestartTarget, inspect_update, pull_update, restart_router
+from src.self_restart import RestartStore, RestartTarget, inspect_update, pull_update, restart_router, run_spec
 
 ORIGIN = {"origin": "http://testserver"}
 APP_TARGET = RestartTarget("app", "Restart app", self_restart.TRAY_RESTART)
@@ -243,3 +245,22 @@ def test_update_off_mounts_no_update_routes(pair: tuple[Path, Path], tmp_path: P
     client = _client(checkout, tmp_path / "status", update=False)
     assert client.get("/api/restart").json()["update"] is False
     assert client.post("/api/restart/check", headers=ORIGIN).status_code in (404, 405)
+
+
+@pytest.mark.parametrize("is_repo", [True, False])
+def test_the_run_record_names_the_checkouts_commit(pair: tuple[Path, Path], tmp_path: Path, is_repo: bool) -> None:
+    root = pair[0] if is_repo else tmp_path
+    status_dir = tmp_path / "status"
+    store = RestartStore(status_dir)
+    store.write({"id": "r1", "target": "app", "state": "running", "started_ts": time.time(), "timeout_s": 30})
+    # The recipe commits, so the record must name the commit as the recipe ended.
+    recipe = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+              "-c", "commit.gpgsign=false", "-c", f"core.hooksPath={_NO_HOOKS}",
+              "commit", "-q", "--allow-empty", "-m", "moved"] if is_repo else [sys.executable, "-c", "pass"]
+    store.write_spec({"id": "r1", "target": "app", "command": recipe, "root": str(root),
+                      "timeout_s": 30, "delay_s": 0})
+    assert run_spec(store.spec_path) == "ok"
+    last = _client(root, status_dir).get("/api/restart").json()["last"]
+    # Not a checkout: the commit is unknown, said as null rather than left out.
+    assert last["head"] == (_git(root, "rev-parse", "--short", "HEAD") if is_repo else None)
+
