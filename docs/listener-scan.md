@@ -48,7 +48,7 @@ Run without root, a machine-wide scan is therefore often `partial` (a system ser
 
 Coverage is judged per port: when two users each listen on one port at different addresses and only one is visible, the scan lists the visible one.
 
-Every spawn passes the no-window flag. The macOS and Linux paths are pinned by fake command output in `tests/test_ports_scan.py`; the Linux one has no live host in the gate.
+Every spawn passes the no-window flag. The macOS and Linux paths are pinned by fake command output in `tests/vendored/test_ports_scan.py`; the Linux one has no live host in the gate.
 
 ## Adopting
 
