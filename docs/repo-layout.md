@@ -142,7 +142,7 @@ A Streamlit app with Python pipelines.
 
 | Contract | |
 |---|---|
-| Root folders | required `app`, `src`, `tests`; also `scripts`, `data`, `brand`, `config` |
+| Root folders | required `app`, `src`, `tests`; also `scripts`, `data`, `brand`, `assets`, `config` |
 | Root files | the common set, plus `launch_app.bat`, `launch_app.sh`, `launch_server.bat`, `launch_server.sh`, `*.example.*`, `*.json.example`, `tray.bat.template` |
 | Folder types | the common set, plus `app/` `code`, `app/styles/` `css` |
 | Homes | `app/*.py`, `app/views/`, `app/styles/`, `app/.streamlit/` |
@@ -157,6 +157,8 @@ src/                        no streamlit import (ruff TID251)
   <domain>/                 once src/ passes 40 modules
   pipelines/<job>.py        one run() per job
 scripts/
+assets/                     files the app reads or ships
+  prompts/                  LLM prompt files
 tests/                      test_<module>.py, mirrors src/
   e2e/                      Playwright, if any
 docs/layout.md
@@ -167,8 +169,9 @@ Where new code goes:
 - New page: `app/views/<name>.py` exposing `render()`, registered in `app/app.py`. Never `tab_<name>.py`, `<name>_tab.py` or a `main()` entry point. The folder is `views/`, not `pages/`, because Streamlit auto-discovers `pages/`. The rest of the view rules are in [Streamlit conventions](streamlit-conventions.md).
 - New logic: `src/`. A view that grows past 100 lines of logic hands that logic to `src/`.
 - New batch job: `src/pipelines/<job>.py` exposing `run()`, callable from a view, the CLI and tests.
+- A tracked LLM prompt file: `assets/prompts/`, never a root `prompts/`.
 
-Allowed extra roots: `data/`, `brand/`, `config/`.
+Allowed extra roots: `data/`, `brand/`, `assets/`, `config/`.
 
 ## pipeline-cli
 

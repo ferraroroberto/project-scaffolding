@@ -120,7 +120,7 @@ SHAPES = {
         (("app", "code"), ("app/webapp", "web")),
     ),
     "streamlit": Shape(
-        ("app", "src", "tests"), ("scripts", "data", "brand", "config"), DEFAULT_LAYERS,
+        ("app", "src", "tests"), ("scripts", "data", "brand", "assets", "config"), DEFAULT_LAYERS,
         ("app/*.py", "app/views/", "app/styles/", "app/.streamlit/"), (),
         ("launch_app.bat", "launch_app.sh", "launch_server.bat", "launch_server.sh", "*.example.*", "*.json.example",
          "tray.bat.template"),

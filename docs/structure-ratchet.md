@@ -58,7 +58,7 @@ The presets and every layout check live in the sibling `scripts/structure_layout
 | `shape` | Required root folders | Also allowed | `layers` default |
 |---|---|---|---|
 | `webapp-tray` | `app`, `src`, `tests`, `docs` | `scripts`, `data`, `brand`, `assets`, `config`, `webapp` | `[["src", "app"]]` |
-| `streamlit` | `app`, `src`, `tests` | `scripts`, `data`, `brand`, `config` | `[["src", "app"]]` |
+| `streamlit` | `app`, `src`, `tests` | `scripts`, `data`, `brand`, `assets`, `config` | `[["src", "app"]]` |
 | `pipeline-cli` | `tests` | `src`, `common`, `tools`, `scripts`, `config`, `data` | none |
 | `skills-governance` | `skills`, `tests` | `hooks`, `scripts`, `architecture` | none |
 | `node` | `src` | `test`, `scripts`, `patches` | none |

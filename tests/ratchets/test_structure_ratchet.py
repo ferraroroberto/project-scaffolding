@@ -581,7 +581,7 @@ def test_main_rejects_allow_additions_without_update(capsys: pytest.CaptureFixtu
 #: change to a preset in the script is a deliberate edit in two places (and the doc table).
 EXPECTED_SHAPES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "webapp-tray": (("app", "src", "tests", "docs"), ("scripts", "data", "brand", "assets", "config", "webapp")),
-    "streamlit": (("app", "src", "tests"), ("scripts", "data", "brand", "config")),
+    "streamlit": (("app", "src", "tests"), ("scripts", "data", "brand", "assets", "config")),
     "pipeline-cli": (("tests",), ("src", "common", "tools", "scripts", "config", "data")),
     "skills-governance": (("skills", "tests"), ("hooks", "scripts", "architecture")),
     "node": (("src",), ("test", "scripts", "patches")),
@@ -685,6 +685,18 @@ def test_a_tool_folder_at_the_root_of_a_pipeline_cli_still_needs_a_declaration(
     capsys.readouterr()
     assert run_mode(tmp_path) == sr.EXIT_RISE
     assert "shape pipeline-cli: scan/ is not a folder this shape lists" in capsys.readouterr().out
+
+
+def test_assets_is_a_root_of_streamlit_not_pipeline_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    app, tool = tmp_path / "app-repo", tmp_path / "tool-repo"
+    app.mkdir()
+    tool.mkdir()
+    shape_repo(app, "streamlit", (*EXPECTED_SHAPES["streamlit"][0], "assets/prompts"))
+    assert_layout_passes(app, "streamlit", capsys)
+    shape_repo(tool, "pipeline-cli", ("tests", "assets/prompts"))
+    capsys.readouterr()
+    assert run_mode(tool) == sr.EXIT_RISE
+    assert "shape pipeline-cli: assets/ is not a folder this shape lists" in capsys.readouterr().out
 
 
 def test_extra_roots_never_waive_a_required_folder(tmp_path: Path) -> None:
