@@ -51,7 +51,9 @@ POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 # yet. This is deliberately NOT a worktree path -- a worktree only carries the
 # file while a PR is in flight, so pinning to one would break the moment that
 # branch is deleted.
-_FLEET_CONFIG_PRIMARY_CHECKOUT = ROOT.parent / "fleet-config" / "tray" / "tray_lifecycle.ps1"
+_FLEET_CONFIG_PRIMARY_CHECKOUT = (
+    ROOT.parent / "fleet-config" / "scripts" / "tray" / "tray_lifecycle.ps1"
+)
 
 
 def resolve_tray_lifecycle_path() -> Path:
@@ -65,8 +67,8 @@ def resolve_tray_lifecycle_path() -> Path:
     2. The shared, junctioned path every real `tray.bat` calls
        (`%USERPROFILE%/.claude/tray/tray_lifecycle.ps1`) -- present once
        fleet-config#340 has merged AND its `install.ps1` has been run.
-    3. fleet-config's primary checkout, pre-`install.ps1` -- so this suite
-       stays green in the activation window between "fleet-config#340
+    3. fleet-config's primary checkout (`scripts/tray/tray_lifecycle.ps1`),
+       pre-`install.ps1` -- so this suite stays green in the activation window between "fleet-config#340
        merged" and "install.ps1 run on this box" (project-scaffolding#153).
 
     Raises FileNotFoundError with a message naming fleet-config's
