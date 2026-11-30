@@ -20,6 +20,7 @@ else:
 - Anything else is a `ScanUnknown`. It is not a list, and testing its truth raises `TypeError`, so `if not result:` cannot read it as "the port is free". Test `isinstance` first.
 - Every `ScanUnknown` is logged once, at info level, with its scope, reason and detail.
 - When a row cannot be read, the detail shows the first such row's shape, with digits and letters masked, so the layout is diagnosable and no address reaches a log.
+- When a command exits 0 without printing a listing, the detail gives its exit code, its line count, the first line's shape and the first line of its stderr.
 - A caller carries the unknown through: it reports the port as unknown, and never as free, stopped or healthy.
 
 | `Reason` | When |
