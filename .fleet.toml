@@ -1033,6 +1033,9 @@ no_window       = { src = "src/no_window.py" }
 ps_script       = { src = "src/ps_script.py" }
 runtime_data    = { src = "src/runtime_data.py" }
 fleet_root      = { src = "src/fleet_root.py" }
+# One shared Google OAuth client, one token per app: consent, Gmail and Calendar clients, guarded delete, status
+# (docs/google-oauth.md). It finds the client through fleet_root; the Google libraries are the adopter's to install.
+google_oauth    = { src = "src/google_oauth", requires = ["fleet_root"] }
 notify          = { src = "src/notify" }
 doc_capture     = { src = "src/doc_capture" }
 build_info      = { src = "src/build_info.py" }

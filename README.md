@@ -40,8 +40,8 @@ Clone this directory, rename it, and start building.
 - `src/compression.py` — vendor-verbatim stream-safe gzip middleware (manifest key `compression`). See [`docs/webapp-pwa-conventions.md`](docs/webapp-pwa-conventions.md).
 - `src/shell_etag.py` — vendor-verbatim shell revalidation (manifest key `shell_etag`): `shell_response(request, stamped_html)` answers a matching `If-None-Match` with a bodiless `304`, under a weak `ETag` over the stamped HTML. See [`docs/webapp-pwa-conventions.md`](docs/webapp-pwa-conventions.md).
 - `src/login_lockout.py` — vendor-verbatim per-client login lock-out: `429` + `Retry-After` after repeated wrong passwords, one owner alert per guessing streak (manifest key `login_lockout`). See the sign-in sheet's [README](app/webapp/static/_vendored/sign-in/README.md) ("Server side").
-- `src/password.py` — vendor-verbatim app sign-in password (manifest key `password`): one salted PBKDF2 hash in the git-ignored `config/app_password.json`, `check_password()` for the login route (the app's old value still works until the setter runs), and `python -m src.password set` to set it. See the sign-in sheet's [README](app/webapp/static/_vendored/sign-in/README.md) ("The password").
-- `src/subject_text.py` — vendor-verbatim reply/forward subject-prefix helper (manifest key `subject_text`): `clean_subject()` and `RE_REPLY_PREFIX` strip `Re:`/`Rv:`/`Fw:`/`Fwd:` chains (ASCII or full-width colon, any case) and leave "Recibo", "Revisión" and "Report" intact because the colon is required.
+- `src/password.py` — vendor-verbatim app sign-in password (manifest key `password`): one salted hash, its check and `python -m src.password set`. See the sign-in sheet's [README](app/webapp/static/_vendored/sign-in/README.md) ("The password").
+- `src/subject_text.py` — vendor-verbatim reply/forward subject-prefix stripper (manifest key `subject_text`, colon required).
 - `src/no_window.py` — vendor-verbatim `CREATE_NO_WINDOW` subprocess-flag definitions, `NO_WINDOW` and `NEW_GROUP_NO_WINDOW` for a `CTRL_BREAK_EVENT` child (manifest key `no_window`); a vendor-verbatim file keeps its own local flag. See `CLAUDE.md` ("Windows console-subprocess suppression").
 - `src/runtime_data.py` — vendor-verbatim runtime-data location resolver (manifest key `runtime_data`), so always-on SQLite writes land on a fast local drive. See `CLAUDE.md` ("Runtime data lives on a fast drive").
 - `src/fleet_root.py` — vendor-verbatim fleet-root resolver (manifest key `fleet_root`): `fleet_root()` from `FLEET_ROOT`, a machine-local config, or the checkout's parent, never a drive letter. See [`docs/conventions-ratchet.md`](docs/conventions-ratchet.md) (`no-drive-path`).
@@ -49,6 +49,7 @@ Clone this directory, rename it, and start building.
 - `src/build_info.py` — vendor-verbatim process build-identity capture (manifest key `build_info`). See `CLAUDE.md` ("Restart/deploy coverage — merged is not shipped").
 - `src/restart_check.py` — vendor-verbatim shell-neutral tray restart (key `restart_check`): fails unless a new process serves `HEAD`.
 - `src/self_restart.py` — vendor-verbatim server half of the page-foot restart (manifest key `self_restart`): `GET`/`POST /api/restart` behind the app's own auth, runs only targets declared in code, through a runner detached from the tray's process tree, and records each ending. See the page-foot [README](app/webapp/static/_vendored/page-foot/README.md) ("Restart from the readout").
+- `src/google_oauth/` — vendor-verbatim Google access (manifest key `google_oauth`): one shared OAuth client, one token per app. See [`docs/google-oauth.md`](docs/google-oauth.md).
 - `src/doc_capture/` — vendor-verbatim doc-capture screenshot engine + README "tour" regen. See [`src/doc_capture/README.md`](src/doc_capture/README.md).
 - `brand/` + `scripts/tools/brand_gen.py` — the fleet icon/brand generator (favicon, PWA icons, tray `.ico`, Stream Deck button). See [`docs/brand-icons.md`](docs/brand-icons.md).
 - `CLAUDE.md` so AI coding agents can extend the project safely; `AGENTS.md` is a one-line pointer to it for non-Claude tools.
@@ -158,6 +159,7 @@ src/
   self_restart.py           vendor-verbatim page-foot restart
   notify/                   vendor-verbatim Telegram notifier (send_text + factory/config)
   doc_capture/              vendor-verbatim doc-capture screenshot engine + README tour regen
+  google_oauth/             vendor-verbatim Google OAuth, Gmail and Calendar
   pipelines/                one run() per file
 brand/                      curated, vendor-verbatim Lucide SVG masters + catalog.json (fleet icon identity)
 scripts/
