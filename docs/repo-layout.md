@@ -78,12 +78,12 @@ A FastAPI + static PWA app owned by a Windows tray.
 | Contract | |
 |---|---|
 | Root folders | required `app`, `src`, `tests`, `docs`; also `scripts`, `data`, `brand`, `assets`, `config`, `webapp` |
-| Root files | the common set, plus `tray.bat`, `webapp.bat`, `launcher.py`, `setup.bat`, `webapp_tunnel_named.bat`, `start.bat`, `launch_app.bat`, `*.example.*`, `*.sample.*` |
+| Root files | the common set, plus `tray.bat`, `setup.bat`, `*.example.*`, `*.sample.*` |
 | Folder types | the common set, plus `app/` `code`, `app/webapp/` `web` |
 | Homes | `app/*.py`, `app/cli/`, `app/tray/`, `app/webapp/*.py`, `app/webapp/routers/`, `app/webapp/static/`, `src/`, and a surface package `app/webapp/<package>/` |
 
 ```
-launcher.py  tray.bat  webapp.bat  setup.bat
+tray.bat  setup.bat
 app/
   cli/                      argparse dispatcher only
   tray/                     tray.py + vendored single_instance.py, watchdog.py
@@ -103,7 +103,7 @@ app/
 src/
   <domain>/                 one subpackage per domain
   config.py  no_window.py  build_info.py
-scripts/                    ops CLIs, never imported by app/
+scripts/                    launcher.py, webapp.bat and other launchers; ops CLIs, never imported by app/
 assets/                     static files the app reads or ships: logos, icons, fixtures
 config/                     tracked config files and samples, never secrets
 tests/
@@ -121,6 +121,7 @@ Where new code goes:
 - New logic module: a `src/<domain>/` package. Flat `src/` is fine until it reaches 40 modules.
 - New second HTTP surface (a separately bound listener, for example a public player tunnelled on its own port): `app/webapp/<package>/` with its own `server.py`, static files and entry point. It mounts nothing from the main app and the main app mounts nothing from it, so the package boundary is the isolation boundary. Any other new folder under `app/webapp/` is still misplaced.
 - New ops script: `scripts/`. A helper the app imports belongs in `src/`.
+- New launcher: `scripts/`, never the root, which holds only `tray.bat` and `setup.bat`. The repo root is then the script's parent folder: a Python launcher takes `Path(__file__).resolve().parent.parent` and puts it on `sys.path`; a batch file takes `for %%I in ("%~dp0..") do set "SCRIPT_DIR=%%~fI\"`. `tray.bat` starts a launcher file as `scripts\launcher.py tray`.
 
 Homes (the [second-level placement](#second-level-placement) contract); a file anywhere else under `app/` fails, for example a new templates folder or a helpers module:
 
