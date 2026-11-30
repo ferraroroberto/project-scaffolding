@@ -19,6 +19,7 @@ else:
 - A `list` means the whole answer was read. An empty list means nothing listens.
 - Anything else is a `ScanUnknown`. It is not a list, and testing its truth raises `TypeError`, so `if not result:` cannot read it as "the port is free". Test `isinstance` first.
 - Every `ScanUnknown` is logged once, at info level, with its scope, reason and detail.
+- When a row cannot be read, the detail shows the first such row's shape, with digits and letters masked, so the layout is diagnosable and no address reaches a log.
 - A caller carries the unknown through: it reports the port as unknown, and never as free, stopped or healthy.
 
 | `Reason` | When |
@@ -43,6 +44,8 @@ On macOS and Linux no single command is both complete and named. The socket tabl
 - No listener in the table (for the asked port, or at all): an empty list, and `lsof` is not run.
 - Every listening port in the table has an owner from `lsof`: a list.
 - Any listening port has no owner: `partial`.
+
+A socket that `netstat`, `ss` or `lsof` prints with `*` for its port has no port, so it listens on none and is skipped. Any other row that cannot be read still makes the scan unknown.
 
 Run without root, a machine-wide scan is therefore often `partial` (a system service holds a port), while `scan_listeners(port=...)` still answers for the app's own ports. Pass the port whenever one port is the question.
 
