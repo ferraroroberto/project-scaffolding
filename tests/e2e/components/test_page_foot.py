@@ -123,6 +123,7 @@ def test_restart_readout_hit_area(
         for engine, device in (("webkit", "iPhone 14"), ("chromium", "Desktop Chrome")):
             browser = getattr(playwright, engine).launch()
             try:
+                # browser-per-iteration-exempt: two passes, one per engine; a context cannot span browsers
                 context = browser.new_context(**playwright.devices[device])
                 page = context.new_page()
                 for textsize in _TEXT_SIZES:
