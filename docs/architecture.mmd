@@ -50,6 +50,7 @@ flowchart TB
     PIPELINES["pipelines/\nexample_pipeline.py\none run() per file, returns summary dict"]
     NOTIFY["notify/\nbase.py, factory.py, config.py, telegram.py\nvendor-verbatim Telegram notifier"]
     DOCCAP["doc_capture/\nengine.py + adapters.py (streamlit | url)\n+ launch.py + __main__.py (CLI)\nvendor-verbatim doc-capture screenshot engine\n(manifest-driven, fail-safe-masked,\ninput-hash-idempotent + README tour regen)"]
+    GOOGLEOAUTH["google_oauth/\nconsent + credentials + Gmail/Calendar clients + status\nvendor-verbatim; one shared client file outside every repo\n(found through fleet_root), one token per app,\ndelete only marked events, backup first"]
     POOLEDHTTP["pooled_http.py (#192)\nbuild_session() / pooled_request()\nvendor-verbatim pooled requests.Session\n+ single-retry-on-ConnectionError"]
     PORTSSCAN["ports_scan.py
 scan_listeners(port): a list only when the whole
@@ -382,6 +383,7 @@ scripts/tools/routing_audit.py: nightly audit of what per-change e2e routing ski
   SHOT --> PLAYWRIGHT
   LAYOUT -->|pinned capture via| SHOT
   LAYOUT -->|effective-rect rule from| GEOM
+  GOOGLEOAUTH --> FLEETROOT
   DOCCAP -.->|capture time only| PLAYWRIGHT
   VERIFY --> RUFFMYPY
   BRANDGEN --> RESVG
