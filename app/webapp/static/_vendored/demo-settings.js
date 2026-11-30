@@ -3,6 +3,7 @@
 // enough that its body scrolls between the pinned title and Done. Loaded as a
 // module before the gallery's own script, so it is wired before demo-ready.
 import { bindFullscreen } from './fullscreen/fullscreen.js';
+import './demo-google.js';
 
 const page = document.getElementById('demoSettingsPage');
 const sheet = document.getElementById('demoSettingsSheet');
