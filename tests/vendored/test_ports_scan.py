@@ -140,6 +140,23 @@ def test_an_unreadable_row_is_named_by_its_masked_shape(
     assert result.detail.endswith(f"first unreadable: {shape}"), result.detail
 
 
+@pytest.mark.parametrize(
+    ("reply", "account"),
+    [
+        ((0, "", ""), "exit 0, 0 line(s), stderr: none"),
+        ((0, "", "netstat: a warning\nsecond\n"), "exit 0, 0 line(s), stderr: netstat: a warning"),
+        ((0, "Other 10.1.2.3\nrow\n", ""), "exit 0, 2 line(s), first: aaaaa 99.9.9.9, stderr: none"),
+    ],
+)
+@pytest.mark.parametrize("platform", ["darwin", "win32"])
+def test_an_answer_with_no_listing_says_what_the_command_gave(
+    platform: str, reply: tuple[int, str, str], account: str
+) -> None:
+    result = scan_listeners(runner=_fake({"netstat": reply}), platform=platform)
+    assert isinstance(result, ScanUnknown) and result.reason is Reason.UNPARSEABLE
+    assert result.detail == f"netstat printed no socket listing ({account})"
+
+
 @pytest.mark.parametrize(("platform", "table", "text"), [("darwin", "netstat", MAC_TABLE), ("linux", "ss", LINUX_TABLE)])
 def test_posix_nothing_listening_is_an_empty_list(platform: str, table: str, text: str) -> None:
     calls: list[str] = []
