@@ -115,8 +115,7 @@ SHAPES = {
         ("app", "src", "tests", "docs"), ("scripts", "data", "brand", "assets", "config", "webapp"), DEFAULT_LAYERS,
         ("app/*.py", "app/cli/", "app/tray/", "app/webapp/*.py", "app/webapp/routers/", "app/webapp/static/", "src/"),
         ("app/webapp",),
-        ("tray.bat", "webapp.bat", "launcher.py", "setup.bat", "webapp_tunnel_named.bat", "start.bat", "launch_app.bat",
-         "*.example.*", "*.sample.*"),
+        ("tray.bat", "setup.bat", "*.example.*", "*.sample.*"),
         (("app", "code"), ("app/webapp", "web")),
     ),
     "streamlit": Shape(

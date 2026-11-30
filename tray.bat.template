@@ -97,7 +97,7 @@ REM  inherits it, and so does every session and app it spawns -- where APP_NAME
 REM  is another project's own config key.
 set "TRAY_APP_NAME=__APP_NAME__"
 REM === ADAPT (2/4): the args python is started with to launch the tray,
-REM     e.g. "launcher.py tray"  or  "-m tray" ===
+REM     e.g. "scripts\launcher.py tray"  or  "-m tray" ===
 set "TRAY_LAUNCH=__TRAY_LAUNCH__"
 
 set "WANT_RESTART="

@@ -35,7 +35,7 @@ So a correct restart cleans up by **port ownership**, not by process parentage. 
 
 `tray.bat --restart` = **(1) reclaim each owned service port by PID** (orphan-proof) → **(2) start**. Plus, belt-and-braces, keep the existing tray-PID-subtree kill for non-port children like cloudflared.
 
-1. **Detect the running tray** by CIM on command line + this repo's `.venv` path (idempotency guard for the no-arg start). Match the tray's own invocation (`launcher.py tray` or equivalent), never a bound port — single-instance is the tray's named mutex's job, not the detection's.
+1. **Detect the running tray** by CIM on command line + this repo's `.venv` path (idempotency guard for the no-arg start). Match the tray's own invocation (`scripts\launcher.py tray` or equivalent), never a bound port — single-instance is the tray's named mutex's job, not the detection's.
 2. **On `--restart`, kill the tray subtree by PID** (`taskkill /T /F /PID <tray>`), so cloudflared and any non-port children go down with it.
 3. **Then reclaim each owned service port.** For each fixed port the app owns, find the listener's `OwningProcess`, and kill it **only if its CommandLine is under this repo's `.venv`**. This catches an orphan that the subtree kill missed.
 4. **Wait briefly** for Windows to release the ports, then start.
@@ -124,7 +124,7 @@ Shelling once to the helper removes cmd output parsing from the lifecycle entire
 Adapt per repo:
 
 - **Ports** — replace `8445,8446` with the ports *this tray owns*. One app → `8444`. Another → `8443` (plus `:8091` only if the tray owns it; **not** `:8090`, which is mutex-shared with the local-LLM hub).
-- **Tray match** — replace `launcher\.py\s+tray` with this project's tray entry invocation.
+- **Tray match** — replace `launcher\.py\s+tray` with this project's tray entry invocation. Leave the path off the pattern: it then matches `scripts\launcher.py tray`, and still finds a tray started before the launcher moved, so the next `--restart` stops it instead of adopting its old build.
 - **App name** — set `TRAY_APP_NAME`, never a bare `APP_NAME`. `setlocal` hides a variable from the calling console but not from child processes, so the whole tray → service chain inherits every tray-local name, and so does every session or app that service spawns — where `APP_NAME` is another project's own config key. The template also clears an inherited `APP_NAME` right after `setlocal`, because the usual restart route is an agent in a session that already carries the old leaked value.
 - Everything else (the `.venv` paths, the CommandLine-scoped reclaim, the release delay) stays as-is.
 

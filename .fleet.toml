@@ -518,6 +518,8 @@ allow_refs = [
     "docs/ux-surfaces.yaml",
     "docs/install.md",
     "scripts/setup_after.bat",
+    "scripts/launcher.py",
+    "scripts/webapp.bat",
 ]
 
 # ---------------------------------------------------------------------------

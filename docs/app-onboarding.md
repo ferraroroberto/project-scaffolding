@@ -44,7 +44,7 @@ Set this app's identity before anything else: update `.fleet.toml` (its architec
 
 The signal that the new code is actually live is a product-specific render (e.g. the card grid populating), **not** a `/healthz` 200 — a stale process answers health checks fine. Pick that signal per app and write it into the app's own `CLAUDE.md` `## This repository`.
 
-**One launch module, from the first boot — HTTP/2 over the TLS cert.** Copy this scaffold's `app/webapp/serve.py` byte-for-byte (manifest key `webapp_serve`) and make it the only way the app is started: the tray's `manager.py` command, `webapp.bat`, a CLI command and the e2e autoboot all run `python -m app.webapp.serve`, never `-m uvicorn` and never `uvicorn.run()`. Over HTTP/1.1 a browser opens at most six connections to a host, so a phone's cold boot of ~130 static modules queues behind them; hypercorn negotiates `h2` by ALPN over the same certificate and multiplexes them on one connection, which took the perf-review phone cold load from about 2.3 s to about 1.0 s with the same build.
+**One launch module, from the first boot — HTTP/2 over the TLS cert.** Copy this scaffold's `app/webapp/serve.py` byte-for-byte (manifest key `webapp_serve`) and make it the only way the app is started: the tray's `manager.py` command, `scripts/webapp.bat`, a CLI command and the e2e autoboot all run `python -m app.webapp.serve`, never `-m uvicorn` and never `uvicorn.run()`. Over HTTP/1.1 a browser opens at most six connections to a host, so a phone's cold boot of ~130 static modules queues behind them; hypercorn negotiates `h2` by ALPN over the same certificate and multiplexes them on one connection, which took the perf-review phone cold load from about 2.3 s to about 1.0 s with the same build.
 
 - **Flags** keep uvicorn's names: `--host`, `--port`, `--ssl-certfile`, `--ssl-keyfile`, `--log-level`. The per-app parts are flags, never an edit to the file: `--app module:attr` (default `app.webapp.server:app`) and `--loop module:factory` (an event-loop factory; default below).
 - **Requirement.** `hypercorn>=0.18` joins the app's `requirements.txt`; `uvicorn` stays, for the proxy-header middleware and the fallback. Run `pip install -r requirements.txt` in the app's `.venv` before its tray restart, or the tray cannot spawn the webapp.
@@ -68,7 +68,7 @@ def selector_loop_factory() -> asyncio.AbstractEventLoop:
 ```
 
 ```powershell
-# the launch line, in webapp.bat, WebappManager._build_command and the e2e autoboot spawn:
+# the launch line, in scripts\webapp.bat, WebappManager._build_command and the e2e autoboot spawn:
 --loop app.webapp.event_loop:selector_loop_factory
 ```
 
@@ -118,11 +118,13 @@ The generator auto-detects this machine's MagicDNS name from `tailscale status -
 > **Auto-renew on startup is mandatory, not optional.** The Let's Encrypt leaf is **~90 days** — far shorter than a self-signed root's 10 years — so a manual re-issue *will* eventually be forgotten and the app *will* one day serve an expired cert. The generator ships a `--check` mode that renews the cert **only** if it is a `.ts.net` leaf expiring within ~30 days; it **no-ops a self-signed cert** and never blocks startup on an error. Wire `--check` into the app's own webapp launcher so a stale cert self-heals on the next boot, **before the server binds**:
 >
 > ```bat
-> REM In the app's own webapp launcher (e.g. webapp.bat), before the serve line:
+> REM In the app's own webapp launcher (e.g. scripts\webapp.bat), before the serve line.
+> REM SCRIPT_DIR is the repo root, one folder up from the launcher:
+> for %%I in ("%~dp0..") do set "SCRIPT_DIR=%%~fI\"
 > "%VENV_PY%" "%SCRIPT_DIR%scripts\gen_tailscale_cert.py" --check
 > ```
 >
-> Put this in the **app's own launcher**, not the generic `tray.bat.template` — that template is the byte-identical vendored tray lifecycle, and cert provisioning is app-specific. The reference wire-up lives in an adopter's `webapp.bat`.
+> Put this in the **app's own launcher**, not the generic `tray.bat.template` — that template is the byte-identical vendored tray lifecycle, and cert provisioning is app-specific. The reference wire-up lives in an adopter's `scripts/webapp.bat`.
 
 `localhost` is **not** covered by this cert (the leaf is issued only for the `.ts.net` name), so `https://localhost:<PORT>` shows a hostname-mismatch warning — use `http://localhost:<PORT>` for plain local desktop access and the `https://<host>.ts.net:<PORT>` URL everywhere else.
 
@@ -286,6 +288,6 @@ Either way, stamp `data-theme` on `<html>` before first paint with the `text-siz
 
 - [`windows-tray.md`](windows-tray.md) — the tray lifecycle this playbook deliberately does **not** duplicate: idempotent single-instance start, the orphan-proof `tray.bat --restart`, and the agent-side restart contract.
 - An adopter's `README.md` (the cert + "Phone install (PWA)" sections) — the worked example this playbook is lifted from.
-- `scripts/gen_tailscale_cert.py` (this scaffold) — the preferred-path generator: provision a real Let's Encrypt leaf via `tailscale cert` plus the `--check` auto-renew leg. **Copy-to-adapt, not vendor-verbatim** — every real adopter's copy differs (its own `NO_WINDOW` import, one app's different `CERT_DIR`), so it is not in the scaffold's `[components]` catalog. Reference wire-up into a webapp launcher: an adopter's `webapp.bat`.
+- `scripts/gen_tailscale_cert.py` (this scaffold) — the preferred-path generator: provision a real Let's Encrypt leaf via `tailscale cert` plus the `--check` auto-renew leg. **Copy-to-adapt, not vendor-verbatim** — every real adopter's copy differs (its own `NO_WINDOW` import, one app's different `CERT_DIR`), so it is not in the scaffold's `[components]` catalog. Reference wire-up into a webapp launcher: an adopter's `scripts/webapp.bat`.
 - `scripts/gen_ssl_cert.py` in either worked-example repo — the **fallback** self-signed CA + leaf generator (auto-trust on Windows, `/install-ca` mobileconfig output) for LAN-only apps.
 - The reference app's `src/static_versioning.py` + the `CachingStaticFiles` subclass in its `app/webapp/server.py` — the nominated **canonical** cache-busting reference (§4a): the fleet-hash `BuildInfo` with `stamp_html`/`stamp_js`, copied verbatim into a new PWA app.
