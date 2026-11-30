@@ -85,9 +85,6 @@ DB_SUFFIXES = (".sqlite", ".sqlite3", ".db")
 # Live SQLite sidecars: copying one beside a database another process writes corrupts the copy.
 DB_SIDECARS = ("-wal", "-shm", "-journal")
 START_LOG = "migrate-start.log"
-DATA_ROOT_ENV = "FLEET_DATA_ROOT"
-# no-drive-path-exempt: the fleet-wide runtime-data root is one fixed, documented location (src/runtime_data.py)
-WINDOWS_DATA_ROOT = Path("C:/sqlite")
 # A path in free text ends at a separator, a quote, a space or the end; `app` must not match `app.bak-1`.
 PATH_END = r"(?=$|[\\/\"'\s;,])"
 # A drive-letter path in free text, up to a character no path holds or the next drive letter (a shortcut's target
@@ -118,11 +115,14 @@ if TYPE_CHECKING:
         DEFAULT_VERSION_PATH,
         Endpoint,
         Migration,
+        data_root,
         local_port,
         parse_endpoint,
         parse_migration,
         read_fleet_toml,
     )
+    from src.installer_declaration import endpoint_schemes as _schemes
+    from src.installer_declaration import endpoint_url as _url
 else:
     ports_scan = sys.modules.get("ports_scan") or _load_sibling("ports_scan")
     _d = sys.modules.get("installer_declaration") or _load_sibling("installer_declaration")
@@ -130,6 +130,7 @@ else:
                                                             _d.parse_migration)
     local_port, read_fleet_toml = _d.local_port, _d.read_fleet_toml
     DEFAULT_START, DEFAULT_VERSION_PATH = _d.DEFAULT_START, _d.DEFAULT_VERSION_PATH
+    data_root, _schemes, _url = _d.data_root, _d.endpoint_schemes, _d.endpoint_url
 
 
 # ---------------------------------------------------------------- the report
@@ -279,16 +280,6 @@ def rebind_values(data: Any, old: Path, new: Path, prefix: str = "") -> list[str
         elif isinstance(value, (dict, list)):
             changed += rebind_values(value, old, new, name)
     return changed
-
-
-def data_root() -> Path:
-    """The fleet runtime-data root, resolved as ``src/runtime_data.py`` resolves it."""
-    override = os.environ.get(DATA_ROOT_ENV, "").strip()
-    if override:
-        return Path(override)
-    if sys.platform == "win32":
-        return WINDOWS_DATA_ROOT
-    return Path(os.environ.get("XDG_DATA_HOME", "").strip() or Path.home() / ".local" / "share") / "sqlite"
 
 
 def _sha256(path: Path) -> str:
@@ -728,19 +719,6 @@ def same_commit(served: str, head: str) -> bool:
     served, head = served.strip().lower(), head.strip().lower()
     return len(served) >= MIN_SHA_LEN and len(head) >= MIN_SHA_LEN and (head.startswith(served)
                                                                        or served.startswith(head))
-
-
-def _schemes(endpoint: Endpoint) -> list[Endpoint]:
-    """The declared scheme, then the other one, so a PC that serves plain http (or https) still answers.
-
-    The other https is asked with any certificate accepted: the host is always 127.0.0.1.
-    """
-    other = "https" if endpoint.scheme == "http" else "http"
-    return [endpoint, replace(endpoint, scheme=other, self_signed=other == "https")]
-
-
-def _url(endpoint: Endpoint) -> str:
-    return f"{endpoint.scheme}://127.0.0.1:{endpoint.port}{endpoint.version_path}"
 
 
 def _wait_for_head(endpoint: Endpoint, head: str,
