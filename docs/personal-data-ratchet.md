@@ -38,6 +38,8 @@ Not a hit: the handle inside a URL or clone address, an issue reference (`owner/
 
 With no GitHub `origin` and no listed handle the rule has nothing to look for and is `unknown`.
 
+With only one of the two sources the rule is **partly measured**: there is no term list or it has no `handles` key (only the owner is searched), or there is no GitHub `origin` (only the listed handles are). A hit it finds counts as usual, and the exit code is not changed, so a repository narrowed to the pattern rules needs no machine-local file. A baselined hit it does not find is not read as removed: the baseline holds no matched text, so it cannot tell a deleted hit from one whose handle was not searched. Every run says so, and a rewrite never lowers the count. Shrink it on a checkout that has both sources; `handles = []` declares there are no listed handles.
+
 ### `bare-exempt`
 
 A `<rule>-exempt` marker with no reason on a line that has a finding. It exempts nothing and is itself a hit.
@@ -77,7 +79,7 @@ A rule with no terms to read is reported `unknown`, and the run exits 3 even whe
 - no term list: every term rule is unknown;
 - a key missing from the list: that rule is unknown. Write `apps = []` to declare there are none.
 
-The pattern rules are enforced all the same, and a new pattern hit is still exit 1. A rewrite of the baseline (`--update-baseline`) keeps the entries of every unknown rule, since it could not measure them.
+The pattern rules are enforced all the same, and a new pattern hit is still exit 1. A rewrite of the baseline (`--update-baseline`) keeps the entries of every unknown rule, since it could not measure them, and never lowers the counts of a [partly measured](#handle-default) one.
 
 A machine without the list (CI, a teammate's clone) therefore fails the stage. Either give it a list through `PERSONAL_DATA_TERMS`, or narrow `rules` to the pattern rules in `.fleet.toml`; the rules left out are then printed as `OFF` on every run, which is a declared skip and not a clean result.
 
@@ -136,7 +138,7 @@ A new hit (1) outranks an unknown rule (3).
 
 - `python scripts/personal_data_ratchet.py`: check against the baseline.
 - `--init`: write the first baseline; never overwrites. Run it on a machine that holds the term list, or the term hits are not recorded and later read as new.
-- `--update-baseline`: drop gone hits; refuses additions.
+- `--update-baseline`: drop gone hits; refuses additions. Never drops a hit of an unknown or partly measured rule.
 - `--update-baseline --allow-additions`: also record new hits, which shows in review as added lines.
 
 A write made while a rule is unknown still exits 3.
