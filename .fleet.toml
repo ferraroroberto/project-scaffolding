@@ -167,11 +167,16 @@ path = "tests/host/_synthetic_host.py"
 tier = "full"
 path = "tests/_git_repo.py"
 
-# The no-window flag: the suite's boot, port probe and tray helpers import it,
+# The no-window flag: the suite's boot and tray helpers import it,
 # so a break there stops the suite starting. Must precede the src/ -> none rule.
 [[e2e.rule]]
 tier = "full"
 path = "src/no_window.py"
+
+# The listener scan the suite's port probe answers from.
+[[e2e.rule]]
+tier = "full"
+path = "src/ports_scan.py"
 
 # The launcher tray.bat starts the shared helper through: the tray lifecycle e2e
 # drives it, so it must not route "none" just because it lives under src/.

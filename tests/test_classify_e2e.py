@@ -175,8 +175,10 @@ def test_real_rules_route_representative_paths() -> None:
     assert tier("tests/conftest.py") == "full"
     assert tier("tests/host/_synthetic_host.py") == "full"
     assert tier("tests/_git_repo.py") == "full"
-    # The suite's boot, port probe and tray helpers import the no-window flag.
+    # The suite's boot and tray helpers import the no-window flag.
     assert tier("src/no_window.py") == "full"
+    # ...and the port probe answers from the listener scan.
+    assert tier("src/ports_scan.py") == "full"
     # The tray lifecycle e2e drives tray.bat, which starts the helper through this.
     assert tier("src/ps_script.py") == "full"
     # Only the unit ratchet tests import it, so no browser test can break on it.
