@@ -47,8 +47,8 @@ def pick_anchor(inplace: ModuleType, folder: Path, runner: Any) -> tuple[Path | 
     ``folder`` is passed over when it is another app: its origin is not named after the app, and it is no copy
     of any sibling whose origin is.
     """
-    named = [s for s in inplace.siblings(folder, None)
-             if inplace.repo_name(inplace.m.git(["remote", "get-url", "origin"], s, runner)) == folder.name.casefold()]
+    named = [s for s in inplace.siblings(folder, None) if inplace.not_an_install(s, runner) is None
+             and inplace.repo_name(inplace.m.git(["remote", "get-url", "origin"], s, runner)) == folder.name.casefold()]
     wrong = "is not a checkout"
     if os.path.lexists(folder / ".git"):
         here = inplace.read_checkout(folder, runner)

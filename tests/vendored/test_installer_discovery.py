@@ -23,6 +23,7 @@ from tests.vendored.test_installer_migrate import (
     _child_ok,
     _clone,
     _git,
+    _junction,
     _listing,
     _pair,
     _proc,
@@ -282,17 +283,65 @@ def test_a_copy_elsewhere_holding_the_port_is_found_by_its_port(tmp_path: Path) 
     assert _states(report, "discover") == {"app": "stale", "moved": "live"}
 
 
+def _commit_later(tmp_path: Path, checkout: Path) -> None:
+    """One more commit in ``checkout``, decades after any other: commit times have one-second resolution."""
+    subprocess.run(["git", "-c", f"core.hooksPath={tmp_path / 'no-hooks'}", "-c", "user.name=t", "-c",
+                    "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "later"], cwd=checkout,
+                   check=True, capture_output=True, timeout=60, creationflags=NO_WINDOW,
+                   env={**os.environ, "GIT_COMMITTER_DATE": "2090-01-01T00:00:00"})
+
+
+def _worktree(tmp_path: Path, of: Path, name: str) -> Path:
+    """A linked git worktree of ``of`` beside the install, holding the newest commit of all."""
+    path = tmp_path / name
+    _git(of, "-c", f"core.hooksPath={tmp_path / 'no-hooks'}", "worktree", "add", "-q", "-b", name, str(path))
+    _commit_later(tmp_path, path)
+    return path
+
+
 def test_with_nothing_running_the_most_recent_commit_is_live(tmp_path: Path) -> None:
     origin, folder, incoming = _pair(tmp_path)
     newer = _sibling(tmp_path, origin, "app.e2e")
-    # Commit times have one-second resolution, and a tie goes to <root>/app: this copy's commit is decades later.
-    subprocess.run(["git", "-c", f"core.hooksPath={tmp_path / 'no-hooks'}", "-c", "user.name=t", "-c",
-                    "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "later"], cwd=newer,
-                   check=True, capture_output=True, timeout=60, creationflags=NO_WINDOW,
-                   env={**os.environ, "GIT_COMMITTER_DATE": "2090-01-01T00:00:00"})
+    _commit_later(tmp_path, newer)  # a tie would go to <root>/app
     report = _replace(folder, incoming, what_if=True)
     assert _states(report, "discover") == {"app": "stale", "app.e2e": "live"}, report.render()
     assert "nothing runs from any copy" in {i: d for _, i, d in report.rows["discover"]}["app.e2e"]
+
+
+def test_a_linked_worktree_with_the_newest_commit_is_never_live_or_renamed(tmp_path: Path) -> None:
+    _, folder, incoming = _pair(tmp_path)
+    tree = _worktree(tmp_path, folder, "app-wt-1")
+    calls: list[Any] = []
+    report = _replace_seq(folder, incoming, calls, [])
+    assert not report.failed, report.render()
+    assert _states(report, "discover") == {"app": "live", "app-wt-1": "worktree"}
+    assert "a linked git worktree of app, not an install" in {i: d for _, i, d in report.rows["discover"]}["app-wt-1"]
+    [child] = [c for c in calls if isinstance(c, str)]
+    assert f'-MigrateFrom "{tmp_path / "app.bak-20261127-1"}"' in child
+    assert tree.is_dir() and not list(tmp_path.glob("app-wt-1.bak-*"))
+
+
+@pytest.mark.parametrize("holds_port", [True, False])
+def test_a_linked_worktree_in_use_is_refused_before_anything_stops(tmp_path: Path, holds_port: bool) -> None:
+    _, folder, incoming = _pair(tmp_path)
+    tree = _worktree(tmp_path, folder, "app-wt-1")
+    snap = _windows_holder(10, tree) if holds_port else m.Snapshot({10: _proc(10, tree)}, {})
+    calls: list[Any] = []
+    report = _replace(folder, incoming, what_if=False, runner=_recording(calls), snap=snap)
+    state, item, detail = report.rows["discover"][-1]
+    assert report.failed and (state, item) == ("refused", "port 8453" if holds_port else "app-wt-1"), report.render()
+    assert "linked git worktree" in detail and ("PID 11" if holds_port else "PID 10") in detail
+    assert not _kills(calls) and folder.is_dir() and tree.is_dir() and not list(tmp_path.glob("*.bak-*"))
+
+
+def test_a_worktree_process_running_the_installs_venv_is_stopped_with_it_not_refused(tmp_path: Path) -> None:
+    _, folder, incoming = _pair(tmp_path)
+    tree = _worktree(tmp_path, folder, "app-wt-1")
+    _junction(tree / ".venv", folder / ".venv")  # what runs there runs the install's own files
+    report = _replace(folder, incoming, what_if=True, snap=m.Snapshot({10: _proc(10, tree)}, {}))
+    assert not report.failed, report.render()
+    assert _states(report, "discover") == {"app": "live", "app-wt-1": "worktree"}
+    assert [i for s, i, _ in report.rows["stop"] if s == "would stop"] == ["PID 10 python.exe"]
 
 
 def test_backups_and_incoming_clones_are_never_candidates(tmp_path: Path) -> None:
@@ -335,6 +384,18 @@ def test_the_entry_point_runs_the_scaffold_flow_on_an_app_that_vendors_none_of_i
     assert code == 0, report.render()
     assert (folder / ".git").is_dir() and (tmp_path / f"app-new.bak-{datetime.date.today():%Y%m%d}-1").is_dir()
     assert "[install.migrate]" in (folder / ".fleet.toml").read_text(encoding="utf-8")
+
+
+def test_the_entry_point_counts_no_worktree_as_a_second_copy_to_clone(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    origin, folder, _ = _pair(tmp_path, with_incoming=False)
+    named = shutil.copytree(origin, tmp_path / "o" / "app")  # an origin named after the app
+    live = folder.rename(tmp_path / "app-new")
+    _git(live, "remote", "set-url", "origin", str(named))
+    _worktree(tmp_path, live, "app-new-wt")
+    code, report = _entry(["app", "--root", str(tmp_path), "-WhatIf"], monkeypatch)
+    assert code == 0, report.render()
+    assert _states(report, "discover") == {"app": "missing", "app-new": "live", "app-new-wt": "worktree"}
 
 
 def test_the_entry_point_uses_an_incoming_clone_that_is_already_there(
