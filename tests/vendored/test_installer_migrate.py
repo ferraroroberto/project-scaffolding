@@ -428,15 +428,55 @@ def test_stop_fails_naming_what_still_holds_the_port(tmp_path: Path) -> None:
 # ---------------------------------------------------------------- which listeners hold the port
 
 OUTSIDER = m.Proc(77, 1, r"C:\Other\proxy.exe", "proxy")
+NETSTAT_HEADER = "\nActive Connections\n\n  Proto  Local Address          Foreign Address        State           PID\n"
+
+
+def _netstat_row(pid: int, address: str) -> str:
+    """One listening row of Windows ``netstat -ano`` on port 8453."""
+    local, foreign = (f"[{address}]", "[::]:0") if ":" in address else (address, "0.0.0.0:0")
+    return f"  TCP    {local}:8453    {foreign}    LISTENING    {pid}\n"
+
+
+def _lookup(procs: list[m.Proc], netstat: str | Exception, returncode: int = 0) -> m.Runner:
+    """``take_snapshot``'s runner: PowerShell lists ``procs``, ``netstat`` answers or raises ``netstat``.
+
+    The PowerShell answer also lists no listener, so a snapshot that trusted it would read the port as free.
+    """
+    data = {"procs": [{"pid": p.pid, "ppid": p.ppid, "exe": p.exe, "cmd": p.cmdline} for p in procs], "ports": []}
+
+    def runner(command: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[0] != "netstat":
+            return subprocess.CompletedProcess(command, 0, stdout=json.dumps(data))
+        if isinstance(netstat, Exception):
+            raise netstat
+        return subprocess.CompletedProcess(command, returncode, stdout=netstat, stderr="")
+
+    return runner
 
 
 def _listed(procs: list[m.Proc], *listeners: tuple[int, str]) -> m.Snapshot:
     """What ``take_snapshot`` reads from a faked listing: ``(pid, local address)`` listeners on port 8453."""
-    data = {"procs": [{"pid": p.pid, "ppid": p.ppid, "exe": p.exe, "cmd": p.cmdline} for p in procs],
-            "ports": [{"port": 8453, "pid": pid, "address": address} for pid, address in listeners]}
-    snap = m.take_snapshot(lambda c, **k: subprocess.CompletedProcess(c, 0, stdout=json.dumps(data)))
+    table = NETSTAT_HEADER + "".join(_netstat_row(pid, address) for pid, address in listeners)
+    snap = m.take_snapshot(_lookup(procs, table))
     assert snap is not None
     return snap
+
+
+@pytest.mark.parametrize(("netstat", "returncode"), [
+    ("", 1),
+    (subprocess.TimeoutExpired("netstat", 1), 0),
+    (FileNotFoundError("netstat"), 0),
+    ("", 0),
+    (NETSTAT_HEADER, 0),
+    (NETSTAT_HEADER + _netstat_row(77, "127.0.0.1") + "  TCP    0.0.0.0:8453\n", 0),
+], ids=["exits-1", "timeout", "cannot-start", "no-output", "no-listener-at-all", "cut-row"])
+def test_a_failed_or_empty_listener_lookup_is_unknown_never_a_free_port(
+        netstat: str | Exception, returncode: int) -> None:
+    runner = _lookup([OUTSIDER], netstat, returncode)
+    assert m.take_snapshot(runner) is None
+    report = m.MigrationReport(mode="migrate", what_if=False)
+    m._wait_port_free(8453, report, lambda: m.take_snapshot(runner))
+    assert report.failed and _states(report, "stop") == {"port 8453": "unknown"}, report.render()
 
 
 def _stop_report(tmp_path: Path, snap: m.Snapshot) -> m.MigrationReport:
@@ -455,8 +495,8 @@ def test_a_listener_that_cannot_answer_loopback_neither_holds_nor_owns_the_port(
     assert [row[2].split()[:2] for row in report.rows["verify"] if row[1] == "port 8453 owner"] == [["PID", "100"]]
 
 
-@pytest.mark.parametrize("address", ["0.0.0.0", "::", "127.0.0.1", "::1", ""])
-def test_a_loopback_wildcard_or_unlisted_address_from_outside_still_counts(tmp_path: Path, address: str) -> None:
+@pytest.mark.parametrize("address", ["0.0.0.0", "::", "127.0.0.1", "::1"])
+def test_a_loopback_or_wildcard_address_from_outside_still_counts(tmp_path: Path, address: str) -> None:
     snap = _listed([OUTSIDER], (77, "192.0.2.7"), (77, address))
     stop = _stop_report(tmp_path, snap)
     assert stop.failed and "PID 77 proxy.exe" in stop.rows["stop"][-1][2]

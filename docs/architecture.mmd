@@ -39,6 +39,7 @@ flowchart TB
   INPLACE -->|uses| MIGRATE
   REPLACEAPP -->|loads by path| INPLACE
   MIGRATE -->|loads| DECLARATION
+  MIGRATE -->|loads| PORTSSCAN
   TRAYTMPL -.->|calls by path, not vendored (#153)| FLEETCFGTRAY["fleet-config: scripts/tray/tray_lifecycle.ps1\nONE shared machine-local copy\n(external repo, ~/.claude/tray junction)"]
 
   subgraph srcdir["src/ — non-UI Python (reusable from CLI + tests)"]
@@ -77,7 +78,8 @@ vendor-verbatim, stdlib: inventory, -StopOld by PID, declared copy
 endpoint serves HEAD and the port owner runs from this clone"]
     DECLARATION["installer_declaration.py (loaded by installer_migrate.py by path)
 vendor-verbatim, stdlib: parses [install.migrate] and [install.endpoint],
-the port this PC's config sets (port_config)"]
+the port this PC's config sets (port_config),
+the endpoint's URLs and the runtime-data root"]
     INPLACE["installer_inplace.py (-Replace, -InPlace)
 vendor-verbatim: find every copy (root commit, siblings, port holder),
 stop them, rename <app> to <app>.bak-YYYYMMDD-N, move the incoming

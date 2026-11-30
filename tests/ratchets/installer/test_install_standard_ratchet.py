@@ -41,6 +41,7 @@ installer         = { src = "src/installer.py" }
 installer_migrate = { src = "src/installer_migrate.py" }
 installer_declaration = { src = "src/installer_declaration.py" }
 installer_inplace = { src = "src/installer_inplace.py" }
+ports_scan = { src = "src/ports_scan.py" }
 """
 
 
@@ -105,6 +106,19 @@ def test_a_missing_declaration_module_is_a_hit_on_both_rules(repo: Path) -> None
     found = hits(repo)
     assert "missing" in found["installer-vendored: src/installer_declaration.py"]
     assert found["migrate-table"] == "src/installer_declaration.py is missing, so [install.migrate] cannot be parsed"
+
+
+def test_a_missing_listener_scan_is_a_hit_on_both_rules(repo: Path) -> None:
+    (repo / "src/ports_scan.py").unlink()
+    found = hits(repo)
+    assert "missing" in found["installer-vendored: src/ports_scan.py"]
+    assert found["migrate-table"] == "src/ports_scan.py is missing, so [install.migrate] cannot be parsed"
+
+
+@pytest.mark.parametrize("key", isr.STAGED)
+def test_a_setup_bat_that_does_not_stage_a_module_offers_no_replace(repo: Path, key: str) -> None:
+    drop_lines(repo / "setup.bat", f"src\\{key}.py\" \"%STAGE%")
+    assert list(hits(repo)) == ["setup-flags: setup.bat -Replace", "setup-flags: setup.bat -InPlace"]
 
 
 def test_a_missing_migration_table_is_a_hit(repo: Path) -> None:

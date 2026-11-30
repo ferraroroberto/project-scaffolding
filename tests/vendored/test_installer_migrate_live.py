@@ -101,10 +101,11 @@ def _free_port() -> int:
 
 
 def _seed(tmp_path: Path, declared: int) -> Path:
-    """A bare origin holding a minimal app that vendors the three installer modules."""
+    """A bare origin holding a minimal app that vendors the installer modules."""
     seed, origin = tmp_path / "seed", tmp_path / "origin.git"
     (seed / "src").mkdir(parents=True)
-    for name in ("installer.py", "installer_migrate.py", "installer_declaration.py", "installer_inplace.py"):
+    for name in ("installer.py", "installer_migrate.py", "installer_declaration.py", "installer_inplace.py",
+                 "ports_scan.py"):
         shutil.copyfile(REPO_ROOT / "src" / name, seed / "src" / name)
     shutil.copyfile(REPO_ROOT / "scripts" / "templates" / "setup.bat", seed / "setup.bat")
     (seed / "server.py").write_text(SERVER, encoding="utf-8")
@@ -264,7 +265,8 @@ def _old_commit(tmp_path: Path, origin: Path) -> str:
         if done.returncode != 0:
             pytest.skip(f"this checkout does not hold commit {PRE_IN_PLACE} (a shallow clone)")
         (work / rel).write_bytes(done.stdout)
-    for rel in ("src/installer_migrate.py", "src/installer_declaration.py", "src/installer_inplace.py"):
+    for rel in ("src/installer_migrate.py", "src/installer_declaration.py", "src/installer_inplace.py",
+                "src/ports_scan.py"):
         (work / rel).unlink()
     (work / ".fleet.toml").write_text(OLD_TOML, encoding="utf-8")
     hooks = ["-c", f"core.hooksPath={tmp_path / 'no-hooks'}", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]

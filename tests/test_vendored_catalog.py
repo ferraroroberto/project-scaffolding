@@ -194,9 +194,10 @@ def test_every_loaded_sibling_is_required() -> None:
         if script.suffix != ".py" or not script.is_file():
             continue
         for sibling in sorted(_loaded_siblings(script)):
-            sibling_key = by_src.get(f"scripts/{sibling}.py")
+            beside = (Path(entry["src"]).parent / f"{sibling}.py").as_posix()
+            sibling_key = by_src.get(beside)
             if sibling_key is None:
-                missing.append(f"{key} loads scripts/{sibling}.py, which the catalog does not declare")
+                missing.append(f"{key} loads {beside}, which the catalog does not declare")
             elif sibling_key not in entry.get("requires", []):
                 missing.append(f'{key} loads {sibling_key} but its entry has no requires = ["{sibling_key}"]')
     assert not missing, "\n".join(missing)
