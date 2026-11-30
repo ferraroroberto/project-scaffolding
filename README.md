@@ -49,7 +49,7 @@ Clone this directory, rename it, and start building.
 - `src/build_info.py` — vendor-verbatim process build-identity capture (manifest key `build_info`). See `CLAUDE.md` ("Restart/deploy coverage — merged is not shipped").
 - `src/restart_check.py` — vendor-verbatim shell-neutral tray restart (key `restart_check`): fails unless a new process serves `HEAD`.
 - `src/self_restart.py` — vendor-verbatim server half of the page-foot restart (manifest key `self_restart`): `GET`/`POST /api/restart` behind the app's own auth, runs only targets declared in code, through a runner detached from the tray's process tree, and records each ending. See the page-foot [README](app/webapp/static/_vendored/page-foot/README.md) ("Restart from the readout").
-- `src/google_oauth/` — vendor-verbatim Google access (manifest key `google_oauth`): one shared OAuth client, one token per app. See [`docs/google-oauth.md`](docs/google-oauth.md).
+- `src/google_oauth/` — vendor-verbatim Google access (manifest key `google_oauth`): one shared OAuth client, one token per app, a Settings row. See [`docs/google-oauth.md`](docs/google-oauth.md).
 - `src/doc_capture/` — vendor-verbatim doc-capture screenshot engine + README "tour" regen. See [`src/doc_capture/README.md`](src/doc_capture/README.md).
 - `brand/` + `scripts/tools/brand_gen.py` — the fleet icon/brand generator (favicon, PWA icons, tray `.ico`, Stream Deck button). See [`docs/brand-icons.md`](docs/brand-icons.md).
 - `CLAUDE.md` so AI coding agents can extend the project safely; `AGENTS.md` is a one-line pointer to it for non-Claude tools.
@@ -157,6 +157,7 @@ src/
   build_info.py             vendor-verbatim process build-identity capture (git_sha + built_at, captured once at import)
   health_routes.py          vendor-verbatim /healthz + /api/version router
   self_restart.py           vendor-verbatim page-foot restart
+  google_connection_routes.py Google status route
   notify/                   vendor-verbatim Telegram notifier (send_text + factory/config)
   doc_capture/              vendor-verbatim doc-capture screenshot engine + README tour regen
   google_oauth/             vendor-verbatim Google OAuth, Gmail and Calendar

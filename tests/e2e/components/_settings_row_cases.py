@@ -1,0 +1,23 @@
+"""The cases of the vendored Settings rows that ship their own behaviour, run as one set."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+
+from playwright.sync_api import Page
+
+from tests.e2e._cases import Cases
+from tests.e2e.components._fullscreen_checks import run_fullscreen_cases
+from tests.e2e.components._google_connection_checks import run_google_connection_cases
+
+
+def run_settings_row_cases(
+    c: Cases,
+    new_gallery: Callable[[], AbstractContextManager[Page]],
+    new_page: Callable[..., AbstractContextManager[Page]],
+    static_server: str,
+) -> None:
+    """Run the full-screen and Google connection row checks."""
+    run_fullscreen_cases(c, new_gallery, new_page, static_server)
+    run_google_connection_cases(c, new_gallery)

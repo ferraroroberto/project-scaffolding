@@ -52,6 +52,10 @@ An OAuth consent screen left in Google's **Testing** state issues refresh tokens
 - `account` is `None` when the grant cannot name it. A `calendar.events` token learns it from an event the account created or organizes.
 - The probe takes a network call, so do not run it on a poll.
 
+## Showing it in Settings
+
+Every app that holds a grant shows it in its own Settings through the vendored [`google-connection`](../app/webapp/static/_vendored/google-connection/README.md) group (manifest key `google-connection`), served by `src/google_connection_routes.py` (`google_connection_routes`): `google_connection_router(connections, guard=...)` on `GET /api/google/connection`. The app declares each connection's token path, scopes and consent command; the reply holds the state, the masked account, the short scope names, the last use and that command, and never a token, a token path of its own or an error's text. The component's README has the recipe.
+
 ## Creating and deleting events
 
 `insert_event` always adds the private properties `fleet_event=1` and `fleet_app=<app>`. `MARKER_FILTER` passed to `list_events` lists only events that carry the marker.
