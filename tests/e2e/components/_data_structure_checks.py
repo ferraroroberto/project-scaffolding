@@ -41,6 +41,9 @@ def _fits(gallery: Page) -> None:
     assert box and size
     assert box["x"] >= 0 and box["x"] + box["width"] <= size["width"]
     assert box["y"] >= 0 and box["y"] + box["height"] <= size["height"]
+    # The card fills the sheet, whatever height the app gives its sheets.
+    card = gallery.locator(f"{_SHEET} > .detail-card").bounding_box()
+    assert card and abs(card["height"] - box["height"]) <= 1
 
 
 def check_step_from_table_to_neighbour(gallery: Page, theme: str, viewport: str) -> None:

@@ -7,7 +7,7 @@
 'use strict';
 
 /** "1 table", "2 tables". */
-export function plural(n, word) {
+export function countOf(n, word) {
   return n + ' ' + word + (n === 1 ? '' : 's');
 }
 
