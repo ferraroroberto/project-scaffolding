@@ -338,7 +338,9 @@ Where an adopter's red is reported, for tooling that routes it to the adopter in
 | Line | Exit | Meaning |
 |---|---|---|
 | `SMOKE=pass shots=<n>` | 0 | every view opened in Mobile Safari and produced a screenshot |
-| `SMOKE=fail reason=...` | 1 | a view did not open (after one retry of `openurl`, which the first command on a just-booted simulator can time out) or gave no usable screenshot |
-| `SMOKE=unknown reason=...` | 3 | a prerequisite is missing: no `simctl`, no iPhone simulator, no synthetic command, or the instance never printed its URL |
+| `SMOKE=fail reason=...` | 1 | a view did not open (after one retry of `openurl`) or gave no usable screenshot |
+| `SMOKE=unknown reason=...` | 3 | a prerequisite is missing: no `simctl`, no iPhone simulator, no synthetic command, the instance never printed its URL, or `simulator not ready` |
+
+A booted device can still refuse URLs: `bootstatus -b` returns before a cold simulator takes one, and `openurl` times out until it does. Before the first view the smoke therefore retries `openurl` on the instance's URL for up to 180 seconds. A device that never takes it ends `SMOKE=unknown reason=simulator not ready ...`, which turns the run red because the failure is the runner's, not the adopter's. The log carries the elapsed time of the boot wait and of every `openurl` attempt.
 
 A pass proves Mobile Safari reached the instance and painted something for each view; whether the page looks right is read from the screenshots.

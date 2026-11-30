@@ -22,7 +22,8 @@ Exit codes and the last stdout line:
   1  SMOKE=fail reason=<why>      a view did not produce a screenshot
   3  SMOKE=unknown reason=<why>   could not establish a result (no simctl,
                                   no iPhone simulator, no synthetic command,
-                                  the instance never printed its URL)
+                                  the instance never printed its URL, the
+                                  simulator not ready to take a URL)
 
 Usage (from the workflow, with the adopter's venv python):
   python scripts/ci/ios_sim_smoke.py --repo <checkout> --python <venv python> \
@@ -55,7 +56,10 @@ logger =logging.getLogger("ios_sim_smoke")
 BOOT_TIMEOUT_S = 600.0
 #: One simctl verb (openurl, screenshot, shutdown) answers in seconds; a hang is a wedge.
 SIMCTL_TIMEOUT_S = 120.0
-#: simctl's `openurl` can time out (POSIX 60) right after `bootstatus -b` returns; one more try clears it.
+#: `bootstatus -b` returns before a cold device can take a URL: `openurl` times out (POSIX 60) until it can.
+#: The nightly job caps at 90 minutes, so a device that never gets there must give up well inside it.
+READY_TIMEOUT_S = 180.0
+#: Per view, on a device that already took one URL: one more try absorbs a stray timeout.
 OPENURL_ATTEMPTS = 2
 OPENURL_RETRY_DELAY_S = 5.0
 #: Safari's first launch on a fresh device shows a sheet before the page paints.
@@ -150,24 +154,63 @@ def _boot(udid: str) -> None:
     result = _simctl("boot", udid)
     if result.returncode != 0 and "Booted" not in result.stderr:
         raise SmokeUnknown(f"simctl boot failed: {result.stderr.strip()[:200]}")
+    started = time.monotonic()
     status = _simctl("bootstatus", udid, "-b", timeout=BOOT_TIMEOUT_S)
     if status.returncode != 0:
         raise SmokeUnknown(f"simulator never finished booting: {status.stderr.strip()[:200]}")
+    logger.info("ℹ️ bootstatus returned after %.1fs", time.monotonic() - started)
+
+
+def _wait_ready(udid: str, url: str) -> None:
+    """Block until the booted simulator takes a URL, for at most `READY_TIMEOUT_S`.
+
+    `openurl` is its own probe: it is the command every view needs, and a booted
+    status does not show that it works yet.
+    """
+    started = time.monotonic()
+    deadline = started + READY_TIMEOUT_S
+    attempt = 0
+    while (left := deadline - time.monotonic()) > 0:
+        attempt += 1
+        began = time.monotonic()
+        try:
+            opened = _simctl("openurl", udid, url, timeout=min(SIMCTL_TIMEOUT_S, left))
+        except subprocess.TimeoutExpired:
+            error = "simctl gave no answer"
+        else:
+            if opened.returncode == 0:
+                now = time.monotonic()
+                logger.info(
+                    "ℹ️ simulator ready after %.1fs (openurl attempt %d took %.1fs)",
+                    now - started, attempt, now - began,
+                )
+                return
+            error = opened.stderr.strip()[:200]
+        logger.warning(
+            "⚠️ simulator not ready: openurl attempt %d took %.1fs: %s",
+            attempt, time.monotonic() - began, error,
+        )
+        time.sleep(max(0.0, min(OPENURL_RETRY_DELAY_S, deadline - time.monotonic())))
+    raise SmokeUnknown(
+        f"simulator not ready: openurl still failing after {time.monotonic() - started:.0f}s ({attempt} attempts)"
+    )
 
 
 def _open_url(udid: str, url: str, view: str) -> bool:
-    """Hand `url` to Mobile Safari; one retry absorbs simctl's timeout on a just-booted device.
+    """Hand `url` to Mobile Safari, retrying once.
 
     A second failure is a real failure and is returned as such, never folded into a pass.
     """
     for attempt in range(1, OPENURL_ATTEMPTS + 1):
+        began = time.monotonic()
         opened = _simctl("openurl", udid, url)
+        elapsed = time.monotonic() - began
         if opened.returncode == 0:
-            logger.info("ℹ️ openurl %s ok (attempt %d/%d)", view, attempt, OPENURL_ATTEMPTS)
+            logger.info("ℹ️ openurl %s ok (attempt %d/%d) after %.1fs", view, attempt, OPENURL_ATTEMPTS, elapsed)
             return True
         logger.warning(
-            "⚠️ openurl failed for %s (attempt %d/%d): %s",
-            view, attempt, OPENURL_ATTEMPTS, opened.stderr.strip()[:200],
+            "⚠️ openurl failed for %s (attempt %d/%d) after %.1fs: %s",
+            view, attempt, OPENURL_ATTEMPTS, elapsed, opened.stderr.strip()[:200],
         )
         if attempt < OPENURL_ATTEMPTS:
             time.sleep(OPENURL_RETRY_DELAY_S)
@@ -221,6 +264,7 @@ def run(repo: Path, python: str, views: Sequence[str], out: Path, settle_s: floa
             return 3, f"SMOKE=unknown reason=instance printed no URL= within {startup_s:.0f}s"
         logger.info("ℹ️ instance ready on loopback")
         _boot(udid)
+        _wait_ready(udid, base)
         missing = _shoot(udid, base, views, out, settle_s)
     except SmokeUnknown as exc:
         return 3, f"SMOKE=unknown reason={exc}"
