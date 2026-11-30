@@ -7,6 +7,7 @@ allowed paths, the modes).
 
 from __future__ import annotations
 
+import json
 from collections import Counter
 from pathlib import Path
 
@@ -255,3 +256,112 @@ def test_unanchored_trees_are_counted_in_the_pass_line(tmp_path: Path, capsys: p
     capsys.readouterr()
     assert run_mode(root) == dr.EXIT_PASS
     assert "1 layout tree(s) checked, 1 not anchored, skipped" in capsys.readouterr().out
+
+
+# ------------------------------------------- complete listings (`trees_missing`)
+
+COMPLETE_BODY = (
+    "proj/\n"
+    "├── README.md\n"
+    "├── scripts/\n"
+    "│   └── real.py\n"
+    "└── tests/\n"
+    "    └── fixtures/\n"
+)
+
+
+def complete_repo(root: Path, body: str = COMPLETE_BODY, *, info: str = "tree complete", extra: str = "") -> Path:
+    """A repo whose README tree omits `scripts/new.py` (under a listed folder) and `src/` (under the root)."""
+    git(root, "init", "-q")
+    write(root, ".fleet.toml",
+          f'[doc_refs_ratchet]\nenabled = true\ntrees = true\ntrees_missing = true\nallow_refs = [".*"]\n{extra}',
+          track=False)
+    write(root, "scripts/real.py", "")
+    write(root, "scripts/new.py", "")
+    write(root, "src/mod.py", "")
+    write(root, "tests/fixtures/a.json", "{}")
+    write(root, "README.md", f"# proj\n\n```{info}\n{body}```\n")
+    return root
+
+
+def baseline_refs(root: Path) -> list[str]:
+    data = json.loads((root / dr.DEFAULT_BASELINE).read_text(encoding="utf-8"))
+    return [ref for entry in data["entries"] for ref in entry["refs"]]
+
+
+def test_a_complete_tree_reports_each_omission_with_its_doc_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = complete_repo(tmp_path)
+    write(root, dr.DEFAULT_BASELINE, '{"version": 1, "entries": []}\n')
+    assert run_mode(root) == dr.EXIT_RISE
+    out = capsys.readouterr().out
+    # The root's omission sits on the root label's line, a folder's on the folder's own line.
+    assert "README.md:4: tree-missing `src` is not listed in this complete tree" in out
+    assert "README.md:6: tree-missing `scripts/new.py` is not listed in this complete tree" in out
+    assert out.count(": tree-missing ") == 2  # `fixtures/` lists nothing, so its contents are not asked for
+    assert run_mode(root, update=True, allow=True) == dr.EXIT_PASS
+    assert baseline_refs(root) == ["tree-missing:scripts/new.py", "tree-missing:src"]
+    capsys.readouterr()
+    assert run_mode(root) == dr.EXIT_PASS
+    assert "1 complete listing(s) checked for omissions" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("info", ["", "text", "tree"])
+def test_an_unmarked_tree_is_never_reported_for_what_it_omits(tmp_path: Path, info: str) -> None:
+    root = complete_repo(tmp_path, info=info)
+    run_mode(root, init=True)
+    assert baseline_refs(root) == []
+
+
+def test_both_switches_default_off_and_the_second_needs_the_first(tmp_path: Path) -> None:
+    cfg = dr.parse_config("[doc_refs_ratchet]\nenabled = true\n")
+    assert cfg is not None and (cfg.trees, cfg.trees_missing) == (False, False)
+    for bad in ('trees = true\ntrees_missing = "yes"\n', "trees_missing = true\n"):
+        with pytest.raises(dr.ConfigError):
+            dr.parse_config(f"[doc_refs_ratchet]\nenabled = true\n{bad}")
+    root = complete_repo(tmp_path)  # a marked tree with only `trees` on stays forward-only
+    write(root, ".fleet.toml", "[doc_refs_ratchet]\nenabled = true\ntrees = true\n", track=False)
+    run_mode(root, init=True)
+    assert baseline_refs(root) == []
+
+
+def test_allow_refs_covers_an_intentional_omission_by_path_or_by_kind(tmp_path: Path) -> None:
+    root = complete_repo(tmp_path)
+    write(root, ".fleet.toml",
+          '[doc_refs_ratchet]\nenabled = true\ntrees = true\ntrees_missing = true\n'
+          'allow_refs = [".*", "src", "tree-missing:scripts/*"]\n', track=False)
+    run_mode(root, init=True)
+    assert baseline_refs(root) == []
+
+
+def test_alternates_and_nested_entries_name_what_they_spell(tmp_path: Path) -> None:
+    body = "├── README.md\n├── scripts/real.py / new.py\n├── scripts/new.py\n├── src/ / tests/\n└── gone.py\n"
+    root = complete_repo(tmp_path, body)
+    run_mode(root, init=True)
+    assert baseline_refs(root) == ["gone.py"]
+
+
+def test_an_unreadable_entry_leaves_its_folder_unchecked_and_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body = "├── README.md\n├── scripts/\n│   ├── real.py\n│   └── …\n├── src/\n└── tests/\n"
+    root = complete_repo(tmp_path, body)
+    run_mode(root, init=True)
+    assert baseline_refs(root) == []
+    capsys.readouterr()
+    assert run_mode(root) == dr.EXIT_PASS
+    assert "1 folder(s) with an unreadable entry, omissions not checked there" in capsys.readouterr().out
+
+
+def test_a_file_deleted_but_not_yet_staged_is_not_an_omission(tmp_path: Path) -> None:
+    root = complete_repo(tmp_path)
+    (root / "scripts" / "new.py").unlink()
+    run_mode(root, init=True)
+    assert baseline_refs(root) == ["tree-missing:src"]
+
+
+def test_a_one_entry_complete_tree_is_still_checked(tmp_path: Path) -> None:
+    root = complete_repo(tmp_path, "scripts/\n└── real.py\n")
+    run_mode(root, init=True)
+    assert baseline_refs(root) == ["tree-missing:scripts/new.py"]

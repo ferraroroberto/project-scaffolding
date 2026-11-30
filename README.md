@@ -187,7 +187,7 @@ scripts/
   personal_data_ratchet.py    gate stage: personal data may not rise
   glossary_ratchet.py         gate stage: avoided words may not rise
   dead_code_ratchet.py        gate stage: unreferenced functions, classes and methods may not rise
-  doc_refs_ratchet.py         gate stage: doc references to missing paths, modules or ports, and uses of a declared retired name, may not rise
+  doc_refs_ratchet.py         gate stage: dangling doc references and retired names may not rise (sibling in doc_refs/)
   docs_ratchet.py              gate stage: README byte budget + docs history markers may not rise
   gen_tailscale_cert.py       copy-to-adapt HTTPS cert generator via `tailscale cert`
   instruction_ratchet.py      gate stage: prompt-audit lint hits, size caps and (opt-in) CI-expectations, AGENTS.md-pointer, CLAUDE.md-length and repeated-text findings in instruction files may not rise

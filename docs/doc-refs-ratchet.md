@@ -17,6 +17,7 @@ Read outside fenced code blocks and HTML comments, line by line:
 | `link` | A relative Markdown link or image target, a reference definition, an `href` or `src` attribute, resolved from the doc's own folder | `[guide](../README.md)` |
 | `port` | `localhost:N`, `127.0.0.1:N`, `0.0.0.0:N` or `[::1]:N` anywhere on the line, or an inline code span that is only `:N` | `` `127.0.0.1:8447` ``, `` `:8447` `` |
 | `tree` | An entry of a fenced layout tree, with `trees = true` only. Resolved under the tree's root and reported by its repo-relative path, exactly as an inline mention of it would be (see [Layout trees](#layout-trees)) | `├── scripts/` then `│   └── old.py` |
+| `tree-missing` | With `trees_missing = true` only: a tracked file or folder that a tree marked as a complete listing does not name (see [Complete listings](#complete-listings)) | a `tree complete` fence |
 | `retired` | A term the repo lists in `retired`, anywhere in the text: prose, inline code and fenced blocks alike. It is never resolved; every occurrence is a hit | `--old-flag`, `/old-skill`, `OLD_ENV_VAR` |
 
 Before resolving, a path drops its `./` prefix and any line, symbol or test-id suffix (`:12`, `:12-30`, `#L12`, `:func`, `::test_x[param]`); backslashes become slashes. A link drops its `#fragment` and `?query` and is URL-decoded.
@@ -39,7 +40,7 @@ The tree of record is `git ls-files --cached --others --exclude-standard` (spawn
 | Absolute, home and drive paths, URLs, `..` segments in a span | Machine-local, or not a claim about this tree |
 | A link that leaves the repo | `../../other-repo/x.md` points at a sibling checkout this stage cannot see |
 | Fenced code blocks (for paths, modules, links and ports) | Sample config and command transcripts are full of paths the reader creates; the cost is that a stale command inside a fence is not caught. A fenced layout tree is the one exception, and only when `trees = true` ([Layout trees](#layout-trees)) |
-| The reverse of a tree: a folder on disk that a tree omits | Trees are routinely partial on purpose, and a precise check needs an explicit "complete listing" marker; not built |
+| What an unmarked tree omits | Trees are routinely partial on purpose (an excerpt, a "key folders" view); only a tree marked complete is read for omissions ([Complete listings](#complete-listings)) |
 | Skills, slash commands, environment variables | Their source of truth is outside the repo (user-scope skill folders, the shell) |
 | `stdlib` and installed modules | `python -m pytest` names someone else's module |
 
@@ -72,6 +73,30 @@ acme/
 - **Resolution.** An entry resolves when it is a tracked file or a folder holding one, by exact name (no `.py` shorthand: it would hide a stale folder name behind a same-named script), or when git ignores it. A missing entry is reported as `tree` under its repo-relative path and takes its subtree with it, so a renamed folder is one finding, not one per child. The path is the baseline key and the `allow_refs` match, so an existing `allow_refs = ["data"]` covers a `data/` entry exactly as it covers an inline mention.
 - **Off by default.** `trees` defaults to `false`: re-vendoring the script changes nothing for an adopter until it sets `trees = true` and records its first baseline.
 
+## Complete listings
+
+The stale-entry check cannot see a module added after the tree was written. A tree that claims to list everything says so in its fence's info string, with the word `complete` after the language, and with `trees_missing = true` the stage reports what that tree leaves out:
+
+````markdown
+```tree complete
+acme/
+├── api/
+│   ├── routes.py
+│   └── models.py
+└── web/                 # nothing listed inside: web/ is named, its contents are not asked for
+```
+````
+
+- **The marker.** `complete` after one of the tree info strings (`tree complete`, `text complete`). The word is part of the fence, so it cannot drift away from its tree, and renderers do not show it. An unmarked tree is never read for omissions, whatever it leaves out.
+- **What must be named.** Every tracked direct child, file or folder, of the tree's root and of each folder the tree names something inside. A folder with nothing listed under it is collapsed: it has to be named, its contents do not. Dotfiles and `__init__.py` count like any other file.
+- **What names a child.** An entry's path (`api/routes.py` also names `api/`, and makes `api/` a folder whose other children must be named), and each further name of an `a.sh / b.sh` entry.
+- **An entry that is not a plain path** (`…`, `*.py`, `<name>/`) means its folder is not fully spelled out, so that folder's omissions are not checked. This is never silent: the pass line says `N folder(s) with an unreadable entry, omissions not checked there`.
+- **The tree of record** is the same file list as everywhere else, so a new file not yet staged is already an omission and an ignored one never is. A file deleted but not yet staged is not reported.
+- **Anchoring** applies unchanged: a marked tree whose top level matches nothing on disk is skipped and counted. A marked tree is read even when it has a single entry. The pass line says `N complete listing(s) checked for omissions`, so a repo with no marked tree reads `0`.
+- **The finding** is `tree-missing`, on the line that names the folder (the root label, or the fence when there is none): ``README.md:7: tree-missing `api/auth.py` is not listed in this complete tree``. The baseline records it as `tree-missing:<path>`, apart from a stale entry for the same path.
+- **Intentional omissions** (a generated folder, a vendored copy) go in `allow_refs`, as the omitted path or as `tree-missing:<path>` to leave a stale mention of that path reported. `".*"` covers the root's dotfiles, `"**/.*"` every dotfile, `"**/__init__.py"` the package markers.
+- **Two switches, both off by default.** `trees_missing` needs `trees = true`; on its own it exits 2. Re-vendoring changes nothing for an adopter that sets neither.
+
 ## Retired names
 
 A removed flag, skill, environment variable or config key leaves prose behind that path resolution cannot see. The repo lists each one in `.fleet.toml`, with what to use instead:
@@ -94,7 +119,7 @@ retired = [
 
 ## Allowed references
 
-`allow_refs` is a list of globs, empty by default, matched against the reported reference: the repo-relative path, `-m <module>` or `:<port>`. `**/` is zero or more folders, `*` stays within one. Use it for intentional pointers: a file an adopter creates, another service's port, a path a template copies into place. A reference not worth a config entry costs one `--allow-additions`, visible in review.
+`allow_refs` is a list of globs, empty by default, matched against the reported reference: the repo-relative path, `-m <module>` or `:<port>` (an omission also matches by its bare path, see [Complete listings](#complete-listings)). `**/` is zero or more folders, `*` stays within one. Use it for intentional pointers: a file an adopter creates, another service's port, a path a template copies into place. A reference not worth a config entry costs one `--allow-additions`, visible in review.
 
 ## Scope
 
@@ -142,7 +167,7 @@ A failing check prints `<doc>:<line>: <kind> `<reference>` does not exist` with 
 
 Re-vendoring the script never breaks a repo that has not opted in: an absent `[doc_refs_ratchet]` table, or `enabled = false`, prints `doc refs ratchet: not enabled` and exits 0 (declared, not inferred).
 
-1. Vendor `scripts/doc_refs_ratchet.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets doc_refs` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](adopting-ratchets.md); inside the fleet, `/propagate-vendored doc_refs_ratchet`; manifest key `doc_refs_ratchet`) and declare it in the repo's `[vendored]` table. It needs Python 3.11+ (`tomllib`) and `git`.
+1. Vendor `scripts/doc_refs_ratchet.py` and its sibling `scripts/doc_refs/doc_refs_trees.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets doc_refs` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](adopting-ratchets.md); inside the fleet, `/propagate-vendored doc_refs_ratchet`, which carries the sibling; manifest keys `doc_refs_ratchet` and `doc_refs_trees`) and declare both in the repo's `[vendored]` table. A missing sibling is exit 3, never a skip. It needs Python 3.11+ (`tomllib`) and `git`.
 2. Add to the repo's own `.fleet.toml`:
 
    ```toml
@@ -154,6 +179,7 @@ Re-vendoring the script never breaks a repo that has not opted in: an absent `[d
    allow_refs = [":8000", ":8090"]                  # globs; another service's port, a file adopters create
    retired    = [{ term = "--old-flag", why = "flag removed; use --new-flag" }]  # optional; see Retired names
    trees      = true                                 # optional, default false; see Layout trees
+   trees_missing = true                              # optional, default false; see Complete listings
    ```
 
 3. If the repo serves an app, list the ports of the other services its docs name in `allow_refs` first: a fleet web app names one to seven of them, the hub repo eighteen. Then run `python scripts/doc_refs_ratchet.py --init`, review the baseline, and commit it. Each entry is either a real stale reference worth a follow-up fix or an intentional pointer worth an `allow_refs` line. **Adoption never requires the fixes first.**
@@ -180,6 +206,6 @@ A read-only dry run with `trees = true` over every fleet checkout (43 repos) che
 
 ## Tests
 
-`tests/ratchets/test_doc_refs_trees.py` covers the layout trees: nesting at every indent width, root forms, placeholders and skipped subtrees, unanchored trees, which fences are read, list-item, blockquote and CRLF text, and the switch on throwaway git repos (default off, a stale entry fails, ignored and `allow_refs` entries, the baseline shrink, a non-bool `trees` exits 2).
+`tests/ratchets/test_doc_refs_trees.py` covers the layout trees: nesting at every indent width, root forms, placeholders and skipped subtrees, unanchored trees, which fences are read, list-item, blockquote and CRLF text, and the switch on throwaway git repos (default off, a stale entry fails, ignored and `allow_refs` entries, the baseline shrink, a non-bool `trees` exits 2). It also covers complete listings: marked and unmarked trees, both switches, collapsed and expanded folders, alternates, unreadable entries, `allow_refs`, and a file deleted but not staged.
 
 `tests/ratchets/test_doc_refs_ratchet.py`: extraction on fixture strings (what counts as a path, module, link or port; the placeholders, qualifiers, URLs, fences and comments that do not), resolution (files, folders, `.py` shorthand, symbols in modules and packages, module forms, the declared port), scope, and every mode and exit code on throwaway git repos, including ignored paths and folders, `allow_refs` globs and the port check. A missing prerequisite is a hard failure there, never `pytest.skip`. The scaffold's own gate stage doubles as the guard that its committed baseline is current, and a test pins that this page carries no dangling reference itself. The retired-name tests seed a retired flag and a retired skill name (hit, with its `why`) beside the compliant form and a longer word that contains the term (no hit), and cover the malformed entries, the baseline shrink, `allow_refs`, and the `SKILL.md` scope.

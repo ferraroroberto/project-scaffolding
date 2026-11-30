@@ -64,7 +64,7 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("docs", ("ratchet_baseline",), "-"),
     Ratchet("structure", ("structure_layout", "structure_band", "ratchet_baseline"), "-"),
     Ratchet("instruction", ("instruction_frontmatter", "instruction_repeats", "ratchet_baseline"), "-"),
-    Ratchet("doc_refs", ("ratchet_baseline",), "-"),
+    Ratchet("doc_refs", ("doc_refs/doc_refs_trees", "ratchet_baseline"), "-"),
     Ratchet("dead_code", ("ratchet_baseline",), "-"),
     Ratchet("conventions", ("conventions_readers", "conventions_state", "ratchet_baseline"), "-",
             'rules = ["subprocess-timeout"]  # pick more: docs/conventions-ratchet.md\n'),
@@ -146,8 +146,13 @@ def table_lines(r: Ratchet, *, npx: bool) -> str:
     return body
 
 
+def vendored_key(name: str) -> str:
+    """The manifest key of a script: its file stem, whatever folder it sits in."""
+    return Path(name).stem
+
+
 def vendored_line(name: str, sha: str | None) -> str:
-    key = name.removesuffix(".py")
+    key = vendored_key(name)
     pin = f', sha = "{sha}"' if sha else ""
     return f'{key} = {{ src = "scripts/{name}"{pin}, dest = "scripts/{name}" }}\n'
 
@@ -191,7 +196,7 @@ def plan_toml(target: Path, chosen: list[Ratchet], files: list[str], sha: str | 
             tables.append(table_lines(r, npx=npx))
         elif isinstance(existing, dict) and existing.get("enabled") is not True:
             notes.append(f"{r.name}: [{r.table}] exists but is not enabled -- left as is; set enabled = true")
-    vendored = [vendored_line(f, sha) for f in files if f.removesuffix(".py") not in vendored_table]
+    vendored = [vendored_line(f, sha) for f in files if vendored_key(f) not in vendored_table]
     new = merge_toml(text, tables, vendored)
     try:
         tomllib.loads(new)
