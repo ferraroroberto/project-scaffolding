@@ -37,6 +37,7 @@ known-first-party = ["views"]
 # would rewrite them back for this repo's 3.12 target.
 "src/usage_log.py" = ["UP007", "UP045", "UP017"]
 "src/self_restart.py" = ["UP007", "UP045"]
+"src/schema_routes.py" = ["UP045"]
 
 [tool.mypy]
 # `mypy --strict` is what consumers run on vendored modules; the scaffold gates
