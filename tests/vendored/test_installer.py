@@ -438,7 +438,7 @@ def _staged_run(tmp_path: Path, temp: Path, flag: str) -> subprocess.CompletedPr
     app = tmp_path / "app.incoming"
     (app / "src").mkdir(parents=True)
     shutil.copyfile(REPO_ROOT / "scripts" / "templates" / "setup.bat", app / "setup.bat")
-    for name in ("installer_migrate.py", "installer_declaration.py"):
+    for name in ("installer_migrate.py", "installer_declaration.py", "ports_scan.py"):
         (app / "src" / name).write_text("", encoding="utf-8")
     (app / "src" / "installer_inplace.py").write_text("print('RAN-FROM', __file__)\n", encoding="utf-8")
     env = {**os.environ, "TEMP": str(temp), "TMP": str(temp), "RANDOM": "7"}

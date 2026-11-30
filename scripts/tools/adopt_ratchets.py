@@ -79,7 +79,7 @@ RATCHETS: tuple[Ratchet, ...] = (
             '# probes = ["src/ports.py"]  # required before --init: docs/probe-fake-ratchet.md\n'),
     Ratchet("port_host", ("ratchet_baseline",), "ports and hosts read from the repo's config resolver (declare it in `resolvers`)"),
     Ratchet("install_standard", ("ratchet_baseline",),
-            "the scaffold installer (src/installer.py, installer_migrate.py, installer_declaration.py, installer_inplace.py) and docs/install.md"),
+            "the scaffold installer (src/installer.py, installer_migrate.py, installer_declaration.py, installer_inplace.py, ports_scan.py) and docs/install.md"),
     Ratchet("clean_tree", ("ratchet_baseline",), "a disposable start smoke declared in `smoke` (a free `{port}`, a scratch `{data_dir}`)",
             '# smoke = ["{python}", "-m", "myapp", "--port", "{port}"]  # required before --init: '
             'docs/clean-tree-ratchet.md\n'),

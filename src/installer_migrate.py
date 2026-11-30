@@ -1,7 +1,8 @@
 """Move an installed app into a fresh clone, then prove the clone is the copy that serves.
 
-Vendored verbatim (manifest key ``installer_migrate``), beside ``src/installer.py`` and
-``src/installer_declaration.py`` (the ``.fleet.toml`` declaration, loaded by path).
+Vendored verbatim (manifest key ``installer_migrate``), beside ``src/installer.py``,
+``src/installer_declaration.py`` (the ``.fleet.toml`` declaration) and ``src/ports_scan.py``
+(who listens on a port), the last two loaded by path.
 Two entries, both stdlib only (schema: project-scaffolding ``docs/installer.md``):
 
 * ``setup.bat -MigrateFrom <old folder>`` runs in a fresh clone. ``installer.py``
@@ -20,7 +21,8 @@ fails it. A path counts as a folder's when it is spelled that way or leads there
 so a copy started through a junction or a mapped drive is the same copy. The port
 is the one this PC's config sets (``port_config``), the declared one as fallback,
 and the scheme is whichever of http and https answers. A fact a probe cannot
-establish is ``unknown`` and fails the run. No config or secret value is ever
+establish is ``unknown`` and fails the run; a listener lookup that fails or lists
+nothing is one, never a free port. No config or secret value is ever
 printed: files and keys are named, values never. ``-WhatIf`` reports every step
 and every file it would copy, and changes nothing; ``-Json`` prints the report as JSON.
 """
@@ -32,6 +34,7 @@ import hashlib
 import http.client
 import importlib.util
 import json
+import logging
 import os
 import re
 import shutil
@@ -40,11 +43,13 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING, Any
+
+logger = logging.getLogger(__name__)
 
 # A vendor-verbatim file keeps its own copy of the no-console flag: it cannot import the adopter's tree.
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -72,9 +77,8 @@ POLL_S = 2.0
 MIN_SHA_LEN = 7
 TEXT_SCAN_MAX_BYTES = 1_000_000
 # The local addresses a connection to 127.0.0.1 can meet: the wildcards and loopback itself. A reverse proxy on a
-# LAN or VPN address may share the port number without being a rival. "" is a listener whose address the listing
-# did not give, counted so that an unknown never reads as free.
-LOOPBACK_LISTENERS = frozenset({"0.0.0.0", "::", "127.0.0.1", "::1", ""})
+# LAN or VPN address may share the port number without being a rival.
+LOOPBACK_LISTENERS = frozenset({"0.0.0.0", "::", "127.0.0.1", "::1"})
 
 PYTHON_NAMES = ("python.exe", "pythonw.exe", "python", "pythonw", "py.exe")
 DB_SUFFIXES = (".sqlite", ".sqlite3", ".db")
@@ -93,12 +97,12 @@ DRIVE_PATH = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/](?:(?![A-Za-z]:)[^:\"<>|
 Runner = Callable[..., "subprocess.CompletedProcess[Any]"]
 
 
-# ---------------------------------------------------------------- the declaration
+# ---------------------------------------------------------------- the sibling modules
 
-def _load_declaration() -> ModuleType:
-    """``installer_declaration.py`` from this file's folder, by path: ``-I`` keeps the folder off ``sys.path``."""
-    path = Path(__file__).with_name("installer_declaration.py")
-    spec = importlib.util.spec_from_file_location("installer_declaration", path)
+def _load_sibling(name: str) -> ModuleType:
+    """``<name>.py`` from this file's folder, by path: ``-I`` keeps the folder off ``sys.path``."""
+    path = Path(__file__).with_name(f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None or not path.is_file():
         raise SystemExit(f"setup.bat: {path.name} is missing beside {Path(__file__).name}; vendor it to migrate")
     module = importlib.util.module_from_spec(spec)
@@ -108,6 +112,7 @@ def _load_declaration() -> ModuleType:
 
 
 if TYPE_CHECKING:
+    from src import ports_scan
     from src.installer_declaration import (
         DEFAULT_START,
         DEFAULT_VERSION_PATH,
@@ -119,7 +124,8 @@ if TYPE_CHECKING:
         read_fleet_toml,
     )
 else:
-    _d = sys.modules.get("installer_declaration") or _load_declaration()
+    ports_scan = sys.modules.get("ports_scan") or _load_sibling("ports_scan")
+    _d = sys.modules.get("installer_declaration") or _load_sibling("installer_declaration")
     Endpoint, Migration, parse_endpoint, parse_migration = (_d.Endpoint, _d.Migration, _d.parse_endpoint,
                                                             _d.parse_migration)
     local_port, read_fleet_toml = _d.local_port, _d.read_fleet_toml
@@ -328,9 +334,7 @@ def run_powershell(script: str, runner: Runner) -> Any | None:
 PS_PROCESSES = r"""
 $procs = @(Get-CimInstance Win32_Process | ForEach-Object {
   @{ pid = [int]$_.ProcessId; ppid = [int]$_.ParentProcessId; exe = [string]$_.ExecutablePath; cmd = [string]$_.CommandLine } })
-$ports = @(Get-NetTCPConnection -State Listen | ForEach-Object {
-  @{ port = [int]$_.LocalPort; pid = [int]$_.OwningProcess; address = [string]$_.LocalAddress } })
-ConvertTo-Json -InputObject @{ procs = $procs; ports = $ports } -Depth 4 -Compress
+ConvertTo-Json -InputObject @{ procs = $procs } -Depth 4 -Compress
 """
 
 PS_AUTOSTART = r"""
@@ -374,19 +378,36 @@ class Snapshot:
         return {pid for pid, addresses in self.listeners.get(port, {}).items() if addresses & LOOPBACK_LISTENERS}
 
 
+def _listeners(runner: Runner) -> dict[int, dict[int, set[str]]] | None:
+    """Who listens on which port and address; None when the scan is unknown or lists no listener at all.
+
+    Windows always has listeners of its own, so an empty table is a lookup that failed, not a free port.
+    """
+    def netstat(argv: Sequence[str], timeout: float) -> subprocess.CompletedProcess[str]:
+        return runner(list(argv), timeout=timeout, check=False, capture_output=True, encoding="oem",
+                      errors="replace", creationflags=NO_WINDOW)
+
+    found = ports_scan.scan_listeners(timeout=SNAPSHOT_TIMEOUT_S, runner=netstat, platform="win32")
+    if isinstance(found, ports_scan.ScanUnknown) or not found:
+        why = found.detail if isinstance(found, ports_scan.ScanUnknown) else "netstat listed no listener at all"
+        logger.warning("⚠️ listening ports unknown: %s", why)
+        return None
+    listeners: dict[int, dict[int, set[str]]] = {}
+    for entry in found:
+        # netstat brackets an IPv6 address; LOOPBACK_LISTENERS names the bare one.
+        listeners.setdefault(entry.port, {}).setdefault(entry.pid, set()).add(entry.address.strip("[]"))
+    return listeners
+
+
 def take_snapshot(runner: Runner) -> Snapshot | None:
-    """The live processes and listening ports; None when they cannot be listed."""
+    """The live processes and listening ports; None when either cannot be listed."""
     data = run_powershell(PS_PROCESSES, runner)
     if not isinstance(data, dict):
         return None
     procs = {int(p["pid"]): Proc(int(p["pid"]), int(p["ppid"]), p.get("exe") or "", p.get("cmd") or "")
              for p in data.get("procs") or [] if isinstance(p, dict)}
-    listeners: dict[int, dict[int, set[str]]] = {}
-    for entry in data.get("ports") or []:
-        if isinstance(entry, dict):
-            by_pid = listeners.setdefault(int(entry["port"]), {})
-            by_pid.setdefault(int(entry["pid"]), set()).add(str(entry.get("address") or ""))
-    return Snapshot(procs, listeners)
+    listeners = _listeners(runner)
+    return None if listeners is None else Snapshot(procs, listeners)
 
 
 def runs_from(proc: Proc, folder: Path) -> bool:
@@ -479,7 +500,7 @@ def stop_old(folders: list[Path], ports: list[int], report: MigrationReport, run
     """Stop every process that runs from any of ``folders`` (by PID, its tree with it), then wait for each port."""
     snap = snapshot_fn()
     if snap is None:
-        report.add("stop", FAILED, label, "could not list processes, so nothing was stopped")
+        report.add("stop", FAILED, label, "could not list processes and ports, so nothing was stopped")
         return
     me = os.getpid()
     mine = ancestors(snap, me)
@@ -512,7 +533,7 @@ def stop_old(folders: list[Path], ports: list[int], report: MigrationReport, run
         time.sleep(STOP_SETTLE_S)
         snap = snapshot_fn()
         if snap is None:
-            report.add("stop", UNKNOWN, label, "could not list processes after stopping")
+            report.add("stop", UNKNOWN, label, "could not list processes and ports after stopping")
             return
         found = _running_from(snap, folders, mine)
     if found:
