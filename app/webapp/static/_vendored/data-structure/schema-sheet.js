@@ -9,7 +9,7 @@
 
 import { icon } from '../icons/icons.js';
 import { drawDiagram, layoutAll, layoutFocus } from './schema-diagram.js';
-import { linkColumns, mermaidText, plural } from './schema-model.js';
+import { linkColumns, mermaidText, countOf } from './schema-model.js';
 
 const KIND_WORDS = { view: 'View', virtual: 'Virtual table', ghost: 'Not in this file' };
 const NO_LINKS = 'No links between these tables: the file declares none, and no column name suggests one.';
@@ -59,7 +59,7 @@ function buildDialog() {
 
 /* A diagram box is narrow: what the table is when it is no plain table, else its columns. */
 function boxNote(table) {
-  return KIND_WORDS[table.kind] || (table.columns ? plural(table.columns.length, 'column') : 'Columns unknown');
+  return KIND_WORDS[table.kind] || (table.columns ? countOf(table.columns.length, 'column') : 'Columns unknown');
 }
 
 /* A table's one line in a list. */
@@ -68,8 +68,8 @@ function tableNote(model, table) {
   const count = links.to.length + links.from.length + links.self.length;
   const kind = KIND_WORDS[table.kind];
   if (table.kind === 'ghost') return kind;
-  const columns = table.columns ? plural(table.columns.length, 'column') : 'columns unknown';
-  return [kind, columns, count ? plural(count, 'link') : ''].filter(Boolean).join(' · ');
+  const columns = table.columns ? countOf(table.columns.length, 'column') : 'columns unknown';
+  return [kind, columns, count ? countOf(count, 'link') : ''].filter(Boolean).join(' · ');
 }
 
 function tableRow(model, table, { note, opens, step }) {

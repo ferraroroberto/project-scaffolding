@@ -16,7 +16,7 @@
 'use strict';
 
 import { icon } from '../icons/icons.js';
-import { plural, schemaModel } from './schema-model.js';
+import { countOf, schemaModel } from './schema-model.js';
 import { createSheet } from './schema-sheet.js';
 
 export const ENDPOINT = '/api/schema';
@@ -44,7 +44,7 @@ export function describeDatabase(entry) {
   const e = entry || { reason: 'unreachable' };
   if (e.state === 'ok' && Array.isArray(e.tables) && Array.isArray(e.links)) {
     const note = e.tables.length ? '' : 'This database has no tables yet.';
-    return { state: 'ok', word: plural(e.tables.length, 'table'), note, model: schemaModel(e) };
+    return { state: 'ok', word: countOf(e.tables.length, 'table'), note, model: schemaModel(e) };
   }
   const known = Object.prototype.hasOwnProperty.call(REASONS, e.reason);
   return { state: 'unknown', word: 'Unknown', note: REASONS[known ? e.reason : 'unreadable'], model: null };
