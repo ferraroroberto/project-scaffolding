@@ -396,6 +396,31 @@ def test_without_an_origin_or_listed_handle_handle_default_is_unknown(
     assert "handle-default: unknown" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("lost", ["the list", "the handles key", "the origin remote"])
+def test_a_rewrite_that_cannot_search_every_handle_keeps_the_handle_entries(
+    repo: Path, term_list: Path, capsys: pytest.CaptureFixture[str], lost: str
+) -> None:
+    write(repo, ".fleet.toml", "[personal_data_ratchet]\nenabled = true\n"
+                               "rules = ['personal-email', 'handle-default']\n")
+    both = f"A = 'qvantablatt'\nC = '{HANDLE}'\n"
+    write(repo, "src/app.py", f"{both}B = '{mail()}'\n")
+    assert run_mode(repo, init=True) == pd.EXIT_PASS
+    if lost == "the list":
+        term_list.unlink()
+    elif lost == "the handles key":
+        term_list.write_text("names = []\n", encoding="utf-8")
+    else:
+        git(repo, "remote", "remove", "origin")
+    write(repo, "src/app.py", both)
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_PASS
+    out = capsys.readouterr().out
+    assert "1 baselined hit(s) are gone" in out, "only the email is known to be gone"
+    assert "handle-default: partly measured" in out and "1 baselined hit(s) not found are kept" in out
+    assert run_mode(repo, update=True) == pd.EXIT_PASS
+    assert baseline(repo) == [{"key": "src/app.py", "counts": {"handle-default": 2}}]
+
+
 @pytest.mark.parametrize("body", [
     "flumewidget = 1\n", "apps = 'flumewidget'\n", "apps = ['ab']\n", "apps = [flumewidget\n", "extra = []\n",
 ])
