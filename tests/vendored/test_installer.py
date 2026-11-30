@@ -485,6 +485,63 @@ def test_no_stage_folder_to_be_had_says_so_and_changes_nothing(tmp_path: Path, f
     assert sorted(p.name for p in tmp_path.iterdir()) == ["app.incoming", "temp"]
 
 
+def _run_with_after_step(tmp_path: Path, args: str, installer_exit: int, step_exit: int | None
+                         ) -> tuple[subprocess.CompletedProcess[str], list[str] | None]:
+    """The template for real, a stand-in installer and a repo-owned `scripts\\setup_after.bat` (None: no such file).
+
+    Returns the finished run and what the step recorded of how it was called, None when it was not.
+    """
+    app = tmp_path / "app"
+    (app / "src").mkdir(parents=True)
+    (app / "scripts").mkdir()
+    shutil.copyfile(REPO_ROOT / "scripts" / "templates" / "setup.bat", app / "setup.bat")
+    (app / "src" / "installer.py").write_text(f"print('REPORT')\nraise SystemExit({installer_exit})\n", encoding="utf-8")
+    seen = app / "seen.txt"
+    if step_exit is not None:
+        (app / "scripts" / "setup_after.bat").write_text(
+            f'@echo off\n>"{seen}" echo args=%*\n>>"{seen}" echo cwd=%CD%\n>>"{seen}" echo py=%PY_EXE%\n'
+            f"echo STEP\nexit /b {step_exit}\n", encoding="ascii", newline="\r\n")
+    done = subprocess.run(f'cmd.exe /d /s /c ""{app / "setup.bat"}" {args}"', cwd=tmp_path, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, errors="replace", timeout=60, check=False,
+                          creationflags=NO_WINDOW)
+    return done, seen.read_text(encoding="utf-8", errors="replace").splitlines() if seen.exists() else None
+
+
+@pytest.mark.windows_only
+@needs_cmd
+@pytest.mark.parametrize("args, step_exit", [("", 0), ("-Startup", 5), ("-WhatIf", 0)],
+                         ids=["plain", "step-fails", "what-if"])
+def test_setup_bat_calls_the_repos_after_step_with_the_runs_flags(tmp_path: Path, args: str, step_exit: int) -> None:
+    done, seen = _run_with_after_step(tmp_path, args, 0, step_exit)
+    assert done.returncode == step_exit, done.stdout + done.stderr
+    assert done.stdout.split() == ["REPORT", "STEP"]
+    assert seen is not None
+    assert seen[:2] == [f"args={args}", f"cwd={tmp_path / 'app'}"]
+    assert seen[2] != "py="
+
+
+@pytest.mark.windows_only
+@needs_cmd
+@pytest.mark.parametrize("args", ["-MigrateFrom old -Json", "--migrate-from=old --json"])
+def test_a_json_runs_report_stays_the_whole_of_stdout_with_an_after_step(tmp_path: Path, args: str) -> None:
+    done, seen = _run_with_after_step(tmp_path, args, 0, 0)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.split() == ["REPORT"]
+    assert done.stderr.split() == ["STEP"]
+    assert seen is not None and seen[0] == f"args={args}"
+
+
+@pytest.mark.windows_only
+@needs_cmd
+@pytest.mark.parametrize("installer_exit, step_exit", [(3, 0), (-1, 0), (3, None), (0, None)],
+                         ids=["failed", "crashed", "failed-no-step", "no-step"])
+def test_a_failed_run_or_a_repo_with_no_after_step_keeps_the_installers_exit_code(
+        tmp_path: Path, installer_exit: int, step_exit: int | None) -> None:
+    done, seen = _run_with_after_step(tmp_path, "", installer_exit, step_exit)
+    assert done.returncode == installer_exit % 2**32, done.stdout + done.stderr
+    assert done.stdout.split() == ["REPORT"] and seen is None
+
+
 def test_isolated_script_run_keeps_a_failed_steps_output_and_never_imports_the_apps_src_package(tmp_path: Path) -> None:
     """setup.bat's command line, redirected to a file: the failed step's own lines land above the checklist, and a
     broken src package or a stdlib-shadowing module beside the installer is never loaded."""

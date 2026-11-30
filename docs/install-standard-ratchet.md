@@ -28,19 +28,19 @@ The playbook (`docs/install.md`, or `playbook`) is missing, or has no `## Instal
 
 ### `setup-flags`
 
-`setup.bat` (or `setup`) is missing, or does not offer one of the migrate entry points the playbook template names. The hit names the file and the flag (`setup-flags: setup.bat -Replace`), one per missing flag. `setup.bat` is copied once into each app, so a vendored installer can be current while the launcher in front of it still stops at `unrecognized arguments`.
+`setup.bat` (or `setup`) is missing, or does not offer one of the migrate entry points the playbook template names. The hit names the file and the flag (`setup-flags: setup.bat -Replace`), one per missing flag. An app can hold a current installer behind an older `setup.bat`, which still stops at `unrecognized arguments`.
 
 | Entry point | What the file must hold, outside comment lines |
 |---|---|
 | `-Replace`, `-InPlace` | a line that tests an argument for the flag (`if /i "%%~A"=="-Replace"`) a line that runs `installer_inplace.py` (the run renames the folder, so it cannot go through `installer.py`), and a `copy` line into its temporary folder for each of `installer_migrate.py`, `installer_declaration.py`, `installer_inplace.py` and `ports_scan.py` |
 | `-MigrateFrom` | a line that passes `%*` on to `installer.py`, which declares the flag |
 
-A flag named only in a `REM` or `::` comment or in an `echo` message is not offered. The list is the `ENTRY_POINTS` table in the script; the scaffold's own test fails until it names the same entry points as the playbook template's Migrate section, so a new entry point there reaches every adopter with the next re-vendor of the ratchet. Modifiers (`-WhatIf`, `-StopOld`, `-Json`) are the installer's own and are not listed. Fix: take the missing lines from `scripts/templates/setup.bat`, keeping the app's extra steps after the installer line.
+A flag named only in a `REM` or `::` comment or in an `echo` message is not offered. The list is the `ENTRY_POINTS` table in the script; the scaffold's own test fails until it names the same entry points as the playbook template's Migrate section, so a new entry point there reaches every adopter with the next re-vendor of the ratchet. Modifiers (`-WhatIf`, `-StopOld`, `-Json`) are the installer's own and are not listed. Fix: vendor `scripts/templates/setup.bat` again (manifest key `setup_bat`), with the app's own steps in `scripts/setup_after.bat` ([installer](installer.md#the-after-install-step)).
 
 ## What is not checked
 
 - **That the installer works on this app.** Only the pieces are checked; proving a reinstall is an in-place run from a fresh clone on a disposable pair, done once per adopter in its propagation PR.
-- **The rest of `setup.bat`.** It is copied once and may keep extra steps after the installer line, so its bytes are not compared: only that each entry point is offered. It is read as text and never run, so a branch that is present but broken passes.
+- **The rest of `setup.bat`.** Its bytes are not compared here, only that each entry point is offered: a stale copy declared as `setup_bat` is the drift scan's to report. It is read as text and never run, so a branch that is present but broken passes.
 - **What the Migrate section says.** Only that it exists. The template keeps it to the installer call plus the steps only the owner can do.
 
 ## Exit codes
