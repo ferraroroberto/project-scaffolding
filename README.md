@@ -147,10 +147,10 @@ src/
   runtime_data.py           vendor-verbatim SQLite-location resolver (C:\sqlite\<app>\, off the spinning disk)
   fleet_root.py             vendor-verbatim fleet-root resolver (FLEET_ROOT -> machine config -> checkout parent)
   usage_log.py              vendor-verbatim local-only usage-log router
-  usage_log_starlette.py    vendor-verbatim Starlette route + owner-only reads for the usage log
+  usage_log_starlette.py    vendor-verbatim Starlette route for the usage log
   compression.py            vendor-verbatim stream-safe gzip middleware
   shell_etag.py             vendor-verbatim shell ETag + bodiless 304 (`shell_response`, weak tag)
-  login_lockout.py          vendor-verbatim per-client login lock-out (429 + Retry-After) + guessing alert
+  login_lockout.py          vendor-verbatim per-client login lock-out + guessing alert
   password.py               vendor-verbatim app password: PBKDF2 hash store, check, `python -m src.password set`
   subject_text.py           vendor-verbatim reply/forward subject-prefix stripper (`clean_subject`, colon required)
   resource_probe.py         vendor-verbatim thread/handle/RSS sampler + runtime breadcrumb
@@ -158,6 +158,7 @@ src/
   health_routes.py          vendor-verbatim /healthz + /api/version router
   self_restart.py           vendor-verbatim page-foot restart
   google_connection_routes.py Google status route
+  schema_routes.py SQLite structure route
   notify/                   vendor-verbatim Telegram notifier (send_text + factory/config)
   doc_capture/              vendor-verbatim doc-capture screenshot engine + README tour regen
   google_oauth/             vendor-verbatim Google OAuth, Gmail and Calendar
