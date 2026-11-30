@@ -74,7 +74,9 @@ REM  of the process actually serving %PORT%.
 taskkill /F /T /PID %STREAMLIT_PID% >nul 2>&1
 
 timeout /t 1 /nobreak >nul
-netstat -ano | findstr /c:":%PORT% " | findstr /c:"LISTENING" >nul
+REM  A listening row is the one whose foreign address is unconnected. The state
+REM  column is never read: Windows translates it. No `-p TCP`, which drops IPv6.
+netstat -ano | findstr /r /c:":%PORT%  *0\.0\.0\.0:0 " /c:":%PORT%  *\[::\]:0 " >nul
 if errorlevel 1 (
     echo Server stopped - port %PORT% released.
 ) else (
