@@ -158,7 +158,8 @@
                          scripts/vendored_catalog.py, never hand-maintained here
      13b. py39 (vendored) — scripts/tools/vendored_py39_check.py: the same list
                          read as Python 3.9 source (`ast`, no 3.9 interpreter):
-                         fails on 3.10+ syntax or an `X | Y` 3.9 evaluates;
+                         fails on 3.10+ syntax, an `X | Y` 3.9 evaluates, or a newer
+                         standard-library use in the google_oauth modules;
                          an unestablished result is "not confirmed", a failure,
                          never a pass (docs/components.md "Python 3.9 floor")
      14. pytest (non-e2e) — unit suite, tests/e2e excluded

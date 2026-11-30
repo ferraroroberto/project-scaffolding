@@ -2,6 +2,8 @@
 
 `src/google_oauth/` (manifest key `google_oauth`, vendored together with `src/fleet_root.py`) is the one code path from a fleet app to Gmail and Google Calendar. The fleet has one Google Cloud project and one OAuth client; every app uses that client and holds its own token with the narrowest scopes it needs.
 
+The package and what it is vendored with import and run on Python 3.9; the `py39 (vendored)` gate stage holds that ([components](components.md#python-39-floor)).
+
 ## The shared client
 
 The client file lives outside every repo, at `~/.config/fleet/google/oauth_client.json` (`$XDG_CONFIG_HOME/fleet/google/oauth_client.json` when that variable is set): the folder `fleet_root.py` already uses for this machine's fleet config. It is a Google Cloud **Desktop app** client, downloaded once per machine.

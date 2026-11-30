@@ -20,13 +20,14 @@ A component that loads a sibling at run time declares it with `requires = ["<key
 
 ## Python 3.9 floor
 
-Some adopters run Python 3.9, and the gate runs a newer interpreter that would never notice a construct 3.9 rejects. `scripts/tools/vendored_py39_check.py` (the `py39 (vendored)` gate stage, proven by `tests/vendored/test_vendored_py39.py`) reads every Python component with the stdlib `ast` module, so no 3.9 interpreter is needed, and fails on three things:
+Some adopters run Python 3.9, and the gate runs a newer interpreter that would never notice a construct 3.9 rejects. `scripts/tools/vendored_py39_check.py` (the `py39 (vendored)` gate stage, proven by `tests/vendored/test_vendored_py39.py`) reads every Python component with the stdlib `ast` module, so no 3.9 interpreter is needed, and fails on four things:
 
 - **`syntax`** — source that does not parse with the 3.9 grammar (`match`, `except*`).
 - **`annotation-union`** — an `X | Y` annotation in a module without `from __future__ import annotations`; 3.9 evaluates it when the definition runs.
 - **`runtime-union`** — an `X | Y` evaluated at import, such as a module-level type alias (`Alias = int | None`, `Callable[[], Foo | None]`) or `isinstance(x, A | B)`. Write it with `Optional`/`Union` and a `# noqa: UP007, UP045` that says why, since the repo's own ruff target is 3.12 and would rewrite it back.
+- **`newer-stdlib`** — `datetime.UTC`, `zip(strict=)`, or `tomllib` imported outside a function, checked only in the modules the script lists in `STDLIB_FLOOR` (`google_oauth`, `google_connection_routes`, `fleet_root`). Ruff's `UP017` is ignored for `src/google_oauth/` in `pyproject.toml`, since it would rewrite `timezone.utc` back.
 
-It ends on `PY39=clean`, `PY39=violations N` (exit 1) or `PY39=unknown` (exit 3, a failure, never a pass). It does not cover standard-library names missing on 3.9 (`tomllib`, `typing.Self`) or a union of two names it cannot tell from a bitwise or; the ratchet scripts that read `.fleet.toml` already require Python 3.11 ([adopting-ratchets.md](adopting-ratchets.md)).
+It ends on `PY39=clean`, `PY39=violations N` (exit 1) or `PY39=unknown` (exit 3, a failure, never a pass). It does not cover other standard-library names missing on 3.9 (`typing.Self`), any of them outside `STDLIB_FLOOR`, or a union of two names it cannot tell from a bitwise or; the ratchet scripts that read `.fleet.toml` already require Python 3.11 ([adopting-ratchets.md](adopting-ratchets.md)).
 
 ## Declaring a deliberate fork
 

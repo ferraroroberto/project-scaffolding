@@ -19,9 +19,12 @@ Rules (a hit names `<file>:<line>: <rule>: <detail>`):
   runtime-union     `X | Y` evaluated at run time anywhere else, recognised by
                     an operand that is `None` or a builtin type name, or by the
                     second argument of `isinstance` / `issubclass`.
+  newer-stdlib      in the modules of `STDLIB_FLOOR` only: `datetime.UTC`,
+                    `zip(strict=)`, or `tomllib` imported outside a function.
 
-Not covered: standard-library names missing on 3.9 (`tomllib`, `typing.Self`, ...)
-and a union of two names this script cannot tell from a bitwise or.
+Not covered: other standard-library names missing on 3.9 (`typing.Self`, ...),
+`tomllib` and friends in modules outside `STDLIB_FLOOR`, and a union of two names
+this script cannot tell from a bitwise or.
 
 Ends on one line: ``PY39=clean files=N`` (exit 0), ``PY39=violations N files=M``
 (exit 1) or ``PY39=unknown reason=...`` (exit 3), which is never folded into
@@ -44,6 +47,9 @@ from scripts.vendored_catalog import (  # noqa: E402 -- needs the sys.path line 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGET = (3, 9)
+# The modules whose newer standard-library use is checked too: `google_oauth` and what it is vendored with.
+# Elsewhere in the catalog (the ratchets) 3.11 is required by design, so the rule would only report intent.
+STDLIB_FLOOR = ("src/google_oauth/", "src/google_connection_routes.py", "src/fleet_root.py")
 # Builtin classes that appear in a runtime union; a bare `int | str` is a type union.
 BUILTIN_TYPES = frozenset({
     "int", "str", "float", "bool", "bytes", "bytearray", "complex", "list", "dict",
@@ -103,6 +109,33 @@ def _has_future_annotations(tree: ast.Module) -> bool:
     )
 
 
+def _newer_stdlib(tree: ast.Module) -> list[tuple[int, str]]:
+    """`(line, detail)` for each standard-library use that 3.9 rejects at import or at call."""
+    found: list[tuple[int, str]] = []
+
+    def visit(node: ast.AST, in_function: bool) -> None:
+        if isinstance(node, ast.ImportFrom) and node.module == "datetime":
+            if any(a.name == "UTC" for a in node.names):
+                found.append((node.lineno, "`datetime.UTC` is 3.11+; use `timezone.utc`"))
+        elif isinstance(node, ast.Attribute) and node.attr == "UTC":
+            found.append((node.lineno, "`datetime.UTC` is 3.11+; use `timezone.utc`"))
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "zip":
+            if any(k.arg == "strict" for k in node.keywords):
+                found.append((node.lineno, "`zip(strict=)` is 3.10+"))
+        if not in_function:
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else []
+            if isinstance(node, ast.ImportFrom):
+                names = [node.module or ""]
+            if "tomllib" in names:
+                found.append((node.lineno, "`tomllib` is 3.11+; import it inside the function that needs it"))
+        in_function = in_function or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for child in ast.iter_child_nodes(node):
+            visit(child, in_function)
+
+    visit(tree, False)
+    return found
+
+
 def check_source(source: str, name: str = "<module>") -> list[str]:
     """The rule hits for one module's source, as `name:line: rule: detail` lines."""
     try:
@@ -114,6 +147,9 @@ def check_source(source: str, name: str = "<module>") -> list[str]:
     evaluated, skipped = _annotation_nodes(tree)
     annotated = {id(u) for root in [*evaluated, *skipped] for u in _unions(root)}
     hits: set[tuple[int, str]] = set()
+
+    if name.startswith(STDLIB_FLOOR):
+        hits.update((line, f"newer-stdlib: {detail}") for line, detail in _newer_stdlib(tree))
 
     if not lazy:
         for union in (u for root in evaluated for u in _unions(root)):
