@@ -35,7 +35,7 @@ def git_repo(path: Path) -> Path:
 def test_every_ratchet_lists_exactly_the_siblings_its_script_loads() -> None:
     for r in ar.RATCHETS:
         text = (REPO_ROOT / "scripts" / f"{r.table}.py").read_text(encoding="utf-8")
-        loaded = set(re.findall(r'_load_sibling\("(\w+)"\)', text))
+        loaded = set(re.findall(r'_load_sibling\("([\w/]+)"\)', text))
         assert loaded == set(r.siblings), r.name
 
 
@@ -102,6 +102,15 @@ def test_adopt_copies_declares_inits_and_is_idempotent(tmp_path: Path, capsys: p
     assert ar.main([str(target), "--ratchets", "comment,structure,runtime_write"]) == ar.EXIT_OK
     assert (target / ".fleet.toml").read_bytes() == before
     assert "copied" not in capsys.readouterr().out.split("adopting", 2)[2]
+
+
+def test_a_sibling_in_its_own_folder_is_copied_and_declared_by_its_stem(tmp_path: Path) -> None:
+    target = git_repo(tmp_path / "t")
+    assert ar.main([str(target), "--ratchets", "doc_refs"]) == ar.EXIT_OK  # `--init` loads the sibling
+    rel = "scripts/doc_refs/doc_refs_trees.py"
+    assert (target / rel).read_bytes() == (REPO_ROOT / rel).read_bytes()
+    vendored = tomllib.loads((target / ".fleet.toml").read_text(encoding="utf-8"))["vendored"]
+    assert vendored["doc_refs_trees"]["dest"] == rel
 
 
 def test_a_modified_copy_is_refused_not_overwritten(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

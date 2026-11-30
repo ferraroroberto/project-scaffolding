@@ -17,7 +17,7 @@ Nothing else: no fleet tooling, no private skill, no configuration repository.
 
 ## The ratchets
 
-Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. **Siblings** are modules the script loads from its own folder; copy them with it or it exits 3. Every script also loads `ratchet_baseline.py`, which keeps its baseline in `.ratchets/`; the table leaves it out of each row. **Start** marks the recommended first set: Python only, nothing to choose, and the default of `adopt_ratchets.py`.
+Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. **Siblings** are modules the script loads from its own folder, or from a folder under it where the table shows one; copy them with it, at the same relative path, or it exits 3. Every script also loads `ratchet_baseline.py`, which keeps its baseline in `.ratchets/`; the table leaves it out of each row. **Start** marks the recommended first set: Python only, nothing to choose, and the default of `adopt_ratchets.py`.
 
 | Ratchet | Script and siblings | Extra prerequisites | Cost | Start | Reference |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. **Sib
 | docs | `docs_ratchet.py` | - | fast | yes | [docs-ratchet.md](docs-ratchet.md) |
 | structure | `structure_ratchet.py`, `structure_layout.py`, `structure_band.py` | - | fast | yes | [structure-ratchet.md](structure-ratchet.md) |
 | instruction | `instruction_ratchet.py`, `instruction_frontmatter.py`, `instruction_repeats.py` | - | fast | yes | [instruction-ratchet.md](instruction-ratchet.md) |
-| doc refs | `doc_refs_ratchet.py` | - | fast | yes | [doc-refs-ratchet.md](doc-refs-ratchet.md) |
+| doc refs | `doc_refs_ratchet.py`, `doc_refs/doc_refs_trees.py` | - | fast | yes | [doc-refs-ratchet.md](doc-refs-ratchet.md) |
 | dead code | `dead_code_ratchet.py` | - | fast | yes | [dead-code-ratchet.md](dead-code-ratchet.md) |
 | conventions | `conventions_ratchet.py`, `conventions_readers.py`, `conventions_state.py` | choose `rules` | fast | | [conventions-ratchet.md](conventions-ratchet.md) |
 | runtime write | `runtime_write_ratchet.py`, `runtime_write_resolve.py` | a test command, for the probe | fast | yes | [runtime-write-ratchet.md](runtime-write-ratchet.md) |

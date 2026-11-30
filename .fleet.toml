@@ -991,7 +991,9 @@ instruction_ratchet = { src = "scripts/instruction_ratchet.py", requires = ["ins
 instruction_frontmatter = { src = "scripts/instruction_frontmatter.py" }
 # ...and, only when `repeated_text_words` is set (S-04), this one (the repeated-text finder).
 instruction_repeats = { src = "scripts/instruction_repeats.py" }
-doc_refs_ratchet = { src = "scripts/doc_refs_ratchet.py", requires = ["ratchet_baseline"] }
+doc_refs_ratchet = { src = "scripts/doc_refs_ratchet.py", requires = ["doc_refs_trees", "ratchet_baseline"] }
+# doc_refs_ratchet loads this sibling (the layout-tree reader); `requires` makes /propagate-vendored carry it.
+doc_refs_trees  = { src = "scripts/doc_refs/doc_refs_trees.py" }
 dead_code_ratchet = { src = "scripts/dead_code_ratchet.py", requires = ["ratchet_baseline"] }
 conventions_ratchet = { src = "scripts/conventions_ratchet.py", requires = ["conventions_readers", "conventions_state", "ratchet_baseline"] }
 # conventions_ratchet loads these siblings (the syntax-tree predicates and the web and text line rules; the

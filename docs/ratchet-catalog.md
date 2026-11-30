@@ -430,6 +430,7 @@ exclude    = ["docs/reports/**"]
 allow_refs = ["docs/layout.md", ":8000"]
 retired    = [{ term = "--old-flag", why = "flag removed; use --new-flag" }]
 trees      = true   # also check fenced layout trees; default false
+trees_missing = true   # also report what a tree marked complete omits; default false
 ```
 
 #### `path`
@@ -485,6 +486,17 @@ An entry of a fenced layout tree (`├──` / `└──` lines in a `text` or
 # bad:   ├── tests/
 #        │   └── data/          (the folder is now tests/fixtures/)
 # fixed: │   └── fixtures/
+```
+
+#### `tree-missing`
+
+A tracked file or folder that a tree marked as a complete listing (` ```tree complete `) does not name: a direct child of the tree's root, or of a folder the tree lists something inside. An unmarked tree is never reported. Except by `allow_refs` over the omitted path ([Complete listings](doc-refs-ratchet.md#complete-listings)). **Default:** off, set `trees = true` and `trees_missing = true` to enable.
+
+```
+# bad:   ├── scripts/
+#        │   └── build.py       (scripts/publish.py exists too)
+# fixed: │   ├── build.py
+#        │   └── publish.py
 ```
 
 ## Dead and duplicate code
