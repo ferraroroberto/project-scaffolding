@@ -109,6 +109,37 @@ def test_posix_answers_only_when_every_listening_port_has_an_owner(platform: str
     assert _unknown(platform, {table: (0, text, ""), "lsof": (1, "", "")}) is Reason.PARTIAL
 
 
+@pytest.mark.parametrize(
+    ("platform", "table", "text", "row"),
+    [
+        ("darwin", "netstat", MAC_TABLE, "tcp4       0      0  *.*                    *.*                    LISTEN\n"),
+        ("linux", "ss", LINUX_TABLE, "LISTEN 0      128                *:*                  *:*\n"),
+    ],
+)
+def test_posix_a_socket_with_no_port_listens_on_none(platform: str, table: str, text: str, row: str) -> None:
+    replies = {table: (0, text + row, ""), "lsof": (0, BOTH_OWNERS + "f5\nn*:*\n", "")}
+    assert scan_listeners(runner=_fake(replies), platform=platform) == [
+        Listener("127.0.0.1", 8000, 4321),
+        Listener("*", 22, 1),
+    ]
+    assert scan_listeners(8000, runner=_fake(replies), platform=platform) == [Listener("127.0.0.1", 8000, 4321)]
+
+
+@pytest.mark.parametrize(
+    ("replies", "shape"),
+    [
+        ({"netstat": (0, MAC_TABLE + "tcp4 0 0 10.1.2.3.http *.* LISTEN\n", "")}, "aaa9 9 9 99.9.9.9.aaaa *.* aaaaaa"),
+        ({"netstat": (0, MAC_TABLE, ""), "lsof": (0, BOTH_OWNERS + "nhost7:http\n", "")}, "naaaa9:aaaa"),
+    ],
+)
+def test_an_unreadable_row_is_named_by_its_masked_shape(
+    replies: dict[str, tuple[int, str, str] | BaseException], shape: str
+) -> None:
+    result = scan_listeners(runner=_fake(replies), platform="darwin")
+    assert isinstance(result, ScanUnknown) and result.reason is Reason.PARTIAL
+    assert result.detail.endswith(f"first unreadable: {shape}"), result.detail
+
+
 @pytest.mark.parametrize(("platform", "table", "text"), [("darwin", "netstat", MAC_TABLE), ("linux", "ss", LINUX_TABLE)])
 def test_posix_nothing_listening_is_an_empty_list(platform: str, table: str, text: str) -> None:
     calls: list[str] = []
