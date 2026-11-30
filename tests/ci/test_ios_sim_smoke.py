@@ -8,6 +8,8 @@ instance is found.
 
 from __future__ import annotations
 
+import io
+import json
 import logging
 import subprocess
 import sys
@@ -135,6 +137,7 @@ def test_two_openurl_failures_name_the_view(
     assert len(fake.openurl_calls) == 2
     assert "attempt 1/2" in caplog.text
     assert "attempt 2/2" in caplog.text
+    assert caplog.text.count("(attempt 1/2) after 0.") == caplog.text.count("(attempt 2/2) after 0.") == 1
 
 
 def test_a_failed_first_view_does_not_spare_the_next(
@@ -143,6 +146,93 @@ def test_a_failed_first_view_does_not_spare_the_next(
     monkeypatch.setattr(smoke, "_simctl", _FakeSimctl([60, 60, 0]))
     missing = smoke._shoot("udid", "http://127.0.0.1:1", ["/", "/settings"], tmp_path, settle_s=0.0)
     assert missing == ["/"]
+
+
+class _Clock:
+    """Stands in for the `time` module: only a sleep or a fake `simctl` call moves it."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class _ColdSimulator(_FakeSimctl):
+    """Booted, but `openurl` times out until `ready_after_s` later (or hangs past its timeout with `hang`)."""
+
+    def __init__(self, clock: _Clock, ready_after_s: float, hang: bool = False) -> None:
+        super().__init__([])
+        self.clock, self.ready_after_s, self.hang = clock, ready_after_s, hang
+        self.booted_at = 0.0
+        self.verbs: list[str] = []
+
+    def __call__(self, *args: str, timeout: float = smoke.SIMCTL_TIMEOUT_S) -> subprocess.CompletedProcess[str]:
+        self.verbs.append(args[0])
+        if args[0] == "list":
+            listing = {"devices": {_RT + "iOS-18-2": [_dev("iPhone 16", "udid")]}}
+            return subprocess.CompletedProcess(args, 0, json.dumps(listing), "")
+        if args[0] == "bootstatus":
+            self.booted_at = self.clock.now
+        if args[0] != "openurl":
+            return super().__call__(*args, timeout=timeout)
+        if self.clock.now - self.booted_at >= self.ready_after_s:
+            self.clock.now += 1.0
+            return subprocess.CompletedProcess(args, 0, "", "")
+        if self.hang:
+            self.clock.now += timeout
+            raise subprocess.TimeoutExpired(["xcrun", "simctl", *args], timeout)
+        self.clock.now += min(12.0, timeout)
+        return subprocess.CompletedProcess(args, 60, "", "Operation timed out")
+
+
+class _FakeInstance:
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        self.stdin = io.StringIO()
+        self.stdout = io.StringIO("URL=http://127.0.0.1:1\n")
+
+    def wait(self, timeout: float = 0.0) -> int:
+        return 0
+
+
+def _run_against(
+    simulator: _ColdSimulator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> tuple[int, str]:
+    (tmp_path / ".fleet.toml").write_text(
+        '[design.review.synthetic]\ncommand = ["synth.py"]\n', encoding="utf-8",
+    )
+    monkeypatch.setattr(smoke, "_simctl", simulator)
+    monkeypatch.setattr(smoke, "time", simulator.clock)
+    monkeypatch.setattr(smoke.subprocess, "Popen", _FakeInstance)
+    return smoke.run(tmp_path, "python", ["/"], tmp_path / "out", 0.0)
+
+
+def test_a_slow_simulator_is_waited_for(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    simulator = _ColdSimulator(_Clock(), ready_after_s=60.0)
+    with caplog.at_level(logging.INFO, logger="ios_sim_smoke"):
+        result = _run_against(simulator, tmp_path, monkeypatch)
+    assert result == (0, "SMOKE=pass shots=1")
+    assert "attempt 1 took 12.0s" in caplog.text
+    assert "openurl / ok (attempt 1/2) after 1.0s" in caplog.text
+
+
+@pytest.mark.parametrize("hang", [False, True])
+def test_a_simulator_that_never_gets_ready_is_unknown_in_bounded_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hang: bool,
+) -> None:
+    simulator = _ColdSimulator(_Clock(), ready_after_s=float("inf"), hang=hang)
+    code, line = _run_against(simulator, tmp_path, monkeypatch)
+    assert code == 3
+    assert line.startswith("SMOKE=unknown reason=simulator not ready")
+    assert "\n" not in line
+    assert simulator.clock.now <= smoke.READY_TIMEOUT_S
+    assert "io" not in simulator.verbs
+    assert simulator.verbs[-1] == "shutdown"
 
 
 @pytest.mark.skipif(sys.platform == "darwin", reason="checks the off-macOS refusal")
