@@ -38,6 +38,7 @@ known-first-party = ["views"]
 "src/usage_log.py" = ["UP007", "UP045", "UP017"]
 "src/self_restart.py" = ["UP007", "UP045"]
 "src/schema_routes.py" = ["UP045"]
+"src/google_oauth/**" = ["UP017"]
 
 [tool.mypy]
 # `mypy --strict` is what consumers run on vendored modules; the scaffold gates

@@ -53,6 +53,26 @@ def test_clean_modules_pass(source: str) -> None:
     assert check_source(source, "ok.py") == []
 
 
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from datetime import UTC, datetime\n",
+        "import datetime\n\nNOW = datetime.datetime.now(datetime.UTC)\n",
+        "import tomllib\n",
+        "def f(a, b):\n    return zip(a, b, strict=True)\n",
+    ],
+)
+def test_newer_stdlib_fails_only_where_39_is_promised(source: str) -> None:
+    for name in ("src/google_oauth/mod.py", "src/google_connection_routes.py", "src/fleet_root.py"):
+        hits = check_source(source, name)
+        assert hits and all(": newer-stdlib:" in hit for hit in hits), (name, hits)
+    assert check_source(source, "scripts/some_ratchet.py") == []
+
+
+def test_function_level_tomllib_import_passes() -> None:
+    assert check_source("def f():\n    import tomllib\n", "src/fleet_root.py") == []
+
+
 def test_hit_names_file_and_line() -> None:
     (hit,) = check_source("x = 1\nAlias = int | None\n", "pkg/mod.py")
     assert hit.startswith("pkg/mod.py:2: runtime-union:")
