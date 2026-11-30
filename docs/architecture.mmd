@@ -285,7 +285,7 @@ the words every repo shares; GLOSSARY.md holds this repo's own"]
     GATEWATCHTEST["test_main_gate_watch_template.py (#222)\nstill-a-template · failure+main-only · idempotency\n+ anti-false-coverage guard: a live watcher\nmust name a workflow that exists"]
     E2E["e2e/conftest.py + test_smoke.py\npytest-playwright, boots a disposable\nStreamlit via _streamlit_lifecycle.py\n(occupied port refused unless STREAMLIT_E2E_LIVE)\n+ test_vendored_components.py\n(drives _vendored/demo.html, light+dark;\nalso the avatar, code-listing and day checks)\n+ test_vendored_nav.py\n(mounts _vendored/nav skeleton, desktop+pill)\nboth via e2e/_color_assertions.py\n(style · set_theme · rgba, #208)\n+ e2e/_nav_graft.py (nav mount +\nphone context, #394)\n+ e2e/_cases.py (one test per contract,\nisolated cases, every failure named)"]
     LIVEGUARD["e2e/_e2e_live_guard.py (vendor-verbatim)\nrequire_disposable_instance(port, flag_env_name):\npytest.exit(2) on an occupied port with no\nopt-in env var, never kills or adopts silently"]
-    PORTPROBE["_port_probe.py (#208)\nlistening_pids(port): PIDs from ports_scan,\nraises when the scan is unknown\nboth lifecycle harnesses import it"]
+    PORTPROBE["_port_probe.py (#208)\nlistening_pids(port): ports_scan on win32\n(raises when unknown), lsof on POSIX\nboth lifecycle harnesses import it"]
     SOAK["soak/_resource_soak.py (vendor-verbatim)\nrun_soak(pid, url, routes): warm up, sample, drive poll routes,\nsample; leak = threads/handles past a per-cycle budget\nexit 0 pass · 1 leak · 3 NOT CONFIRMED\n+ soak/test_resource_soak.py + fixtures/soak_app.py (leaking and clean twins)"]
     GITREPO["_git_repo.py\ngit() + write(): the throwaway-repo helpers\nthe comment, docs and structure ratchet tests import"]
     GEOM["e2e/_geometry.py (vendor-verbatim, #157)\neffective 44px targets · overlap · overflow\nChart.js config reads · viewport x theme matrix\n+ test_geometry_helper.py\n+ fixtures/geometry/ (hermetic twins + Chart.js)"]
@@ -312,7 +312,7 @@ the words every repo shares; GLOSSARY.md holds this repo's own"]
   E2E -->|boots Streamlit under synthetic_host_env| SYNTHHOST
   SHOT -->|looks for SYNTHETIC_ACCOUNT from| SYNTHHOST
   TRAYBEHAVIOR -->|reclaim backstop, kills by port| PORTPROBE
-  PORTPROBE -->|asks who listens| PORTSSCAN
+  PORTPROBE -->|asks who listens, win32| PORTSSCAN
   TSCERT -->|creationflags=NO_WINDOW| NOWINDOW
   UNIT -->|creationflags=NO_WINDOW| NOWINDOW
   E2E -->|creationflags=NO_WINDOW| NOWINDOW

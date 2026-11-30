@@ -88,11 +88,7 @@ def test_port_probe_finds_the_holder_on_a_translated_windows_netstat(
 
 
 def test_port_probe_finds_the_holder_on_macos(monkeypatch: pytest.MonkeyPatch) -> None:
-    table = "Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)\n"
-    row = "tcp4       0      0  127.0.0.1.8501         *.*                    LISTEN\n"
-    owners = "p4242\nf5\nn127.0.0.1:8501\n"
-    # `lsof -ti` prints bare pids; `lsof -F pn` prints the tagged lines.
-    _fake_commands(monkeypatch, "darwin", {"netstat": (0, table + row), "lsof": (0, owners)})
+    _fake_commands(monkeypatch, "darwin", {"lsof": (0, "4242\n")})
     assert listening_pids(8501) == ["4242"]
 
 
