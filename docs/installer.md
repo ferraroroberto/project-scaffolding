@@ -11,7 +11,8 @@ Every app in the toolbox moves to another Windows PC the same way: `git clone`, 
 | Its declaration | `src/installer_declaration.py` | `src/installer_declaration.py` | vendored verbatim, manifest key `installer_declaration`; `installer_migrate.py` loads it by path |
 | Who listens on a port | `src/ports_scan.py` | `src/ports_scan.py` | vendored verbatim, manifest key `ports_scan` ([listener scan](listener-scan.md)); `installer_migrate.py` loads it by path |
 | Replace at the same path (`-Replace`, `-InPlace`) | `src/installer_inplace.py` | `src/installer_inplace.py` | vendored verbatim, manifest key `installer_inplace` |
-| The launcher | `scripts/templates/setup.bat` | `setup.bat` | copied once, renamed; it needs no edit |
+| The launcher | `scripts/templates/setup.bat` | `setup.bat` | vendored verbatim, manifest key `setup_bat`, `dest = "setup.bat"` |
+| The app's own after-install step (optional) | nothing | `scripts/setup_after.bat` | the app's own file, never vendored ([below](#the-after-install-step)) |
 | Replace from the scaffold | `scripts/tools/replace_app.py` | nothing | run from a project-scaffolding clone, never vendored ([below](#replacing-an-install-at-its-path--replace--inplace-and-replace_apppy)) |
 | The playbook | `docs/templates/install-playbook.md` | `docs/install.md` | copied once, placeholders filled per app; its Install, Update and Migrate sections are checked by the [install standard ratchet](install-standard-ratchet.md) |
 
@@ -35,6 +36,30 @@ Before step 1, every required check that needs nothing setup creates runs ([leve
 The `.venv`, install and register steps (1, 2, 3 and 5) write straight to the setup's own output, on the console or into the file it is redirected to, so a long install shows its progress and a failed step's error text stands above the checklist. No window opens: a step shares the console setup runs in, and only a run with no console passes `CREATE_NO_WINDOW`. Passing that flag from a console would put the step on a hidden console of its own and lose everything it writes.
 
 A probe's output is discarded and no config value is printed by the installer itself: the checklist shows item names, states, hints, the reason a fact could not be established and, for a `python` check, version numbers.
+
+## The after-install step
+
+An app with something of its own to do after an install (another installer it offers, a closing banner, a data fix-up after a migration) puts it in `scripts/setup_after.bat`. `setup.bat` stays byte-identical to the scaffold's and calls that file when it is there.
+
+| | |
+| --- | --- |
+| When | after a run whose installer exit code is 0: a plain run, `-Startup`, `-WhatIf`, `-MigrateFrom`. Never after a failed one |
+| `-Replace`, `-InPlace` | reached through the `-MigrateFrom` they run in the moved clone, so under their `-WhatIf` it is not called |
+| Arguments | the run's own, as typed (`%*`): the step tells the runs apart by them, both spellings of a flag included (`-Json` and `--json`) |
+| Current folder | the repo root |
+| `PY_EXE`, `PY_ARGS` | the python that ran the installer, called as `"%PY_EXE%" %PY_ARGS%`. On a fresh clone it is the system one, so anything needing the app's requirements runs on `.venv\Scripts\python.exe` |
+| `-WhatIf` | the step must change nothing; it may report what it would do |
+| `-Json` | `setup.bat` sends the step's output to stderr, so the report stays the whole of stdout |
+| Exit code | becomes `setup.bat`'s. End with `exit /b`, never a bare `exit`. Under `-Replace` and `-InPlace` a failing step counts as a failed migration |
+
+Keep it ASCII-only. A step that asks a question or prints a banner skips the runs nobody is reading:
+
+```bat
+@echo off
+for %%A in (%*) do for %%S in (-WhatIf --what-if -MigrateFrom --migrate-from -Json --json) do if /i "%%~A"=="%%S" exit /b 0
+echo Next: tray.bat
+exit /b 0
+```
 
 ## Required checks and optional features
 
@@ -235,7 +260,7 @@ It is a full git checkout, and `.venv\Scripts\python.exe -m <module>` runs as be
 ## Adopting it
 
 1. Vendor `src/installer.py`, `src/installer_migrate.py`, `src/installer_declaration.py`, `src/installer_inplace.py` and `src/ports_scan.py` and list them under `[vendored]` in the app's `.fleet.toml`. An older entry script that ran the installer is deleted: `setup.bat` runs the module directly.
-2. Copy `scripts/templates/setup.bat` to `setup.bat` at the repo root. An app that already has a `setup.bat` with extra steps (another installer it offers, a closing banner) keeps them after the `src\installer.py` line, skipped when the arguments include `-Json`: anything printed after the report breaks the JSON document a caller parses, and `-Replace` and `-InPlace` read the child's `-MigrateFrom -Json` output that way.
+2. Vendor `scripts/templates/setup.bat` as `setup.bat` at the repo root and list it under `[vendored]` as `setup_bat`, with `dest = "setup.bat"`; without the entry the drift scan cannot see that the copy is stale. An app whose `setup.bat` has steps of its own first moves them to `scripts/setup_after.bat` ([the after-install step](#the-after-install-step)): vendoring replaces the whole file.
 3. Declare the `[install]` table, giving each check its `level` and each optional one its `blocks`. Keep every config's sample tracked and its target gitignored, and add `*.json.bak-*` to `.gitignore`: a rule written for the config (`config/*.json`, or the file's own name) does not match `config.json.bak-<stamp>`, and without the line every top-up is refused. A check or autostart that lives in the app's own code gets a small command-line entry that exits 0, 1 or another code, as above.
 4. Declare `[install.endpoint]` and `[install.migrate]`: the app's own configs, state and certificates to copy, the secrets among them, and its runtime-data folders as `shared`.
 5. Copy `docs/templates/install-playbook.md` to `docs/install.md`, fill each placeholder and delete the lines that do not apply, keeping its Install, Update and Migrate sections. It never deletes the old copy, which is retired only after the owner confirms.
