@@ -35,7 +35,9 @@ dialog.detail-dialog.settings-sheet.data-structure-sheet {
 }
 .data-structure-sheet .detail-actions { flex: none; margin: 0 -18px; }
 .schema-body:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.schema-header { gap: var(--space-xs); }
+/* The close's 44px hit area reaches 5px past its 34px box: the header owns that
+ * inset as padding and gives the width back, so nothing moves. */
+.schema-header { gap: var(--space-xs); padding-right: 5px; margin-right: -5px; }
 .schema-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .schema-back { --icon-btn-box: 34px; margin-left: -8px; }
 .schema-back .icon { width: var(--icon-title); height: var(--icon-title); }

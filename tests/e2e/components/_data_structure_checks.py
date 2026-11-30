@@ -36,6 +36,8 @@ def _box(name: str) -> str:
 def _fits(gallery: Page) -> None:
     """Nothing runs past the sheet sideways, and the sheet fits the screen."""
     assert gallery.evaluate(f"(b => b.scrollWidth <= b.clientWidth)(document.querySelector('{_BODY}'))")
+    header = f"document.querySelector('{_SHEET} .schema-header')"
+    assert gallery.evaluate(f"(h => h.scrollWidth <= h.clientWidth)({header})")
     box = gallery.locator(_SHEET).bounding_box()
     size = gallery.viewport_size
     assert box and size
