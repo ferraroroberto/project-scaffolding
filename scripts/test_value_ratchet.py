@@ -2,7 +2,8 @@
 
 A test **unit** is a whole check function or a whole test file (a pytest module), never one assertion.
 The suite's run history (the JSONL ledger `unit_ledger.py` writes) and the reports of the run being
-checked are the inputs; nothing here runs a test except the one coverage run `new-test-value` asks for.
+checked are the inputs; nothing here runs a test except what `new-test-value` asks for: one coverage run,
+and a bounded mutant step when that shows nothing.
 Four rules, each its own failure mode:
 
   new-test-value  A unit that is not in the baseline at the merge base (new in this diff) shows one of:
@@ -10,7 +11,10 @@ Four rules, each its own failure mode:
                   it; for a unit named by its file path, anywhere in the file's header, before its first
                   import, def or class); a red-before-fix record (a ledger row where it failed on a tree
                   other than this one); a covered source line no other unit covers, against the weekly
-                  coverage map (one coverage run of only the new units). Otherwise it fails.
+                  coverage map (one coverage run of only the new units); a sole kill, a mutant of a line
+                  the diff touches that only this unit fails on (`test_value_mutants.py`, at most `mutant_cap`
+                  mutants, run in a temporary copy of the tree). Otherwise it fails. A mutant that survives is
+                  no evidence either way.
   spawn-budget    A unit's process spawns in this run may not exceed its baseline entry; a unit with no
                   entry fails until `--update-baseline --allow-additions` records it, which shows in review.
   flake-ledger    A unit that both passed and failed on one tree hash, under one label, is a flake. It stays
@@ -27,8 +31,8 @@ Four rules, each its own failure mode:
 Wall-clock time is never a rule: it flakes under box load, so the spawn count stands in for cost.
 
 Exit codes: 0 every rule passed; 1 a rule failed (or the baseline is missing); 2 bad config or arguments;
-3 a fact could not be established (no ledger, no report of the run, a missing or stale coverage map, no
-merge base, no recent fresh-clone run): NOT CONFIRMED, never a pass. When a rule failed and another
+3 a fact could not be established (no ledger, no report of the run, a missing or stale coverage map, a
+mutant step that could not finish, no merge base, no recent fresh-clone run): NOT CONFIRMED, never a pass. When a rule failed and another
 could not be checked, the exit is 1, and both are printed.
 
 Opt-in, per adopter, in `.fleet.toml` (every key but `enabled` optional, defaults shown):
@@ -49,6 +53,8 @@ Opt-in, per adopter, in `.fleet.toml` (every key but `enabled` optional, default
     hermetic_label = "weekly-hermetic-gate"
     hermetic_max_age_days = 8
     coverage_timeout_s = 1800
+    mutant_cap  = 10                                   # 0 turns the sole-kill evidence off
+    mutant_timeout_s = 150                             # bounds the whole mutant step, the copy included
 
 Machine-local paths come in as arguments, never from the config. The run being checked is named one of
 two ways: by its live reports while the gate is still running (`--units-report`, `--spawns-report`,
@@ -100,22 +106,25 @@ COVERAGE_ROOT_ENV = "FLEET_GATE_COVERAGE_ROOT"
 # A nested coverage run must not write into the outer run's live reports.
 OUTER_REPORT_ENVS = ("FLEET_GATE_UNIT_REPORT", "FLEET_GATE_SPAWN_REPORT", "FLEET_GATE_UNIT", "FLEET_GATE_WTREE")
 def _load_sibling(name: str) -> ModuleType:
-    """A sibling module, loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
+    """A sibling (`x` or `folder/x`), loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
     try:
         if __package__:  # imported as a package member (the tests)
-            return importlib.import_module(f"{__package__}.{name}")
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+            return importlib.import_module(f"{__package__}.{name.replace('/', '.')}")
+        spec = importlib.util.spec_from_file_location(name.rpartition("/")[2], Path(__file__).parent / f"{name}.py")
         assert spec is not None and spec.loader is not None
         module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
     except (ImportError, OSError, SyntaxError):
-        print(f"test_value_ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor both "
-              "(manifest keys test_value_ratchet and ratchet_baseline)")
+        print(f"test_value_ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor all three "
+              "(manifest keys test_value_ratchet, ratchet_baseline and test_value_mutants)")
         sys.exit(3)
 
 
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
+# An adopter that keeps the whole family in a `test_value/` folder has the module beside this script.
+_mutants = _load_sibling("test_value_mutants" if Path(__file__).with_name("test_value_mutants.py").is_file()
+                         else "test_value/test_value_mutants")
 DEFAULT_BASELINE = ".ratchets/test-value.json"
 EXEMPT_RE = re.compile(r"test-value-exempt:\s*\S")
 HEADER_END_RE = re.compile(r"(?:import|from|def|class|async\s+def)\s")
@@ -135,6 +144,8 @@ class Config:
     hermetic_label: str = "weekly-hermetic-gate"
     hermetic_max_age_days: int = 8
     coverage_timeout_s: int = 1800
+    mutant_cap: int = 10
+    mutant_timeout_s: int = 150
 
 
 @dataclass
@@ -226,18 +237,22 @@ def _git(root: Path, args: list[str]) -> str | None:
     return proc.stdout if proc.returncode == 0 else None
 
 
+def merge_base(root: Path, cfg: Config) -> str | None:
+    return (_git(root, ["merge-base", "HEAD", cfg.base_ref]) or "").strip() or None
+
+
 def base_baseline_units(root: Path, cfg: Config, current: Row) -> set[str] | None:
     """Unit names in the baseline at the merge base with `base_ref`; None when that cannot be read.
 
     A merge base with no baseline file predates the ratchet, so the change that adds it baselines every
     unit it records: `current` stands in."""
-    base = _git(root, ["merge-base", "HEAD", cfg.base_ref])
-    if base is None or not base.strip():
+    base = merge_base(root, cfg)
+    if base is None:
         return None
-    text = _git(root, ["show", f"{base.strip()}:{cfg.baseline}"])
+    text = _git(root, ["show", f"{base}:{cfg.baseline}"])
     if text is None and cfg.baseline == DEFAULT_BASELINE:
         # A merge base from before `.ratchets/` holds the baseline at the old root path.
-        text = _git(root, ["show", f"{base.strip()}:{_baseline.legacy_of(DEFAULT_BASELINE)}"])
+        text = _git(root, ["show", f"{base}:{_baseline.legacy_of(DEFAULT_BASELINE)}"])
     if text is None:
         return set(current["units"])
     try:
@@ -326,19 +341,24 @@ def line_key(rel: str, text: str) -> str:
     return f"{rel}:{hashlib.sha1(text.encode('utf-8')).hexdigest()[:12]}"
 
 
-def coverage_keys(rows: list[Row], tracked: set[str], cfg: Config) -> dict[str, set[str]]:
-    """Per unit, the covered lines of tracked source files outside the unit roots."""
+def covered_lines(rows: list[Row], tracked: set[str], cfg: Config) -> dict[str, dict[tuple[str, int], str]]:
+    """Per unit, the covered lines of tracked source files outside the unit roots, each with its map key."""
     roots = tuple(r.rstrip("/") + "/" for r in cfg.unit_roots)
-    out: dict[str, set[str]] = defaultdict(set)
+    out: dict[str, dict[tuple[str, int], str]] = defaultdict(dict)
     for row in rows:
         unit = row.get("unit")
         for entry in row.get("lines") or ():
             if not (isinstance(entry, list) and len(entry) == 3):
                 continue
-            rel, _lineno, text = entry
-            if rel in tracked and not str(rel).startswith(roots):
-                out[str(unit)].add(line_key(str(rel), str(text)))
+            rel, lineno, text = entry
+            if rel in tracked and isinstance(lineno, int) and not str(rel).startswith(roots):
+                out[str(unit)][(str(rel), lineno)] = line_key(str(rel), str(text))
     return out
+
+
+def coverage_keys(rows: list[Row], tracked: set[str], cfg: Config) -> dict[str, set[str]]:
+    """Per unit, the map keys of its `covered_lines`."""
+    return {unit: set(found.values()) for unit, found in covered_lines(rows, tracked, cfg).items()}
 
 
 def load_map(path: Path | None, cfg: Config, now: datetime) -> tuple[set[str] | None, str]:
@@ -423,15 +443,35 @@ def _unique_coverage(root: Path, cfg: Config, v: Verdict, pending: list[str], ma
     if rows is None:
         return Verdict(v.rule, UNKNOWN, v.lines + [why])
     tracked = set(filter(None, (_git(root, ["ls-files", "-z"]) or "").split("\0")))
-    per_unit = coverage_keys(rows, tracked, cfg)
+    keys = covered_lines(rows, tracked, cfg)
+    unique = {u: set(keys.get(u, {}).values()) - covered for u in pending}
+    v.lines += [f"{u}: covers {len(unique[u])} line(s) no other unit covers" for u in pending if unique[u]]
+    pending = [u for u in pending if not unique[u]]
+    if not pending or map_path is None:
+        return v
+    return _sole_kill(root, cfg, v, pending, map_path, keys)
+
+
+def _sole_kill(root: Path, cfg: Config, v: Verdict, pending: list[str], map_path: Path,
+               keys: dict[str, dict[tuple[str, int], str]]) -> Verdict:
+    """The last evidence: a mutant only this unit kills. Reached by units with no other, so it only adds passes."""
+    outcomes = {}
+    if cfg.mutant_cap > 0:
+        outcomes = _mutants.judge(_mutants.Request(
+            root=root, runner=cfg.unit_runner, unit_roots=cfg.unit_roots, base=merge_base(root, cfg) or cfg.base_ref,
+            map_path=map_path, pending=pending, keys=keys, host_unit=cfg.host_unit, cap=cfg.mutant_cap,
+            timeout_s=cfg.mutant_timeout_s))
     for unit in pending:
-        unique = per_unit.get(unit, set()) - covered
-        if unique:
-            v.lines.append(f"{unit}: covers {len(unique)} line(s) no other unit covers")
+        outcome = outcomes.get(unit)
+        if outcome is not None and outcome.state == _mutants.KILL:
+            v.lines.append(f"{unit}: {outcome.text}")
+        elif outcome is not None and outcome.state == _mutants.UNRESOLVED:
+            v.state = v.state if v.state == FAIL else UNKNOWN
+            v.lines.append(f"{unit}: no other evidence, and a sole kill could not be confirmed: {outcome.text}")
         else:
             v.state = FAIL
-            v.lines.append(f"{unit}: NEW unit with no red-before-fix record, no unique covered line and no "
-                           f"`test-value-exempt: <reason>` marker")
+            v.lines.append(f"{unit}: NEW unit with no red-before-fix record, no unique covered line, no sole mutant "
+                           f"kill and no `test-value-exempt: <reason>` marker")
     return v
 
 
@@ -629,8 +669,14 @@ def build_map(report: Path, out: Path, root: Path, cfg: Config, tree: str | None
     if not lines:
         print("NOT CONFIRMED: the coverage report holds no line of a tracked source file")
         return 3
-    data = {"version": 1, "built_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "wtree": tree, "lines": lines,
-            "units": {u: len(k) for u, k in sorted(per_unit.items())}}
+    covering: dict[str, list[int]] = {line: [] for line in lines}
+    for index, unit in enumerate(sorted(per_unit)):
+        for line in per_unit[unit]:
+            covering[line].append(index)
+    # `covering` names a unit by its place in the sorted `units`, which keeps the map small.
+    data = {"version": 2, "built_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "wtree": tree, "lines": lines,
+            "units": {u: len(k) for u, k in sorted(per_unit.items())},
+            "covering": covering}
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(out.suffix + ".tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")

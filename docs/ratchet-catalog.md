@@ -1668,7 +1668,7 @@ A repo glossary entry whose term or spelling is a fleet term in any casing: fixe
 
 #### `new-test-value`
 
-A unit new in the diff (missing from the baseline at the merge base) with no red-before-fix record, no covered source line the weekly coverage map lacks, and no marker. A missing or stale map is exit 3, never a pass.
+A unit new in the diff (missing from the baseline at the merge base) with no red-before-fix record, no covered source line the weekly coverage map lacks, no sole kill on a mutant of a line the diff touches, and no marker. A missing or stale map is exit 3, never a pass.
 
 ```python
 # bad: re-runs lines other tests already cover, never seen failing
