@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -166,6 +166,48 @@ def test_a_file_that_was_not_read_is_unknown_and_says_why(folder: Path, monkeypa
         "crashed.db": "needs-recovery", "locked.db": "busy",
     }
     assert all((entry["state"], entry["tables"], entry["links"]) == ("unknown", None, None) for entry in reasons.values())
+
+
+def _reads_of(monkeypatch: pytest.MonkeyPatch, after_first: Callable[[], None] = lambda: None) -> list[str]:
+    """Record each look at the file, running *after_first* once the first one has answered."""
+    open_uri = schema_routes._open_uri
+    reads: list[str] = []
+
+    def spy(path: Path) -> str:
+        reads.append(path.name)
+        try:
+            return open_uri(path)
+        finally:
+            if len(reads) == 1:
+                after_first()
+
+    monkeypatch.setattr(schema_routes, "_open_uri", spy)
+    return reads
+
+
+def test_a_wal_without_its_shm_for_one_read_is_read_again(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = _make(folder / "a.db", "CREATE TABLE t (v TEXT)", wal=True)
+    # What a writer opening or closing the file shows for an instant.
+    log = folder / "a.db-wal"
+    log.write_bytes(b"")
+    reads = _reads_of(monkeypatch, after_first=log.unlink)
+    payload = database_payload(SchemaDatabase("a", "A", path))
+    assert (payload["state"], payload["reason"]) == ("ok", None)
+    assert [table["name"] for table in payload["tables"]] == ["t"]
+    assert len(reads) == 2
+
+
+def test_a_wal_that_stays_without_its_shm_needs_recovery_after_bounded_reads(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _make(folder / "a.db", "CREATE TABLE t (v TEXT)", wal=True)
+    (folder / "a.db-wal").write_bytes(b"left behind")
+    before = _files(folder)
+    reads = _reads_of(monkeypatch)
+    payload = database_payload(SchemaDatabase("a", "A", path))
+    assert (payload["state"], payload["reason"], payload["tables"]) == ("unknown", "needs-recovery", None)
+    assert len(reads) == 5
+    assert _files(folder) == before
 
 
 def test_a_missing_file_is_not_created(folder: Path) -> None:
