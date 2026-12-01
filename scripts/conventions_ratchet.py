@@ -23,10 +23,11 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
   * `git-wrapper` -- a spawn whose program is literally `git` outside the
     repo's declared wrapper (`git_wrappers`);
   * `password-input-vendored` -- a password input (`type="password"` or a JS spelling of it)
-    in a web file (`WEB_SUFFIXES`, never `.py`) outside a `_vendored/sign-in/`
+    in a web file (`WEB_SUFFIXES` bar `.css`, never `.py`) outside a `_vendored/sign-in/`
     folder: every app's sign-in goes through the one vendored component;
   * `nav-standalone-head` -- a web page linking the vendored nav's `nav-tabs.css`
     without its `viewport-fit=auto` + `black-translucent` page head;
+  * `chip-class` -- in a repo carrying the vendored `chip`, a stylesheet selector starting at `.chip`;
   * `login-lockout` -- a FastAPI password route (`@<x>.post(".../login")`) in a
     module that does not import the vendored `login_lockout`, or whose handler
     never calls `retry_after(...)`: every password route answers `429` with
@@ -138,7 +139,6 @@ _readers = _load_sibling("conventions_readers")
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
 _Findings = Callable[[Union[bytes, str], frozenset[str]], list[tuple[int, str]]]  # noqa: UP007, UP045 -- Python 3.9 evaluates this alias at import, where `X | Y` raises
 _RuleFindings = Callable[[Union[bytes, str], frozenset[str]], list[tuple[int, str, str]]]  # noqa: UP007, UP045 -- Python 3.9 evaluates this alias at import, where `X | Y` raises
-SIGN_IN_DIR: str = _readers.SIGN_IN_DIR
 _docstring_ids: Callable[[ast.Module], set[int]] = _readers._docstring_ids
 _is_main_guard: Callable[[ast.If], bool] = _readers._is_main_guard
 _branch_platform: Callable[[ast.expr], str | None] = _readers._branch_platform
@@ -167,16 +167,16 @@ BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**")
 GIT_TIMEOUT_S = 120
 
 RULES = ("no-window", "logging-not-print", "no-drive-path", "secret-compare", "git-wrapper",
-         "password-input-vendored", "nav-standalone-head", "login-lockout", "no-pwsh-stub",
+         "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout", "no-pwsh-stub",
          "must-use", "subprocess-timeout", "browser-per-iteration", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write")
 #: The rules a test module is held to; fixtures legitimately spell drive paths, raw compares and raw git.
 TEST_RULES = frozenset({"no-window", "browser-per-iteration"})
 #: The rules only a test module is held to: app code reads the real host on purpose.
 TEST_ONLY_RULES = frozenset({"host-identity"})
 #: The rules read from web files rather than Python source.
-WEB_RULES = frozenset({"password-input-vendored", "nav-standalone-head"})
+WEB_RULES = frozenset({"password-input-vendored", "nav-standalone-head", "chip-class"})
 WEB_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".vue", ".svelte",
-                ".jinja", ".jinja2", ".j2")
+                ".jinja", ".jinja2", ".j2", ".css")
 #: The rule that reads plain text lines, in `.py` files and in the non-Python files below.
 TEXT_RULES = frozenset({"no-pwsh-stub"})
 TEXT_SUFFIXES = (".md", ".ps1", ".bat", ".cmd", ".toml", ".json", ".yml", ".yaml")
@@ -421,10 +421,6 @@ def is_text_file(path: str, cfg: Config) -> bool:
     return path.lower().endswith(TEXT_SUFFIXES) and bool(TEXT_RULES & set(cfg.rules))
 
 
-def in_sign_in_component(path: str) -> bool:
-    return path.startswith(SIGN_IN_DIR + "/") or f"/{SIGN_IN_DIR}/" in path
-
-
 def is_test_module(path: str) -> bool:
     parts = PurePosixPath(path).parts
     name = parts[-1]
@@ -440,8 +436,7 @@ def rules_for(path: str, cfg: Config) -> frozenset[str]:
     rules = set(cfg.rules)
     if is_web_file(path):
         rules &= WEB_RULES | (STATE_RULES if _state.is_js_source(path) else frozenset())
-        if in_sign_in_component(path):
-            rules.discard("password-input-vendored")
+        rules = _readers.web_file_rules(path, rules)
     elif path.endswith(".py"):
         rules -= WEB_RULES
     else:
@@ -679,7 +674,8 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, l
     if sink.rules:
         check_state_machines(root, cfg)
     reported: set[str] = set()
-    for path in tracked_files(root):
+    paths = tracked_files(root)
+    for path in paths:
         if not in_scope(path, cfg, vendored):
             continue
         try:
@@ -688,7 +684,7 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, l
             continue  # tracked but deleted in the working tree: nothing to read
         except OSError as exc:
             raise NotConfirmed(f"{path}: cannot be read: {exc}") from exc
-        rules = rules_for(path, cfg)
+        rules = _readers.armed_rules(rules_for(path, cfg), paths)
         # A declared module's spellings count toward the cross-module rules; only its hits are dropped.
         collect = sink.rules and not is_test_module(path)
         if is_web_file(path):
