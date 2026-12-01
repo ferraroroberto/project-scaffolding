@@ -74,6 +74,13 @@ _CARD_END_PAGE = """<!doctype html>
 
 _TEXT_SIZES = ("small", "default", "large")
 
+# Nothing but the footer's own margin between the button and the readout: no
+# card border, no column gap, and block flow so the <p> margin collapses into
+# it. An app that zeroes the footer's top margin still gets the reserved one.
+_FLUSH_CONTROL_CSS = (
+    ".app { display: block } #lastCard { border: 0; margin: 0 } .page-foot { margin-top: 0 }"
+)
+
 
 def _open_card_end(page: Page, static_server: str, textsize: str, readout_class: str) -> None:
     page.set_content(
@@ -100,7 +107,7 @@ def check_hit_area_clears_the_control_above(
     assert button.height == 44, f"the fixture's button is {button.height}px, not 44px"
     assert readout.height >= 44, f"the readout's tap target is only {readout.height}px"
     assert readout.top >= button.bottom, (
-        f"the readout's tap target overlaps the control above by {button.bottom - readout.top:.2f}px"
+        f"the readout's tap target overlaps the control above by {button.bottom - readout.top:.4f}px"
     )
 
 
@@ -129,11 +136,11 @@ def test_restart_readout_hit_area(
                 for textsize in _TEXT_SIZES:
                     with c.case(f"clears_control_above[{engine}-{textsize}]"):
                         check_hit_area_clears_the_control_above(page, static_server, textsize)
-                # An app with no column gap that also zeroes the footer's top margin.
-                with c.case(f"clears_control_above[{engine}-bare_app]"):
-                    check_hit_area_clears_the_control_above(
-                        page, static_server, "default", ".app { gap: 0 } .page-foot { margin-top: 0 }"
-                    )
+                for textsize in ("default", "large"):
+                    with c.case(f"clears_control_above[{engine}-{textsize}-flush]"):
+                        check_hit_area_clears_the_control_above(
+                            page, static_server, textsize, _FLUSH_CONTROL_CSS
+                        )
                 with c.case(f"plain_readout_keeps_margin[{engine}]"):
                     check_plain_readout_keeps_the_footer_margin(page, static_server)
             finally:
