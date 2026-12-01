@@ -100,6 +100,7 @@ def test_every_leg_green(burst: wb.Burst) -> None:
                                                         "hermetic-rule"]
     cov_map = json.loads(burst.coverage_map.read_text(encoding="utf-8"))
     assert len(cov_map["lines"]) == 1 and cov_map["lines"][0].startswith("src.py:") and cov_map["units"] == {"steady": 1}
+    assert cov_map["covering"] == {cov_map["lines"][0]: [0]}, "each line names the units that cover it"
     assert summary["medians"]["state"] == "green" and summary["medians"]["top"][0]["unit"] == "steady"
     assert all((burst.results_dir / leg["log"]).is_file() for leg in summary["legs"])
     assert sorted(p.name for p in burst.repo.iterdir()) == sorted(

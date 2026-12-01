@@ -823,8 +823,8 @@ enabled = true
 # ---------------------------------------------------------------------------
 # Test value ratchet and weekly burst. scripts/test_value_ratchet.py checks a
 # gate run recorded by scripts/unit_ledger.py: a new test unit shows its value
-# (red before the fix, a covered line no other unit covers, or an exempt
-# marker), no unit's process spawns rise, open flakes only shrink, and (weekly)
+# (red before the fix, a covered line no other unit covers, a sole mutant kill
+# or an exempt marker), no unit's process spawns rise, open flakes only shrink, and (weekly)
 # a unit green here is green in a fresh clone. scripts/weekly_burst.py runs the
 # burn and load units, the fresh-clone gate, the coverage map and the medians
 # once a week. Unlike the stages above it reads the run's results, so it runs
@@ -1036,7 +1036,9 @@ run_ratchets = { src = "scripts/run_ratchets.py" }
 unit_ledger     = { src = "scripts/unit_ledger.py", requires = ["spawn_probe"] }
 spawn_probe     = { src = "scripts/spawn_probe" }
 unit_ledger_pytest = { src = "scripts/unit_ledger_pytest.py", requires = ["unit_ledger"] }
-test_value_ratchet = { src = "scripts/test_value_ratchet.py", requires = ["ratchet_baseline"] }
+test_value_ratchet = { src = "scripts/test_value_ratchet.py", requires = ["ratchet_baseline", "test_value_mutants"] }
+# test_value_ratchet loads this sibling (the sole-kill mutants); `requires` makes /propagate-vendored carry it.
+test_value_mutants = { src = "scripts/test_value/test_value_mutants.py" }
 weekly_burst    = { src = "scripts/weekly_burst.py", requires = ["unit_ledger", "test_value_ratchet"] }
 shot_baseline   = { src = "scripts/shot_baseline.py" }
 # Dot-sourced at the top of a gate script; holds the shared box load lock for the run.

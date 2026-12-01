@@ -1,6 +1,6 @@
 # Test value ratchet
 
-The test value family measures what a test suite costs and whether each new test earns its place. It is five vendored components, each off until a repo turns it on:
+The test value family measures what a test suite costs and whether each new test earns its place. It is six vendored components, each off until a repo turns it on:
 
 | Component | File | What it does |
 |---|---|---|
@@ -8,6 +8,7 @@ The test value family measures what a test suite costs and whether each new test
 | `spawn_probe` | `scripts/spawn_probe/sitecustomize.py` | Loaded at interpreter start from `PYTHONPATH`: counts every `subprocess.Popen` per unit and, when asked, records each unit's covered lines. |
 | `unit_ledger_pytest` | `scripts/unit_ledger_pytest.py` | pytest plugin: one test module is one unit; honours `FLEET_GATE_ONLY`. |
 | `test_value_ratchet` | `scripts/test_value_ratchet.py` | The ratchet: four rules over the ledger and the run being checked. |
+| `test_value_mutants` | `scripts/test_value/test_value_mutants.py` | Loaded by the ratchet: the sole-kill evidence of `new-test-value`. |
 | `weekly_burst` | `scripts/weekly_burst.py` | The weekly job: burn and load units, a fresh-clone gate, the coverage map, the runtime medians. |
 
 It holds the decision "A new test earns its place, and the suite's cost only shrinks" in [architecture decisions](architecture-decisions.md). The shared ratchet contract applies: stdlib-only scripts copied byte for byte, a committed baseline that only shrinks unless `--allow-additions` says otherwise in review, exit 3 as its own failing state, and a `test-value-exempt: <reason>` marker for a single exception.
@@ -22,7 +23,7 @@ A **unit** is a whole check function or a whole test file, never one assertion. 
 
 | Rule | Fails when | Runs |
 |---|---|---|
-| `new-test-value` | A unit missing from the baseline at the merge base with `base_ref` (new in the diff) shows none of: a `test-value-exempt: <reason>` marker; a ledger record of it failing on a tree other than this one (red before the fix); a covered source line that the weekly coverage map lacks. A missing or stale map is exit 3. | per change, new units only |
+| `new-test-value` | A unit missing from the baseline at the merge base with `base_ref` (new in the diff) shows none of: a `test-value-exempt: <reason>` marker; a ledger record of it failing on a tree other than this one (red before the fix); a covered source line that the weekly coverage map lacks; a sole kill on the mutants of the lines the diff touches. A missing or stale map is exit 3, and so is a mutant step that could not finish. | per change, new units only |
 | `spawn-budget` | A unit's process spawns in this run rise above its baseline entry, or a unit has no entry. Spawns stand in for cost because they do not flake under box load. | per change |
 | `flake-ledger` | Open flakes (a unit that passed and failed on one tree hash under the gate label, until one of the two closing routes below) rise above the baseline's `flake_count`, or one stays open past `flake_max_age_days`. The `host_unit` (the unit that runs this verdict) is not counted: it would fail itself on every run and never collect the passes that close its flake; its rows stay on the ledger and `new-test-value` and `spawn-budget` still judge it. | per change |
 | `hermetic` | A unit red in the latest fresh-clone gate run is green in the latest checkout run, and is not in the baseline's `hermetic` list. No fresh-clone run in `hermetic_max_age_days` is exit 3. | weekly |
@@ -39,6 +40,14 @@ Wall-clock time is never a rule. The weekly burst records the medians; nothing f
 The pass is matched to the fix by time (a ledger pass after the fix commit's date), not by tree hash, so run the gate on the branch that carries the fix before relying on it. A commit history git cannot read yields no named fixes: the flake stays open, never closed.
 
 **Red before the fix.** Run the new test on the pre-fix tree through the wrapper with `FLEET_GATE_ONLY=<unit>`; its failing row, on a tree the fix then changes, is the evidence.
+
+**Sole kill.** Reached only by a new unit that showed none of the three other kinds of evidence. The ratchet makes up to `mutant_cap` mutants, one operator flip each (a comparison, `and`/`or`, `True`/`False`, an integer plus one, a returned value), inside function bodies, on lines the diff touches and the unit covers. It runs the unit and every unit that could notice against each mutant: the units the coverage map says cover the line, the other units still without evidence, and the units the diff declares or edits. A mutant that only the new unit fails on is evidence. A mutant that survives, equivalent or not, is no evidence either way: a unit fails here only because it has no evidence at all.
+
+- *Never in place.* Every run happens in a temporary copy of the working tree (ignored files left out), a git repository of its own whose `origin` points nowhere. The checkout is not written, also when a run is cut short.
+- *Not confirmed (exit 3), not a fail:* the step passes `mutant_timeout_s`; one mutant's run takes more than five times the unmutated run (at least 10 s); the unit, or a unit that could notice, is not green in the unmutated copy (it leans on an ignored file, say); or the map does not record which units cover each line, until the weekly burst rebuilds it. Evidence the unit already has still stands.
+- *Limits.* Module-level lines are left out: they run at import, where no unit owns them. A unit that is not a file and changes only through a helper is judged on the map's attribution from the last burst. `host_unit` is never run against a mutant, since it runs this ratchet.
+
+The adopter's gate wrapper bounds the whole ratchet run, so `coverage_timeout_s` plus `mutant_timeout_s` must fit inside that bound.
 
 ## Configuration
 
@@ -57,6 +66,8 @@ coverage_map_max_age_days = 8
 hermetic_label = "weekly-hermetic-gate"
 hermetic_max_age_days = 8
 coverage_timeout_s = 1800
+mutant_cap = 10          # mutants per run; 0 turns the sole-kill evidence off
+mutant_timeout_s = 150   # bounds the whole mutant step, the copy included
 
 [test_value_burst]
 enabled = true
@@ -70,7 +81,7 @@ Machine-local paths are arguments, never config: the ledger, the coverage map, t
 
 ## Steps
 
-1. Vendor the five components (`/propagate-vendored` carries `requires` along) and list them under `[vendored]`.
+1. Vendor the six components (`/propagate-vendored` carries `requires` along) and list them under `[vendored]`.
 2. Move every burn, load or wall-clock proof out of the per-change suite into the weekly set: for pytest, one folder (`tests/weekly/` below) that the per-change command skips with `--ignore` and the `weekly` command names.
 3. Wrap the gate's test command and run the ratchet after it, with one run id:
 
@@ -97,7 +108,7 @@ A repo whose gate already runs through a gate-evidence helper that sets the same
 | 0 | Every rule passed, or the table is off. |
 | 1 | A rule failed, or the baseline is missing. |
 | 2 | Bad `.fleet.toml` table, baseline or arguments. |
-| 3 | Not confirmed: no ledger, no report of the run, a missing or stale coverage map, no merge base, no recent fresh-clone run. A failure, never a pass. |
+| 3 | Not confirmed: no ledger, no report of the run, a missing or stale coverage map, a mutant step that could not finish, no merge base, no recent fresh-clone run. A failure, never a pass. |
 
 The burst exits 0 when every leg is green, 1 when a unit is red, 3 when a leg could not be established (no clone, no ledger row for a green exit, a skipped leg, no gate history).
 

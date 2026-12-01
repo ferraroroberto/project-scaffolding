@@ -41,7 +41,7 @@ Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. **Sib
 | personal data | `personal_data_ratchet.py` | a machine-local term list, or narrow `rules` | fast | | [personal-data-ratchet.md](personal-data-ratchet.md) |
 | glossary | `glossary_ratchet.py` | the vendored fleet glossary (`fleet_glossary`) | fast | | [glossary-ratchet.md](glossary-ratchet.md) |
 
-The test value ratchet is not in this table: it reads a test run's recorded results, so it runs after the tests and `run_ratchets.py` and `adopt_ratchets.py` leave it out. Its siblings (`unit_ledger.py`, `spawn_probe/`, `unit_ledger_pytest.py`, `weekly_burst.py`), the gate wiring and the weekly job: [test-value-ratchet.md](test-value-ratchet.md).
+The test value ratchet is not in this table: it reads a test run's recorded results, so it runs after the tests and `run_ratchets.py` and `adopt_ratchets.py` leave it out. Its siblings (`unit_ledger.py`, `spawn_probe/`, `unit_ledger_pytest.py`, `test_value/test_value_mutants.py`, `weekly_burst.py`), the gate wiring and the weekly job: [test-value-ratchet.md](test-value-ratchet.md).
 
 [ratchet-catalog.md](ratchet-catalog.md) lists every rule of every ratchet by category, with a bad and a fixed snippet for each; read it to learn what a ratchet will flag before you adopt it.
 

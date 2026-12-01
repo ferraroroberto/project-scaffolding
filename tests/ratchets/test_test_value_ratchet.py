@@ -11,6 +11,9 @@ and fake reports:
                   or in a test file's header), or a red record on another tree, passes it; a red record on
                   this very tree does not; with neither, a missing or stale coverage map is exit 3 with its
                   own message, a unique covered line passes and no unique line fails;
+  sole kill       with no unique line, a mutant of a touched line that only the new unit fails on passes it, run in
+                  a temporary copy that leaves the checkout byte-identical; a kill it shares does not; the cap and
+                  the timeout are keys; a step that cannot finish or cannot attribute lines is exit 3;
   hermetic        red in the fresh clone and green in the primary fails, a baselined one passes, no recent
                   clone run is exit 3;
   --run-id        the recorded run stands in for the live reports; an unknown run id is exit 3;
@@ -22,6 +25,7 @@ No report of the run or no ledger is exit 3, never a pass.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 from datetime import UTC, datetime, timedelta
@@ -31,6 +35,7 @@ from typing import Any
 import pytest
 
 from scripts import test_value_ratchet as tvr
+from scripts.test_value import test_value_mutants as tvm
 from tests._git_repo import git, write
 
 NOW = datetime.now(UTC)
@@ -289,3 +294,196 @@ def test_off_by_default_and_bad_config(tmp_path: Path) -> None:
     (tmp_path / ".fleet.toml").write_text("[test_value_ratchet]\nenabled = true\n", encoding="utf-8")
     code, out = run(tmp_path)
     assert code == 1 and "is missing" in out, "an enabled ratchet with no baseline fails"
+
+
+# ---------------------------------------------------------------- sole kill
+
+GRADE = """def grade(x):
+    spare = 1
+    return x >= 5
+"""
+GRADE_LINES = {2: "spare = 1", 3: "return x >= 5"}
+# Runs the functions of tests/t.py that FLEET_GATE_ONLY names. A coverage run reports both body lines of
+# src/grade.py for each; any other run logs its folder and units, then reports each function's status.
+GRADE_RUNNER = """import json, os, runpy, sys, time
+sys.path.insert(0, os.getcwd())
+units = runpy.run_path("tests/t.py")
+only = [u for u in os.environ["FLEET_GATE_ONLY"].split(",") if u in units]
+if "FLEET_GATE_COVERAGE_REPORT" in os.environ:
+    with open(os.environ["FLEET_GATE_COVERAGE_REPORT"], "a", encoding="utf-8") as fh:
+        for unit in only:
+            lines = [["src/grade.py", 2, "spare = 1"], ["src/grade.py", 3, "return x >= 5"]]
+            fh.write(json.dumps({"unit": unit, "lines": lines}) + "\\n")
+    sys.exit(0)
+with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({"cwd": os.getcwd(), "units": only}) + "\\n")
+open("written_by_the_run", "w").close()
+time.sleep(float(os.environ.get("FAKE_SLEEP", "0")))
+code = 0
+with open(os.environ["FLEET_GATE_UNIT_REPORT"], "a", encoding="utf-8") as fh:
+    for unit in only:
+        try:
+            units[unit]()
+            status = "pass"
+        except AssertionError:
+            status, code = "fail", 1
+        fh.write(json.dumps({"unit": unit, "status": status}) + "\\n")
+sys.exit(code)
+"""
+OLD_UNITS = """from src.grade import grade
+
+
+def _old_unit_check():
+    assert grade(9) is True and grade(1) is False
+"""
+GRADE_UNITS = OLD_UNITS + """
+
+def _sharp_unit_check():
+    assert grade(5) is True
+
+
+def _dull_unit_check():
+    assert grade(9) is True
+"""
+GRADE_CONFIG = CONFIG.replace('"main"', '"before"') + "mutant_timeout_s = 120\n"
+
+
+@pytest.fixture
+def graded(repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """`repo` with a diff that edits a source file and adds units, and a coverage map that has the edited lines,
+    covered by `_old_unit_check`, which the diff leaves alone; returns the arguments of a new-test-value run with `_sharp_unit_check` new in it."""
+    write(repo, ".fleet.toml", GRADE_CONFIG)
+    write(repo, "fake_runner.py", GRADE_RUNNER)
+    write(repo, "src/grade.py", "def grade(x):\n    return x > 5\n")
+    write(repo, "tests/t.py", OLD_UNITS)
+    git(repo, "commit", "-q", "-m", "before")
+    git(repo, "branch", "before")
+    write(repo, "src/grade.py", GRADE)
+    write(repo, "tests/t.py", GRADE_UNITS)
+    git(repo, "commit", "-q", "-m", "grade")
+    monkeypatch.setenv("FAKE_LOG", str(tmp_path / "runs.jsonl"))
+    keys = [tvr.line_key("src/grade.py", text) for text in GRADE_LINES.values()]
+    (tmp_path / "map.json").write_text(json.dumps({
+        "version": 2, "built_utc": stamp(1), "lines": keys, "units": {"_old_unit_check": 2},
+        "covering": {key: [0] for key in keys}}), encoding="utf-8")
+    write_jsonl(tmp_path / "ledger.jsonl", [])
+    new_units(tmp_path, "_sharp_unit_check")
+    return ["--rules", "new-test-value", "--ledger", str(tmp_path / "ledger.jsonl"), "--units-report",
+            str(tmp_path / "units.jsonl"), "--tree", "this-tree", "--coverage-map", str(tmp_path / "map.json")]
+
+
+def new_units(tmp_path: Path, *units: str) -> None:
+    write_jsonl(tmp_path / "units.jsonl", [{"unit": u} for u in ("_old_unit_check", *units)])
+
+
+def mutant_runs(tmp_path: Path) -> list[dict[str, Any]]:
+    log = tmp_path / "runs.jsonl"
+    return tvr.read_jsonl(log) if log.exists() else []
+
+
+def snapshot(root: Path) -> dict[str, str]:
+    return {p.relative_to(root).as_posix(): hashlib.sha1(p.read_bytes()).hexdigest() if p.is_file() else "dir"
+            for p in root.rglob("*") if "__pycache__" not in p.parts}
+
+
+def test_sole_kill_is_evidence(repo: Path, graded: list[str], tmp_path: Path) -> None:
+    before = snapshot(repo)
+    code, out = run(repo, *graded)
+    assert code == 0, out
+    assert "_sharp_unit_check: the only unit that kills the mutant src/grade.py:3 `5` -> `6`" in out
+    assert snapshot(repo) == before, "the checkout under test is byte-identical after a run"
+    runs = mutant_runs(tmp_path)
+    assert runs and all(Path(r["cwd"]) != repo and not Path(r["cwd"]).exists() for r in runs), "the copy is gone"
+    assert all("_old_unit_check" in r["units"] for r in runs), "the covering unit, which the diff leaves alone, runs too"
+
+
+def test_a_shared_kill_or_no_kill_still_fails(repo: Path, graded: list[str], tmp_path: Path) -> None:
+    new_units(tmp_path, "_dull_unit_check", "_sharp_unit_check")
+    code, out = run(repo, *graded)
+    assert code == 1 and "_dull_unit_check: NEW unit with no red-before-fix record" in out
+    assert "_sharp_unit_check: the only unit that kills" in out, "another unit's fail does not take its evidence"
+    write(repo, "tests/t.py", GRADE_UNITS + "\n\n# test-value-exempt: a twin, new in the diff too\n"
+                              "def _twin_unit_check():\n    assert grade(5) is True\n")
+    new_units(tmp_path, "_sharp_unit_check", "_twin_unit_check")
+    runs = len(mutant_runs(tmp_path))
+    code, out = run(repo, *graded)
+    assert code == 1 and "_sharp_unit_check: NEW unit" in out, "a unit the map predates kills the same mutant"
+    assert len(mutant_runs(tmp_path)) > runs + 1, "the verdict comes from mutant runs"
+
+
+def test_a_survivor_never_fails_a_unit_with_other_evidence(repo: Path, graded: list[str], tmp_path: Path) -> None:
+    new_units(tmp_path, "_dull_unit_check")
+    write_jsonl(tmp_path / "ledger.jsonl", [unit_row("_dull_unit_check", "fail", "older-tree", stamp(1))])
+    code, out = run(repo, *graded)
+    assert code == 0 and "_dull_unit_check: seen red before the fix" in out
+    assert not mutant_runs(tmp_path), "a unit with other evidence never reaches the mutants"
+    new_units(tmp_path, "_dull_unit_check", "_sharp_unit_check")
+    code, out = run(repo, *graded)
+    assert code == 0 and "_dull_unit_check: seen red" in out and "_sharp_unit_check: the only unit that kills" in out
+    survivors = [m for m in tvm.mutants_of("src/grade.py", GRADE.encode(), {2}) if m.new == b"2"]
+    assert survivors, "the mutant of `spare = 1`, which nothing kills, is in the set"
+
+
+def test_mutant_cap_is_a_key(repo: Path, graded: list[str], tmp_path: Path) -> None:
+    write(repo, ".fleet.toml", GRADE_CONFIG + "mutant_cap = 1\n")
+    code, out = run(repo, *graded)
+    assert code == 1 and "no sole mutant kill" in out, "the one mutant the cap allows survives"
+    assert len(mutant_runs(tmp_path)) == 2, "the unmutated run and one mutant"
+    write(repo, ".fleet.toml", GRADE_CONFIG + "mutant_cap = 0\n")
+    assert run(repo, *graded)[0] == 1 and len(mutant_runs(tmp_path)) == 2, "0 turns the evidence off"
+
+
+def test_a_mutant_step_that_cannot_finish_is_not_confirmed(repo: Path, graded: list[str], tmp_path: Path,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_SLEEP", "120")
+    write(repo, ".fleet.toml", GRADE_CONFIG.replace("120", "4"))
+    before = snapshot(repo)
+    code, out = run(repo, *graded)
+    assert code == 3 and "a sole kill could not be confirmed: the mutant step took over 4s" in out, out
+    assert snapshot(repo) == before, "byte-identical after a run that times out"
+    assert all(not Path(r["cwd"]).exists() for r in mutant_runs(tmp_path)), "the timed-out copy is gone"
+
+
+def test_a_mutant_that_hangs_is_stopped_alone(repo: Path, graded: list[str], tmp_path: Path,
+                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tvm, "RUN_FLOOR_S", 2.0)
+    monkeypatch.setattr(tvm, "SLOW_FACTOR", 0)
+    write(repo, "src/grade.py", GRADE.replace("    return", "    while spare != 1:\n        pass\n    return"))
+    write(repo, "fake_runner.py", GRADE_RUNNER.replace('3, "return', '5, "return'))
+    new_units(tmp_path, "_dull_unit_check", "_sharp_unit_check")
+    code, out = run(repo, *graded)
+    assert code == 3 and "`1` -> `2`: a run took over 2s" in out, "a hang is not a kill, and not a survivor either"
+    assert "_sharp_unit_check: the only unit that kills" in out, "the mutants after the hang still ran"
+
+
+def test_unattributed_or_red_rivals_are_not_confirmed(repo: Path, graded: list[str], tmp_path: Path) -> None:
+    path = tmp_path / "map.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({k: v for k, v in data.items() if k != "covering"}), encoding="utf-8")
+    code, out = run(repo, *graded)
+    assert code == 3 and "does not say which units cover each line" in out and not mutant_runs(tmp_path)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    write(repo, "tests/t.py", GRADE_UNITS.replace("grade(1) is False", "grade(1) is True"))
+    code, out = run(repo, *graded)
+    assert code == 3 and "_old_unit_check is already red in the unmutated copy" in out
+
+
+def test_the_host_unit_is_never_run_against_a_mutant(repo: Path, graded: list[str], tmp_path: Path) -> None:
+    write(repo, ".fleet.toml", GRADE_CONFIG + 'host_unit = "_sharp_unit_check"\n')
+    new_units(tmp_path, "_dull_unit_check", "_sharp_unit_check")
+    code, out = run(repo, *graded)
+    assert code == 1 and "_sharp_unit_check: NEW unit" in out
+    assert mutant_runs(tmp_path) and all("_sharp_unit_check" not in r["units"] for r in mutant_runs(tmp_path))
+
+
+def test_mutants_are_small_flips_inside_function_bodies() -> None:
+    source = ("LIMIT = 3\n\n\ndef f(a, b=1):\n    if a < LIMIT and b is not None:\n        return -a\n"
+              "    é = f'{a == 1}'; flag = True\n    return (a  not  in b)\n\n\ndef g():\n    return None\n")
+    data = source.encode()
+    found = tvm.mutants_of("f.py", data, set(range(1, 99)))
+    assert [(m.line, m.old.decode(), m.new.decode()) for m in found] == [
+        (5, "<", ">="), (5, "and", "or"), (5, "is not", "is"), (6, "-a", "None"), (7, "True", "False"),
+        (8, "a  not  in b", "None"), (8, "not  in", "in")]
+    assert all(m.apply(data).count(b"\n") == data.count(b"\n") for m in found)
+    assert tvm.mutants_of("f.py", data, {1, 4, 12}) == [], "no module-level line, default or bare None is mutated"
+    assert tvm.mutants_of("f.py", b"def f(:\n", {1}) == []
