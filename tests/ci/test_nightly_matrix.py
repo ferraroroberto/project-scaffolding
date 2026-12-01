@@ -433,11 +433,12 @@ def _ready(root: Path, repo: str, run: str = "7", **legs: str) -> None:
     nm.main(args)
 
 
-def _report(root: Path, repos: list[str], select: str = "success", run: str = "7") -> tuple[int, str]:
+def _report(root: Path, repos: list[str], select: str = "success", run: str = "7",
+            scaffold: str = "success") -> tuple[int, str]:
     summary = root / "summary.md"
     matrix = json.dumps({"include": [{"repo": r} for r in repos]})
-    rc = nm.main(["report", "--select-result", select, "--matrix", matrix, "--state-root", str(root),
-                  "--run", run, "--summary-file", str(summary)])
+    rc = nm.main(["report", "--scaffold-result", scaffold, "--select-result", select, "--matrix", matrix,
+                  "--state-root", str(root), "--run", run, "--summary-file", str(summary)])
     return rc, summary.read_text(encoding="utf-8") if summary.exists() else ""
 
 
@@ -490,14 +491,25 @@ def test_a_ready_from_another_run_or_without_a_cause_is_unknown(tmp_path: Path) 
 
 
 def test_a_failed_selection_turns_the_run_red(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    rc = nm.main(["report", "--select-result", "failure", "--state-root", str(tmp_path), "--run", "7"])
+    rc = nm.main(["report", "--scaffold-result", "success", "--select-result", "failure",
+                  "--state-root", str(tmp_path), "--run", "7"])
     assert rc == 1
     assert "NIGHTLY=red" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("result", ["failure", "cancelled", ""])
+def test_the_scaffolds_own_checks_not_passing_turns_the_run_red(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], result: str
+) -> None:
+    _ready(tmp_path, "repo-a", unit="pass", e2e="pass", audit="clean")
+    rc, summary = _report(tmp_path, ["repo-a"], scaffold=result)
+    assert rc == 1 and "Run: **red**" in summary
+    assert "the scaffold's own checks ended" in capsys.readouterr().out
 
 
 def test_an_empty_night_is_green_and_an_unreadable_matrix_is_unknown(tmp_path: Path) -> None:
     rc, summary = _report(tmp_path, [])
     assert rc == 0 and "No adopter ran tonight." in summary
-    assert nm.main(["report", "--select-result", "success", "--matrix", "{oops", "--state-root", str(tmp_path),
-                    "--run", "7"]) == 3
+    assert nm.main(["report", "--scaffold-result", "success", "--select-result", "success", "--matrix", "{oops",
+                    "--state-root", str(tmp_path), "--run", "7"]) == 3
 

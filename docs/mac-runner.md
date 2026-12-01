@@ -6,7 +6,11 @@ The self-hosted Mac nightly is the fleet's one CI (decision: [architecture-decis
 - its e2e suite on **Playwright WebKit with the iPhone projection** (macOS WebKit is far closer to Safari than the Windows build); and
 - an **iOS Simulator Mobile Safari smoke** (`scripts/ci/ios_sim_smoke.py`): the adopter's throwaway instance opened in real Mobile Safari on an iPhone simulator, one screenshot per key view.
 
-Each leg is optional per adopter, and a failed test is retried once (see "Legs and retries"). The nightly is not a merge gate. Each repo's local pre-ship gate stays the per-change contract, and the nightly checks what landed on `main`, on the real engine.
+Each leg is optional per adopter, and a failed test is retried once (see "Legs and retries").
+
+The scaffold checks itself in the same run: the `scaffold` job runs `tests/vendored/test_ports_scan.py` from this repo's `main` on the Mac, in a venv holding only pytest, so a [listener scan](listener-scan.md) the Mac breaks is red here and not only in each adopter. It runs under the runner's own processes, a context an SSH session does not reproduce.
+
+The nightly is not a merge gate. Each repo's local pre-ship gate stays the per-change contract, and the nightly checks what landed on `main`, on the real engine.
 
 A personal GitHub account has no organization-level runners, and one runner per repo would mean one launchd service per repo on the Mac. Hence one hub runner: the adopter list is the `NIGHTLY_ADOPTERS` repository variable of this repo, and each adopter's settings are the `[ci.nightly]` table in its own `.fleet.toml`.
 
@@ -324,7 +328,7 @@ The run goes red only for a failure that is the scaffold's or that nobody can es
 | `unknown` | the routing audit is `unknown` on a night with no failed leg (after a red leg it follows from that red and stays the adopter's) | red |
 | `none` | every leg is `pass` or `flaky` | green |
 
-The `report` job also turns the run red when the selection job did not succeed (an unusable adopter list, a matrix build error), and treats an adopter whose job wrote no `READY` for this run (a runner that died, a `READY` left from another run) as `unknown`. A re-run attempt deletes the earlier attempt's `READY` before it starts. Unknown is never folded into green. The `report` job ends on one line: `NIGHTLY=<green|red|unknown> adopters=N adopter_red=A scaffold=S unknown=U`, exit 0, 1 or 3.
+The `report` job also turns the run red when the scaffold's own `scaffold` job did not succeed, when the selection job did not succeed (an unusable adopter list, a matrix build error), and treats an adopter whose job wrote no `READY` for this run (a runner that died, a `READY` left from another run) as `unknown`. A re-run attempt deletes the earlier attempt's `READY` before it starts. Unknown is never folded into green. The `report` job ends on one line: `NIGHTLY=<green|red|unknown> adopters=N adopter_red=A scaffold=S unknown=U`, exit 0, 1 or 3.
 
 Where an adopter's red is reported, for tooling that routes it to the adopter instead of to this repo:
 

@@ -16,9 +16,10 @@
 # WHAT MAKES THE RUN RED. Each adopter's job is `continue-on-error`: an adopter's
 # own failed test shows that job failed and is written to its READY as
 # `cause=adopter`, but does not fail the run. The final `report` job reads every
-# adopter's READY and fails the run only for a scaffold cause (the selection
-# failed, or an adopter's setup failed before its gate) or an unknown (a refused
-# or unreadable adopter, a leg with no result, a job that wrote no READY).
+# adopter's READY and fails the run only for a scaffold cause (the scaffold's own
+# `scaffold` job or the selection failed, or an adopter's setup failed before its
+# gate) or an unknown (a refused or unreadable adopter, a leg with no result, a
+# job that wrote no READY).
 #
 # PUBLIC REPO, SELF-HOSTED RUNNER. A self-hosted runner executes whatever a
 # triggering workflow says, so nothing an outsider controls may start it:
@@ -77,6 +78,34 @@ env:
   PYTHONUNBUFFERED: "1"
 
 jobs:
+  # The scaffold's own real-Mac checks of what adopters vendor, so a probe the
+  # Mac breaks is red here and not only in each adopter. A step runs under the
+  # runner's ad-hoc signed processes, a context an SSH session does not have.
+  scaffold:
+    if: >-
+      github.repository == vars.NIGHTLY_REPOSITORY &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      github.event.pull_request.head.repo.fork != true
+    runs-on: [self-hosted, macos, arm64, iphone-sim]
+    timeout-minutes: 10
+    steps:
+      - name: Check out the scaffold
+        uses: actions/checkout@v6
+        with:
+          path: scaffold
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Listener scan against the real macOS socket table
+        working-directory: scaffold
+        run: |
+          python -m venv .venv
+          ./.venv/bin/python -m pip install "pytest>=8.0.0"
+          ./.venv/bin/python -m pytest tests/vendored/test_ports_scan.py -q -p no:cacheprovider
+
   select:
     if: >-
       github.repository == vars.NIGHTLY_REPOSITORY &&
@@ -354,7 +383,7 @@ jobs:
   # The run's verdict: one table of every adopter's READY. It runs on the Mac
   # because the READY files are in the runner user's home, never uploaded.
   report:
-    needs: [select, platform]
+    needs: [scaffold, select, platform]
     if: >-
       !cancelled() &&
       github.repository == vars.NIGHTLY_REPOSITORY &&
@@ -375,10 +404,12 @@ jobs:
 
       - name: Per-adopter results; red only for a scaffold cause or an unknown
         env:
+          SCAFFOLD_RESULT: ${{ needs.scaffold.result }}
           SELECT_RESULT: ${{ needs.select.result }}
           MATRIX: ${{ needs.select.outputs.matrix }}
         run: |
           python scaffold/scripts/ci/nightly_matrix.py report \
+            --scaffold-result "$SCAFFOLD_RESULT" \
             --select-result "$SELECT_RESULT" --matrix "$MATRIX" \
             --state-root "$HOME/mac-nightly-results" --run "$GITHUB_RUN_ID" \
             --summary-file "$GITHUB_STEP_SUMMARY"
