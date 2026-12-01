@@ -1,0 +1,2 @@
+# A CRLF shell script does not run on macOS or Linux, and core.autocrlf=true writes one on Windows.
+*.sh text eol=lf

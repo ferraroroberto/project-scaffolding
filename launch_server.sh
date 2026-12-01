@@ -28,7 +28,7 @@ fi
 echo "[1/2] Starting Streamlit on port $PORT ..."
 .venv/bin/python -m streamlit run app/app.py \
     --server.port "$PORT" \
-    --server.headless true \r
+    --server.headless true \
     --browser.gatherUsageStats=false &
 STREAMLIT_PID=$!
 
