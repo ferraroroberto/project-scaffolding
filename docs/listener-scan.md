@@ -37,7 +37,7 @@ else:
 | Platform | Commands | Notes |
 | --- | --- | --- |
 | Windows | `netstat -ano` | One spawn, IPv4 and IPv6, every user's PIDs. A listening row is told by its foreign address (`0.0.0.0:0`, `[::]:0`), because the state column is translated on a localised Windows. |
-| macOS | `netstat -an -p tcp`, then `lsof` | See below. |
+| macOS | `netstat -an -p tcp` (`nettop` when it prints nothing), then `lsof` | See below. |
 | Linux | `ss -ltn`, then `lsof` | See below. |
 
 On macOS and Linux no single command is both complete and named. The socket table (`netstat` / `ss`) shows every user's listeners without owners; `lsof` names owners but skips other users' processes without saying so, and exits 1 both when nothing matches and when it could not read some processes. So the table decides what listens and `lsof` only supplies owners:
@@ -46,13 +46,21 @@ On macOS and Linux no single command is both complete and named. The socket tabl
 - Every listening port in the table has an owner from `lsof`: a list.
 - Any listening port has no owner: `partial`.
 
-A socket that `netstat`, `ss` or `lsof` prints with `*` for its port has no port, so it listens on none and is skipped. Any other row that cannot be read still makes the scan unknown.
+A socket that `netstat`, `nettop`, `ss` or `lsof` prints with `*` for its port has no port, so it listens on none and is skipped. Any other row that cannot be read still makes the scan unknown.
+
+## macOS: when `netstat` prints nothing
+
+macOS 27 withholds the TCP table from a process with an ad-hoc signed process anywhere above it: `netstat -an -p tcp` exits 0 with no output and nothing on stderr. The self-hosted Actions runner's own processes are ad-hoc signed, and so is a Homebrew Python, so a job or an app started under either sees this, while a Terminal or SSH shell running Apple- or Developer-ID-signed programs does not. `lsof` still answers there but names only the user's own sockets, so it cannot stand in for the table.
+
+In that case only (exit 0, nothing on stdout) the table is read from `nettop -L 1 -n -m tcp -J state`, which lists every user's listeners in both contexts. Owners still come from `lsof`, so the three outcomes above hold. `nettop`'s answer counts only when it carries the expected `,state,` columns and at least one TCP socket, or a listening row: anything less is unknown, never "nothing listens". An unknown from this path begins `netstat printed nothing (...)` and then says what `nettop` gave.
+
+`nettop`'s output format is not documented by Apple. The scaffold's real-Mac test in the nightly ([Mac runner](mac-runner.md)) runs both paths against a live listener, so a macOS update that changes either one shows there.
 
 Run without root, a machine-wide scan is therefore often `partial` (a system service holds a port), while `scan_listeners(port=...)` still answers for the app's own ports. Pass the port whenever one port is the question.
 
 Coverage is judged per port: when two users each listen on one port at different addresses and only one is visible, the scan lists the visible one.
 
-Every spawn passes the no-window flag. The macOS and Linux paths are pinned by fake command output in `tests/vendored/test_ports_scan.py`; the Linux one has no live host in the gate.
+Every spawn passes the no-window flag. The macOS and Linux paths are pinned by fake command output in `tests/vendored/test_ports_scan.py`, which the nightly also runs on the Mac, where its live case reads the real tools; the Linux path has no live host in the gate.
 
 ## Adopting
 

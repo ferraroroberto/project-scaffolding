@@ -142,7 +142,7 @@ def test_schedule_is_in_the_quiet_hours() -> None:
     ],
 )
 def test_job_guard_dry_run(repository: str, event: str, fork: bool | None, runs: bool) -> None:
-    assert set(_jobs()) == {"select", "platform", "report"}
+    assert set(_jobs()) == {"scaffold", "select", "platform", "report"}
     for job in _jobs():
         assert _evaluate(_job_guard(job), repository, event, fork) is runs, job
 
@@ -156,9 +156,12 @@ def test_an_empty_matrix_skips_the_platform_job() -> None:
 def test_an_adopter_red_never_fails_the_run_and_the_report_decides_it() -> None:
     jobs = _jobs()
     assert re.search(r"^    continue-on-error: true$", jobs["platform"], re.M), "an adopter's red is its own"
-    assert not re.search(r"continue-on-error", jobs["select"] + jobs["report"]), "a selection or report failure is the run's"
+    own = jobs["scaffold"] + jobs["select"] + jobs["report"]
+    assert not re.search(r"continue-on-error", own), "a scaffold, selection or report failure is the run's"
     report = jobs["report"]
-    assert re.search(r"^    needs: \[select, platform\]$", report, re.M)
+    assert re.search(r"^    needs: \[scaffold, select, platform\]$", report, re.M)
+    assert "SCAFFOLD_RESULT: ${{ needs.scaffold.result }}" in report, "a failed scaffold check turns the run red"
+    assert "-m pytest tests/vendored/test_ports_scan.py" in jobs["scaffold"], "the real listener scan runs on the Mac"
     assert _job_guard("report").startswith("!cancelled() &&"), "the report runs after a failed or skipped platform job"
     assert "SELECT_RESULT: ${{ needs.select.result }}" in report, "a failed selection turns the run red"
     assert "MATRIX: ${{ needs.select.outputs.matrix }}" in report

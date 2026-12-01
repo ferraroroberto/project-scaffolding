@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import sys
 from collections.abc import Sequence
 
 import pytest
 
-from src.ports_scan import Listener, Reason, Runner, ScanUnknown, scan_listeners
+from src.ports_scan import Listener, Reason, Runner, ScanUnknown, run_command, scan_listeners
 
 WINDOWS = """
 Active Connections
@@ -36,6 +37,18 @@ LISTEN 0      128             [::]:22            [::]:*
 """
 OWN_ONLY = "p4321\nf3\nn127.0.0.1:8000\n"
 BOTH_OWNERS = OWN_ONLY + "p1\nf4\nn*:22\n"
+# `nettop -L 1 -n -m tcp -J state` as recorded on macOS 27: a line per process, then its sockets.
+MAC_NETTOP = """,state,
+launchd.1,,
+tcp6 *.22<->*.*,Listen,
+tcp4 *:22<->*:*,Listen,
+Python.4321,,
+tcp4 127.0.0.1:8000<->*:*,Listen,
+tcp6 ::1.8000<->*.*,Listen,
+tcp4 127.0.0.1:8000<->127.0.0.1:50111,Established,
+"""
+# netstat under an ad-hoc signed ancestor on macOS 27: success, and nothing at all.
+WITHHELD = (0, "", "")
 
 
 def _fake(replies: dict[str, tuple[int, str, str] | BaseException], calls: list[str] | None = None) -> Runner:
@@ -152,9 +165,55 @@ def test_an_unreadable_row_is_named_by_its_masked_shape(
 def test_an_answer_with_no_listing_says_what_the_command_gave(
     platform: str, reply: tuple[int, str, str], account: str
 ) -> None:
-    result = scan_listeners(runner=_fake({"netstat": reply}), platform=platform)
+    result = scan_listeners(runner=_fake({"netstat": reply, "nettop": WITHHELD}), platform=platform)
     assert isinstance(result, ScanUnknown) and result.reason is Reason.UNPARSEABLE
-    assert result.detail == f"netstat printed no socket listing ({account})"
+    expected = f"netstat printed no socket listing ({account})"
+    if platform == "darwin" and not reply[1]:  # nothing at all: nettop is asked too
+        empty = "exit 0, 0 line(s), stderr: none"
+        expected = f"netstat printed nothing ({account}); nettop printed no socket listing ({empty})"
+    assert result.detail == expected
+
+
+def test_darwin_reads_nettop_when_netstat_prints_nothing() -> None:
+    calls: list[str] = []
+    full = _fake({"netstat": WITHHELD, "nettop": (0, MAC_NETTOP, ""), "lsof": (0, BOTH_OWNERS, "")}, calls)
+    assert scan_listeners(runner=full, platform="darwin") == [
+        Listener("127.0.0.1", 8000, 4321),
+        Listener("*", 22, 1),
+    ]
+    assert calls == ["netstat", "nettop", "lsof"]
+    # Another user's listener is still in the table, so lsof's silence about it stays partial.
+    own = {"netstat": WITHHELD, "nettop": (0, MAC_NETTOP, ""), "lsof": (1, OWN_ONLY, "")}
+    assert _unknown("darwin", own) is Reason.PARTIAL
+    assert scan_listeners(8000, runner=_fake(own), platform="darwin") == [Listener("127.0.0.1", 8000, 4321)]
+    assert scan_listeners(9999, runner=_fake(own), platform="darwin") == []
+    # A netstat that prints its listing is believed, and nettop is never run.
+    calls.clear()
+    listed = _fake({"netstat": (0, MAC_TABLE, ""), "lsof": (0, BOTH_OWNERS, "")}, calls)
+    assert not isinstance(scan_listeners(runner=listed, platform="darwin"), ScanUnknown)
+    assert calls == ["netstat", "lsof"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        ((0, "", ""), Reason.UNPARSEABLE),
+        ((0, ",state,\n", ""), Reason.UNPARSEABLE),  # columns and no socket: not "nothing listens"
+        ((0, ",bytes_in,state,\ntcp4 *:22<->*:*,0,Listen,\n", ""), Reason.UNPARSEABLE),
+        ((0, MAC_NETTOP + "tcp4 127.0.0.1:9000<->*:*\n", ""), Reason.PARTIAL),
+        ((1, "", ""), Reason.FAILED),
+        ((1, MAC_NETTOP, ""), Reason.PARTIAL),
+        (subprocess.TimeoutExpired("nettop", 10), Reason.TIMEOUT),
+        (FileNotFoundError("nettop"), Reason.UNAVAILABLE),
+        (PermissionError(1, "denied"), Reason.REFUSED),
+    ],
+)
+def test_darwin_failed_nettop_is_unknown_and_names_both_commands(
+    reply: tuple[int, str, str] | BaseException, reason: Reason
+) -> None:
+    result = scan_listeners(runner=_fake({"netstat": WITHHELD, "nettop": reply}), platform="darwin")
+    assert isinstance(result, ScanUnknown) and result.reason is reason, result
+    assert result.detail.startswith("netstat printed nothing (exit 0, 0 line(s), stderr: none); nettop"), result.detail
 
 
 @pytest.mark.parametrize(("platform", "table", "text"), [("darwin", "netstat", MAC_TABLE), ("linux", "ss", LINUX_TABLE)])
@@ -197,15 +256,24 @@ def test_unknown_has_no_truth_value_and_is_logged(caplog: pytest.LogCaptureFixtu
     assert [(r.levelno, "port 8000 (failed)" in r.getMessage()) for r in caplog.records] == [(logging.INFO, True)]
 
 
+def _without_netstat(argv: Sequence[str], timeout: float) -> subprocess.CompletedProcess[str]:
+    """The real runner with ``netstat`` withheld, so the ``nettop`` path runs for real on any Mac."""
+    if argv[0] == "netstat":
+        return subprocess.CompletedProcess(list(argv), *WITHHELD)
+    return run_command(argv, timeout)
+
+
 def test_the_real_scan_sees_this_process_listening() -> None:
     import os
     import socket
 
+    runners = [run_command, _without_netstat] if sys.platform == "darwin" else [run_command]
     with socket.socket() as server:
         server.bind(("127.0.0.1", 0))
         server.listen()
         port = server.getsockname()[1]
-        result = scan_listeners(port)
-    assert not isinstance(result, ScanUnknown), result
-    # On Windows a venv interpreter is the process holding the socket, so the pid is ours.
-    assert [(item.port, item.pid) for item in result] == [(port, os.getpid())]
+        results = [scan_listeners(port, runner=runner) for runner in runners]
+    for result in results:
+        assert not isinstance(result, ScanUnknown), result
+        # On Windows a venv interpreter is the process holding the socket, so the pid is ours.
+        assert [(item.port, item.pid) for item in result] == [(port, os.getpid())]

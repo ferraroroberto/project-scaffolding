@@ -57,7 +57,8 @@ flowchart TB
     PORTSSCAN["ports_scan.py
 scan_listeners(port): a list only when the whole
 answer was read, else ScanUnknown with a reason
-vendor-verbatim; netstat (win32), netstat/ss + lsof (POSIX)"]
+vendor-verbatim; netstat (win32), netstat/ss + lsof (POSIX),
+nettop where macOS withholds netstat's table"]
     RUNTIMEDATA["runtime_data.py (#243)\nruntime_db_path(app, file, env_var=)\nvendor-verbatim SQLite-location resolver\nFLEET_DATA_ROOT -> C:/sqlite/&lt;app&gt;/\n(off the spinning disk, one dir per app)"]
     RUNTIMEFILES["runtime_files.py (repo-local, not vendored)
 save_text / append_text / make_dirs / copy_file
@@ -351,6 +352,7 @@ the words every repo shares; GLOSSARY.md holds this repo's own"]
   NIGHTLYMAC[".github/workflows/nightly-mac.yml
 the fleet's nightly CI on the self-hosted Mac runner
 schedule + dispatch only, fork-guarded, no secrets
+scaffold job: the real listener scan test on the Mac
 select job: scripts/ci/nightly_matrix.py reads the NIGHTLY_ADOPTERS repository variable
 + each adopter's [ci.nightly] table, changed repos only (all on Sunday)
 per adopter: unit + WebKit e2e (one retry) + scripts/ci/ios_sim_smoke.py

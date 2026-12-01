@@ -15,7 +15,7 @@ Mac (docs/mac-runner.md):
   as the last green one in ``state.json``.
 * ``report`` reads every adopter's ``READY`` for the run, writes one summary
   table and decides the run: an adopter's own red is reported, not failed; a
-  scaffold-caused failure or an unknown fails it.
+  scaffold-caused failure (its own checks job included) or an unknown fails it.
 
 Adopter code and adopter ``.fleet.toml`` files are untrusted data here: every
 value that reaches a command is checked against a conservative character set,
@@ -514,8 +514,10 @@ def adopter_outcome(repo: str, run: str, state_root: Path) -> dict[str, str]:
     return {**row, "cause": cause}
 
 
-def run_verdict(select_result: str, outcomes: list[dict[str, str]]) -> tuple[str, str]:
+def run_verdict(scaffold_result: str, select_result: str, outcomes: list[dict[str, str]]) -> tuple[str, str]:
     """(green|red|unknown, reason) for the whole run; an adopter's own red never fails it."""
+    if scaffold_result != "success":
+        return "red", f"the scaffold's own checks ended {clean_reason(scaffold_result) or 'without a result'}"
     if select_result != "success":
         return "red", f"the selection job ended {clean_reason(select_result) or 'without a result'}"
     if any(o["cause"] == "scaffold" for o in outcomes):
@@ -557,7 +559,7 @@ def cmd_report(args: argparse.Namespace) -> int:
         return 3
     state_root = Path(args.state_root).expanduser()
     outcomes = [adopter_outcome(repo, args.run, state_root) for repo in repos]
-    verdict, reason = run_verdict(args.select_result, outcomes)
+    verdict, reason = run_verdict(args.scaffold_result, args.select_result, outcomes)
     if args.summary_file:
         runtime_files.append_text(args.summary_file, _report_summary(outcomes, verdict, reason))
     counts = {c: sum(1 for o in outcomes if o["cause"] == c) for c in CAUSES}
@@ -608,6 +610,7 @@ def main(argv: list[str] | None = None) -> int:
     r.set_defaults(func=cmd_ready)
 
     rp = sub.add_parser("report", help="summarize every adopter's READY and decide the run")
+    rp.add_argument("--scaffold-result", required=True, help="the scaffold job's result (success, failure, ...)")
     rp.add_argument("--select-result", required=True, help="the select job's result (success, failure, ...)")
     rp.add_argument("--matrix", default="", help="the select job's matrix JSON")
     rp.add_argument("--state-root", required=True, help="folder holding <repo>/<run id>/READY")
