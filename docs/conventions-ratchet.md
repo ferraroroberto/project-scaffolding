@@ -118,6 +118,28 @@ A page that is never installed (a browser-only debug view) keeps its head under 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 ```
 
+### `chip-class`
+
+There is **no global-instruction line** for this rule. It enforces the vendored chip's naming contract (`app/webapp/static/_vendored/chip/README.md`): the bare class `.chip` is the toggle chip's. An app that draws a status badge or a link pill of its own under that name gets the toggle's height, minimum width, hit-area band and press scale the moment it links `chip.css`, and its local rules override the toggle's padding and fill. Nothing errors, so without a check it is found by eye.
+
+The rule reads `.css` files, and **only in a repo that carries the component** (some file ends in `_vendored/chip/chip.css`). Before that, `.chip` is the app's own name and nothing is reported, so the rule is safe to list ahead of adopting the component. A hit is a selector whose first compound holds the class: `.chip`, `.chip.ok`, `.chip[data-tone="danger"]`, `a.chip:hover`, `.chip .icon`, or the second item of `.pill, .chip`, inside an `@media` or `@supports` block too. It is not reported:
+
+- for a longer name (`.status-chip`, `.chip-row`);
+- when `.chip` sits under an ancestor (`.usual-chips > .chip`) or nested inside another rule: that adjusts the toggle where it sits;
+- in a `_vendored/` folder, a `*.min.css` file, or under a `tests/` or `test/` folder;
+- in a comment, a string, an attribute value or inside `:not(...)`.
+
+It reads stylesheets, not markup or scripts: a badge that carries `class="chip"` with no rule of its own, a `<style>` block in a page, and a `.chip` named only inside `:is(...)` or `:where(...)` are not seen.
+
+A selector that really does restyle the toggle everywhere keeps a reasoned marker on its line or in the comment right above the rule:
+
+```css
+/* chip-class-exempt: this app's chips sit in a table and take no outer margin */
+.chip { margin: 0; }
+```
+
+**Enabling it in a repo that has hits today.** Rename the app's own class (a status badge becomes `.status-chip`) in the change that vendors the chip, and add `"chip-class"` to `rules`. Recording the hits with `--update-baseline --allow-additions` instead keeps the collision on screen, so baseline only a hit that is waiting for its rename.
+
 ### `login-lockout`
 
 There is **no global-instruction line** for this rule. It enforces the scaffold's component contract: every web app's password route answers `429` with `Retry-After` after repeated wrong passwords, through the one vendored `src/login_lockout.py` (manifest key `login_lockout`), never a hand-rolled counter or no limit at all. The sign-in sheet shows the wait; the module enforces it. Wiring: the "Server side" section of `app/webapp/static/_vendored/sign-in/README.md`.
@@ -401,7 +423,7 @@ return subprocess.run(cmd, cwd=str(PROJECT_ROOT)).returncode
 
 ## Scope
 
-Every `.py` file git lists (tracked, or untracked and not ignored), every web file for `password-input-vendored` and `nav-standalone-head`, every `.js`, `.mjs`, `.cjs`, `.ts`, `.jsx` and `.tsx` file for the three state rules (not minified bundles or test modules), and every `.md`, `.ps1`, `.bat`, `.cmd`, `.toml`, `.json`, `.yml` and `.yaml` file for `no-pwsh-stub` (only while that rule is listed), except:
+Every `.py` file git lists (tracked, or untracked and not ignored), every web file for `password-input-vendored` and `nav-standalone-head`, every `.css` file for `chip-class`, every `.js`, `.mjs`, `.cjs`, `.ts`, `.jsx` and `.tsx` file for the three state rules (not minified bundles or test modules), and every `.md`, `.ps1`, `.bat`, `.cmd`, `.toml`, `.json`, `.yml` and `.yaml` file for `no-pwsh-stub` (only while that rule is listed), except:
 
 - files under the repo's `[vendored]` destinations: a vendored copy's debt belongs to the repo it came from;
 - the `exclude` globs, plus `node_modules`, `.venv` and `venv` anywhere.
@@ -531,6 +553,8 @@ A read-only dry run with **every rule on** over every fleet checkout (42 repos),
 | `state-set-repeat`, JS/TS | repo-i 1, repo-f 2 (3) | 2 | all | 3 of 3: a frontend re-spelling its backend's state set (a renewal's `starting`/`waiting`, a task's status list, a journal's `done`/`cancelled`). The same trees hold option records such as `{ answer: 'done', label: 'Done' }`, which the enum-shape test keeps out |
 | `state-write`, JS/TS | repo-f 12 | 1 | all | 5 of 12: the archive feature's `st.busy` written from two modules. 7 are a timer feature's own `st.busy`: two features name their state object `st`, the receiver-name limit the Python rule shares |
 
+`chip-class` was dry-run over 47 checkouts with the rule forced on, whether or not the repo carries the chip: 44 hits in 9 repos, every selector line read, all of them an app's own badge or pill under the toggle's class (so each one collides on adoption). The 3 repos that carry the component had 0 hits, each of the two adopters having already named its badge `.status-chip`. It read 140 stylesheets, at most 0.5 s per repo.
+
 The state rules were dry-run separately over four repos, read-only from each one's `origin/main` with tests skipped, before any of them declared its machines in `[[state_machines]]`. The JS/TS rows are a later dry run over all 45 fleet repos' checked-out trees with the three rules forced on, tests skipped: every repo's Python counts were identical with and without JS reading.
 
 Before the platform-branch and system-folder rules, the dry run also reported `open`/`xdg-open`/`pbcopy`/`xclip` branches (`no-window`), `C:/ProgramData/pip/pip.ini` and a bare `"C:\\"` drive root (`no-drive-path`). Each became a rule above.
@@ -550,6 +574,8 @@ The false-positive kinds that remain:
 `tests/ratchets/test_conventions_state_js.py` covers the same rules in JavaScript and TypeScript: each comparison, store, `switch`, `includes` and `Set.has` form; the misses (a union type, comments, plain template text, a regex holding a quote, a JSX apostrophe); code inside a `${...}` interpolation; the `//` and `/* */` markers; test modules and minified bundles skipped; arrays, unions, `enum`s and enum-shaped objects as sets, records not; a JS site counting a Python spelling while the Python site does not; JS flag writes and their misses; a declared JS module's exemption and name resolution; and exit 3 for a file the tokenizer cannot read.
 
 `tests/ratchets/test_conventions_host_identity.py` covers `host-identity`: every call, `~` expansion and environment-read spelling failing by name in a test, the same test written against the fixture passing, writes, unseen values, other variable names, `sys.executable` and app code not reported, the reasoned marker, and a seeded throwaway repo failing the gate on a new direct read. `tests/host/test_synthetic_host.py` proves the fixture: `getpass.getuser()`, `Path.home()` and `expanduser("~")` answer with the fake values, and the child environment keeps everything else.
+
+`tests/ratchets/conventions/test_conventions_chip_class.py` covers `chip-class`: the gate passing a local `.chip` badge until the repo carries the chip and failing it after, the renamed badge passing, every selector shape the rule does and does not read, its scope and the reasoned marker.
 
 `tests/ratchets/test_conventions_path_sep.py` covers `path-sep`: the `.bat` wrapper-script scan that joined a regex match onto its folder failing, and the same function with the separator normalised passing; every text source and join spelling; a whole-file pointer read and a `posixpath.join` passing; names followed through unpacking, loops, comprehensions, `:=` and `/=`; the `replace`, `split` and `PureWindowsPath` fixes, literals, `Path` objects, parsed numbers and parameters passing; a clean reassignment, a nested function and test modules; and the reasoned marker.
 

@@ -722,6 +722,18 @@ A page that links the vendored nav's `nav-tabs.css` without the nav's page head:
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 ```
 
+#### `chip-class`
+
+In a repository that carries the vendored `chip`, a stylesheet selector that starts at the bare `.chip` class: that class is the toggle chip's, so a status badge or link pill drawn under it picks up the toggle's size and press behaviour, and overrides its fill. Reads `.css` files outside `_vendored/`; a `.chip` placed under an ancestor (`.usual-chips > .chip`) adjusts the toggle and is not a hit. Markup and scripts are not read.
+
+```css
+/* bad */
+.chip[data-tone="danger"] { color: var(--danger-text); }
+
+/* fixed */
+.status-chip[data-tone="danger"] { color: var(--danger-text); }
+```
+
 #### `login-lockout`
 
 A FastAPI password route, `@<x>.post("<path>")` whose last path segment is `login`, in a module that does not import the vendored `login_lockout`, or whose handler never calls `retry_after(...)`. Every password route answers `429` with `Retry-After` after repeated wrong passwords. A route registered another way (`add_api_route`) or with a computed path is not seen.
