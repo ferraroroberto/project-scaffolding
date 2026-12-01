@@ -134,6 +134,35 @@ def test_h2_stream_release_closes_unsent_buffers_on_closed_only(monkeypatch: pyt
     assert len(seen) == 2  # the original handler still ran for both events
 
 
+def test_idle_close_leaves_http11_alone_and_waits_out_an_accepted_h2_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from hypercorn.asyncio.tcp_server import TCPServer
+    from hypercorn.protocol.h2 import H2Protocol
+
+    closed: list[object] = []
+
+    async def fake_close(self: object) -> None:
+        closed.append(self)
+
+    monkeypatch.setattr(TCPServer, "_initiate_server_close", fake_close)  # restored after the test
+    monkeypatch.setattr(TCPServer, "_close", TCPServer._close)
+    serve.send_goaway_before_idle_close()
+    patched = TCPServer._initiate_server_close
+    serve.send_goaway_before_idle_close()
+    assert TCPServer._initiate_server_close is patched
+
+    # No writer and no h2 connection on either stub: touching one would raise.
+    http11 = SimpleNamespace(protocol=SimpleNamespace(protocol=object()))
+    asyncio.run(TCPServer._initiate_server_close(http11))  # type: ignore[arg-type]
+    assert closed == [http11]
+
+    busy = H2Protocol.__new__(H2Protocol)
+    busy.streams = {1: SimpleNamespace(idle=False)}  # type: ignore[dict-item]
+    asyncio.run(TCPServer._initiate_server_close(SimpleNamespace(protocol=SimpleNamespace(protocol=busy))))  # type: ignore[arg-type]
+    assert closed == [http11], "closed under a request it had just accepted"
+
+
 def test_wrap_app_trusts_forwarded_for_from_loopback_only() -> None:
     wrapped = serve.wrap_app(object())
     assert wrapped.trusted_hosts is not None
@@ -530,3 +559,38 @@ def test_hypercorn_releases_a_response_its_h2_client_abandoned(
                 time.sleep(0.2)
     assert stats["hang_started"] == 1
     assert stats["hang_ended"] == 1, f"abandoned stream leaked its ASGI call: {stats}"
+
+
+def test_an_idle_h2_connection_gets_goaway_before_it_is_closed(tls_files: tuple[Path, Path], tmp_path: Path) -> None:
+    """Without GOAWAY a client cannot tell whether a request racing the idle close was
+    processed, so it cannot resend it: WebKit fails the navigation instead. A request
+    that arrives after the close must also leave no traceback in the server log."""
+    import h2.config
+    import h2.connection
+    import h2.events
+
+    with boot(serve.HYPERCORN, tls_files, tmp_path) as booted:
+        conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
+        conn.initiate_connection()
+        headers = [(":method", "GET"), (":path", "/plain"), (":scheme", "https"), (":authority", "127.0.0.1")]
+        conn.send_headers(1, headers, end_stream=True)
+        events: list[h2.events.Event] = []
+        goaways: list[h2.events.ConnectionTerminated] = []
+        with socket.create_connection(("127.0.0.1", booted.port), timeout=5) as raw:
+            with booted.context(["h2"]).wrap_socket(raw, server_hostname="127.0.0.1") as tls:
+                tls.settimeout(15)  # past the server's 5 s keep-alive
+                tls.sendall(conn.data_to_send())
+                while data := tls.recv(65_536):
+                    events += conn.receive_data(data)
+                    goaways = [e for e in events if isinstance(e, h2.events.ConnectionTerminated)]
+                    reply = conn.data_to_send()
+                    if reply and not goaways:
+                        tls.sendall(reply)
+                # The late request: bytes sent after the server's TLS close_notify.
+                tls.sendall(b"\x00\x00\x08\x06\x00\x00\x00\x00\x00" + bytes(8))  # an h2 PING
+                time.sleep(0.5)
+        log = booted.log.read_text("utf-8", "replace")
+    assert any(isinstance(e, h2.events.StreamEnded) for e in events), "the request before the close went unanswered"
+    assert [(g.error_code, g.last_stream_id) for g in goaways] == [(0, 1)], "closed with no GOAWAY"
+    assert "Traceback" not in log, log
+    assert "arrived after the connection's TLS close" in log, log
