@@ -264,3 +264,176 @@ def test_the_run_record_names_the_checkouts_commit(pair: tuple[Path, Path], tmp_
     # Not a checkout: the commit is unknown, said as null rather than left out.
     assert last["head"] == (_git(root, "rev-parse", "--short", "HEAD") if is_repo else None)
 
+
+
+def _wait_startup(client: TestClient) -> dict[str, Any]:
+    """The startup check's answer once its thread recorded one (bounded)."""
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:
+        answer: dict[str, Any] = client.get("/api/restart/startup-check").json()
+        if answer["state"] != "checking":
+            return answer
+        time.sleep(0.05)
+    raise AssertionError("the startup check never recorded an answer")
+
+
+def _auto_update(status_dir: Path, on: bool) -> None:
+    self_restart.AutoUpdateSetting(status_dir / "settings.json").set(on)
+
+
+def test_startup_check_runs_once_at_startup_and_never_pulls_by_default(
+    pair: tuple[Path, Path], tmp_path: Path,
+) -> None:
+    checkout, upstream = pair
+    _push(upstream, "new")
+    head = _git(checkout, "rev-parse", "HEAD")
+    client = _client(checkout, tmp_path / "status")
+    # Before startup ran, the answer is its own state, never in sync.
+    assert client.get("/api/restart/startup-check").json() == {"state": "not-started", "target": "app"}
+    with client:
+        answer = _wait_startup(client)
+    assert (answer["state"], answer["behind"], answer["auto_update"], answer["target"]) == ("behind", 1, False, "app")
+    assert "pull" not in answer
+    assert answer["checked_at"]
+    assert _git(checkout, "rev-parse", "HEAD") == head
+
+
+def test_startup_handler_twice_still_checks_once(
+    pair: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checkout, _ = pair
+    calls: list[bool] = []
+    real = self_restart.inspect_update
+
+    def counted(root: Path, *, fetch: bool) -> dict[str, Any]:
+        calls.append(fetch)
+        return real(root, fetch=fetch)
+
+    monkeypatch.setattr(self_restart, "inspect_update", counted)
+    client = _client(checkout, tmp_path / "status")
+    with client:
+        assert _wait_startup(client)["state"] == "up-to-date"
+    with client:  # a second startup in the same process
+        _wait_startup(client)
+    assert calls == [True]
+
+
+def test_auto_update_on_pulls_a_behind_checkout_and_never_restarts(
+    pair: tuple[Path, Path], tmp_path: Path,
+) -> None:
+    checkout, upstream = pair
+    _push(upstream, "one", "two")
+    status_dir = tmp_path / "status"
+    _auto_update(status_dir, True)
+    spawned: list[Path] = []
+    app = FastAPI()
+    app.include_router(restart_router(
+        targets=(APP_TARGET,), status_dir=status_dir, guard=_guard, root=checkout,
+        spawn=lambda spec, cwd: spawned.append(spec),
+    ))
+    with TestClient(app, headers={"authorization": "Bearer ok"}) as client:
+        answer = _wait_startup(client)
+    assert (answer["state"], answer["auto_update"]) == ("behind", True)
+    assert (answer["pull"]["state"], answer["pull"]["pulled"]) == ("pulled", 2)
+    assert _git(checkout, "rev-parse", "HEAD") == _git(upstream, "rev-parse", "HEAD")
+    assert spawned == []
+    assert RestartStore(status_dir).read() is None
+
+
+@pytest.mark.parametrize("setup", ["dirty", "ahead", "diverged", "wrong-branch", "unknown"])
+def test_auto_update_never_pulls_anything_but_behind(
+    pair: tuple[Path, Path], tmp_path: Path, setup: str,
+) -> None:
+    checkout, upstream = pair
+    if setup in ("dirty", "diverged", "wrong-branch"):
+        _push(upstream, "new")
+    if setup == "dirty":
+        (checkout / "app.py").write_text("edited\n", encoding="utf-8")
+    elif setup in ("ahead", "diverged"):
+        _commit(checkout, "local.py", "x\n", "local only")
+    elif setup == "wrong-branch":
+        _git(checkout, "checkout", "-q", "-b", "feature")
+    elif setup == "unknown":
+        _git(checkout, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+    head = _git(checkout, "rev-parse", "HEAD")
+    status_dir = tmp_path / "status"
+    _auto_update(status_dir, True)
+    with _client(checkout, status_dir) as client:
+        answer = _wait_startup(client)
+    assert answer["state"] == setup
+    assert "pull" not in answer
+    assert _git(checkout, "rev-parse", "HEAD") == head
+
+
+def test_auto_update_records_a_refused_pull_as_its_own_state(pair: tuple[Path, Path], tmp_path: Path) -> None:
+    checkout, upstream = pair
+    _push(upstream, "new")
+    (checkout / ".git" / "index.lock").write_text("", encoding="utf-8")
+    status_dir = tmp_path / "status"
+    _auto_update(status_dir, True)
+    with _client(checkout, status_dir) as client:
+        answer = _wait_startup(client)
+    assert (answer["state"], answer["pull"]["state"]) == ("behind", "refused")
+    assert "locked" in answer["pull"]["reason"]
+
+
+def test_a_crashed_startup_check_reads_unknown(
+    pair: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checkout, _ = pair
+
+    def boom(root: Path, *, fetch: bool) -> dict[str, Any]:
+        raise RuntimeError("no git here")
+
+    monkeypatch.setattr(self_restart, "inspect_update", boom)
+    with _client(checkout, tmp_path / "status") as client:
+        answer = _wait_startup(client)
+    assert answer["state"] == "unknown"
+    assert "no git here" in answer["reason"]
+
+
+def test_auto_update_setting_route_is_off_by_default_and_guarded(pair: tuple[Path, Path], tmp_path: Path) -> None:
+    checkout, _ = pair
+    status_dir = tmp_path / "status"
+    client = _client(checkout, status_dir)
+    assert client.get("/api/restart/auto-update").json() == {"enabled": False}
+    assert client.get("/api/restart/auto-update", headers={"authorization": ""}).status_code == 401
+    assert client.post("/api/restart/auto-update", json={"enabled": True}).status_code == 403  # no Origin
+    assert client.post("/api/restart/auto-update", json={"enabled": "yes"}, headers=ORIGIN).status_code == 400
+    assert client.post("/api/restart/auto-update", json={"enabled": True}, headers=ORIGIN).json() == {"enabled": True}
+    assert client.get("/api/restart/auto-update").json() == {"enabled": True}
+    assert self_restart.AutoUpdateSetting(status_dir / "settings.json").get() is True
+
+
+def test_an_unreadable_setting_reads_off(tmp_path: Path) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text("{not json", encoding="utf-8")
+    assert self_restart.AutoUpdateSetting(path).get() is False
+
+
+def test_an_app_store_and_a_named_startup_target_are_used(pair: tuple[Path, Path], tmp_path: Path) -> None:
+    checkout, _ = pair
+
+    class Store:
+        value = True
+
+        def get(self) -> bool:
+            return self.value
+
+        def set(self, on: bool) -> None:
+            self.value = on
+
+    store = Store()
+    other = RestartTarget("worker", "Restart worker", ("cmd.exe", "/c", "exit"))
+    app = FastAPI()
+    app.include_router(restart_router(
+        targets=(APP_TARGET, other), status_dir=tmp_path / "status", guard=_guard, root=checkout,
+        spawn=lambda spec, cwd: None, auto_update=store, startup_target="worker",
+    ))
+    client = TestClient(app, headers={"authorization": "Bearer ok"})
+    assert client.get("/api/restart/auto-update").json() == {"enabled": True}
+    client.post("/api/restart/auto-update", json={"enabled": False}, headers=ORIGIN)
+    assert store.value is False
+    assert client.get("/api/restart/startup-check").json()["target"] == "worker"
+    with pytest.raises(ValueError, match="startup target"):
+        restart_router(targets=(APP_TARGET,), status_dir=tmp_path, guard=_guard, startup_target="nope")

@@ -292,6 +292,7 @@ pytest_targets = [
 name     = "components"
 prefixes = [
     "app/webapp/static/_vendored/action-row/",
+    "app/webapp/static/_vendored/auto-update/",
     "app/webapp/static/_vendored/base/",
     "app/webapp/static/_vendored/button/",
     "app/webapp/static/_vendored/card/",
@@ -626,6 +627,7 @@ rules   = ["untracked-control", "untracked-sheet", "dynamic-id"]
 # `data-track`), so the constant cannot live in this file.
 exclude = [
   "app/webapp/static/_vendored/action-row/action-row.html",
+  "app/webapp/static/_vendored/auto-update/auto-update.html",
   "app/webapp/static/_vendored/button/button.html",
   "app/webapp/static/_vendored/chip/chip.html",
   "app/webapp/static/_vendored/code-listing/code-listing.html",
@@ -906,6 +908,8 @@ action-row      = { src = "app/webapp/static/_vendored/action-row" }
 text-size       = { src = "app/webapp/static/_vendored/text-size" }
 # The Edge-only "Full screen" Settings row: a switch that hides the browser chrome, kept per device.
 fullscreen      = { src = "app/webapp/static/_vendored/fullscreen" }
+# The opt-in "Update automatically" Settings row; its server half is `self_restart`.
+auto-update     = { src = "app/webapp/static/_vendored/auto-update", requires = ["switch", "settings-group", "self_restart"] }
 # The Google connection group in Settings: one row per grant and its sheet; its server half is `google_connection_routes`.
 google-connection = { src = "app/webapp/static/_vendored/google-connection", requires = ["google_connection_routes", "page-foot"] }
 # The data structure rows in Settings: an app's SQLite tables and links, with an offline ER diagram; its server half is `schema_routes`.
