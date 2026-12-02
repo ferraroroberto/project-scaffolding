@@ -1107,3 +1107,6 @@ resource_probe  = { src = "src/resource_probe.py" }
 subject_text    = { src = "src/subject_text.py" }
 # The one ETag + bodiless-304 answer for the shell document (weak tag over the stamped HTML); needs starlette.
 shell_etag      = { src = "src/shell_etag.py" }
+# The entry's ES-module graph bundled by a pinned esbuild at start, and the shell's modulepreload markers
+# expanded to its chunks, so a deep import graph costs one round trip (docs/webapp-pwa-conventions.md).
+js_bundle       = { src = "src/js_bundle.py" }
