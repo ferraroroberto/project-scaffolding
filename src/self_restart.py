@@ -595,6 +595,21 @@ def _check_targets(targets: Sequence[RestartTarget]) -> dict[str, RestartTarget]
     return by_id
 
 
+def _public_record(store: RestartStore) -> Optional[dict[str, Any]]:
+    """The current run record as ``GET /api/restart`` shows it, with the log tail of a failed run."""
+    record = store.current()
+    if record is None:
+        return None
+    keys = ("id", "target", "state", "exit_code", "started_at", "finished_at")
+    shown = {key: record.get(key) for key in keys}
+    # Absent (no runner finished) differs from null (it could not be read).
+    if "head" in record:
+        shown["head"] = record["head"]
+    if shown["state"] in ("failed", "timeout", "error", "unknown"):
+        shown["log_tail"] = store.log_tail()
+    return shown
+
+
 def restart_router(
     *,
     targets: Sequence[RestartTarget],
@@ -626,23 +641,11 @@ def restart_router(
     checkout = root if root is not None else launch_root()
     router = APIRouter(dependencies=[Depends(guard)])
 
-    def public(record: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
-        if record is None:
-            return None
-        keys = ("id", "target", "state", "exit_code", "started_at", "finished_at")
-        shown = {key: record.get(key) for key in keys}
-        # Absent (no runner finished) differs from null (it could not be read).
-        if "head" in record:
-            shown["head"] = record["head"]
-        if shown["state"] in ("failed", "timeout", "error", "unknown"):
-            shown["log_tail"] = store.log_tail()
-        return shown
-
     @router.get("/api/restart")
     def restart_status() -> dict[str, Any]:
         return {
             "targets": [{"id": t.id, "label": t.label, "warning": warning_text(t)} for t in targets],
-            "last": public(store.current()),
+            "last": _public_record(store),
             "update": update,
         }
 
@@ -686,23 +689,23 @@ def restart_router(
             status_code=202,
         )
 
-    if not update:
-        return router
-    busy = threading.Lock()
-    _mount_update_routes(router, checkout, store, busy)
-    # The startup toast restarts a declared target, so with none there is nothing to offer.
-    if targets:
-        setting = auto_update if auto_update is not None else AutoUpdateSetting(Path(status_dir) / "settings.json")
-        startup = StartupCheck(checkout, store, busy, setting, startup_target or targets[0].id)
-        router.add_event_handler("startup", startup.start)
-        _mount_startup_routes(router, startup, setting)
+    if update:
+        busy = threading.Lock()
+        _mount_update_routes(router, checkout, store, busy)
+        # The startup toast restarts a declared target, so with none there is nothing to offer.
+        if targets:
+            setting = auto_update if auto_update is not None else AutoUpdateSetting(Path(status_dir) / "settings.json")
+            _mount_startup_routes(router, StartupCheck(checkout, store, busy, setting, startup_target or targets[0].id))
     return router
 
 
-def _mount_startup_routes(router: "APIRouter", startup: StartupCheck, setting: Any) -> None:
-    """The startup check's cached answer and the "Update automatically" setting."""
+def _mount_startup_routes(router: "APIRouter", startup: StartupCheck) -> None:
+    """The startup check (run from a startup handler), its answer and the setting."""
     from fastapi import Request
     from fastapi.responses import JSONResponse
+
+    setting = startup.setting
+    router.add_event_handler("startup", startup.start)
 
     @router.get("/api/restart/startup-check")
     def startup_check() -> dict[str, Any]:
