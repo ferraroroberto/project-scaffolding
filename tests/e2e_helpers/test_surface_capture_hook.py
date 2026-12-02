@@ -95,8 +95,20 @@ def _delegates_through_a_namespace_attribute() -> None:
     _HELPERS.open_and_capture()
 
 
+def _run_flows(*flows: Any) -> None:  # a runner that never captures itself
+    return None
+
+
+def _passes_flows_as_arguments() -> None:
+    _run_flows(_helper_test_surface, (_opens_and_captures, {"theme": "dark"}))
+
+
 def _helper_test_surface() -> None:  # the name merely ends in "surface"
     pass
+
+
+def _passes_only_non_capturing_flows() -> None:
+    _run_flows(_helper_test_surface)
 
 
 def _calls_a_helper_that_never_captures() -> None:
@@ -132,6 +144,8 @@ def _items() -> list[Any]:
         SimpleNamespace(function=_delegates_two_levels_down),
         SimpleNamespace(function=_delegates_through_a_namespace_attribute),
         SimpleNamespace(function=_Suite.test_method_helper, cls=_Suite),
+        SimpleNamespace(function=_passes_flows_as_arguments),
+        SimpleNamespace(function=_passes_only_non_capturing_flows),
         SimpleNamespace(function=_helper_test_surface),
         SimpleNamespace(function=_calls_a_helper_that_never_captures),
         SimpleNamespace(function=_calls_itself),
@@ -147,6 +161,7 @@ _KEPT = [
     _delegates_two_levels_down,
     _delegates_through_a_namespace_attribute,
     _Suite.test_method_helper,
+    _passes_flows_as_arguments,
     _calls_an_unreadable_helper,
     len,
 ]
@@ -174,6 +189,7 @@ def test_capture_mode_keeps_tests_that_reach_surface_and_drops_the_rest(monkeypa
     pytest_collection_modifyitems(cast(pytest.Config, config), items)
     assert [getattr(i, "function", None) for i in items] == _KEPT
     assert [getattr(i, "function", None) for i in deselected] == [
+        _passes_only_non_capturing_flows,
         _helper_test_surface,
         _calls_a_helper_that_never_captures,
         _calls_itself,
@@ -188,8 +204,8 @@ def test_capture_mode_logs_how_each_test_was_kept(monkeypatch: pytest.MonkeyPatc
         pytest_collection_modifyitems(cast(pytest.Config, config), _items())
     messages = [r.getMessage() for r in caplog.records if r.name == "tests.e2e._surface"]
     assert len(messages) == 1  # once per run
-    assert "direct=1" in messages[0] and "helper=4" in messages[0]
-    assert "unreadable=2" in messages[0] and "deselected=4" in messages[0]
+    assert "direct=1" in messages[0] and "helper=5" in messages[0]
+    assert "unreadable=2" in messages[0] and "deselected=5" in messages[0]
 
 
 def test_capture_mode_warns_when_nothing_is_kept(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

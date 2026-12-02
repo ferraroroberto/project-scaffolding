@@ -1123,10 +1123,11 @@ def test_sort_sheet(page):
   `from tests.e2e._surface import pytest_collection_modifyitems  # noqa: F401`.
   While the env var is set it deselects every test that never reaches
   `surface(`, so a capture run executes only the tests that capture. A test
-  reaches it by a direct call in its body or through a helper it calls: the
-  hook follows the calls in the test's source into functions and methods
-  defined in the repo (module-level names, imported helpers, `self.` methods;
-  four calls deep, never into the stdlib or site-packages). A test whose
+  reaches it by a direct call in its body or through a helper it names: the
+  hook follows every name in the test's source, called or passed on as an
+  argument (a flow runner's `run_flow(page, step_one, (step_two, opts))`),
+  into functions and methods defined in the repo (module-level names,
+  imported helpers, `self.` methods; four levels deep, never into the stdlib or site-packages). A test whose
   source, or a helper's, cannot be read is kept. One log line per run counts
   the tests kept by direct call, kept through a helper, kept because
   unreadable, and deselected; a run that keeps nothing logs a warning.
