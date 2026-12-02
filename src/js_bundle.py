@@ -56,10 +56,10 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
-from collections.abc import Callable
 
 _log = logging.getLogger(__name__)
 
