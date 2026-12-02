@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import threading
 from pathlib import Path
 
@@ -213,3 +214,17 @@ def test_no_npx_is_a_bundle_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(shutil, "which", lambda name: None)
     with pytest.raises(BundleError, match="npx not found"):
         run_esbuild(tmp_path, tmp_path / "out", "main.js")
+
+
+def test_the_build_never_lets_npx_inherit_stdin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # An app started with an open, empty stdin pipe would otherwise leave npx waiting until the timeout.
+    seen: dict[str, object] = {}
+
+    def fake_run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(shutil, "which", lambda name: "npx")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    run_esbuild(tmp_path, tmp_path / "out", "main.js")
+    assert seen.get("stdin") == subprocess.DEVNULL
