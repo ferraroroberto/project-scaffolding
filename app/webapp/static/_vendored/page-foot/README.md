@@ -133,7 +133,7 @@ The sheet also offers **Check for update** (`data-track="build.restart-check"`) 
 With `update` on, `restart_router` also checks the remote **once per process start**, so an app that sat behind `main` says so without a tap. The check is the same one the sheet runs; it starts on a background thread from a startup handler the router registers (never at import, never blocking boot, never on a timer), and its answer is cached for the life of the process.
 
 - **`GET /api/restart/startup-check`** serves that answer: the check's state and counts (the table above), plus `auto_update`, `checked_at` and `target`, the declared restart target the toast runs (the first target, or `startup_target=` on `restart_router`). Until the thread records one it reads `checking`; a router whose startup handlers never ran (mounted where the host fires no startup event) reads `not-started`. A check that crashed reads `unknown` with the reason. None of these is ever read as in sync.
-- **"Update automatically"** (`GET`/`POST /api/restart/auto-update`, the vendored [`auto-update`](../auto-update/README.md) Settings row) is off by default. With it on and the startup check `behind`, the server runs the sheet's guarded pull at once and records its ending under `pull`: `pulled` (with the new SHA), `refused` with the reason (a restart running, the index lock held, a live file the range stops tracking) or `failed`. Any other state never pulls. **It never restarts**: only the owner's tap does.
+- **"Update automatically"** (`GET`/`POST /api/restart/auto-update`, the vendored [`auto-update`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/webapp/static/_vendored/auto-update/README.md) Settings row) is off by default. With it on and the startup check `behind`, the server runs the sheet's guarded pull at once and records its ending under `pull`: `pulled` (with the new SHA), `refused` with the reason (a restart running, the index lock held, a live file the range stops tracking) or `failed`. Any other state never pulls. **It never restarts**: only the owner's tap does.
 - **The toast.** `page-foot/startup-update.js` reads the answer at boot, asking again every 3 s for up to 60 s while it says `checking`, and shows at most one toast in build-watch's shape (`div#startupUpdatePrompt.toast.build-prompt`, `role="status"`, `data-surface="app.startup-update"`):
 
   | Answer | Toast | Button |
@@ -159,7 +159,7 @@ import { initStartupUpdate } from '/static/_vendored/page-foot/startup-update.js
 initStartupUpdate();   // or initStartupUpdate({ fetchJson: jsonApi, postJson }) when calls carry a bearer
 ```
 
-The toast is laid out by `build-watch.css` (and the `toast`, `button` and `icon-button` stylesheets), so link it even in an app that does not start the build watch. Add `app.startup-update` to the app's UX surface map, and the [`auto-update`](../auto-update/README.md) row to its Settings.
+The toast is laid out by `build-watch.css` (and the `toast`, `button` and `icon-button` stylesheets), so link it even in an app that does not start the build watch. Add `app.startup-update` to the app's UX surface map, and the [`auto-update`](https://github.com/ferraroroberto/project-scaffolding/blob/main/app/webapp/static/_vendored/auto-update/README.md) row to its Settings.
 
 ### Outcomes
 
