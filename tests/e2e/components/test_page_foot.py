@@ -3,8 +3,10 @@
 The readout's touch target is a `::after` that must reach the fleet minimum
 without ever extending the document (an app whose footer sits flush at the
 window bottom, `margin-block-end: 0`, must not gain page scroll) and without
-covering the control that ends the content above it. Each case opens a fresh
-browser context.
+covering the control that ends the content above it. The startup update toast
+(and the build-watch prompt sharing its classes) must stay opaque: it is not
+transient, so page text sitting behind its glass would show in the gaps between
+its own text and buttons. Each case opens a fresh browser context.
 """
 
 from __future__ import annotations
@@ -118,6 +120,71 @@ def check_plain_readout_keeps_the_footer_margin(page: Page, static_server: str) 
     assert margin == "16px", f"a footer without a restart route moved: margin-top {margin}"
 
 
+# The toast is a persistent prompt on the page's own ground. Large black text
+# is placed behind it, so a translucent fill shows as a ghost in the toast's
+# gaps; the real vendored `startup-update.js` builds the toast, and the
+# build-watch prompt is the same classes as static markup.
+_PROMPT_PAGE = """<!doctype html>
+<html data-theme="{theme}"><head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="{base}/demo-tokens.css">
+<link rel="stylesheet" href="{base}/base/base.css">
+<link rel="stylesheet" href="{base}/button/button.css">
+<link rel="stylesheet" href="{base}/icon-button/icon-button.css">
+<link rel="stylesheet" href="{base}/toast/toast.css">
+<link rel="stylesheet" href="{base}/build-watch/build-watch.css">
+<style>
+  body {{ background: var(--bg); font: 16px system-ui, sans-serif; }}
+  #behind {{ position: fixed; inset-inline: 0; text-align: center; line-height: 40px;
+             font: 900 34px/40px system-ui, sans-serif; color: #ff00ff; letter-spacing: 6px; }}
+  #behind.off {{ visibility: hidden; }}
+</style></head>
+<body><div id="behind">WWWWWWWW 88888888 MMMMMMMM</div>
+{markup}
+<script type="module">
+import {{ initStartupUpdate }} from "{base}/page-foot/startup-update.js";
+{boot}
+</script></body></html>"""
+_STARTUP_BOOT = (
+    "await initStartupUpdate({ fetchJson: async () => "
+    "({ state: 'behind', checked_at: 'now', target: 'webapp' }) });"
+)
+_BUILD_WATCH_MARKUP = (
+    '<div class="toast build-prompt" id="buildPrompt" role="status">'
+    '<span class="build-prompt-text">New version available</span>'
+    '<button type="button" class="button-primary build-prompt-reload">Reload</button>'
+    '<button type="button" class="icon-button build-prompt-dismiss" aria-label="Dismiss">'
+    '<svg class="icon" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>'
+    "</button></div>"
+)
+
+
+def check_prompt_hides_what_is_behind(
+    page: Page, static_server: str, theme: str, prompt_id: str, markup: str, boot: str
+) -> None:
+    """The prompt looks the same with and without text behind it: its fill is opaque."""
+    base = f"{static_server}{_VENDORED}"
+    url = f"{static_server}/prompt-probe.html"
+    html = _PROMPT_PAGE.format(base=base, theme=theme, markup=markup, boot=boot)
+    page.route(url, lambda route: route.fulfill(body=html, content_type="text/html"))
+    page.goto(url)
+    page.wait_for_selector(f"#{prompt_id}")
+    page.wait_for_function("document.fonts.status === 'loaded'")
+    # The text is centred on the prompt; the clip stays inside its rounded
+    # corners, so only the fill (never the page beside the prompt) is compared.
+    box = page.evaluate(
+        "(id) => { const r = document.getElementById(id).getBoundingClientRect();"
+        " document.getElementById('behind').style.top = (r.y + r.height / 2 - 20) + 'px';"
+        " return { x: r.x + 14, y: r.y + 2, width: r.width - 28, height: r.height - 4 }; }",
+        prompt_id,
+    )
+    page.evaluate("document.getElementById('behind').classList.add('off')")
+    clear = page.screenshot(clip=box)
+    page.evaluate("document.getElementById('behind').classList.remove('off')")
+    busy = page.screenshot(clip=box)
+    assert busy == clear, f"page text behind the {prompt_id} prompt shows through its fill ({theme})"
+
+
 def test_restart_readout_hit_area(
     new_page: Callable[..., AbstractContextManager[Page]],
     static_server: str,
@@ -127,6 +194,19 @@ def test_restart_readout_hit_area(
     with cases() as c:
         with c.case("flush_footer_adds_no_page_scroll"), new_page() as page:
             check_flush_footer_hit_area_adds_no_page_scroll(page, static_server)
+        for theme in ("light", "dark"):
+            with c.case(f"startup_toast_is_opaque[{theme}]"), new_page(
+                viewport={"width": 390, "height": 800}
+            ) as page:
+                check_prompt_hides_what_is_behind(
+                    page, static_server, theme, "startupUpdatePrompt", "", _STARTUP_BOOT
+                )
+        with c.case("build_watch_prompt_is_opaque[light]"), new_page(
+            viewport={"width": 390, "height": 800}
+        ) as page:
+            check_prompt_hides_what_is_behind(
+                page, static_server, "light", "buildPrompt", _BUILD_WATCH_MARKUP, ""
+            )
         for engine, device in (("webkit", "iPhone 14"), ("chromium", "Desktop Chrome")):
             browser = getattr(playwright, engine).launch()
             try:
