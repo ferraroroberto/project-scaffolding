@@ -36,6 +36,33 @@ A split is a docs-only change that shrinks the baseline:
 
 Do not split first and adopt later: an oversized README is baselined at today's size, and may only shrink from there.
 
+## Start here and quick reference
+
+Every fleet app ships two fixed documents, so a person or a coding agent can be pointed at one file with "install my app and guide me step by step", and can read one page to learn how the app works.
+
+| File | Answers | Shape |
+|---|---|---|
+| `docs/start-here.md` | How do I install and run this? | Numbered steps. Each step has an exact command, a success check and a "if it fails" line. A closing **For an agent** block gives the order and marks the steps only a human can do. |
+| `docs/quick-reference.md` | How does it work behind the screens? | One page: the processes and what starts them, the ports, where state lives, the restart matrix (touched X → restart Y), and links to the deeper docs. |
+
+Rules for both:
+
+- **Present tense, no history**, like every doc ([the rule](#why)). A step states what is true now.
+- **One step, one action.** The command is copy-pasteable as written: the repo's `.venv` interpreter by path, never an activated shell, never bare `python` or `pip`. The success check is something the reader can observe (an exit code, a line of output, a URL that answers), and the fail line names the likely cause and the next move.
+- **Human-only steps are named.** Sign-ins, certificate trust, secrets typed into `.env`, anything on a phone or in another account: the **For an agent** block lists them, and an agent stops there and asks rather than guessing a value.
+- **The README points, it does not repeat.** Its install section is a sentence and a link to `docs/start-here.md`; the commands live in one place.
+- **`start-here.md` and the install playbook do not overlap.** An app that has the [clone-and-setup installer](installer.md) keeps its `docs/install.md` playbook (Install, Update, Migrate, checked by the [install standard ratchet](install-standard-ratchet.md)); `start-here.md` is the guided path to a working app and links to it for update and migration rather than restating them.
+- **`quick-reference.md` links, it does not duplicate.** A fact with a deeper home (the tray lifecycle, the polling budget, the layout) is one line plus the link.
+- **An in-app documents surface lists both** under a "Start here" section, ahead of the other documents.
+
+### Adopting it in a repo
+
+1. Copy [`templates/start-here.md`](templates/start-here.md) to `docs/start-here.md` and [`templates/quick-reference.md`](templates/quick-reference.md) to `docs/quick-reference.md`.
+2. Replace every `<ANGLE BRACKET>` placeholder, delete the comment block and the lines that do not apply, and run each command once on a clean checkout so the success checks are observed, not assumed.
+3. Cut the README's install section down to a pointer to `docs/start-here.md`.
+4. If the app has an in-app documents surface, add the "Start here" section to it.
+Nothing in the gate checks that the two files exist yet; a presence check would be a ratchet of its own.
+
 ## `docs/`
 
 `docs/` holds **durable reference** a future reader will re-open: design records, architecture overviews, integration guides, shared playbooks. Topic filenames, never dates.
