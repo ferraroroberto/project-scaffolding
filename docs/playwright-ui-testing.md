@@ -1121,10 +1121,15 @@ def test_sort_sheet(page):
   written outside the capture directory.
 - **Collection.** Import the filter into the conftest with one line,
   `from tests.e2e._surface import pytest_collection_modifyitems  # noqa: F401`.
-  While the env var is set it deselects every test whose own function source
-  never mentions `surface(`, so a capture run executes only the tests that
-  capture. Call `surface(` in the test body itself (a helper's call is
-  invisible to it); a test whose source cannot be read is kept.
+  While the env var is set it deselects every test that never reaches
+  `surface(`, so a capture run executes only the tests that capture. A test
+  reaches it by a direct call in its body or through a helper it calls: the
+  hook follows the calls in the test's source into functions and methods
+  defined in the repo (module-level names, imported helpers, `self.` methods;
+  four calls deep, never into the stdlib or site-packages). A test whose
+  source, or a helper's, cannot be read is kept. One log line per run counts
+  the tests kept by direct call, kept through a helper, kept because
+  unreadable, and deselected; a run that keeps nothing logs a warning.
 - **Never against a live app.** Capture a suite that boots its own
   disposable server and throwaway data (the live-instance guard above
   applies unchanged); never one pointed at the app you use. One process at
