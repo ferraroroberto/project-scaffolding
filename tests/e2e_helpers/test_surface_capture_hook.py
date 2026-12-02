@@ -2,7 +2,8 @@
 
 `surface()` is a no-op with the capture env var unset, rejects a bad name or a
 missing capture directory before it touches the page, and in capture mode the
-collection hook deselects every test whose own source never calls `surface(`.
+collection hook keeps a test that reaches `surface(` directly or through a repo helper
+and deselects the rest.
 The page stand-in fails on any use, so none of this can reach a browser; the
 in-page capture itself is pinned by `tests/e2e/_surface_hook_checks.py`.
 """
@@ -10,6 +11,7 @@ in-page capture itself is pinned by `tests/e2e/_surface_hook_checks.py`.
 from __future__ import annotations
 
 import codecs
+import logging
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -82,30 +84,119 @@ def _delegates_to_a_helper() -> None:
     _opens_and_captures()
 
 
+def _delegates_two_levels_down() -> None:
+    _delegates_to_a_helper()
+
+
+_HELPERS = SimpleNamespace(open_and_capture=_opens_and_captures)
+
+
+def _delegates_through_a_namespace_attribute() -> None:
+    _HELPERS.open_and_capture()
+
+
 def _helper_test_surface() -> None:  # the name merely ends in "surface"
     pass
 
 
-def test_capture_mode_deselects_tests_that_never_call_surface(monkeypatch: pytest.MonkeyPatch) -> None:
-    def make_items() -> list[Any]:
-        return [
-            SimpleNamespace(function=_opens_and_captures),
-            SimpleNamespace(function=_delegates_to_a_helper),
-            SimpleNamespace(function=_helper_test_surface),
-            SimpleNamespace(),  # no python function at all
-            SimpleNamespace(function=len),  # source unreadable: unknown, so kept
-        ]
+def _calls_a_helper_that_never_captures() -> None:
+    _helper_test_surface()
+    len("no capture anywhere down this chain")
 
+
+def _calls_itself() -> None:
+    _calls_itself()
+
+
+def _calls_an_unreadable_helper() -> None:
+    _helper_test_surface()
+    _UNREADABLE_HELPER()
+
+
+# A callable defined in repo code whose source cannot be read: unknown, never "does not capture".
+_UNREADABLE_HELPER = eval("lambda: None")  # noqa: S307 — no source file backs it
+
+
+class _Suite:
+    def _open(self) -> None:
+        surface(cast(Page, None), "jobs.sort-sheet")
+
+    def test_method_helper(self) -> None:
+        self._open()
+
+
+def _items() -> list[Any]:
+    return [
+        SimpleNamespace(function=_opens_and_captures),
+        SimpleNamespace(function=_delegates_to_a_helper),
+        SimpleNamespace(function=_delegates_two_levels_down),
+        SimpleNamespace(function=_delegates_through_a_namespace_attribute),
+        SimpleNamespace(function=_Suite.test_method_helper, cls=_Suite),
+        SimpleNamespace(function=_helper_test_surface),
+        SimpleNamespace(function=_calls_a_helper_that_never_captures),
+        SimpleNamespace(function=_calls_itself),
+        SimpleNamespace(function=_calls_an_unreadable_helper),
+        SimpleNamespace(),  # no python function at all
+        SimpleNamespace(function=len),  # source unreadable: unknown, so kept
+    ]
+
+
+_KEPT = [
+    _opens_and_captures,
+    _delegates_to_a_helper,
+    _delegates_two_levels_down,
+    _delegates_through_a_namespace_attribute,
+    _Suite.test_method_helper,
+    _calls_an_unreadable_helper,
+    len,
+]
+
+
+def _config() -> tuple[Any, list[Any]]:
     deselected: list[Any] = []
-    config = SimpleNamespace(hook=SimpleNamespace(pytest_deselected=lambda items: deselected.extend(items)))
+    config = SimpleNamespace(
+        rootpath=Path(__file__).resolve().parents[2],
+        hook=SimpleNamespace(pytest_deselected=lambda items: deselected.extend(items)),
+    )
+    return config, deselected
+
+
+def test_capture_mode_keeps_tests_that_reach_surface_and_drops_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    config, deselected = _config()
 
     monkeypatch.delenv(CAPTURE_ENV, raising=False)
-    items = make_items()
+    items = _items()
     pytest_collection_modifyitems(cast(pytest.Config, config), items)
-    assert len(items) == 5 and deselected == []
+    assert len(items) == len(_items()) and deselected == []
 
     monkeypatch.setenv(CAPTURE_ENV, "somewhere")
-    items = make_items()
+    items = _items()
     pytest_collection_modifyitems(cast(pytest.Config, config), items)
-    assert [getattr(i, "function", None) for i in items] == [_opens_and_captures, len]
-    assert len(deselected) == 3
+    assert [getattr(i, "function", None) for i in items] == _KEPT
+    assert [getattr(i, "function", None) for i in deselected] == [
+        _helper_test_surface,
+        _calls_a_helper_that_never_captures,
+        _calls_itself,
+        None,
+    ]
+
+
+def test_capture_mode_logs_how_each_test_was_kept(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    config, _ = _config()
+    monkeypatch.setenv(CAPTURE_ENV, "somewhere")
+    with caplog.at_level(logging.INFO, logger="tests.e2e._surface"):
+        pytest_collection_modifyitems(cast(pytest.Config, config), _items())
+    messages = [r.getMessage() for r in caplog.records if r.name == "tests.e2e._surface"]
+    assert len(messages) == 1  # once per run
+    assert "direct=1" in messages[0] and "helper=4" in messages[0]
+    assert "unreadable=2" in messages[0] and "deselected=4" in messages[0]
+
+
+def test_capture_mode_warns_when_nothing_is_kept(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
+    config, _ = _config()
+    monkeypatch.setenv(CAPTURE_ENV, "somewhere")
+    items = [SimpleNamespace(function=_helper_test_surface)]
+    with caplog.at_level(logging.INFO, logger="tests.e2e._surface"):
+        pytest_collection_modifyitems(cast(pytest.Config, config), items)
+    assert items == []
+    assert any(r.levelno == logging.WARNING and "kept=0" in r.getMessage() for r in caplog.records)
