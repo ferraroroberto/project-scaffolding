@@ -4,6 +4,7 @@
 // module before the gallery's own script, so it is wired before demo-ready.
 import { bindFullscreen } from './fullscreen/fullscreen.js';
 import './demo-google.js';
+import './demo-auto-update.js';
 import './demo-structure.js';
 
 const page = document.getElementById('demoSettingsPage');

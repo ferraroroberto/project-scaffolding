@@ -147,8 +147,8 @@ def test_the_row_shows_what_the_server_kept(probe: dict[str, Any]) -> None:
     saved = probe["rows"]["saved"]
     assert (saved["shown"], saved["hidden"], saved["track"]) == (True, False, "settings.auto-update")
     assert saved["states"] == ["false", "true", "true", "true", "false"]
-    assert saved["hints"][2] == "Not saved: sign in to this app first."
-    assert saved["hints"][3] == "Not saved: the app did not accept the change."
+    assert saved["hints"][2] == "Not saved: sign in first."
+    assert saved["hints"][3] == "Not saved: the app refused it."
     assert saved["hints"][4] == saved["hints"][0]
     assert [payload for _, payload in saved["posted"]] == [
         {"enabled": True}, {"enabled": False}, {"enabled": False}, {"enabled": False},
