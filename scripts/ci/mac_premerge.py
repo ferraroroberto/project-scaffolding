@@ -178,7 +178,10 @@ def check(
         " ".join(table["requirements"]), " ".join(table["e2e"]), " ".join(ids), table["samples"],
     ]
     try:
-        script = REMOTE_SCRIPT.read_text(encoding="utf-8")
+        # A CRLF checkout would hand bash a stray  on every line.
+        script = REMOTE_SCRIPT.read_text(encoding="utf-8").replace("
+", "
+")
     except OSError:
         return unknown("the Mac-side script is missing from this checkout")
     done = ssh(ssh_argv(host, args), script, budget_s + install_cap_s + SSH_SLACK_S)
