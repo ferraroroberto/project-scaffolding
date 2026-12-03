@@ -75,11 +75,11 @@ def _guard(request: Request) -> None:
         raise HTTPException(status_code=401, detail="sign in")
 
 
-def _client(root: Path, status_dir: Path, *, update: bool = True) -> TestClient:
+def _client(root: Path, status_dir: Path, *, update: bool = True, start_on_read: bool = False) -> TestClient:
     app = FastAPI()
     app.include_router(restart_router(
         targets=(APP_TARGET,), status_dir=status_dir, guard=_guard, root=root,
-        spawn=lambda spec, cwd: None, update=update,
+        spawn=lambda spec, cwd: None, update=update, start_on_read=start_on_read,
     ))
     return TestClient(app, headers={"authorization": "Bearer ok"})
 
@@ -337,7 +337,7 @@ def test_a_read_starts_the_check_once_when_the_startup_handler_never_ran(
     caplog.set_level(logging.INFO, logger=self_restart.__name__)
     host = FastAPI()
     # A mounted app's startup handlers never run.
-    host.mount("/sub", _client(checkout, tmp_path / "status").app)
+    host.mount("/sub", _client(checkout, tmp_path / "status", start_on_read=True).app)
     with TestClient(host, headers={"authorization": "Bearer ok"}) as client:
         url = "/sub/api/restart/startup-check"
         assert client.get(url, headers={"authorization": ""}).status_code == 401
@@ -349,6 +349,32 @@ def test_a_read_starts_the_check_once_when_the_startup_handler_never_ran(
     assert (answer["state"], answer["behind"]) == ("behind", 1)
     assert calls == [True]
     assert caplog.text.count("handler never ran") == 1
+
+
+def test_a_read_never_starts_the_check_unless_the_app_opts_in(
+    pair: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A copy with its lifespan off (a test or worktree copy) has switched the
+    # check off: reading the route must not fetch, nor pull with auto-update on.
+    checkout, upstream = pair
+    _push(upstream, "new")
+    head = _git(checkout, "rev-parse", "HEAD")
+    status_dir = tmp_path / "status"
+    _auto_update(status_dir, True)
+    calls: list[bool] = []
+    real = self_restart.inspect_update
+
+    def counted(root: Path, *, fetch: bool) -> dict[str, Any]:
+        calls.append(fetch)
+        return real(root, fetch=fetch)
+
+    monkeypatch.setattr(self_restart, "inspect_update", counted)
+    client = _client(checkout, status_dir)
+    for _ in range(2):
+        assert client.get("/api/restart/startup-check").json() == {"state": "not-started", "target": "app"}
+    time.sleep(0.5)
+    assert calls == []
+    assert _git(checkout, "rev-parse", "HEAD") == head
 
 
 def test_auto_update_on_pulls_a_behind_checkout_and_never_restarts(
