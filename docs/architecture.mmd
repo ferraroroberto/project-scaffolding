@@ -367,7 +367,13 @@ report job: red only for a scaffold cause or unknown; an adopter's red is report
 runner install, labels, safety settings
 scripts/ci/audio_latency_probe.py: speech-to-text p95 during a run
 scripts/tools/routing_audit.py: nightly audit of what per-change e2e routing skipped"]
+  MACPREMERGE["scripts/ci/mac_premerge.py + mac_premerge_remote.sh
+a UI branch's touched e2e tests on the Mac's WebKit before merge
+called by /issue-finish over SSH, never a GitHub trigger
+MAC_PREMERGE=pass|fail|unknown; fail blocks, unknown is recorded
+scripts/ci/mac_lock.py: the one mkdir lock shared with the nightly"]
   MACDOC -.->|sets up the runner for| NIGHTLYMAC
+  MACPREMERGE -.->|shares the Mac lock with| NIGHTLYMAC
   CLAUDEMD -.->|documents the Actions precondition for| GATEWATCH
   CONVDOCS -.->|documents the adoption steps for| CITEMPLATE
 

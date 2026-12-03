@@ -207,6 +207,15 @@ jobs:
             echo "FLEET_DATA_ROOT=$RUNNER_TEMP/fleet-data"
           } >> "$GITHUB_ENV"
 
+      # The pre-merge check (scripts/ci/mac_premerge.py) drives WebKit on this
+      # Mac too and takes the same lock without waiting. The nightly waits up to
+      # 40 minutes, the longest a pre-merge run can hold it; an older lock lost
+      # its holder and is broken. A lock never taken leaves this adopter unknown.
+      - name: Take the Mac lock (waits out a pre-merge check)
+        run: |
+          "$TOOL_PY" scaffold/scripts/ci/mac_lock.py acquire --lock "$HOME/.mac-ci-lock" \
+            --owner "nightly-$GITHUB_RUN_ID-$REPO" --wait 2400 --stale 2400
+
       # An adopter whose main or table could not be read still gets a run, so
       # its READY says unknown instead of the repo silently dropping out.
       - name: Refuse an unreadable adopter
@@ -379,6 +388,12 @@ jobs:
             --e2e "$E2E_R" --e2e-step "$E2E_S" \
             --smoke "$SMOKE_R" --smoke-step "$SMOKE_S" \
             --audit "$AUDIT"
+
+      - name: Release the Mac lock
+        if: ${{ always() }}
+        run: |
+          "$TOOL_PY" scaffold/scripts/ci/mac_lock.py release --lock "$HOME/.mac-ci-lock" \
+            --owner "nightly-$GITHUB_RUN_ID-$REPO" || true
 
   # The run's verdict: one table of every adopter's READY. It runs on the Mac
   # because the READY files are in the runner user's home, never uploaded.

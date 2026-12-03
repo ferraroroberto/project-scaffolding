@@ -1,0 +1,179 @@
+#!/bin/bash
+# The Mac half of the pre-merge check, sent by scripts/ci/mac_premerge.py over
+# `ssh <host> bash -s -- <args>` (docs/mac-runner.md, "Pre-merge check").
+# It runs a branch's e2e tests on the Mac's WebKit with the nightly's settings
+# and ends on one line: MAC_PREMERGE=pass|fail|unknown [flaky=N] [reason=...].
+#
+# Arguments (each already checked against a conservative character set by the
+# PC half; the lists are space-joined tokens and may be empty):
+#   1 repo  2 adopter url  3 adopter sha  4 scaffold url  5 scaffold branch
+#   6 python version  7 test budget s  8 install cap s  9 run stamp
+#   10 requirements  11 e2e args  12 test ids  13 samples folder
+#
+# Holds the shared Mac lock (scripts/ci/mac_lock.py) for the whole run and
+# never waits for it: a busy Mac is unknown, not a queue. The checkout is
+# disposable; the venv is cached per repo and requirements hash, pruned after
+# 14 days. Junit files and traces stay in ~/mac-premerge-results on the Mac.
+# macOS ships bash 3.2: no arrays under `set -u` when empty, no mapfile.
+set -uo pipefail
+
+REPO=$1 ADOPTER_URL=$2 SHA=$3 SCAFFOLD_URL=$4 SCAFFOLD_REF=$5 PYVER=$6
+BUDGET=$7 INSTALL_CAP=$8 STAMP=$9
+REQS=${10} E2E=${11} TESTS=${12} SAMPLES=${13}
+
+LOCK="$HOME/.mac-ci-lock"
+OWNER="premerge-$REPO-$STAMP"
+# The longest holder is a nightly adopter job (its 90-minute cap); a lock older
+# than that lost its holder.
+STALE=6000
+# user-path-exempt: the fixed folder setup-python installs into on macOS
+TOOLCACHE=/Users/runner/hostedtoolcache/Python
+CACHE_ROOT="$HOME/mac-premerge-cache"
+RESULTS="$HOME/mac-premerge-results/$REPO/$STAMP"
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/mac-premerge.XXXXXX")
+HAVE_LOCK=0
+TOOLS=""
+
+verdict() {
+  echo "MAC_PREMERGE=$1${2:+ $2}"
+}
+
+cleanup() {
+  if [ "$HAVE_LOCK" = 1 ]; then
+    "$TOOLS" "$WORK/scaffold/scripts/ci/mac_lock.py" release --lock "$LOCK" --owner "$OWNER" >&2 || true
+  fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+
+finish() {
+  verdict "$1" "${2:-}"
+  exit "$3"
+}
+
+# The newest toolcache interpreter whose version starts with $1 (e.g. "3.14").
+toolcache_python() {
+  local found
+  found=$(ls -d "$TOOLCACHE/$1".*/arm64/bin/python3 2>/dev/null | sort -t. -k3 -n | tail -n 1)
+  [ -n "$found" ] && echo "$found"
+}
+
+# Run "$@" in its own process group, killed whole after $1 seconds; prints the exit code.
+capped() {
+  local cap=$1; shift
+  perl -e 'setpgrp(0, 0); alarm shift; exec @ARGV or exit 127' "$cap" "$@" &
+  local pid=$!
+  wait "$pid"
+  local code=$?
+  kill -TERM -- "-$pid" 2>/dev/null || true
+  return "$code"
+}
+
+anon_git() {
+  GIT_TERMINAL_PROMPT=0 git -c credential.helper= "$@"
+}
+
+if pgrep -f Runner.Worker >/dev/null 2>&1; then
+  finish unknown "reason=the nightly runner is running a job" 3
+fi
+
+TOOLS=$(toolcache_python 3.13 || toolcache_python 3.14 || toolcache_python 3.12)
+[ -n "$TOOLS" ] || finish unknown "reason=no Python 3.12+ in the runner's toolcache" 3
+PY=$(toolcache_python "$PYVER")
+[ -n "$PY" ] || finish unknown "reason=Python $PYVER is not in the runner's toolcache" 3
+
+mkdir -p "$WORK/scaffold" "$WORK/adopter"
+if ! (cd "$WORK/scaffold" && anon_git init -q && anon_git fetch -q --depth 1 --no-tags "$SCAFFOLD_URL" "refs/heads/$SCAFFOLD_REF" \
+      && anon_git checkout -q FETCH_HEAD) >&2; then
+  finish unknown "reason=could not fetch the scaffold scripts" 3
+fi
+
+lock_line=$("$TOOLS" "$WORK/scaffold/scripts/ci/mac_lock.py" acquire --lock "$LOCK" --owner "$OWNER" --wait 0 --stale "$STALE")
+case $lock_line in
+  LOCK=acquired*) HAVE_LOCK=1 ;;
+  LOCK=held*) finish unknown "reason=the Mac is busy (${lock_line#LOCK=held })" 3 ;;
+  *) finish unknown "reason=could not take the Mac lock" 3 ;;
+esac
+# The runner may have picked up a job between the first look and the lock.
+if pgrep -f Runner.Worker >/dev/null 2>&1; then
+  finish unknown "reason=the nightly runner is running a job" 3
+fi
+
+if ! (cd "$WORK/adopter" && anon_git init -q && anon_git fetch -q --depth 1 --no-tags "$ADOPTER_URL" "$SHA" \
+      && anon_git checkout -q FETCH_HEAD) >&2; then
+  finish unknown "reason=could not fetch the branch commit" 3
+fi
+
+# The venv key: the interpreter version and the bytes of every requirements file.
+key_input=$("$PY" --version 2>&1)
+for r in $REQS; do
+  [ -f "$WORK/adopter/$r" ] || finish unknown "reason=requirements file $r is missing on the branch" 3
+  key_input="$key_input $(shasum -a 256 "$WORK/adopter/$r" | cut -c1-64)"
+done
+KEY=$(printf '%s' "$key_input" | shasum -a 256 | cut -c1-16)
+VENV="$CACHE_ROOT/$REPO/$KEY"
+mkdir -p "$CACHE_ROOT/$REPO" "$RESULTS"
+find "$CACHE_ROOT" -mindepth 2 -maxdepth 2 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+find "$HOME/mac-premerge-results" -mindepth 2 -maxdepth 2 -type d -mtime +14 -exec rm -rf {} + 2>/dev/null || true
+
+if [ ! -f "$VENV/ready" ]; then
+  # A venv without `ready` is a half-built one from a killed run: rebuild it.
+  rm -rf "$VENV"
+  reqs=""
+  for r in $REQS; do reqs="$reqs -r $WORK/adopter/$r"; done
+  # shellcheck disable=SC2086  # $reqs is checked tokens joined by spaces
+  if ! capped "$INSTALL_CAP" bash -c "'$PY' -m venv '$VENV' && '$VENV/bin/python' -m pip install -q --upgrade pip \
+        && '$VENV/bin/python' -m pip install -q $reqs" >&2; then
+    rm -rf "$VENV"
+    finish unknown "reason=installing the requirements failed or ran past ${INSTALL_CAP}s" 3
+  fi
+  touch "$VENV/ready"
+fi
+touch "$VENV"
+if ! capped "$INSTALL_CAP" "$VENV/bin/python" -m playwright install webkit >&2; then
+  finish unknown "reason=installing WebKit failed" 3
+fi
+
+if [ -n "$SAMPLES" ]; then
+  for src in "$WORK/adopter/$SAMPLES"/*.sample.*; do
+    [ -e "$src" ] || continue
+    dest="${src/.sample./.}"
+    [ -e "$dest" ] || cp "$src" "$dest"
+  done
+fi
+
+# Named tests replace the suite paths of the e2e arguments; options stay.
+args=""
+for t in $E2E; do
+  case $t in
+    -*) args="$args $t" ;;
+    *) if [ -n "$TESTS" ] && [ -e "$WORK/adopter/$t" ]; then :; else args="$args $t"; fi ;;
+  esac
+done
+args="$TESTS$args --browser webkit --tracing retain-on-failure --screenshot only-on-failure --output $RESULTS/e2e"
+
+started=$(date +%s)
+leg_log="$WORK/leg.log"
+(
+  cd "$WORK"
+  export FLEET_DATA_ROOT="$WORK/fleet-data" PYTHONUTF8=1 PYTHONUNBUFFERED=1
+  capped "$BUDGET" "$TOOLS" scaffold/scripts/ci/nightly_matrix.py leg --name e2e \
+    --python "$VENV/bin/python" --cwd adopter \
+    --args "$args" --retry-args "--output $RESULTS/e2e/retry" \
+    --junit "$RESULTS/junit.xml" --retry-junit "$RESULTS/junit-retry.xml" \
+    --flaky-out "$RESULTS/e2e-flaky.txt"
+) >"$leg_log" 2>&1
+cat "$leg_log" >&2
+spent=$(( $(date +%s) - started ))
+line=$(grep '^LEG=e2e ' "$leg_log" | tail -n 1)
+result=$(echo "$line" | sed -n 's/^LEG=e2e result=\([a-z-]*\).*/\1/p')
+flaky=$(echo "$line" | sed -n 's/.* flaky=\([0-9]*\).*/\1/p')
+
+case $result in
+  pass) finish pass "seconds=$spent" 0 ;;
+  flaky) finish pass "flaky=${flaky:-0} seconds=$spent" 0 ;;
+  fail) finish fail "seconds=$spent" 1 ;;
+  no-plugin) finish unknown "reason=pytest-playwright is not installed on the branch" 3 ;;
+  unknown) finish unknown "reason=${line#*reason=}" 3 ;;
+  *) finish unknown "reason=no result within the ${BUDGET}s budget" 3 ;;
+esac
