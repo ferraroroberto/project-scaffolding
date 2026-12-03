@@ -701,14 +701,30 @@ def restart_router(
         )
 
     if update:
-        busy = threading.Lock()
-        _mount_update_routes(router, checkout, store, busy)
-        # The startup toast restarts a declared target, so with none there is nothing to offer.
-        if targets:
-            setting = auto_update if auto_update is not None else AutoUpdateSetting(Path(status_dir) / "settings.json")
-            startup = StartupCheck(checkout, store, busy, setting, startup_target or targets[0].id)
-            _mount_startup_routes(router, startup, start_on_read=start_on_read)
+        _mount_update_and_startup(
+            router, checkout, store, targets, status_dir, auto_update, startup_target, start_on_read,
+        )
     return router
+
+
+def _mount_update_and_startup(
+    router: "APIRouter",
+    checkout: Path,
+    store: RestartStore,
+    targets: Sequence[RestartTarget],
+    status_dir: Path,
+    auto_update: Optional[Any],
+    startup_target: Optional[str],
+    start_on_read: bool,
+) -> None:
+    """The sheet's on-demand update routes, plus the startup check when a target exists."""
+    busy = threading.Lock()
+    _mount_update_routes(router, checkout, store, busy)
+    # The startup toast restarts a declared target, so with none there is nothing to offer.
+    if targets:
+        setting = auto_update if auto_update is not None else AutoUpdateSetting(Path(status_dir) / "settings.json")
+        startup = StartupCheck(checkout, store, busy, setting, startup_target or targets[0].id)
+        _mount_startup_routes(router, startup, start_on_read=start_on_read)
 
 
 def _mount_startup_routes(router: "APIRouter", startup: StartupCheck, *, start_on_read: bool) -> None:
