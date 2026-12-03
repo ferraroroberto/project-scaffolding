@@ -47,6 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import nightly_matrix as nm  # noqa: E402 -- needs the sys.path lines above
+
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path lines above
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
