@@ -552,12 +552,81 @@ def _check_row_menu_placement_and_size_on_a_phone(phone: Page) -> None:
     _assert_survives_a_list_rebuild(phone)
 
 
+# --- repeat attach on one anchor ---
+
+# A standalone header button, the shape a list redraw re-attaches on every
+# refresh. `window.__attach(controller, tag, times)` attaches it `times` times,
+# the n-th with a single item labelled "<tag> <n>".
+_REATTACH_SETUP = """
+async () => {
+  const { createRowMenu } = await import('/_vendored/row-menu/row-menu.js');
+  const controllers = { a: createRowMenu(), b: createRowMenu() };
+  window.__attach = (controller, tag, times = 1) => {
+    let btn = document.getElementById(tag);
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = tag;
+      btn.type = 'button';
+      btn.textContent = tag;
+      btn.style.cssText = 'position:fixed;top:8px;left:8px;width:88px;height:44px;z-index:100';
+      document.body.appendChild(btn);
+    }
+    for (let n = 1; n <= times; n++) {
+      controllers[controller].attach(tag, btn, [{ label: `${tag} ${n}`, onTap() {} }]);
+    }
+  };
+}
+"""
+
+
+def _assert_one_tap_toggles(page: Page, tag: str, labels: list[str]) -> None:
+    """One click opens exactly one menu showing `labels`, and the next closes it."""
+    anchor = page.locator(f"#{tag}")
+    menu = page.locator(_ROW_MENU)
+    anchor.click()
+    expect(menu).to_have_count(1)
+    assert _row_menu_labels(page) == labels
+    expect(anchor).to_have_attribute("aria-expanded", "true")
+    expect(anchor).to_have_attribute("aria-controls", menu.get_attribute("id") or "")
+    anchor.click()
+    expect(menu).to_have_count(0)
+    expect(anchor).to_have_attribute("aria-expanded", "false")
+
+
+def _check_row_menu_reattach(gallery: Page) -> None:
+    """Attaching an anchor again replaces its menu and never stacks handlers."""
+    gallery.evaluate(_REATTACH_SETUP)
+    menu = gallery.locator(_ROW_MENU)
+    for times in (2, 3):
+        tag = f"reattach{times}"
+        gallery.evaluate("([t, n]) => window.__attach('a', t, n)", [tag, times])
+        _assert_one_tap_toggles(gallery, tag, [f"{tag} {times}"])
+        gallery.evaluate("(t) => document.getElementById(t).remove()", tag)
+
+    # Re-attached while its menu is open: the open menu takes the new items.
+    gallery.evaluate("() => window.__attach('a', 'live')")
+    gallery.click("#live")
+    gallery.evaluate("() => window.__attach('a', 'live', 2)")
+    expect(menu).to_have_count(1)
+    assert _row_menu_labels(gallery) == ["live 2"]
+    gallery.click("#live")
+    expect(menu).to_have_count(0)
+
+    # Another controller takes the anchor over: its predecessor's menu goes.
+    gallery.click("#live")
+    gallery.evaluate("() => window.__attach('b', 'live')")
+    expect(menu).to_have_count(0)
+    _assert_one_tap_toggles(gallery, "live", ["live 1"])
+
+
 def test_row_menu_contract(
     new_gallery: Callable[[], AbstractContextManager[Page]], static_server: str, browser: Browser
 ) -> None:
-    """The row-menu contract on the gallery, and its placement on a phone."""
+    """The row-menu contract on the gallery, repeat attach, and its placement on a phone."""
     with cases() as c:
         with c.case("row_menu_contract"), new_gallery() as gallery:
             _check_row_menu_contract(gallery)
+        with c.case("row_menu_reattach_is_idempotent"), new_gallery() as gallery:
+            _check_row_menu_reattach(gallery)
         with c.case("row_menu_placement_and_size_on_a_phone"), _phone(static_server, browser) as phone:
             _check_row_menu_placement_and_size_on_a_phone(phone)
