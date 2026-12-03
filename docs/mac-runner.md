@@ -221,8 +221,8 @@ Auto-login is turned on in System Settings → Users & Groups → Automatically 
 Windows WebKit passes tests that the Mac's WebKit fails, so a branch that touches browser UI in a nightly adopter runs its touched e2e tests on the Mac before it merges. The self-hosted runner never runs on a pull request in this public repo, so the check does not go through GitHub: the lane's own `/issue-finish` runs `scripts/ci/mac_premerge.py` over the passwordless SSH described under "Remote (SSH) setup".
 
 ```sh
-python scripts/ci/mac_premerge.py --repo <adopter> --branch <pushed branch> --test <node id> [--test ...]
-python scripts/ci/mac_premerge.py --repo <adopter> --branch pull/<N>/head        # no --test: the whole e2e suite
+.venv/Scripts/python.exe scripts/ci/mac_premerge.py --repo <adopter> --branch <pushed branch> --test <node id> [--test ...]
+.venv/Scripts/python.exe scripts/ci/mac_premerge.py --repo <adopter> --branch pull/<N>/head        # no --test: the whole e2e suite
 ```
 
 The Mac's SSH destination (`user@host`) comes from `--host` or the `MAC_PREMERGE_HOST` environment variable, never from a tracked file. The PC half reads the branch's `[ci.nightly]` table from one anonymous shallow fetch and sends `scripts/ci/mac_premerge_remote.sh` to the Mac, which:
