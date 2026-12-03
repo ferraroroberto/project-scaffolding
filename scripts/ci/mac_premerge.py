@@ -83,14 +83,22 @@ Fetch = Callable[[str, Path, str], tuple[str | None, str | None, str]]
 
 
 def _ssh(argv: Sequence[str], script: str, timeout: float) -> subprocess.CompletedProcess[str] | None:
-    """Run ssh with *script* on stdin; None when it cannot start or runs past *timeout*."""
+    """Run ssh with *script* on stdin; None when it cannot start or runs past *timeout*.
+
+    The script goes as bytes: a text-mode pipe on Windows writes every newline
+    as CRLF, and bash on the Mac then fails on the first line.
+    """
     try:
-        return subprocess.run(
-            list(argv), input=script, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        done = subprocess.run(
+            list(argv), input=script.encode("utf-8"), capture_output=True,
             creationflags=NO_WINDOW, timeout=timeout, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
+    return subprocess.CompletedProcess(
+        done.args, done.returncode,
+        done.stdout.decode("utf-8", errors="replace"), done.stderr.decode("utf-8", errors="replace"),
+    )
 
 
 def origin_owner(root: Path = REPO_ROOT) -> str | None:
@@ -178,8 +186,7 @@ def check(
         " ".join(table["requirements"]), " ".join(table["e2e"]), " ".join(ids), table["samples"],
     ]
     try:
-        # A CRLF checkout would hand bash a stray carriage return on every line.
-        script = REMOTE_SCRIPT.read_text(encoding="utf-8").replace("\r\n", "\n")
+        script = REMOTE_SCRIPT.read_text(encoding="utf-8")
     except OSError:
         return unknown("the Mac-side script is missing from this checkout")
     done = ssh(ssh_argv(host, args), script, budget_s + install_cap_s + SSH_SLACK_S)

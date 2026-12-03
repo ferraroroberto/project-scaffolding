@@ -184,3 +184,18 @@ def test_the_remote_script_never_waits_for_the_lock_and_releases_it() -> None:
     assert "trap cleanup EXIT" in script and "release --lock" in script
     assert "Runner.Worker" in script, "a running nightly job makes the check unknown"
     assert "-mtime +14" in script, "the venv cache and results are pruned after 14 days"
+
+
+def test_the_script_reaches_ssh_as_lf_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A text-mode pipe on Windows turns every newline into CRLF, which bash on the Mac cannot run."""
+    seen: dict[str, object] = {}
+
+    def fake_run(argv, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(argv, 0, b"MAC_PREMERGE=pass\n", b"log\n")
+
+    monkeypatch.setattr(mp.subprocess, "run", fake_run)
+    done = mp._ssh(["ssh", "h", "bash", "-s"], "set -u\nverdict() {\n}\n", 5)
+    assert seen["input"] == b"set -u\nverdict() {\n}\n"
+    assert not seen.get("text") and "encoding" not in seen
+    assert done is not None and (done.stdout, done.stderr) == ("MAC_PREMERGE=pass\n", "log\n")
