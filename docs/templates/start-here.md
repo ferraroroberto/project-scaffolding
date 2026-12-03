@@ -7,10 +7,6 @@
 
 This page takes <APP NAME> from a fresh clone to a running app, one step at a time. Each step has a command, a check that it worked, and what to do if it did not. How the app works once it runs: [quick-reference.md](quick-reference.md). Updating and moving to another PC: [install.md](install.md).
 
-## For an agent
-
-Work the steps in order and run each success check before the next step. Stop and ask the owner at every step marked **human**: <LIST THEM, e.g. step 4 (sign-in password), step 5 (HTTPS certificate trust), step 6 (phone install)>. Never invent a secret, never write a value into `.env` the owner has not given, and never delete a file to get past a failed step.
-
 ## 1. Check the prerequisites
 
 You need <e.g. Windows 10 or 11, `git`, Python 3.11 or newer, ANY EXTERNAL TOOL WITH WHERE TO GET IT>.
@@ -67,3 +63,7 @@ cd <FOLDER>
 
 - How the app works behind the screens: [quick-reference.md](quick-reference.md).
 - Update, migrate, uninstall: [install.md](install.md).
+
+## For an agent
+
+Work the steps in order and run each success check before the next step. Stop and ask the owner at every step marked **human**: <LIST THEM, e.g. step 4 (sign-in password), step 5 (HTTPS certificate trust), step 6 (phone install)>. Never invent a secret, never write a value into `.env` the owner has not given, and never delete a file to get past a failed step.
