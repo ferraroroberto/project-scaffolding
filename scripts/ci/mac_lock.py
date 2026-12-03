@@ -62,7 +62,7 @@ def acquire(
     deadline = now() + wait_s
     while True:
         try:
-            lock.mkdir(parents=False)
+            lock.mkdir(parents=False)  # runtime-write-exempt: the atomic mkdir is the lock, at a caller-named path
         except FileExistsError:
             held = read_owner(lock)
             # A folder with no readable owner file is a holder that died between mkdir and write.
