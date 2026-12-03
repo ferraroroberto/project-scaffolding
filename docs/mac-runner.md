@@ -10,7 +10,7 @@ Each leg is optional per adopter, and a failed test is retried once (see "Legs a
 
 The scaffold checks itself in the same run: the `scaffold` job runs `tests/vendored/test_ports_scan.py` from this repo's `main` on the Mac, in a venv holding only pytest, so a [listener scan](listener-scan.md) the Mac breaks is red here and not only in each adopter. It runs under the runner's own processes, a context an SSH session does not reproduce.
 
-The nightly is not a merge gate. Each repo's local pre-ship gate stays the per-change contract, and the nightly checks what landed on `main`, on the real engine.
+The nightly is not a merge gate. Each repo's local pre-ship gate stays the per-change contract, and the nightly checks what landed on `main`, on the real engine. A UI change also gets a short run of its touched e2e tests on the Mac before it merges: see "Pre-merge check".
 
 A personal GitHub account has no organization-level runners, and one runner per repo would mean one launchd service per repo on the Mac. Hence one hub runner: the adopter list is the `NIGHTLY_ADOPTERS` repository variable of this repo, and each adopter's settings are the `[ci.nightly]` table in its own `.fleet.toml`.
 
@@ -215,6 +215,34 @@ pmset -g | grep -E '^ *(sleep|displaysleep|autorestart)'                  # slee
 ```
 
 Auto-login is turned on in System Settings → Users & Groups → Automatically log in as, which needs the user's password, so it is a step at the Mac, not over SSH. `sudo pmset -a sleep 0 disablesleep 1` covers the sleep prerequisite. The registered name is whatever the registration used (a UI-registered runner is named after the user, not `mac-runner`); the workflow selects on labels only.
+
+## Pre-merge check
+
+Windows WebKit passes tests that the Mac's WebKit fails, so a branch that touches browser UI in a nightly adopter runs its touched e2e tests on the Mac before it merges. The self-hosted runner never runs on a pull request in this public repo, so the check does not go through GitHub: the lane's own `/issue-finish` runs `scripts/ci/mac_premerge.py` over the passwordless SSH described under "Remote (SSH) setup".
+
+```sh
+python scripts/ci/mac_premerge.py --repo <adopter> --branch <pushed branch> --test <node id> [--test ...]
+python scripts/ci/mac_premerge.py --repo <adopter> --branch pull/<N>/head        # no --test: the whole e2e suite
+```
+
+The Mac's SSH destination (`user@host`) comes from `--host` or the `MAC_PREMERGE_HOST` environment variable, never from a tracked file. The PC half reads the branch's `[ci.nightly]` table from one anonymous shallow fetch and sends `scripts/ci/mac_premerge_remote.sh` to the Mac, which:
+
+1. refuses at once when the runner is running a job, or when the Mac lock is held (it never waits);
+2. takes the lock, clones the scaffold's scripts and the branch commit anonymously into a disposable folder;
+3. reuses a venv cached per repo and requirements hash under `~/mac-premerge-cache/` (built once, under its own 15-minute install cap), and installs WebKit;
+4. runs the named tests (they replace the suite paths in the table's `e2e` arguments; options stay) with the nightly's `--browser webkit` settings and its one retry, under a 10-minute budget;
+5. releases the lock and deletes the checkout. Junit files, traces and screenshots stay in `~/mac-premerge-results/<repo>/<stamp>/`. Cache and results older than 14 days are pruned.
+
+| Line | Exit | Merge |
+|---|---|---|
+| `MAC_PREMERGE=pass seconds=N` | 0 | goes ahead |
+| `MAC_PREMERGE=pass flaky=N seconds=N` | 0 | goes ahead; the flake is reported in the finish record |
+| `MAC_PREMERGE=fail seconds=N` | 1 | blocked, like a red gate |
+| `MAC_PREMERGE=unknown reason=...` | 3 | goes ahead; the reason is recorded in the finish record |
+
+`unknown` covers no host configured, an unreachable Mac, a busy Mac, the budget running out, no `[ci.nightly]` e2e leg, a branch without `pytest-playwright`, and no result. It is never a pass. Only the verdict line belongs in public text. A parametrized node id runs its whole function, since `[...]` is outside the allowed characters.
+
+**The Mac lock.** `scripts/ci/mac_lock.py` is one `mkdir` lock at `~/.mac-ci-lock`, shared by the pre-merge check and the nightly. Each nightly adopter job takes it before installing and frees it with `if: always()`, waiting up to 40 minutes for a pre-merge run in flight. A lock older than its longest possible holder is broken as stale: 40 minutes for the nightly, which only ever waits on a pre-merge run, and 100 minutes for the pre-merge check, which may meet a nightly adopter job. `release` frees only the caller's own lock.
 
 ## Re-register or remove
 
