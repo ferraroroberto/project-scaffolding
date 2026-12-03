@@ -56,7 +56,7 @@ class FakeSsh:
 
 
 def _check(ssh: FakeSsh, tests: Sequence[str] = ("tests/e2e/test_nav.py::test_tabs",), **kw):
-    defaults = {"host": "runner@mac.local", "owner": "someone", "fetch": _fetch()}
+    defaults = {"host": "runner@mac.example.com", "owner": "someone", "fetch": _fetch()}
     defaults.update(kw)
     return mp.check("app-a", "fix/12-nav", tests, ssh=ssh, stamp="20261203T000000Z", **defaults)
 
@@ -145,7 +145,7 @@ def test_the_remote_call_carries_the_branch_commit_and_table() -> None:
     assert fetch.calls == [("https://github.com/someone/app-a.git", "refs/heads/fix/12-nav")]
     (argv, script, timeout), = ssh.calls
     assert argv[:6] == ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={mp.SSH_CONNECT_TIMEOUT_S}",
-                        "runner@mac.local"]
+                        "runner@mac.example.com"]
     assert argv[6:9] == ["bash", "-s", "--"]
     remote = [shlex.split(a)[0] if a != "''" else "" for a in argv[9:]]
     assert remote == [

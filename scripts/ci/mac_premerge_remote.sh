@@ -26,6 +26,7 @@ OWNER="premerge-$REPO-$STAMP"
 # The longest holder is a nightly adopter job (its 90-minute cap); a lock older
 # than that lost its holder.
 STALE=6000
+# user-path-exempt: the fixed folder setup-python installs into on macOS
 TOOLCACHE=/Users/runner/hostedtoolcache/Python
 CACHE_ROOT="$HOME/mac-premerge-cache"
 RESULTS="$HOME/mac-premerge-results/$REPO/$STAMP"
