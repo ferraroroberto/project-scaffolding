@@ -201,6 +201,18 @@ def test_one_run_at_a_time_and_a_wedge_is_capped() -> None:
     assert re.search(r"timeout-minutes: \d+", body)
 
 
+def test_the_platform_job_holds_the_mac_lock_the_premerge_check_takes() -> None:
+    """The pre-merge check (scripts/ci/mac_premerge.py) shares the Mac; each adopter job waits it out and frees it."""
+    platform = _jobs()["platform"]
+    take = platform.split("name: Take the Mac lock", 1)[1].split("      - name:", 1)[0]
+    assert 'mac_lock.py acquire --lock "$HOME/.mac-ci-lock"' in take and "--wait " in take
+    assert platform.index("name: Take the Mac lock") < platform.index("name: Create .venv and install deps")
+    free = platform.split("name: Release the Mac lock", 1)[1]
+    assert "if: ${{ always() }}" in free and 'mac_lock.py release --lock "$HOME/.mac-ci-lock"' in free
+    premerge = (REPO_ROOT / "scripts" / "ci" / "mac_premerge_remote.sh").read_text(encoding="utf-8")
+    assert 'LOCK="$HOME/.mac-ci-lock"' in premerge, "both sides must take the one lock"
+
+
 def test_action_majors_are_node_24() -> None:
     assert set(re.findall(r"uses:\s*(\S+)", _body())) == {"actions/checkout@v6", "actions/setup-python@v6"}
 

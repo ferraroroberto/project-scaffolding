@@ -86,13 +86,18 @@ def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
 
 
 def fetch_main(url: str, work: Path) -> tuple[str | None, str | None, str]:
-    """(sha, .fleet.toml text, error) of *url*'s ``main``, read from one shallow fetch.
+    """(sha, .fleet.toml text, error) of *url*'s ``main``, read from one shallow fetch."""
+    return fetch_ref(url, work, "refs/heads/main")
+
+
+def fetch_ref(url: str, work: Path, ref: str) -> tuple[str | None, str | None, str]:
+    """(sha, .fleet.toml text, error) of *url*'s *ref* (e.g. ``refs/heads/main``), read from one shallow fetch.
 
     Reading both from the same fetch means the settings always belong to the
     commit that gets tested. A missing ``.fleet.toml`` gives text None, no error.
     """
     runtime_files.make_dirs(work)
-    for args in (("init", "-q"), ("fetch", "-q", "--depth", "1", "--no-tags", url, "refs/heads/main")):
+    for args in (("init", "-q"), ("fetch", "-q", "--depth", "1", "--no-tags", url, ref)):
         out = _git(work, *args)
         if out is None or out.returncode != 0:
             return None, None, f"git {args[0]} failed"
