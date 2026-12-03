@@ -8,9 +8,11 @@ TestClient; nothing here touches this repo's own checkout.
 
 from __future__ import annotations
 
+import logging
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -266,11 +268,11 @@ def test_the_run_record_names_the_checkouts_commit(pair: tuple[Path, Path], tmp_
 
 
 
-def _wait_startup(client: TestClient) -> dict[str, Any]:
+def _wait_startup(client: TestClient, prefix: str = "") -> dict[str, Any]:
     """The startup check's answer once its thread recorded one (bounded)."""
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
-        answer: dict[str, Any] = client.get("/api/restart/startup-check").json()
+        answer: dict[str, Any] = client.get(f"{prefix}/api/restart/startup-check").json()
         if answer["state"] != "checking":
             return answer
         time.sleep(0.05)
@@ -287,10 +289,7 @@ def test_startup_check_runs_once_at_startup_and_never_pulls_by_default(
     checkout, upstream = pair
     _push(upstream, "new")
     head = _git(checkout, "rev-parse", "HEAD")
-    client = _client(checkout, tmp_path / "status")
-    # Before startup ran, the answer is its own state, never in sync.
-    assert client.get("/api/restart/startup-check").json() == {"state": "not-started", "target": "app"}
-    with client:
+    with _client(checkout, tmp_path / "status") as client:
         answer = _wait_startup(client)
     assert (answer["state"], answer["behind"], answer["auto_update"], answer["target"]) == ("behind", 1, False, "app")
     assert "pull" not in answer
@@ -299,8 +298,9 @@ def test_startup_check_runs_once_at_startup_and_never_pulls_by_default(
 
 
 def test_startup_handler_twice_still_checks_once(
-    pair: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    pair: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO, logger=self_restart.__name__)
     checkout, _ = pair
     calls: list[bool] = []
     real = self_restart.inspect_update
@@ -316,6 +316,39 @@ def test_startup_handler_twice_still_checks_once(
     with client:  # a second startup in the same process
         _wait_startup(client)
     assert calls == [True]
+    assert "handler never ran" not in caplog.text  # the handler started it, not the read
+
+
+def test_a_read_starts_the_check_once_when_the_startup_handler_never_ran(
+    pair: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    checkout, upstream = pair
+    _push(upstream, "new")
+    calls: list[bool] = []
+    release = threading.Event()
+    real = self_restart.inspect_update
+
+    def held(root: Path, *, fetch: bool) -> dict[str, Any]:
+        calls.append(fetch)
+        release.wait(30)
+        return real(root, fetch=fetch)
+
+    monkeypatch.setattr(self_restart, "inspect_update", held)
+    caplog.set_level(logging.INFO, logger=self_restart.__name__)
+    host = FastAPI()
+    # A mounted app's startup handlers never run.
+    host.mount("/sub", _client(checkout, tmp_path / "status").app)
+    with TestClient(host, headers={"authorization": "Bearer ok"}) as client:
+        url = "/sub/api/restart/startup-check"
+        assert client.get(url, headers={"authorization": ""}).status_code == 401
+        assert calls == []  # a refused read starts nothing
+        assert client.get(url).json() == {"state": "checking", "target": "app"}
+        assert client.get(url).json()["state"] == "checking"
+        release.set()
+        answer = _wait_startup(client, "/sub")
+    assert (answer["state"], answer["behind"]) == ("behind", 1)
+    assert calls == [True]
+    assert caplog.text.count("handler never ran") == 1
 
 
 def test_auto_update_on_pulls_a_behind_checkout_and_never_restarts(
