@@ -210,6 +210,14 @@ docs/test-value-ratchet.md"]
   VERIFY -->|runs, opt-in, after the runtime write ratchet| UTRATCHET
   UTRATCHET -.->|reads [usage_track_ratchet] + [vendored] from| FLEETTOML
   ADOPTKIT -->|copies into an outside repo + runs there| UTRATCHET
+  DLRATCHET["design_lint_ratchet.py (vendor-verbatim, stdlib)
+runs fleet-config's design_lint where the UX surface applies:
+contract findings and in-app edits of vendored UI files may not rise
+vs .ratchets/design-lint.json; a copy only behind never blocks
+opt-in via .fleet.toml [design_lint_ratchet]; exit 3 = not confirmed"]
+  VERIFY -->|runs, opt-in, after the ux surface ratchet| DLRATCHET
+  DLRATCHET -.->|reads [design_lint_ratchet] + [vendored_forks] from| FLEETTOML
+  ADOPTKIT -->|copies into a fleet repo + runs there| DLRATCHET
   VERIFY -->|runs, opt-in, after the usage track ratchet| USRATCHET
   USRATCHET -.->|reads [ux_surface_ratchet] + [vendored] from| FLEETTOML
   USRATCHET -->|loads the JS tokenizer of| UTRATCHET

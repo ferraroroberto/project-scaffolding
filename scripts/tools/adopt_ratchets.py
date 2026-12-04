@@ -73,6 +73,8 @@ RATCHETS: tuple[Ratchet, ...] = (
             'rules = ["untracked-control", "untracked-sheet", "dynamic-id"]  # docs/usage-track-ratchet.md\n'),
     Ratchet("ux_surface", ("usage_track_scan", "ux_surface_map", "ratchet_baseline"),
             "a web UI (HTML/JS) to scan and its docs/ux-surfaces.yaml (docs/ux-surface-map.md)"),
+    Ratchet("design_lint", ("ratchet_baseline",),
+            "a fleet machine: fleet-config's design_lint and the design spec; a repo whose `## UX surface` applies"),
     Ratchet("request_budget", ("request_budget_scan", "ratchet_baseline"), "-"),
     Ratchet("windows_only", ("ratchet_baseline",), "pytest tests marked windows_only for the Mac nightly ([ci.nightly])"),
     Ratchet("probe_fake", ("ratchet_baseline",), "the process, port and listener probe modules, listed in `probes`",

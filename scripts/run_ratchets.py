@@ -55,7 +55,7 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 #: Gate stage order: the cheap whole-tree checks first, the runtime write ratchet last.
 STAGES = ("static", "comment", "docs", "structure", "instruction", "doc_refs",
-          "dead_code", "conventions", "runtime_write", "usage_track", "ux_surface", "request_budget",
+          "dead_code", "conventions", "runtime_write", "usage_track", "ux_surface", "design_lint", "request_budget",
           "windows_only", "probe_fake", "port_host", "install_standard", "clean_tree",
           "personal_data", "glossary", "unknown_state")
 #: The stages `--files` runs: each can judge one file from that file's own baseline entries.

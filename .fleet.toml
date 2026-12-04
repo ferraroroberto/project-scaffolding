@@ -524,6 +524,7 @@ allow_refs = [
     "scripts/gen_icons.py",
     "scripts/gen_ssl_cert.py",
     "docs/ux-surfaces.yaml",
+    ".ratchets/design-lint.json",  # written by an adopter; the stage is off here
     "docs/install.md",
     "docs/start-here.md",
     "docs/quick-reference.md",
@@ -667,6 +668,17 @@ exclude = [
 # surface map; its docs/ux-surface-map.md is the convention, not a generated page.
 # Mechanism + limits: docs/ux-surface-ratchet.md.
 [ux_surface_ratchet]
+enabled = false
+
+# ---------------------------------------------------------------------------
+# Design lint ratchet. scripts/verify-before-ship.ps1 runs
+# scripts/design_lint_ratchet.py, which runs fleet-config's design_lint where the
+# design spec applies and fails on a contract finding, or an in-app edit of a
+# vendored UI file, that the committed baseline does not hold. Opt-in per repo
+# through this table. Off here: the scaffold's `## UX surface` block says no
+# design spec applies, and it is the publisher the vendored bytes are compared
+# with. Mechanism + limits: docs/design-lint-ratchet.md.
+[design_lint_ratchet]
 enabled = false
 
 # ---------------------------------------------------------------------------
@@ -1032,6 +1044,7 @@ usage_track_scan = { src = "scripts/usage_track_scan.py" }
 # the page generator adopters run); `requires` makes /propagate-vendored carry all three.
 ux_surface_ratchet = { src = "scripts/ux_surface_ratchet.py", requires = ["usage_track_scan", "ux_surface_map", "ratchet_baseline"] }
 ux_surface_map  = { src = "scripts/ux_surface_map.py" }
+design_lint_ratchet = { src = "scripts/design_lint_ratchet.py", requires = ["ratchet_baseline"] }
 request_budget_ratchet = { src = "scripts/request_budget_ratchet.py", requires = ["request_budget_scan", "ratchet_baseline"] }
 # request_budget_ratchet loads this sibling (the JS and Python rule readers); `requires` makes /propagate-vendored carry both.
 request_budget_scan = { src = "scripts/request_budget_scan.py" }

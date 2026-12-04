@@ -1,0 +1,309 @@
+"""The design lint ratchet: contract findings and in-app edits of vendored files fail the gate."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from scripts import design_lint_ratchet as dlr
+from src.no_window import NO_WINDOW
+from tests._git_repo import git, write
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+FLEET = "[design_lint_ratchet]\nenabled = true\n"
+REF = "app/webapp/static/_vendored"
+NAV = f"{REF}/nav/nav-tabs.js"
+SPRITE = f"{REF}/icons/icons-sprite.html"
+
+# A stand-in for fleet-config's skills/_lib: it answers from files the test writes, so the
+# ratchet's own judgment is tested on any machine. The real lint is exercised at the end.
+FAKE = {
+    "ux_surface.py": 'import pathlib, sys\nprint((pathlib.Path(sys.argv[2]) / "ux.txt").read_text())\n',
+    "design_lint/__init__.py": "",
+    "design_lint/__main__.py": (
+        "import pathlib, sys\n"
+        'print((pathlib.Path(sys.argv[2]) / f"lint-{sys.argv[1]}.json").read_text())\n'),
+    "design_lint/files.py": (
+        "def find_vendored_root(root):\n"
+        '    return root / "app/webapp/static/_vendored"\n'),
+    "design_lint/vendored.py": f'REF_DIRS = {{"web-app": "{REF}", "web-page": "app/site/static/_vendored"}}\n',
+}
+
+
+def row(check: str, status: str, detail: str, evidence: str | None = None) -> dict[str, object]:
+    return {"id": check, "status": status, "detail": detail, "evidence": evidence}
+
+
+def stray(*values: str) -> str:
+    listed = "; ".join(f"{v} at app/styles/board.css:{40 + i}" for i, v in enumerate(values))
+    return f"lifecycle data-state mixes non-canonical values (design.md Async data & feedback): {listed}"
+
+
+def repo(path: Path) -> Path:
+    path.mkdir(parents=True)
+    git(path, "init", "-q")
+    git(path, "config", "user.email", "t@example.com")
+    git(path, "config", "user.name", "t")
+    git(path, "config", "core.autocrlf", "false")
+    git(path, "config", "core.hooksPath", str(path.parent / "no-hooks"))  # the machine's commit hooks are not under test
+    return path
+
+
+def commit(root: Path, files: dict[str, str], message: str = "c") -> None:
+    for rel, text in files.items():
+        write(root, rel, text)
+    git(root, "commit", "-q", "-m", message)
+
+
+class Fixture:
+    """A scaffold with two committed versions of nav, and an app that copied the newer one."""
+
+    def __init__(self, base: Path) -> None:
+        self.lib = base / "lib"
+        for rel, text in FAKE.items():
+            (self.lib / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.lib / rel).write_text(text, encoding="utf-8")
+        self.scaffold = repo(base / "scaffold")
+        commit(self.scaffold, {NAV: "// v1\n", SPRITE: '<symbol id="a">one</symbol>\n'})
+        commit(self.scaffold, {NAV: "// v2\n", SPRITE: '<symbol id="a">two</symbol>\n<symbol id="b">b</symbol>\n'})
+        self.app = repo(base / "app")
+        commit(self.app, {".fleet.toml": FLEET, NAV: "// v2\n"})
+        self.applies("yes")
+        self.contracts(row("focus-visible-ring", "PASS", "fine"))
+        self.vendored({"nav-tabs.js": "IDENTICAL"})
+
+    def applies(self, answer: str) -> None:
+        (self.app / "ux.txt").write_text(f"SPEC_APPLIES={answer}\nSPEC_KIND=web-app\n", encoding="utf-8")
+
+    def contracts(self, *rows: dict[str, object]) -> None:
+        (self.app / "lint-contracts.json").write_text(json.dumps(list(rows)), encoding="utf-8")
+
+    def vendored(self, files: dict[str, str], component: str = "nav") -> None:
+        report = {"components": {component: {"status": "FORKED", "files": files}}}
+        (self.app / "lint-vendored.json").write_text(json.dumps(report), encoding="utf-8")
+
+    def run(self, **mode: bool) -> int:
+        return dlr.run(self.app, tools=dlr.Tools(self.lib, self.scaffold), **mode)
+
+
+@pytest.fixture
+def fx(tmp_path: Path) -> Fixture:
+    return Fixture(tmp_path)
+
+
+# --------------------------------------------------------------- contracts
+
+def test_a_new_non_canonical_state_value_fails(fx: Fixture) -> None:
+    fx.contracts(row("async-lifecycle", "WARN", stray("done")))
+    assert fx.run(init=True) == 0
+    assert fx.run() == 0
+    fx.contracts(row("async-lifecycle", "WARN", stray("done", "running")))
+    assert fx.run() == 1
+
+
+def test_a_new_check_and_a_worse_status_fail(fx: Fixture) -> None:
+    fx.contracts(row("icon-set", "WARN", "emoji beside the sprite"))
+    assert fx.run(init=True) == 0
+    fx.contracts(row("icon-set", "WARN", "emoji beside the sprite"), row("focus-visible-ring", "WARN", "no ring"))
+    assert fx.run() == 1
+    fx.contracts(row("icon-set", "FAIL", "emoji beside the sprite"))
+    assert fx.run() == 1
+
+
+def test_a_fix_passes_and_the_baseline_only_shrinks(fx: Fixture) -> None:
+    fx.contracts(row("async-lifecycle", "WARN", stray("done", "running")), row("icon-set", "FAIL", "emoji"))
+    assert fx.run(init=True) == 0
+    fx.contracts(row("async-lifecycle", "WARN", stray("running")))
+    assert fx.run() == 0
+    assert fx.run(update=True) == 0
+    fx.contracts(row("async-lifecycle", "WARN", stray("done", "running")))
+    assert fx.run() == 1
+    assert fx.run(update=True) == 1
+    assert fx.run(update=True, allow_additions=True) == 0
+    assert fx.run() == 0
+
+
+@pytest.mark.parametrize("before, after, rose", [
+    ("23 arrow/shape character(s) drawn as icons: a.html:1, b.html:2",
+     "22 arrow/shape character(s) drawn as icons: b.html:2, c.html:9", False),
+    ("23 arrow/shape character(s) drawn as icons: a.html:1",
+     "24 arrow/shape character(s) drawn as icons: a.html:1", True),
+    ("icon px sizes outside the steps (16, 20): 18pxx3, 22pxx1", "icon px sizes outside the steps (16, 20): 18pxx2", False),
+    ("icon px sizes outside the steps (16, 20): 18pxx3", "icon px sizes outside the steps (16, 20): 18pxx4", True),
+    ("undefined: card --x | not in the README token table (fix upstream in project-scaffolding): nav reads --a",
+     "undefined: card --x | not in the README token table (fix upstream in project-scaffolding): nav reads --b", False),
+    ("undefined: card --x", "undefined: card --x, --y", True),
+    ("x at a.css:4", "x at a.css:90", False),
+])
+def test_items_compare_by_what_a_fix_can_only_shrink(before: str, after: str, rose: bool) -> None:
+    assert bool(dlr.contract_items("WARN", after) - dlr.contract_items("WARN", before)) is rose
+
+
+def test_spec_defects_and_stale_exceptions_are_printed_not_counted() -> None:
+    found, notes = dlr.contract_findings(
+        [row("spec-contrast", "FAIL", "low"), row("accepted-exception", "WARN", "stale", ".fleet.toml")])
+    assert found == [] and len(notes) == 2
+
+
+def test_findings_on_different_files_are_separate_and_lines_are_ignored() -> None:
+    found, _ = dlr.contract_findings(
+        [row("modal-top-anchor", "FAIL", "off", "a.html:3"), row("modal-top-anchor", "FAIL", "off", "b.html:7")])
+    assert [f.key for f in found] == ["contract: modal-top-anchor @ a.html", "contract: modal-top-anchor @ b.html"]
+
+
+# ---------------------------------------------------------------- vendored
+
+def test_an_in_app_edit_of_a_vendored_file_fails(fx: Fixture) -> None:
+    assert fx.run(init=True) == 0
+    commit(fx.app, {NAV: "// v2\n// local tweak\n"})
+    fx.vendored({"nav-tabs.js": "FORKED"})
+    assert fx.run() == 1
+
+
+def test_a_further_edit_of_a_baselined_copy_fails(fx: Fixture) -> None:
+    commit(fx.app, {NAV: "// forked\n"})
+    fx.vendored({"nav-tabs.js": "FORKED"})
+    assert fx.run(init=True) == 0
+    assert fx.run() == 0
+    commit(fx.app, {NAV: "// forked again\n"})
+    assert fx.run() == 1
+
+
+def test_a_copy_that_is_only_behind_the_scaffold_never_blocks(fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
+    assert fx.run(init=True) == 0
+    (fx.app / NAV).write_bytes(b"// v1\r\n")
+    fx.vendored({"nav-tabs.js": "FORKED"})
+    assert fx.run() == 0
+    assert "behind project-scaffolding" in capsys.readouterr().out
+
+
+def test_a_deleted_file_fails_and_a_never_copied_one_does_not(fx: Fixture) -> None:
+    assert fx.run(init=True) == 0
+    fx.vendored({"nav-tabs.js": "IDENTICAL", "added-upstream.css": "MISSING"})
+    assert fx.run() == 0
+    (fx.app / NAV).unlink()
+    fx.vendored({"nav-tabs.js": "MISSING"})
+    assert fx.run() == 1
+
+
+def test_a_trimmed_older_sprite_is_behind_and_an_edited_symbol_is_not() -> None:
+    versions = [b'<symbol id="a">one</symbol><symbol id="b">b</symbol>', b'<symbol id="a">two</symbol>']
+    assert dlr.was_published(b'<symbol id="a">one</symbol>', versions, "icons-sprite.html")
+    assert not dlr.was_published(b'<symbol id="a">mine</symbol>', versions, "icons-sprite.html")
+    assert not dlr.was_published(b"// mine\n", versions, "nav-tabs.js")
+
+
+def test_a_declared_fork_is_reported_not_counted(fx: Fixture) -> None:
+    assert fx.run(init=True) == 0
+    (fx.app / ".fleet.toml").write_text(
+        FLEET + f'[vendored_forks]\nnav = {{ src = "{REF}/nav", reason = "extra tab", upstream = "o/r#1" }}\n',
+        encoding="utf-8")
+    commit(fx.app, {NAV: "// forked\n"})
+    fx.vendored({"nav-tabs.js": "FORKED"})
+    assert fx.run() == 0
+
+
+# ------------------------------------------------------------------ states
+
+def test_a_lint_that_cannot_answer_is_not_confirmed(fx: Fixture) -> None:
+    assert fx.run(init=True) == 0
+    (fx.app / "lint-contracts.json").write_text("Traceback", encoding="utf-8")
+    assert fx.run() == 3
+    fx.contracts(row("focus-visible-ring", "PASS", "fine"))
+    (fx.app / "lint-vendored.json").write_text('{"error": "scaffold _vendored not found"}', encoding="utf-8")
+    assert fx.run() == 3
+    fx.vendored({"nav-tabs.js": "UNREADABLE"})
+    assert fx.run() == 3
+    (fx.app / "ux.txt").write_text("nothing useful", encoding="utf-8")
+    assert fx.run() == 3
+
+
+def test_where_the_design_spec_does_not_apply_it_passes_without_a_baseline(fx: Fixture) -> None:
+    fx.applies("no")
+    assert fx.run() == 0
+    assert not (fx.app / ".ratchets").exists()
+
+
+def test_not_enabled_passes_and_a_missing_baseline_fails(fx: Fixture) -> None:
+    assert fx.run() == 1
+    (fx.app / ".fleet.toml").write_text("", encoding="utf-8")
+    assert fx.run() == 0
+    assert fx.run(init=True) == 2
+
+
+def test_a_fleet_root_without_fleet_config_is_exit_3(fx: Fixture, monkeypatch: pytest.MonkeyPatch,
+                                                     tmp_path: Path) -> None:
+    monkeypatch.setenv("FLEET_ROOT", str(tmp_path / "empty"))
+    assert dlr.run(fx.app) == 3
+
+
+# --------------------------------------------------- the real design lint
+
+def _real_tools() -> dlr.Tools | None:
+    try:
+        tools = dlr.find_tools()
+    except dlr.NotConfirmed:
+        return None
+    return tools if (tools.scaffold / REF).is_dir() else None
+
+
+REAL = _real_tools()
+
+
+@pytest.mark.skipif(REAL is None, reason="fleet-config or the scaffold checkout is not on this machine")
+def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path) -> None:
+    assert REAL is not None
+    app = repo(tmp_path / "app")
+    static = "app/webapp/static"
+    commit(app, {
+        ".fleet.toml": FLEET,
+        "CLAUDE.md": "## UX surface\n- design spec applies: yes\n- paths:\n  - app/webapp/static/**\n",
+        f"{static}/index.html": '<!doctype html><div role="status" data-state="ready"></div>\n',
+        f"{static}/app.css": '[data-state="loading"] { opacity: 1; }\n',
+    })
+    shutil.copytree(REPO_ROOT / REF / "nav", app / REF / "nav")
+    git(app, "add", "-A")
+    gate = [sys.executable, str(REPO_ROOT / "scripts" / "design_lint_ratchet.py"), "--root", str(app)]
+
+    def check(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([*gate, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              creationflags=NO_WINDOW, check=False, timeout=300)
+
+    # The reference is the fleet's scaffold checkout; its history on every ref covers a worktree branch's nav.
+    first = check("--init")
+    assert first.returncode == 0, first.stdout
+    assert check().returncode == 0
+
+    css = app / static / "app.css"
+    clean_css = css.read_text(encoding="utf-8")
+    css.write_text(clean_css + '[data-state="running"] { opacity: 1; }\n', encoding="utf-8")
+    seeded = check()
+    assert seeded.returncode == 1 and "contract: async-lifecycle" in seeded.stdout, seeded.stdout
+    css.write_text(clean_css, encoding="utf-8")
+
+    nav = app / NAV
+    nav.write_text(nav.read_text(encoding="utf-8") + "// edited in the app\n", encoding="utf-8")
+    seeded = check()
+    assert seeded.returncode == 1 and "vendored: nav/nav-tabs.js" in seeded.stdout, seeded.stdout
+
+
+def test_the_gate_script_and_the_runner_carry_the_stage() -> None:
+    gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
+    assert 'Invoke-Stage "design lint ratchet"' in gate
+    from scripts import run_ratchets
+
+    assert "design_lint" in run_ratchets.STAGES
+
+
+def test_the_baseline_renders_sorted_and_reads_back(tmp_path: Path) -> None:
+    entries = {"vendored: nav/x": Counter({"content ab": 1}), "contract: a": Counter({"b": 2, "a": 1})}
+    path = tmp_path / "b.json"
+    path.write_text(dlr.render_baseline(entries), encoding="utf-8")
+    assert dlr.read_baseline(path) == entries
+    assert path.read_text(encoding="utf-8").index("contract: a") < path.read_text(encoding="utf-8").index("vendored:")

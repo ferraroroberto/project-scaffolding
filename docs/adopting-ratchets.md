@@ -32,6 +32,7 @@ Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. **Sib
 | runtime write | `runtime_write_ratchet.py`, `runtime_write_resolve.py` | a test command, for the probe | fast | yes | [runtime-write-ratchet.md](runtime-write-ratchet.md) |
 | usage track | `usage_track_ratchet.py`, `usage_track_scan.py` | a web UI; choose `rules` | fast | | [usage-track-ratchet.md](usage-track-ratchet.md) |
 | ux surface | `ux_surface_ratchet.py`, `usage_track_scan.py`, `ux_surface_map.py` | a web UI and its `docs/ux-surfaces.yaml` | fast | | [ux-surface-ratchet.md](ux-surface-ratchet.md) |
+| design lint | `design_lint_ratchet.py` | a fleet machine (`fleet-config`'s `design_lint`, the design spec) and a repo whose `## UX surface` applies | fast | | [design-lint-ratchet.md](design-lint-ratchet.md) |
 | request budget | `request_budget_ratchet.py`, `request_budget_scan.py` | - | fast | | [request-budget-ratchet.md](request-budget-ratchet.md) |
 | windows only | `windows_only_ratchet.py` | tests marked `windows_only` for the Mac nightly | fast | | [windows-only-ratchet.md](windows-only-ratchet.md) |
 | probe fake | `probe_fake_ratchet.py` | the probe modules listed in `probes`; `base_ref` fetched | fast | | [probe-fake-ratchet.md](probe-fake-ratchet.md) |
