@@ -268,6 +268,13 @@ the words every repo shares; GLOSSARY.md holds this repo's own"]
   GLRATCHET -.->|reads [glossary_ratchet] + [vendored] from| FLEETTOML
   GLRATCHET -.->|reads the terms and avoided words of| FLEETGLOSS
   ADOPTKIT -->|copies into an outside repo + runs there| GLRATCHET
+  USRATCHET["unknown_state_ratchet.py (vendor-verbatim, stdlib ast)
+empty returns from an except branch or a non-zero returncode
+may not rise vs .ratchets/unknown-state.json
+opt-in via .fleet.toml [unknown_state_ratchet]; exit 3 = not confirmed"]
+  VERIFY -->|runs, opt-in, after the glossary ratchet| USRATCHET
+  USRATCHET -.->|reads [unknown_state_ratchet] from| FLEETTOML
+  ADOPTKIT -->|copies into an outside repo + runs there| USRATCHET
   ADOPTKIT -->|writes the adopter's files through| RUNTIMEFILES
   VERIFY -->|runs after the e2e stage| SHOTBASE
   SHOTBASE -.->|reads [shot_baseline] from| FLEETTOML

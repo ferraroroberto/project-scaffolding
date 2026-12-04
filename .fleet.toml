@@ -826,6 +826,17 @@ rules   = ["user-path", "personal-email", "handle-default", "bare-exempt"]
 enabled = true
 
 # ---------------------------------------------------------------------------
+# Unknown state ratchet. scripts/verify-before-ship.ps1 runs
+# scripts/unknown_state_ratchet.py, which fails when a tracked Python file gains
+# an empty return ([], {}, "", 0) from an except branch or on a non-zero
+# returncode beyond the committed baseline: a read that failed must not look
+# like a read that found nothing. Opt-in per repo through this table; the
+# defaults scan every tracked .py outside tests/. Mechanism + limits:
+# docs/unknown-state-ratchet.md.
+[unknown_state_ratchet]
+enabled = true
+
+# ---------------------------------------------------------------------------
 # Test value ratchet and weekly burst. scripts/test_value_ratchet.py checks a
 # gate run recorded by scripts/unit_ledger.py: a new test unit shows its value
 # (red before the fix, a covered line no other unit covers, a sole mutant kill
@@ -1033,6 +1044,7 @@ personal_data_ratchet = { src = "scripts/personal_data_ratchet.py", requires = [
 # The fleet's shared words (docs/glossary.md); glossary_ratchet reads it, so `requires` carries both.
 fleet_glossary = { src = "docs/fleet-glossary.md" }
 glossary_ratchet = { src = "scripts/glossary_ratchet.py", requires = ["ratchet_baseline", "fleet_glossary"] }
+unknown_state_ratchet = { src = "scripts/unknown_state_ratchet.py", requires = ["ratchet_baseline"] }
 runtime_write_ratchet = { src = "scripts/runtime_write_ratchet.py", requires = ["runtime_write_resolve", "ratchet_baseline"] }
 # runtime_write_ratchet loads this sibling (the static path resolver); `requires` makes /propagate-vendored carry both.
 runtime_write_resolve = { src = "scripts/runtime_write_resolve.py" }

@@ -153,6 +153,14 @@
                          .fleet.toml [glossary_ratchet]; a missing fleet
                          glossary is "exit 3, not confirmed": a failure, never
                          a pass (docs/glossary-ratchet.md)
+     12k. unknown state ratchet — scripts/unknown_state_ratchet.py: fails
+                         when a Python function gains an empty return
+                         ([], {}, "", 0) from an except branch or on a
+                         non-zero returncode beyond the committed baseline;
+                         opt-in via .fleet.toml [unknown_state_ratchet]; a
+                         file that does not parse is "exit 3, not
+                         confirmed": a failure, never a pass
+                         (docs/unknown-state-ratchet.md)
      13. mypy --strict — the vendor-verbatim primitives only; the list is
                          derived from .fleet.toml's [components] catalog via
                          scripts/vendored_catalog.py, never hand-maintained here
@@ -325,6 +333,7 @@ Invoke-Stage "install standard ratchet"           { & $py "scripts/install_stand
 Invoke-Stage "clean tree ratchet"                 { & $py "scripts/clean_tree_ratchet.py" }
 Invoke-Stage "personal data ratchet"              { & $py "scripts/personal_data_ratchet.py" }
 Invoke-Stage "glossary ratchet"                   { & $py "scripts/glossary_ratchet.py" }
+Invoke-Stage "unknown state ratchet"              { & $py "scripts/unknown_state_ratchet.py" }
 Invoke-Stage "mypy --strict (vendored)"           { & $py -m mypy @VendoredModules }
 Invoke-Stage "py39 (vendored)"                    { & $py "scripts/tools/vendored_py39_check.py" }
 # Runtime write probe, first half: what already sits untracked or ignored under

@@ -365,9 +365,10 @@ def test_the_fleet_glossary_links_nothing_an_adopter_lacks() -> None:
     assert [p for p in paths if not (REPO_ROOT / p).is_file()] == []
 
 
-def test_this_repo_adopts_the_ratchet_last_in_the_gate() -> None:
+def test_this_repo_adopts_the_ratchet_after_personal_data() -> None:
     cfg, _ = gr.load_config(REPO_ROOT)
     assert cfg is not None and (REPO_ROOT / cfg.baseline).is_file()
-    assert run_ratchets.STAGES[-1] == "glossary"
+    stages = run_ratchets.STAGES
+    assert stages.index("glossary") == stages.index("personal_data") + 1
     gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     assert '"scripts/glossary_ratchet.py"' in gate

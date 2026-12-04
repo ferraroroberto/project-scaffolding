@@ -88,6 +88,7 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("glossary", ("ratchet_baseline",),
             "the vendored fleet glossary docs/fleet-glossary.md (manifest key fleet_glossary), copied first "
             "(docs/glossary-ratchet.md)"),
+    Ratchet("unknown_state", ("ratchet_baseline",), "-"),
 )
 BY_NAME = {r.name: r for r in RATCHETS}
 #: Ratchets that read a recorded test run, so they run after the tests and are wired by hand
