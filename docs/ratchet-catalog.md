@@ -13,6 +13,7 @@ The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-on
 - [Agent instructions: instruction](#agent-instructions)
 - [Usage tracking: usage track](#usage-tracking)
 - [UX surfaces: ux surface](#ux-surfaces)
+- [Design system: design lint](#design-system)
 - [Request budget: request budget](#request-budget)
 - [Windows-only tests: windows only](#windows-only-tests)
 - [Per-platform probes: probe fake](#per-platform-probes)
@@ -86,7 +87,7 @@ comment ratchet: .ratchets/comment.json now has 0 entr(ies), 0 finding(s) (1 low
 
 Every baseline lives in the `.ratchets/` folder at the repository root, one `<name>.json` per ratchet, so the root shows what the project is rather than its debt records. Every ratchet resolves the path through one shared sibling, `scripts/ratchet_baseline.py`, vendored with each. A ratchet that finds its baseline at the old root path (`.<name>-ratchet-baseline.json`) moves it into `.ratchets/` on its next run and says so; commit the move. It never keeps two copies: when both exist it stops with exit 2 and leaves both untouched until one is deleted. A `baseline` key in `.fleet.toml` that names the old root path is read as the new default, so an adopter's existing table needs no edit; any other `baseline` value is used as written.
 
-A check that is switched off (`duplicates = false`, a runtime probe with no test command) prints **OFF**, never "clean". `scripts/run_ratchets.py` runs every enabled ratchet in stage order: static, comment, docs, structure, instruction, doc references, dead code, conventions, runtime write, usage track, ux surface.
+A check that is switched off (`duplicates = false`, a runtime probe with no test command) prints **OFF**, never "clean". `scripts/run_ratchets.py` runs every enabled ratchet in stage order: static, comment, docs, structure, instruction, doc references, dead code, conventions, runtime write, usage track, ux surface, design lint.
 
 ## How to read an entry
 
@@ -1223,6 +1224,39 @@ bad:   the map gained an entry, the page was not regenerated
 fixed: python scripts/ux_surface_map.py, and commit the map and the page together
 ```
 
+## Design system
+
+[design-lint-ratchet.md](design-lint-ratchet.md). Where a repository's `## UX surface` block says the design spec applies, this ratchet runs `fleet-config`'s `design_lint` contracts and vendored-byte compare, so a drift is blocked by the change that makes it instead of the weekly sweep. It needs a fleet machine: without the lint, the spec or the scaffold checkout it is not confirmed. **Both rules are on**; there is nothing to choose. **Except** a contract with a `[[design.accepted]]` entry, and a deliberate fork with a `[vendored_forks]` entry, each with its reason.
+
+```toml
+[design_lint_ratchet]
+enabled = true
+```
+
+#### `contract`
+
+A WARN or FAIL row of `design_lint contracts` that is new, went from WARN to FAIL, or names something the baseline does not.
+
+```css
+/* bad: not one of the five lifecycle values */
+[data-state="running"] { opacity: 1; }
+
+/* fixed */
+[data-state="loading"] { opacity: 1; }
+```
+
+#### `vendored`
+
+A vendored UI file whose content matches no version `project-scaffolding` committed, or that the app deleted. A copy that is only behind never blocks.
+
+```js
+// bad: app/webapp/static/_vendored/nav/nav-tabs.js edited in the app
+const STORAGE_KEY = 'myapp.tab';
+
+// fixed: leave the file as published and pass the value from the app's own code
+initNavTabs({ storageKey: 'myapp.tab' });
+```
+
 ## Request budget
 
 [request-budget-ratchet.md](request-budget-ratchet.md); the rules and why: [polling-budget.md](polling-budget.md). A web app built and tested on a fast machine hides its waste. This ratchet reads browser JavaScript (and inline `<script>` blocks) and server Python, and counts, per file and rule, the polls, loops, scans and pool submits that cost work nobody is looking at. **Every rule is on by default**; `rules` narrows them. **Except** one hit with `request-budget-exempt: <reason>` in a comment on its line or in the comment block right above it; a marker with no reason exempts nothing and is itself a hit. Exemptions are counted and printed on every run.
@@ -1811,6 +1845,7 @@ Which ratchets take which:
 | runtime write | `# runtime-write-exempt: <reason>` | `exclude`, `safe_calls`, `code_folders` |
 | usage track | `<rule>-exempt: <reason>` | `exclude`, `paths`, `builders` |
 | ux surface | `<rule>-exempt: <reason>` | `exclude`, `paths`, `rules` |
+| design lint | none: `[[design.accepted]]`, `[vendored_forks]` | none |
 | windows only | `windows-only-exempt: <reason>` | `exclude`, `test_paths`, `rules` |
 | probe fake | `probe-fake-exempt: <reason>` in the probe module | `probes`, `platforms`, `test_paths` |
 | port host | `port-host-exempt: <reason>` | `resolvers`, `exclude`, `include_tests`, `rules` |
@@ -1830,4 +1865,4 @@ Which ratchets take which:
 
 ## Adoption order
 
-[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, glossary in any fleet repo once the fleet glossary is vendored, and unknown state in any repo with Python code (no choices). Run `--init` on each, review the baseline, and burn it down in later changes.
+[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, design lint in any fleet web app, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, glossary in any fleet repo once the fleet glossary is vendored, and unknown state in any repo with Python code (no choices). Run `--init` on each, review the baseline, and burn it down in later changes.

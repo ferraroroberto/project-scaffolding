@@ -14,6 +14,7 @@ from scripts import (
     clean_tree_ratchet,
     comment_ratchet,
     conventions_ratchet,
+    design_lint_ratchet,
     glossary_ratchet,
     install_standard_ratchet,
     instruction_ratchet,
@@ -56,6 +57,7 @@ def expected_rules() -> list[str]:
     return [
         *conventions_ratchet.RULES,
         *usage_track_ratchet.RULES,
+        *design_lint_ratchet.RULES,
         *request_budget_ratchet.RULES,
         *windows_only_ratchet.RULES,
         *port_host_ratchet.RULES,

@@ -176,19 +176,20 @@ scripts/
   usage_track_ratchet.py      gate stage: untracked controls and sheets, and built tracking ids, may not rise
   usage_track_scan.py         usage_track_ratchet's sibling: the HTML and JS readers
   ux_surface_ratchet.py       gate stage: data-surface ids and the docs/ux-surfaces.yaml entries may not drift apart
-  ux_surface_map.py           ux_surface_ratchet's sibling: reads docs/ux-surfaces.yaml (strict YAML subset) and generates docs/ux-surface-map.md
-  request_budget_ratchet.py   gate stage: fixed-rate fetch polls, fast polls and loops, per-request scans, default-pool submits may not rise
+  ux_surface_map.py           ux_surface_ratchet's sibling: reads docs/ux-surfaces.yaml and generates docs/ux-surface-map.md
+  design_lint_ratchet.py      gate stage: design drift may not rise
+  request_budget_ratchet.py   gate stage: fixed-rate or fast polls and loops, per-request scans, default-pool submits may not rise
   request_budget_scan.py      request_budget_ratchet's sibling: the JS and Python rule readers
   windows_only_ratchet.py     gate stage: tests using a Windows-only API without the windows_only marker may not rise
   probe_fake_ratchet.py       gate stage: probe modules without per-platform fakes may not rise
   port_host_ratchet.py        gate stage: port and machine-local host literals outside the config resolver may not rise
   install_standard_ratchet.py gate stage: missing install-standard pieces may not rise
-  clean_tree_ratchet.py       gate stage: paths a disposable start smoke writes into `git status` may not rise
+  clean_tree_ratchet.py       gate stage: paths a start smoke writes into `git status` may not rise
   personal_data_ratchet.py    gate stage: personal data may not rise
   glossary_ratchet.py         gate stage: avoided words may not rise
-  unknown_state_ratchet.py    gate stage: failures returned as empty may not rise
-  dead_code_ratchet.py        gate stage: unreferenced functions, classes and methods may not rise
-  doc_refs_ratchet.py         gate stage: dangling doc references and retired names may not rise (sibling in doc_refs/)
+  unknown_state_ratchet.py    gate stage: failures as empty may not rise
+  dead_code_ratchet.py        gate stage: unreferenced functions, classes, methods may not rise
+  doc_refs_ratchet.py         gate stage: dangling doc refs and retired names may not rise (sibling in doc_refs/)
   docs_ratchet.py              gate stage: README byte budget + docs history markers may not rise
   gen_tailscale_cert.py       copy-to-adapt HTTPS cert generator via `tailscale cert`
   instruction_ratchet.py      gate stage: prompt-audit lint hits, size caps and opt-in shape findings in instruction files may not rise

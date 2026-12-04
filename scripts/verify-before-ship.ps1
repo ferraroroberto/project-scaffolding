@@ -89,6 +89,14 @@
                          baseline; opt-in via .fleet.toml
                          [ux_surface_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/ux-surface-ratchet.md)
+     12bb. design lint ratchet — scripts/design_lint_ratchet.py: where the
+                         design spec applies, runs fleet-config's design_lint
+                         contracts and vendored-byte compare and fails on a
+                         finding, or an in-app edit of a vendored file, that the
+                         committed baseline does not hold; a copy only behind
+                         the scaffold never blocks; opt-in via .fleet.toml
+                         [design_lint_ratchet]; exit 3 = "not confirmed", a
+                         failure, never a pass (docs/design-lint-ratchet.md)
      12c. request budget ratchet — scripts/request_budget_ratchet.py: fails when
                          a fixed-rate fetch poll, a poll under the 2 s floor,
                          an undeclared fast server loop, a directory walk in a
@@ -325,6 +333,7 @@ Invoke-Stage "conventions ratchet"                { & $py "scripts/conventions_r
 Invoke-Stage "runtime write ratchet"              { & $py "scripts/runtime_write_ratchet.py" }
 Invoke-Stage "usage track ratchet"                { & $py "scripts/usage_track_ratchet.py" }
 Invoke-Stage "ux surface ratchet"                 { & $py "scripts/ux_surface_ratchet.py" }
+Invoke-Stage "design lint ratchet"                { & $py "scripts/design_lint_ratchet.py" }
 Invoke-Stage "request budget ratchet"             { & $py "scripts/request_budget_ratchet.py" }
 Invoke-Stage "windows only ratchet"               { & $py "scripts/windows_only_ratchet.py" }
 Invoke-Stage "probe fake ratchet"                 { & $py "scripts/probe_fake_ratchet.py" }
