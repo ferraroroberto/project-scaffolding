@@ -1,6 +1,6 @@
 # Conventions ratchet
 
-`scripts/conventions_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It holds a small set of fleet conventions as stdlib `ast` rules (plus rules over lines of web files and text files), counts each enabled rule's hits per tracked file, and **fails when a file's count for a rule rises** above the committed baseline. Existing debt never blocks work; it cannot grow either.
+`scripts/conventions_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It holds a small set of fleet conventions as stdlib `ast` rules (plus rules over lines of web files and text files, and one that `git` answers for the whole repo), counts each enabled rule's hits per tracked file, and **fails when a file's count for a rule rises** above the committed baseline. Existing debt never blocks work; it cannot grow either.
 
 Before it, each convention was guarded by a one-off test in whichever repo last hit the bug: a no-window spawn test here, a constant-time compare test in one app, a raw-git check in another. This stage is the one vendored copy of those guards. A repo that adopts it can delete its local duplicate once the matching rule is enabled and its baseline is committed.
 
@@ -275,6 +275,30 @@ Two kinds of read are legitimate and take `# host-identity-exempt: <reason>`: a 
 **The e2e half.** The harness starts the app under test with `synthetic_host_env(os.environ, root)`, a copy of the environment pointing at the same synthetic home, and the screenshot privacy check fails a page that shows `SYNTHETIC_ACCOUNT` as well as one that shows the real home. An app that renders the account name in any form therefore fails on the developer's own machine before merge. The synthetic home applies only to fixture users and that app process, never to the whole gate: git, pip and Playwright read their own settings from the real home.
 
 **Enabling it in a repo that has hits today.** Vendor `tests/host/_synthetic_host.py`, register the fixture in `tests/conftest.py`, add `"host-identity"` to `rules` and record today's hits with `--update-baseline --allow-additions` (or `--init` when there is no baseline yet). Then move each test onto the fixture, or mark the deliberate live-host and privacy checks, so the baseline reaches zero.
+
+### `env-ignored`
+
+> **Config & secrets:** project config in `config.json` or similar; secrets always in `.env`, never committed (`.env` is the env file; `.venv` is the venv directory).
+
+This rule is about the repository, not a line of a file. It asks `git check-ignore -v -- .env` at the repo root, and reports one hit, keyed to `.gitignore`, unless the answer is a pattern in that repo's own root `.gitignore`. So it fails when:
+
+- no line matches `.env` (a `.gitignore` holding only `.env.local` or `.env.*` does not), or there is no `.gitignore`;
+- a later `!` line unignores it again;
+- only a machine-local pattern matches (`.git/info/exclude`, a global `core.excludesFile`): it protects that one machine, not the next clone;
+- a `.env` is committed: git reports a tracked path as not ignored, whatever the patterns say.
+
+The lines the scaffold's own `.gitignore` carries, which also cover the variants and keep the samples that name the keys:
+
+```gitignore
+.env
+.env.*
+!.env.example
+!.env.sample
+```
+
+Only `.env` is checked; the variants and a `.env` below the root are not. It takes no exempt marker: a repo that does not want it does not list it. A `git check-ignore` that cannot answer is **not confirmed** (exit 3).
+
+**Enabling it in a repo that has the hit today.** Add the lines to `.gitignore` in the same change that adds `"env-ignored"` to `rules`. Do not baseline it: the fix is one line. For a committed `.env`, untrack it with `git rm --cached .env` and rotate whatever it held, because history keeps it; the global instructions' rule on untracking a live config applies, since the merge deletes the file on every checkout that fast-forwards over it.
 
 ### `must-use`
 
@@ -553,6 +577,8 @@ A read-only dry run with **every rule on** over every fleet checkout (42 repos),
 | `state-set-repeat`, JS/TS | repo-i 1, repo-f 2 (3) | 2 | all | 3 of 3: a frontend re-spelling its backend's state set (a renewal's `starting`/`waiting`, a task's status list, a journal's `done`/`cancelled`). The same trees hold option records such as `{ answer: 'done', label: 'Done' }`, which the enum-shape test keeps out |
 | `state-write`, JS/TS | repo-f 12 | 1 | all | 5 of 12: the archive feature's `st.busy` written from two modules. 7 are a timer feature's own `st.busy`: two features name their state object `st`, the receiver-name limit the Python rule shares |
 
+`env-ignored` was dry-run over 47 checkouts: 13 hits, each repo's `.gitignore` read by hand, 13 of 13 real (no line ignoring `.env`; one of the 13 was this scaffold, whose clones inherit the file). No checkout had a committed `.env`. It is one `git check-ignore` call per repo.
+
 `chip-class` was dry-run over 47 checkouts with the rule forced on, whether or not the repo carries the chip: 44 hits in 9 repos, every selector line read, all of them an app's own badge or pill under the toggle's class (so each one collides on adoption). The 3 repos that carry the component had 0 hits, each of the two adopters having already named its badge `.status-chip`. It read 140 stylesheets, at most 0.5 s per repo.
 
 The state rules were dry-run separately over four repos, read-only from each one's `origin/main` with tests skipped, before any of them declared its machines in `[[state_machines]]`. The JS/TS rows are a later dry run over all 45 fleet repos' checked-out trees with the three rules forced on, tests skipped: every repo's Python counts were identical with and without JS reading.
@@ -576,6 +602,8 @@ The false-positive kinds that remain:
 `tests/ratchets/test_conventions_host_identity.py` covers `host-identity`: every call, `~` expansion and environment-read spelling failing by name in a test, the same test written against the fixture passing, writes, unseen values, other variable names, `sys.executable` and app code not reported, the reasoned marker, and a seeded throwaway repo failing the gate on a new direct read. `tests/host/test_synthetic_host.py` proves the fixture: `getpass.getuser()`, `Path.home()` and `expanduser("~")` answer with the fake values, and the child environment keeps everything else.
 
 `tests/ratchets/conventions/test_conventions_chip_class.py` covers `chip-class`: the gate passing a local `.chip` badge until the repo carries the chip and failing it after, the renamed badge passing, every selector shape the rule does and does not read, its scope and the reasoned marker.
+
+`tests/ratchets/conventions/test_conventions_env_ignored.py` covers `env-ignored`: the scaffold's own `.gitignore` ignoring `.env` and its variants while the samples stay visible, every way the gate fails (no file, no line, only the variants, a negation, a subfolder-only line, a machine-local exclude, a committed `.env`), the spellings that pass, and exit 3 when `git check-ignore` cannot answer.
 
 `tests/ratchets/test_conventions_path_sep.py` covers `path-sep`: the `.bat` wrapper-script scan that joined a regex match onto its folder failing, and the same function with the separator normalised passing; every text source and join spelling; a whole-file pointer read and a `posixpath.join` passing; names followed through unpacking, loops, comprehensions, `:=` and `/=`; the `replace`, `split` and `PureWindowsPath` fixes, literals, `Path` objects, parsed numbers and parameters passing; a clean reassignment, a nested function and test modules; and the reasoned marker.
 

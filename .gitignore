@@ -16,6 +16,12 @@ venv/
 # Streamlit
 .streamlit/secrets.toml
 
+# Secrets live in .env, never committed; the samples that name the keys stay tracked
+.env
+.env.*
+!.env.example
+!.env.sample
+
 # The app password hash (src/password.py)
 config/app_password.json
 
