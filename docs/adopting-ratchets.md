@@ -83,6 +83,25 @@ Clone this repository anywhere (it is the source; nothing is installed from it),
 
    Never path-route a ratchet stage (run it only when some files changed): each one compares the whole tree with its baseline.
 
+## Per-file mode, right after an edit
+
+`--files` answers for a few files in about a second, so an agent hears about a hit while it still has the edit in mind, not at the end of the lane:
+
+```
+.venv/Scripts/python.exe scripts/run_ratchets.py --files src/app.py src/views/home.py
+```
+
+It runs only the enabled stages that can judge one file from that file's own baseline entries: static (the ruff part), comment, structure, conventions and glossary. A file at or under its baseline entries passes. Each new hit prints as `file:line rule message` (rule `structure:fn`, `comment:docstring`, `static:unused`, `conventions:no-window`, `glossary:avoided-word` and so on), then one final line:
+
+| Line | Exit | Meaning |
+|---|---|---|
+| `PER_FILE=pass` | 0 | no new hit in the named files, or no per-file stage is enabled |
+| `PER_FILE=fail` | 1 | at least one new hit, listed above it |
+| `PER_FILE=unknown` | 2 | `.fleet.toml` is missing or unusable |
+| `PER_FILE=unknown` | 3 | a stage could not answer (a missing baseline or sibling, a file it cannot read or parse); its `unknown:` line says which |
+
+A named file outside the repo, or one no longer on disk, is not checked and is not a failure. Structure also counts the modules in each edited file's folder, so a new module in a full folder fails at once. Per-file mode only reads: it never writes or moves a baseline. Everything that needs the whole tree stays at the gate: duplicate blocks, the conventions state rules and `.env` check, and the docs, doc refs, dead code, request budget, runtime write, test value and every other stage. A pass here never replaces the gate.
+
 ## Exit codes
 
 Every ratchet and the runner share one contract; a state is never folded into a pass.
