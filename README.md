@@ -195,7 +195,7 @@ scripts/
   instruction_frontmatter.py  the instruction ratchet's sibling: the SKILL.md frontmatter reader (vendored with it)
   instruction_repeats.py      the instruction ratchet's sibling: the repeated-text finder behind the opt-in S-04 rule (vendored with it)
   ratchet_baseline.py         every ratchet's sibling: the baseline in .ratchets/<name>.json and the one-time move from the root
-  run_ratchets.py             cross-platform runner of every enabled ratchet, with the runtime write probe around a test command; `--files` runs the per-file stages after an edit
+  run_ratchets.py             runs every enabled ratchet, the runtime write probe around a test command; `--files` checks edited files
   shot_baseline.py             gate stage: recaptured screenshots may not visibly drift from the committed baseline
   static_ratchet.py            gate stage: new duplicate code, unused names or bug/security patterns may not rise
   structure_ratchet.py        gate stage: oversized files/functions, flat directories, src->app imports, extra roots, loose root files, mistyped and misplaced files and redundant exceptions may not rise
