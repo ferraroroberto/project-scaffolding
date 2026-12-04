@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "entries": [
+    {"key": "except-empty: app/tray/watchdog.py::process_identity", "count": 1},
+    {"key": "except-empty: scripts/ci/nightly_matrix.py::_count_lines", "count": 1},
+    {"key": "except-empty: scripts/classify_e2e.py::_run_git", "count": 1},
+    {"key": "except-empty: scripts/clean_tree_ratchet.py::read_state", "count": 1},
+    {"key": "except-empty: scripts/dead_code_ratchet.py::_mention_words", "count": 1},
+    {"key": "except-empty: scripts/static_ratchet.py::_source_line", "count": 1},
+    {"key": "except-empty: scripts/test_value/test_value_mutants.py::mutants_of", "count": 1},
+    {"key": "except-empty: scripts/tools/state_scoreboard_read.py::js_state_names", "count": 1},
+    {"key": "except-empty: scripts/tools/state_scoreboard_read.py::state_names", "count": 1},
+    {"key": "except-empty: scripts/unit_ledger.py::_rows", "count": 1},
+    {"key": "except-empty: src/google_oauth/status.py::_readable_scopes", "count": 1},
+    {"key": "except-empty: src/password.py::stored_hash", "count": 3},
+    {"key": "except-empty: src/schema_routes.py::_shadow_tables", "count": 1},
+    {"key": "except-empty: src/self_restart.py::RestartStore.log_tail", "count": 1},
+    {"key": "exit-empty: scripts/classify_e2e.py::_run_git", "count": 1}
+  ]
+}

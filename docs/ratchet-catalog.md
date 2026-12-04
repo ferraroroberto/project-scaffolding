@@ -20,6 +20,7 @@ The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-on
 - [Install standard: install standard](#install-standard)
 - [Personal data: personal data](#personal-data)
 - [Shared vocabulary: glossary](#shared-vocabulary)
+- [Failures reported as empty: unknown state](#failures-reported-as-empty)
 - [Test value: test value](#test-value)
 - [Exceptions and burn-down](#exceptions-and-burn-down)
 - [Adoption order](#adoption-order)
@@ -1672,6 +1673,56 @@ A word a glossary avoids that a glossary also defines as a term or a spelling: f
 
 A repo glossary entry whose term or spelling is a fleet term in any casing: fixed by using the fleet term as defined, or naming the app's own thing with a new word.
 
+## Failures reported as empty
+
+### Unknown state ratchet
+
+[unknown-state-ratchet.md](unknown-state-ratchet.md). A read that could not run must not return what a read that found nothing returns: a failed listener scan that returns `[]` tells its caller "nothing is listening", a fact nobody established. The ratchet parses the tracked Python files (tests excluded by default) and counts hits per function, keyed by rule, file and qualified name, never by line. An empty value is an empty list, dict, tuple, string or bytes literal, `0`, `0.0`, a no-argument `list()`/`dict()`/`set()`/`tuple()`/`frozenset()`, or a tuple of only those; `None` and `False` are not, since `None` is the unknown state the fix uses. **Every rule is on.** **Except** one hit with `<rule>-exempt: <reason>` on the return's lines, in the comment block right above it, on the `except` or `if` line, or in the comment block above that; a marker with no reason exempts nothing and is a `bare-exempt` hit, the rule the request budget ratchet above shares.
+
+```toml
+[unknown_state_ratchet]
+enabled = true
+include = ["**/*.py"]     # the default
+exclude = ["tests/**"]    # the default
+```
+
+#### `except-empty`
+
+A `return` of an empty value inside an `except` handler, so the caller cannot tell the failure from a real empty result.
+
+```python
+# bad
+def listeners():
+    try:
+        out = subprocess.check_output(["netstat", "-ano"], text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [line for line in out.splitlines() if "LISTENING" in line]
+
+# fixed: None means "could not tell"; [] stays the real empty result
+def listeners() -> list[str] | None:
+    try:
+        out = subprocess.check_output(["netstat", "-ano"], text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return [line for line in out.splitlines() if "LISTENING" in line]
+```
+
+#### `exit-empty`
+
+A `return` of an empty value in the branch a non-zero `returncode` takes: `if proc.returncode != 0:`, `if proc.returncode:`, `if proc.returncode > 0:`, or the `else` of `if proc.returncode == 0:`.
+
+```python
+# bad
+proc = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, timeout=30)
+if proc.returncode != 0:
+    return []
+
+# fixed
+if proc.returncode != 0:
+    raise GitUnavailable(proc.stderr.strip())
+```
+
 ## Test value
 
 ### Test value ratchet
@@ -1754,6 +1805,7 @@ Which ratchets take which:
 | clean tree | none: the baseline names a path that must stay | `smoke`, `ready_path`, `timeout_s`, `settle_s`, `data_dir_env` |
 | personal data | `<rule>-exempt: <reason>` | `exclude`, `rules` |
 | glossary | `glossary-exempt: <reason>` (avoided words only) | `exclude`, `fleet_glossary`, `glossary` |
+| unknown state | `<rule>-exempt: <reason>` | `include`, `exclude` |
 | test value | `test-value-exempt: <reason>` (new units only) | `unit_roots` |
 
 **A baseline is a ledger to burn to zero, never a permanent allowance.** It records debt, not approval:
@@ -1765,4 +1817,4 @@ Which ratchets take which:
 
 ## Adoption order
 
-[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, and glossary in any fleet repo once the fleet glossary is vendored. Run `--init` on each, review the baseline, and burn it down in later changes.
+[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, glossary in any fleet repo once the fleet glossary is vendored, and unknown state in any repo with Python code (no choices). Run `--init` on each, review the baseline, and burn it down in later changes.
