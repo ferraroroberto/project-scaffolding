@@ -27,6 +27,14 @@ _PWSH_STUB = re.compile(
     r"""|[\[(]\s*(["'])pwsh(?:\.exe)?\1\s*,""",
     re.IGNORECASE,
 )
+#: A string literal that starts with a drive letter and separator.
+DRIVE = re.compile(r"[A-Za-z]:[\\/]")
+#: Absolute system binaries the instructions themselves mandate (`C:/Windows/System32/.../powershell.exe`).
+SYSTEM_DRIVE = re.compile(
+    r"[A-Za-z]:[\\/]+(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:[\\/]|\Z)", re.IGNORECASE
+)
+#: A bare drive root (`"C:\\"`) anchors a walk of the filesystem; it names no data location.
+DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]?\Z")
 #: The one folder a password input may live in: the vendored sign-in component, wherever it was copied.
 SIGN_IN_DIR = "_vendored/sign-in"
 CHIP_CLASS_RULE = "chip-class"
@@ -733,3 +741,24 @@ def parse_exclude_by_rule(raw: object, enabled: tuple[str, ...]) -> tuple[tuple[
 def rules_skipped(path: str, by_rule: tuple[tuple[str, tuple[str, ...]], ...]) -> set[str]:
     """The rules whose `exclude_by_rule` globs match `path`."""
     return {rule for rule, globs in by_rule if matches_any(path, globs)}
+
+
+def module_prefixes(call: str) -> set[str]:
+    """`urllib.request.urlopen` -> {`urllib`, `urllib.request`}: every module an import of it can name."""
+    parts = call.split(".")[:-1]
+    return {".".join(parts[:i]) for i in range(1, len(parts) + 1)}
+
+
+def env_finding(returncode: int, output: bytes) -> str:
+    """The `env-ignored` message for one `git check-ignore -v -- .env` answer, or `""` when `.env` is ignored.
+
+    Only the repo's own `.gitignore` counts: a global or `.git/info/exclude` pattern also matches, but
+    protects this machine alone, so the source of the match is read. A matched `!` pattern means
+    unignored, and git reports a committed path as not ignored whatever the patterns say.
+    """
+    answer = output.decode("utf-8", "replace").partition("\t")[0]
+    source, _, rest = answer.partition(":")
+    pattern = rest.partition(":")[2]
+    if returncode == 0 and source == ".gitignore" and not pattern.startswith("!"):
+        return ""
+    return "`.env` is not ignored by this repo's .gitignore, or is committed: add a `.env` line, never track the file"

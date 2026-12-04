@@ -58,7 +58,9 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     through `os.environ[...]`, `os.environ.get` or `os.getenv`); checked in test modules only, because
     there the real value is the expected one on the developer's machine and wrong on every other host;
   * `state-literal`, `state-set-repeat`, `state-write` -- implicit-state-machine suspects in Python and
-    JS/TS, read by `conventions_state.py`; a module `[[state_machines]]` declares is never reported.
+    JS/TS, read by `conventions_state.py`; a module `[[state_machines]]` declares is never reported;
+  * `env-ignored` -- the repo's own `.gitignore` leaves `.env` unignored, or a `.env` is committed. It is
+    about the repo, not a line of a file, so it takes no exempt marker.
 
 Test modules (and every file under a `tests/` or `test/` folder) are skipped by every rule except
 `no-window` and `browser-per-iteration`; `host-identity` reads only them. A single call keeps its exception
@@ -155,6 +157,9 @@ _web_findings: _RuleFindings = _readers.web_findings
 _text_findings: _Findings = _readers.text_findings
 matches_any: Callable[[str, tuple[str, ...]], bool] = _readers.matches_any
 _under: Callable[[str, str], bool] = _readers._under
+_module_prefixes: Callable[[str], set[str]] = _readers.module_prefixes
+_env_finding: Callable[[int, bytes], str] = _readers.env_finding
+_DRIVE, _SYSTEM_DRIVE, _DRIVE_ROOT = _readers.DRIVE, _readers.SYSTEM_DRIVE, _readers.DRIVE_ROOT
 _state = _load_sibling("conventions_state")  # the implicit-state-machine readers
 STATE_RULES = frozenset(_state.STATE_RULES)
 StateMachine = _state.StateMachine
@@ -168,7 +173,8 @@ GIT_TIMEOUT_S = 120
 
 RULES = ("no-window", "logging-not-print", "no-drive-path", "secret-compare", "git-wrapper",
          "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout", "no-pwsh-stub",
-         "must-use", "subprocess-timeout", "browser-per-iteration", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write")
+         "must-use", "subprocess-timeout", "browser-per-iteration", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
+         "env-ignored")
 #: The rules a test module is held to; fixtures legitimately spell drive paths, raw compares and raw git.
 TEST_RULES = frozenset({"no-window", "browser-per-iteration"})
 #: The rules only a test module is held to: app code reads the real host on purpose.
@@ -193,13 +199,6 @@ SECRET_COMPARES = frozenset({"hmac.compare_digest", "secrets.compare_digest"})
 #: Modules whose imports are always followed; a `must_use` entry adds its own call's module.
 _TRACKED_MODULES = frozenset({"subprocess", "asyncio", "hmac", "secrets"})
 _DOTTED_NAME = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\Z")
-_DRIVE = re.compile(r"[A-Za-z]:[\\/]")
-#: Absolute system binaries the instructions themselves mandate (`C:/Windows/System32/.../powershell.exe`).
-_SYSTEM_DRIVE = re.compile(
-    r"[A-Za-z]:[\\/]+(?:Windows|Program Files(?: \(x86\))?|ProgramData)(?:[\\/]|\Z)", re.IGNORECASE
-)
-#: A bare drive root (`"C:\\"`) anchors a walk of the filesystem; it names no data location.
-_DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]?\Z")
 #: A module that is a command-line entry point prints its output by design.
 _CLI_MODULES = frozenset({"argparse", "click", "typer", "fire", "optparse"})
 _GIT_PROGRAMS = frozenset({"git", "git.exe"})
@@ -476,12 +475,6 @@ def _entry_policy(entry: MustUse) -> _Policy:
                    lambda name: f"`{name}(...)` outside {homes}: {entry.why}")
 
 
-def _module_prefixes(call: str) -> set[str]:
-    """`urllib.request.urlopen` -> {`urllib`, `urllib.request`}: every module an import of it can name."""
-    parts = call.split(".")[:-1]
-    return {".".join(parts[:i]) for i in range(1, len(parts) + 1)}
-
-
 class _Scanner(ast.NodeVisitor):
     def __init__(self, path: str, rules: frozenset[str], docstrings: set[int],
                  entries: tuple[MustUse, ...] = ()) -> None:
@@ -702,6 +695,12 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, l
             found[path] = hits
     for path, extra in sink.hits(reported).items():
         found[path] = sorted([*found.get(path, []), *(Hit(path, *h) for h in extra)], key=lambda h: (h.line, h.rule))
+    if "env-ignored" in cfg.rules:
+        proc = _git(root, ["check-ignore", "-v", "--", ".env"])
+        if proc.returncode not in (0, 1):
+            raise NotConfirmed(f"git check-ignore .env exited {proc.returncode}")
+        if message := _env_finding(proc.returncode, proc.stdout):
+            found[".gitignore"] = [Hit(".gitignore", 1, "env-ignored", message)]
     return found
 
 

@@ -916,6 +916,19 @@ type   = "UploadState"
 derive = "deriveUploadState"
 ```
 
+#### `env-ignored`
+
+The repository's own root `.gitignore` does not ignore `.env`, or a `.env` is committed. Secrets live in that file, and without the line one `git add -A` commits it. A machine-local exclude does not count. It is about the repository rather than a call, so it takes no exempt marker; the hit is keyed to `.gitignore`.
+
+```gitignore
+# bad: nothing matches .env
+
+# fixed
+.env
+.env.*
+!.env.example
+```
+
 ### Runtime write ratchet
 
 [runtime-write-ratchet.md](runtime-write-ratchet.md). Runtime output (logs, run records, caches, databases) belongs under `data/` or the machine's runtime root, never next to the code that writes it. The ratchet finds every write target in the repository's Python source and resolves its path statically. Write targets are `open()` with a writing mode, `<path>.write_text/write_bytes/touch/mkdir()`, `os.mkdir/makedirs`, `shutil.copy*/move` (the destination), `logging.*FileHandler`, `logging.basicConfig(filename=)` and `sqlite3.connect()`. A relative path is read from the repository root. Test modules are not scanned: they write under pytest's `tmp_path`, and the probe covers a run. **Except** one call with `# runtime-write-exempt: <reason>`, or by `exclude` and `safe_calls` (calls that return a path outside the tree).
