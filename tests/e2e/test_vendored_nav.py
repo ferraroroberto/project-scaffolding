@@ -31,6 +31,7 @@ from tests.e2e._color_assertions import set_theme as _set_theme
 from tests.e2e._color_assertions import style as _style
 from tests.e2e._geometry import EFFECTIVE_RECT_JS, assert_min_target, effective_rect
 from tests.e2e._nav_graft import mount_nav, phone_nav
+from tests.e2e.components import _modal_rail_checks
 
 # Desktop token values the assertions below key on (from demo.html's :root,
 # which transcribes ~/.claude/design.md). --font-label 0.875rem @ 16px root
@@ -924,6 +925,8 @@ def test_nav_contract(
             _nav_slide_checks.check_a_drag_on_the_inline_control_is_not_a_slide(nav=nav)
         with c.case("glass_follows_scroll_only_in_the_installed_app"), phone_nav(browser, static_server) as nav_mobile:
             _check_glass_follows_scroll_only_in_the_installed_app(nav_mobile=nav_mobile)
+        with c.case("modal_centres_beside_the_rail"):
+            _modal_rail_checks.check_modal_centres_beside_the_rail(browser, static_server)
 
 
 def test_nav_no_tab_active(
