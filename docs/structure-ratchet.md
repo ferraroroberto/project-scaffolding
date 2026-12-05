@@ -1,6 +1,6 @@
 # Structure ratchet
 
-`scripts/structure_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It enforces the [repo layout](repo-layout.md) with ten checks: **file size**, **function length**, **flat directories**, the **layer contract**, the **root layout**, **extra roots**, **root files**, **folder types**, **second-level placement** and **redundant exceptions**. All but the root layout fail when a new offender appears, or when a baselined one grows; existing offenders never block work, and they cannot grow either. A **near-limit band** holds the files and functions just under their limits to a shrink-only count, so a split that stops at 990 lines fails the same way. A **warning band** lists every file, function and directory in that band on every check, without ever failing. The root layout is never baselined.
+`scripts/structure_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It enforces the [repo layout](repo-layout.md) with ten checks: **file size**, **function length**, **flat directories**, the **layer contract**, the **root layout**, **extra roots**, **root files**, **folder types**, **second-level placement** and **redundant exceptions**. All but the root layout fail when a new offender appears, or when a baselined one grows; existing offenders never block work, and they cannot grow either. A **near-limit band** holds the files, functions and directories just under their limits to a shrink-only count, so a split that stops at 990 lines fails the same way. A **warning band** lists every member of that band on every check; the listing itself never fails. The root layout is never baselined.
 
 It reuses the shape of the [docs ratchet](docs-ratchet.md) and the [comment ratchet](comment-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is its own script, and not a check inside the [static-analysis ratchet](static-ratchet.md), because that one needs Node and ruff; this one is stdlib-only and runs anywhere Python 3.11 does.
 
@@ -13,7 +13,7 @@ It reuses the shape of the [docs ratchet](docs-ratchet.md) and the [comment ratc
 | Flat directory | A directory holding more than **40 modules** fails when new; a baselined one may not gain a module | `dir:<path>` → `modules` |
 | Layer contract | A Python file under `src/` that imports the `app` package fails | `layer:<path>:<module>` → `imports` |
 | Unmeasured | A JS function whose end the scanner cannot find is recorded, never passed | `unmeasured:<path>` → `functions` |
-| Near-limit band | The count of files at **900–1,000 lines** and of functions at **90–100 lines** may not rise | `band` → `files`, `functions` |
+| Near-limit band | The count of files at **900–1,000 lines**, of functions at **90–100 lines** and of directories holding **36–40 modules** may not rise | `band` → `files`, `functions`, `dirs` |
 | Root layout | A required root folder with no tracked file fails; so does a tracked root folder the declared `shape` and `extra_roots` do not list | none: not baselined |
 | Extra root | A tracked `extra_roots` folder the shape's preset does not list fails when not recorded | `root_extras` → the folder names (top-level list) |
 | Root files | A tracked root file neither the common set nor the shape lists fails when not recorded | `shape_contract.root_files` → the file names |
@@ -119,11 +119,11 @@ structure ratchet: 1 finding(s) above the baseline:
 
 ## Near-limit band
 
-A file at 990 lines blocks the next change just as a file at 1,001 does, so a split that stops just under a limit has only moved the problem. The band is every file and every function whose length is at or above `near_limit_ratio` of its limit and not over it: with the defaults, files of 900–1,000 lines and functions of 90–100 lines. Over-limit code is not in the band; it already has its own entry.
+A file at 990 lines blocks the next change just as a file at 1,001 does, so a split that stops just under a limit has only moved the problem. The same holds for a folder of 40 modules, which takes no new one. The band is every file, function and directory at or above `near_limit_ratio` of its limit and not over it: with the defaults, files of 900–1,000 lines, functions of 90–100 lines and directories holding 36–40 modules, counted as for the flat-directory check. What is over a limit is not in the band; it already has its own entry.
 
-- **Counted per repo, shrink-only.** The baseline records two counts, files in the band and functions in the band. A change that brings a new file or function into the band fails unless another one leaves it in the same change. A file that grows inside the band, or a split that lands a half in it, fails the same way.
+- **Counted per repo, shrink-only.** The baseline records three counts: files, functions and directories in the band. A change that brings a new member into the band fails unless another of its kind leaves it in the same change. A file that grows or a split that lands a half inside the band, and an over-limit folder emptied only down to the limit, fail the same way.
 - **Existing members are never failed retroactively.** `--init` records today's band, and so does the first `--update-baseline` after a re-vendor (see below).
-- **The split target is 75% of the limit**: about 750-line files and 75-line functions, so the result starts well clear of the band instead of being born in it. The failure lists every member of the band, the split target, and the `docs/repo-layout.md` section for the limit:
+- **The split target is 75% of the limit**: about 750-line files, 75-line functions and 30-module folders, so the result starts well clear of the band instead of being born in it. The failure lists every member of the band, the split target, and the `docs/repo-layout.md` section for the limit:
 
   ```
   structure ratchet: 1 finding(s) above the baseline:
@@ -134,13 +134,13 @@ A file at 990 lines blocks the next change just as a file at 1,001 does, so a sp
   ```
 
 - **One leaving the band** passes with the below-the-baseline hint; `--update-baseline` lowers the count. Raising it takes `--allow-additions`, like any entry.
-- **`near_limit_ratio`** (default `0.9`, a number strictly between 0 and 1) sets where the band starts for both files and functions; the band's top is always the limit itself. The lowest member is the limit times the ratio, rounded up.
+- **`near_limit_ratio`** (default `0.9`, a number strictly between 0 and 1) sets where the band starts for files, functions and directories; the band's top is always the limit itself. The lowest member is the limit times the ratio, rounded up.
 
 ### Warning band
 
-Every check (the gate's mode, not `--init` or `--update-baseline`) prints the band's members before its verdict, so code approaching a limit shows up long before it blocks a change. It is informational: it never changes the exit code, whether the run passes or fails.
+Every check (the gate's mode, not `--init` or `--update-baseline`) prints the band's members before its verdict, so code approaching a limit shows up long before it blocks a change. The listing is informational: it never changes the exit code, which the three counts above decide.
 
-- **What it lists:** files at 900–1,000 lines, functions at 90–100 lines, and directories holding 36–40 modules (with the defaults; `near_limit_ratio` sets all three, and the lowest member is the limit times the ratio, rounded up). Directories are listed but not ratcheted.
+- **What it lists:** files at 900–1,000 lines, functions at 90–100 lines, and directories holding 36–40 modules (with the defaults; `near_limit_ratio` sets all three, and the lowest member is the limit times the ratio, rounded up).
 - **One line each**, under a summary line. An empty band still prints the summary line with zero counts, so a clear band is never confused with one that was not computed:
 
   ```
@@ -155,7 +155,7 @@ Every check (the gate's mode, not `--init` or `--update-baseline`) prints the ba
 
 The band's definition and the warning lines live in the sibling `scripts/structure_band.py`, loaded by path like `structure_layout.py`; a missing sibling is exit 3, never a skip.
 
-**A baseline written before the band existed** has no `band` object. It loads unchanged: the check passes on the band and prints that the band is not recorded yet, so no adopter fails on the day it re-vendors. The next `--update-baseline` (no `--allow-additions` needed) records today's counts, and from then on they may only shrink.
+**A baseline that does not record a count** has no `band` object, or a `band` without `dirs`. It loads unchanged: each missing count takes today's value, the check prints what is not recorded yet, and no adopter fails on the day it re-vendors; a count already recorded still may not grow. The next `--update-baseline` (no `--allow-additions` needed) records today's counts, and from then on they may only shrink. Until then the missing count holds nothing, so run it in the change that re-vendors the script.
 
 ## Scope
 
@@ -179,7 +179,7 @@ Committed, sorted JSON, one entry per line, with no line numbers:
 ```json
 {
   "version": 1,
-  "band": {"files": 6, "functions": 31},
+  "band": {"files": 6, "functions": 31, "dirs": 2},
   "root_extras": ["spike"],
   "shape_contract": {
     "root_files": ["build_report.py"],
@@ -197,7 +197,7 @@ Committed, sorted JSON, one entry per line, with no line numbers:
 }
 ```
 
-Each entry records the count at the last baseline write; `root_extras` and `shape_contract` hold the layout records the same way. A check fails when the count rises above it; a count that falls passes with a hint, and the next `--update-baseline` lowers the entry, or drops it once the offender is back under the limit. Raising the limits in the table drops the entries under the new limit the same way. The `band` object holds the two near-limit counts and follows the same rules; a baseline without it is one written before the band existed, never an error.
+Each entry records the count at the last baseline write; `root_extras` and `shape_contract` hold the layout records the same way. A check fails when the count rises above it; a count that falls passes with a hint, and the next `--update-baseline` lowers the entry, or drops it once the offender is back under the limit. Raising the limits in the table drops the entries under the new limit the same way. The `band` object holds the three near-limit counts and follows the same rules; a baseline without it, or without its `dirs` count, is never an error.
 
 ## Modes
 
@@ -253,4 +253,4 @@ One pass reads every in-scope file once and parses each Python file once; the AS
 
 `tests/ratchets/test_structure_ratchet_contract.py`: the repo-shape contract. On path lists: the common and per-shape root files and globs, the redundant entries, the longest-folder type with readmes, hidden paths, untyped folders and case, and the homes of every shape that has them. On throwaway git repos: each new check fails when new and names its anchor, `--update-baseline` never adds and `--allow-additions` does, a baseline without `shape_contract` passes, records and then ratchets (a recorded placement count still may not grow meanwhile), a vendored file is never typed, and malformed config or records are exit 2. Against the docs: every shape's contract table in `docs/repo-layout.md`, the common sets and the type table match the script.
 
-`tests/ratchets/test_structure_ratchet_band.py`: the near-limit band on throwaway git repos: the ratio's default, range and rounding; a new file or function in the band fails with its split target; a split that lands just under the limit fails; one leaving lets `--update-baseline` lower the count; one entering while another leaves passes; `--allow-additions` raises it; a baseline from before the band passes, then is recorded and ratcheted; a malformed `band` is a baseline error; the scaffold records its own band; and the warning band lists files, functions and directories in the band without changing the exit code on a pass or a failure, prints a clear band with zero counts, and reports an unmeasured function's band as unknown.
+`tests/ratchets/test_structure_ratchet_band.py`: the near-limit band on throwaway git repos: the ratio's default, range and rounding; a new file, function or folder in the band fails with its split target; a split that lands just under the limit fails; one leaving lets `--update-baseline` lower the count; one entering while another leaves passes; `--allow-additions` raises it; a baseline without the band, or without the folder count, passes, then is recorded and ratcheted; a malformed `band` is a baseline error; the scaffold records its own band. `tests/ratchets/test_structure_band.py`: the warning band lists files, functions and directories in the band without changing the exit code on a pass or a failure, prints a clear band with zero counts, and reports an unmeasured function's band as unknown.

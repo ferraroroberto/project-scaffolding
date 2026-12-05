@@ -95,18 +95,6 @@ def test_a_clear_band_still_prints_its_summary(repo: Path, capsys: pytest.Captur
 
 # -------------------------------------------------------- exit code unchanged
 
-def test_a_directory_entering_the_band_warns_but_never_fails(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    fill_dir(repo, "pkg", 8)
-    check(repo, capsys, init=True)
-    write(repo, "pkg/m8.py", "x = 1\n")
-    write(repo, "pkg/m9.py", "x = 1\n")
-    code, out = check(repo, capsys)
-    assert code == sr.EXIT_PASS, "the directory band is listed, not ratcheted"
-    assert "  [warning] pkg/: 10 modules" in out
-
-
 def test_a_failing_run_keeps_its_exit_code_and_still_lists_the_band(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
