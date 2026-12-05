@@ -54,4 +54,4 @@ The [port host ratchet](port-host-ratchet.md)'s `hub-literal` rule counts a loop
 
 ## Tests
 
-`tests/test_hub_endpoint.py`: each step of the lookup order, broken values as `unknown`, the candidate order, the hub-shape check, the cache on a fake clock, detection switched off, and the stdlib fetch against a real loopback server.
+`tests/locations/test_hub_endpoint.py`: each step of the lookup order, broken values as `unknown`, the candidate order, the hub-shape check, the cache on a fake clock, detection switched off, and the stdlib fetch against a real loopback server.
