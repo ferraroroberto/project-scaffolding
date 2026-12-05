@@ -38,7 +38,7 @@ def hits(src: str, path: str = "src/app.py") -> list[str]:
     ("webapp.bat", 'set "PORT=8465"'),
     ("app/server.py", "DEFAULT_PORT = 8466"),
     ("app/manager.py", "port: int = 8445"),
-    ("src/notify.py", 'BASE = "http://127.0.0.1:8000"'),
+    ("src/notify.py", 'BASE = "http://127.0.0.1:8001"'),
     ("src/notify.py", 'url = f"https://{host}:8445/api"'),
     ("scripts/start.ps1", 'reclaim -VenvDir $v -Ports "8465,8466"'),
     ("scripts/start.ps1", "$webappPort = 8445"),
@@ -75,6 +75,31 @@ def test_networks_public_and_loopback_addresses_are_not_host_literals(line: str)
     assert hits(line + "\n") == []
 
 
+@pytest.mark.parametrize(("path", "line"), [
+    ("src/llm.py", 'BASE = "http://127.0.0.1:8000"'),
+    ("src/llm.py", "client = OpenAI(base_url='http://localhost:8020/v1')"),
+    ("static/app.js", "fetch('http://[::1]:8000/healthz')"),
+    ("scripts/ask.ps1", "Invoke-RestMethod http://127.0.0.1:8000/v1/models"),
+])
+def test_a_local_hub_address_is_a_hub_literal_and_a_port_literal(path: str, line: str) -> None:
+    assert sorted(hits(line + "\n", path)) == ["hub-literal:1", "port-literal:1"]
+
+
+@pytest.mark.parametrize("line", [
+    'URL = "http://127.0.0.1:8001"', 'URL = "http://192.168.1.20:8000"', 'URL = f"http://{host}:8000"',
+    'URL = "http://127.0.0.1:18000"', 'v = "10.127.0.0.1:8000"',
+])
+def test_other_ports_and_non_loopback_hosts_are_not_hub_literals(line: str) -> None:
+    assert "hub-literal:1" not in hits(line + "\n")
+
+
+def test_hub_ports_is_configurable() -> None:
+    cfg = ph.parse_config("[port_host_ratchet]\nenabled = true\nhub_ports = [9000]\n")
+    assert cfg is not None and cfg.hub_ports == (9000,)
+    found = ph.scan_source('A = "http://127.0.0.1:9000"\nB = "http://127.0.0.1:8000"\n', "src/a.py", cfg.hub_ports)
+    assert [(line, rule) for line, rule, _ in found.findings if rule == "hub-literal"] == [(1, "hub-literal")]
+
+
 def test_a_host_with_a_port_counts_once_per_rule() -> None:
     assert sorted(hits('URL = "http://192.168.1.20:8445"\n')) == ["host-literal:1", "port-literal:1"]
 
@@ -99,7 +124,8 @@ def test_an_exemption_with_a_reason_on_the_line_or_above_keeps_the_hit() -> None
     above = "# port-host-exempt: the documented default of the external hub\nHUB = 'http://127.0.0.1:8000'\n"
     assert hits(on_line) == [] and hits(above) == []
     scan = ph.scan_source(above, "src/app.py")
-    assert scan.exempted == [(2, "port-literal", "the documented default of the external hub")]
+    reason = "the documented default of the external hub"
+    assert scan.exempted == [(2, "port-literal", reason), (2, "hub-literal", reason)]
 
 
 def test_an_exemption_two_lines_up_or_above_code_does_not_reach() -> None:
@@ -145,7 +171,8 @@ def test_enabled_table_defaults() -> None:
 @pytest.mark.parametrize("body", [
     "enabled = 'yes'", "enabled = true\ntypo = 1", "enabled = true\nrules = ['nope']",
     "enabled = true\nresolvers = 'src/config.py'", "enabled = true\ninclude_tests = 1",
-    "enabled = true\nbaseline = ''",
+    "enabled = true\nbaseline = ''", "enabled = true\nhub_ports = []", "enabled = true\nhub_ports = [70000]",
+    "enabled = true\nhub_ports = ['8000']", "enabled = true\nhub_ports = [true]",
 ])
 def test_a_malformed_table_is_a_config_error(body: str) -> None:
     with pytest.raises(ph.ConfigError):

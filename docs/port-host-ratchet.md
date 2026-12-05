@@ -23,6 +23,10 @@ A name that only ends in the letters (`report`, `export`, `sport`) is not a port
 
 A host that is only right on one machine or network: a private-LAN IPv4 (`10.x.x.x`, `172.16-31.x.x`, `192.168.x.x`), a CGNAT/tailnet IPv4 (`100.64-127.x.x`) or a `*.ts.net` name. Loopback, `0.0.0.0` and public addresses are the same everywhere and are not hits, and neither is a CIDR network (`100.64.0.0/10`, `10.0.0.0/8`), which names a range a trust check compares against rather than a host to reach.
 
+### `hub-literal`
+
+A local LLM hub address: a loopback host (`127.0.0.1`, `localhost`, `[::1]`) followed by one of the `hub_ports` (default `8000`, the hub, and `8020`, the hub-lite). The hub address is one fact about the whole machine, not about one app, so no hub client writes it: each asks the vendored [hub endpoint resolver](hub-endpoint.md), which is the only file holding the defaults and is never scanned because it is a vendored copy. The line is also a `port-literal`, so moving a hub address into an app's own config resolver still leaves this hit until the client asks the hub resolver. A host other than loopback, an interpolated host and any other port are not hits.
+
 ### `bare-exempt`
 
 A `port-host-exempt` marker with no reason. It exempts nothing and is itself a hit.
@@ -87,9 +91,10 @@ rules         = ["port-literal", "host-literal", "bare-exempt"]  # default: all
 resolvers     = ["src/app_config.py"]              # globs; the files that own the defaults
 include_tests = false                              # default
 exclude       = ["scripts/bench/**"]               # globs; never scanned
+hub_ports     = [8000, 8020]                       # default; the ports `hub-literal` treats as a local hub
 ```
 
-Then `scripts/tools/adopt_ratchets.py <target> --ratchets port_host` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](adopting-ratchets.md)). List the resolver before the first `--init`, so its defaults never enter the baseline. The scaffold enables it for itself; it has no config resolver, so it lists none and its baseline holds its launcher and probe defaults.
+Then `scripts/tools/adopt_ratchets.py <target> --ratchets port_host` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](adopting-ratchets.md)). List the resolver before the first `--init`, so its defaults never enter the baseline. The scaffold enables it for itself; it has no config resolver of its own, so it lists only `src/hub_endpoint.py` (the source of the vendored hub resolver, which owns the hub address defaults), and its baseline holds its launcher and probe defaults.
 
 ## Tests
 

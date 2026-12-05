@@ -1,8 +1,14 @@
 [
     {
-        "number": 1021,
+        "number": 1178,
         "state": "OPEN",
         "stateReason": "",
+        "title": "ADR: one machine-local hub address, read by one vendored resolver"
+    },
+    {
+        "number": 1021,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: one shared glossary for the fleet, checked by a ratchet"
     },
     {
@@ -13,14 +19,14 @@
     },
     {
         "number": 1018,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "testing: require per-platform fake-probe tests for process and port changes"
     },
     {
         "number": 1014,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: every app installs, reinstalls and migrates through the scaffold installer"
     },
     {
@@ -63,7 +69,7 @@
         "number": 661,
         "state": "OPEN",
         "stateReason": "",
-        "title": "ADR: the self-hosted Mac nightly is the fleet's one CI"
+        "title": "ADR: the Mac Mini nightly is the fleet's one CI"
     },
     {
         "number": 640,
@@ -123,7 +129,7 @@
         "number": 567,
         "state": "CLOSED",
         "stateReason": "COMPLETED",
-        "title": "ADR: LLM access goes through the local LLM hub"
+        "title": "ADR: LLM access goes through the local-llm-hub"
     },
     {
         "number": 561,

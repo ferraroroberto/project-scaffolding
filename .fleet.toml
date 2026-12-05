@@ -780,11 +780,14 @@ probes  = [
 # host (a LAN or tailnet address, a *.ts.net name) outside the files listed in
 # `resolvers` and the samples, beyond the committed baseline: a clean pull plus
 # restart is the whole update, so machine-local values live in ignored config.
-# Opt-in per repo through this table. The scaffold has no config resolver, so it
-# lists none and baselines its launcher and probe defaults.
+# Opt-in per repo through this table. The scaffold has no config resolver and
+# baselines its launcher and probe defaults; src/hub_endpoint.py is listed
+# because it is the source of the vendored hub resolver that owns the hub
+# address defaults (a vendored copy in an adopter is never scanned).
 # Mechanism + limits: docs/port-host-ratchet.md.
 [port_host_ratchet]
 enabled = true
+resolvers = ["src/hub_endpoint.py"]
 
 # ---------------------------------------------------------------------------
 # Install standard ratchet. scripts/verify-before-ship.ps1 runs
@@ -1088,6 +1091,8 @@ no_window       = { src = "src/no_window.py" }
 ps_script       = { src = "src/ps_script.py" }
 runtime_data    = { src = "src/runtime_data.py" }
 fleet_root      = { src = "src/fleet_root.py" }
+# Where the local LLM hub is: saved setting, FLEET_<NAME>_URL, ~/.fleet/endpoints.toml, detection, default (docs/hub-endpoint.md).
+hub_endpoint    = { src = "src/hub_endpoint.py" }
 # One shared Google OAuth client, one token per app: consent, Gmail and Calendar clients, guarded delete, status
 # (docs/google-oauth.md). It finds the client through fleet_root; the Google libraries are the adopter's to install.
 google_oauth    = { src = "src/google_oauth", requires = ["fleet_root"] }

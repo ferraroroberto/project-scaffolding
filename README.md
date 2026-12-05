@@ -45,6 +45,7 @@ Clone this directory, rename it, and start building.
 - `src/no_window.py` — vendor-verbatim `CREATE_NO_WINDOW` subprocess-flag definitions, `NO_WINDOW` and `NEW_GROUP_NO_WINDOW` for a `CTRL_BREAK_EVENT` child (manifest key `no_window`); a vendor-verbatim file keeps its own local flag. See `CLAUDE.md` ("Windows console-subprocess suppression").
 - `src/runtime_data.py` — vendor-verbatim runtime-data location resolver (manifest key `runtime_data`), so always-on SQLite writes land on a fast local drive. See `CLAUDE.md` ("Runtime data lives on a fast drive").
 - `src/fleet_root.py` — vendor-verbatim fleet-root resolver (manifest key `fleet_root`): `fleet_root()` from `FLEET_ROOT`, a machine-local config, or the checkout's parent, never a drive letter. See [`docs/conventions-ratchet.md`](docs/conventions-ratchet.md) (`no-drive-path`).
+- `src/hub_endpoint.py` — vendor-verbatim local LLM hub address resolver (manifest key `hub_endpoint`): the app's setting, then `FLEET_<NAME>_URL`, then the machine-local `~/.fleet/endpoints.toml`, then optional `/healthz` detection, then the default; a broken value or no hub found is unknown. See [`docs/hub-endpoint.md`](docs/hub-endpoint.md).
 - `src/resource_probe.py` + `tests/soak/_resource_soak.py` — vendor-verbatim thread/handle/RSS sampler with a runtime breadcrumb, and the gate soak that fails a webapp leaking threads or handles (manifest keys `resource_probe`, `resource_soak`). See [`docs/long-lived-process-conventions.md`](docs/long-lived-process-conventions.md) ("Resource soak").
 - `src/build_info.py` — vendor-verbatim process build-identity capture (manifest key `build_info`). See `CLAUDE.md` ("Restart/deploy coverage — merged is not shipped").
 - `src/restart_check.py` — vendor-verbatim shell-neutral tray restart (key `restart_check`): fails unless a new process serves `HEAD`.
@@ -146,6 +147,7 @@ src/
   runtime_files.py          repo-local guarded writer for caller-named paths (refuses a code folder at run time)
   runtime_data.py           vendor-verbatim SQLite-location resolver (C:\sqlite\<app>\, off the spinning disk)
   fleet_root.py             vendor-verbatim fleet-root resolver (FLEET_ROOT -> machine config -> checkout parent)
+  hub_endpoint.py           vendor-verbatim local LLM hub address resolver (setting -> env -> ~/.fleet/endpoints.toml -> default)
   usage_log.py              vendor-verbatim local-only usage-log router
   usage_log_starlette.py    vendor-verbatim Starlette route for the usage log
   compression.py            vendor-verbatim stream-safe gzip middleware

@@ -104,11 +104,21 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/847
 
 ### LLM access goes through the local LLM hub
 
-Downstream apps reach Claude, Gemini and open-weight models through the hub's Anthropic-shape and OpenAI-shape endpoints on `127.0.0.1:8000`, and audio through its transcription and translation endpoints, using standard SDKs. No app wraps `claude -p`, `codex exec` or `gemini -p` itself or hard-codes a whisper port; when the hub lacks a feature, the answer is a plan for the hub to add it.
+Downstream apps reach Claude, Gemini and open-weight models through the hub's Anthropic-shape and OpenAI-shape endpoints, at the address the vendored hub endpoint resolver gives (see "One machine-local hub address, read by one vendored resolver" below), and audio through its transcription and translation endpoints, using standard SDKs. No app wraps `claude -p`, `codex exec` or `gemini -p` itself or hard-codes a whisper port; when the hub lacks a feature, the answer is a plan for the hub to add it.
 
 Why: the hub owns subprocess management, prompt assembly, multi-turn flattening, host routing and observability, and a whisper port is a host-local detail that may not listen on this machine.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/567
+
+### One machine-local hub address, read by one vendored resolver
+
+Every hub client finds a local LLM hub through the vendored [hub endpoint resolver](hub-endpoint.md), `src/hub_endpoint.py`, and never writes the hub's address. The lookup order: the app's own saved setting, then the environment variable `FLEET_<NAME>_URL`, then the machine-local, never-committed `~/.fleet/endpoints.toml`, then (only for a caller that asks for it, such as the lite launcher) `/healthz` detection of the well-known hub ports, then the committed default (`127.0.0.1:8000` for the hub, `:8020` for the hub-lite). A value that is set but wrong, or detection that finds no hub, is `unknown` with the reason, never a quiet default. Remote hosts and multi-host routing stay the hub's job.
+
+Why: the hub address is one fact about the whole machine, yet each app found it by its own setting, some of them tracked; running the hub-lite on 8000 on another computer meant editing a tracked file that the next pull discarded. With one resolver, changing a hub port is one edit to one ignored file plus app restarts.
+
+Enforcement: the [port host ratchet](port-host-ratchet.md)'s `hub-literal` rule counts a loopback hub address in scripts and code outside the resolver, the samples and the tests. Existing hits sit in each repo's baseline and burn down app by app, one rollout PR per adopter.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1178
 
 ### Every repo declares its map card in `.fleet.toml`
 

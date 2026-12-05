@@ -1544,6 +1544,18 @@ NAS_URL = "http://192.168.1.20:5000"
 NAS_URL = app_config.load().nas_url
 ```
 
+#### `hub-literal`
+
+A local LLM hub address: a loopback host (`127.0.0.1`, `localhost`, `[::1]`) with one of `hub_ports` (default `8000` and `8020`). The address is one fact about the machine, so every hub client asks the vendored [hub endpoint resolver](hub-endpoint.md), which reads the app's setting, then `FLEET_<NAME>_URL`, then `~/.fleet/endpoints.toml`. The same line is also a `port-literal`.
+
+```python
+# bad
+client = Anthropic(api_key="local-dummy", base_url="http://127.0.0.1:8000")
+
+# fixed
+client = Anthropic(api_key="local-dummy", base_url=hub_endpoint.resolve(cfg.hub_url).url)
+```
+
 ### Clean tree ratchet
 
 [clean-tree-ratchet.md](clean-tree-ratchet.md). The same decision's second check: starting a repo leaves `git status` unchanged. The ratchet records `git status --porcelain` with each listed file's content hash, runs the start smoke the repo declares in `smoke` once (a free loopback `{port}`, a scratch `{data_dir}`, never the live instance), records the status again and fails on a path beyond the baseline. A smoke that does not start, dies, exits non-zero or is not ready in time is exit 3, never a pass. **On once enabled; it needs a declared `smoke`.** **No per-hit marker:** a path that must stay goes in the baseline, reviewed.
