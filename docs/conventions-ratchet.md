@@ -1,6 +1,6 @@
 # Conventions ratchet
 
-`scripts/conventions_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It holds a small set of fleet conventions as stdlib `ast` rules (plus rules over lines of web files and text files, and one that `git` answers for the whole repo), counts each enabled rule's hits per tracked file, and **fails when a file's count for a rule rises** above the committed baseline. Existing debt never blocks work; it cannot grow either.
+`scripts/conventions_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It holds a small set of fleet conventions as stdlib `ast` rules (plus rules over lines of web files and text files, and two that `git` answers for the whole repo), counts each enabled rule's hits per tracked file, and **fails when a file's count for a rule rises** above the committed baseline. Existing debt never blocks work; it cannot grow either.
 
 Before it, each convention was guarded by a one-off test in whichever repo last hit the bug: a no-window spawn test here, a constant-time compare test in one app, a raw-git check in another. This stage is the one vendored copy of those guards. A repo that adopts it can delete its local duplicate once the matching rule is enabled and its baseline is committed.
 
@@ -300,6 +300,22 @@ Only `.env` is checked; the variants and a `.env` below the root are not. It tak
 
 **Enabling it in a repo that has the hit today.** Add the lines to `.gitignore` in the same change that adds `"env-ignored"` to `rules`. Do not baseline it: the fix is one line. For a committed `.env`, untrack it with `git rm --cached .env` and rotate whatever it held, because history keeps it; the global instructions' rule on untracking a live config applies, since the merge deletes the file on every checkout that fast-forwards over it.
 
+### `launcher-tmp-ignored`
+
+There is **no global-instruction line** for this rule. App Launcher saves pasted images and uploads into the session's project folder under `.launcher-tmp/`. A repo whose own `.gitignore` lacks the line lists them as untracked files, one `git add -A` away from a commit, on every computer without a global ignore for them. A computer that has one cannot see the gap.
+
+The rule asks `git check-ignore --no-index -v` about a file inside `.launcher-tmp/`, with the global excludes file switched off, and reports one hit, keyed to `.gitignore`, unless the answer is a pattern in that repo's own root `.gitignore`. So it fails when no line matches the folder (or there is no `.gitignore`), a later `!` line unignores it, only a subfolder's line matches, or only a machine-local pattern does. The folder need not exist.
+
+The line the scaffold's own `.gitignore` carries, which every repo cloned from it inherits:
+
+```gitignore
+.launcher-tmp/
+```
+
+The global excludes file is switched off, not only discounted: git reports a global match on the folder ahead of the repo's own `.launcher-tmp/*` line, which would fail a correct repo on that one computer. `.git/info/exclude` cannot be switched off, so a clone that excludes the folder there and ignores it in `.gitignore` only as `.launcher-tmp/*` reads as a hit: spell the line `.launcher-tmp/`. Files already committed under the folder are not reported. It takes no exempt marker: a repo that does not want it does not list it. A `git check-ignore` that cannot answer is **not confirmed** (exit 3).
+
+**Enabling it in a repo that has the hit today.** Add the line to `.gitignore` in the same change that adds `"launcher-tmp-ignored"` to `rules`. Do not baseline it: the fix is one line.
+
 ### `must-use`
 
 There is **no global-instruction line** for this rule. It enforces a convention the repo's own `CLAUDE.md` states by naming one home for a job: a pooled HTTP session, one SQLite connection dependency, one static-file class, one atomic-write helper. The scaffold's own `CLAUDE.md` names several (outbound-connection discipline, the `get_db` dependency, `CachingStaticFiles`).
@@ -579,6 +595,8 @@ A read-only dry run with **every rule on** over every fleet checkout (42 repos),
 
 `env-ignored` was dry-run over 47 checkouts: 13 hits, each repo's `.gitignore` read by hand, 13 of 13 real (no line ignoring `.env`; one of the 13 was this scaffold, whose clones inherit the file). No checkout had a committed `.env`. It is one `git check-ignore` call per repo.
 
+`launcher-tmp-ignored` was dry-run read-only over 48 checkouts: 6 hits, none of the six with a line for the folder (one has no `.gitignore`), and none unknown. It is one `git check-ignore` call per repo.
+
 `chip-class` was dry-run over 47 checkouts with the rule forced on, whether or not the repo carries the chip: 44 hits in 9 repos, every selector line read, all of them an app's own badge or pill under the toggle's class (so each one collides on adoption). The 3 repos that carry the component had 0 hits, each of the two adopters having already named its badge `.status-chip`. It read 140 stylesheets, at most 0.5 s per repo.
 
 The state rules were dry-run separately over four repos, read-only from each one's `origin/main` with tests skipped, before any of them declared its machines in `[[state_machines]]`. The JS/TS rows are a later dry run over all 45 fleet repos' checked-out trees with the three rules forced on, tests skipped: every repo's Python counts were identical with and without JS reading.
@@ -604,6 +622,8 @@ The false-positive kinds that remain:
 `tests/ratchets/conventions/test_conventions_chip_class.py` covers `chip-class`: the gate passing a local `.chip` badge until the repo carries the chip and failing it after, the renamed badge passing, every selector shape the rule does and does not read, its scope and the reasoned marker.
 
 `tests/ratchets/conventions/test_conventions_env_ignored.py` covers `env-ignored`: the scaffold's own `.gitignore` ignoring `.env` and its variants while the samples stay visible, every way the gate fails (no file, no line, only the variants, a negation, a subfolder-only line, a machine-local exclude, a committed `.env`), the spellings that pass, and exit 3 when `git check-ignore` cannot answer.
+
+`tests/ratchets/conventions/test_conventions_launcher_tmp_ignored.py` covers `launcher-tmp-ignored`: the scaffold's own `.gitignore` passing, every way the gate fails (no file, no line, a negation, a subfolder-only line, a global ignore, a clone-local exclude), the spellings that pass, a global ignore not hiding the repo's own line, both `.gitignore` rules reporting on the one file, and exit 3 when `git check-ignore` cannot answer.
 
 `tests/ratchets/test_conventions_path_sep.py` covers `path-sep`: the `.bat` wrapper-script scan that joined a regex match onto its folder failing, and the same function with the separator normalised passing; every text source and join spelling; a whole-file pointer read and a `posixpath.join` passing; names followed through unpacking, loops, comprehensions, `:=` and `/=`; the `replace`, `split` and `PureWindowsPath` fixes, literals, `Path` objects, parsed numbers and parameters passing; a clean reassignment, a nested function and test modules; and the reasoned marker.
 
