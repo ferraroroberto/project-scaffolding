@@ -559,7 +559,7 @@ allow   = [
 # password input outside the vendored sign-in sheet; a `must_use` call outside
 # the one file the repo names for it; an implicit-state-machine suspect outside a
 # module the top-level [[state_machines]] table declares; a `.gitignore` that leaves `.env`
-# unignored), beyond the committed baseline. Opt-in per
+# or `.launcher-tmp/` unignored), beyond the committed baseline. Opt-in per
 # repo and per rule through this table, like [dead_code_ratchet]. The scaffold has
 # no secret-compare helper or git wrapper, so it enforces the four rules that need
 # none, plus two must_use entries.
@@ -568,7 +568,7 @@ allow   = [
 enabled = true
 rules   = ["no-window", "logging-not-print", "no-drive-path", "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout",
            "subprocess-timeout", "browser-per-iteration", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
-           "env-ignored"]
+           "env-ignored", "launcher-tmp-ignored"]
 
 # Outbound HTTP goes through the pooled session, not a bare requests call.
 [[conventions_ratchet.must_use]]
