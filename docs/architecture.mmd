@@ -66,6 +66,7 @@ refuses a path under a code folder at run time
 (caller-named paths of adopt_ratchets, nightly_matrix,
 routing_audit, gen_verify_skill, ios_sim_smoke)"]
     FLEETROOT["fleet_root.py\nfleet_root(): the dir holding the fleet repos\nvendor-verbatim; FLEET_ROOT -> ~/.config/fleet/fleet.toml\n-> checkout parent, else FleetRootError\n(replaces drive-letter literals)"]
+    HUBENDPOINT["hub_endpoint.py\nresolve(saved, name=, detect=): where the local LLM hub is\nvendor-verbatim; saved -> FLEET_&lt;NAME&gt;_URL\n-> ~/.fleet/endpoints.toml -> /healthz detection -> default\n(a broken value or no hub found is unknown)"]
     USAGELOG["usage_log.py (#349)\nusage_router(db_path, dependencies=)\nvendor-verbatim local-only usage log\nPOST /api/usage/events + GET /api/usage/summary\nGET /api/usage/time (foreground minutes, #403)\nallowlisted kinds, bounded ids, 365d / row cap\n+ usage_log_worker.js: same contract on Cloudflare D1\nfor public sites (country, daily visitor hash, #540)"]
     USAGELOGSTAR["usage_log_starlette.py\nusage_route(db_path) -> Starlette Route\nvendor-verbatim; hands /api/usage/{rest:path} to a small FastAPI app\nGET summary/time owner-only: loopback or tailnet,\nread from Tailscale-Funnel-Request + X-Forwarded-For"]
     REQTIMING["request_timing.py\nRequestTimingMiddleware (pure ASGI): Server-Timing queue/worker/app,\nslow + in-flight lines, soft/hard budgets per declared class (live overrides)\nTimedExecutor named pools + default_executor(); RequestStats peaks + verdicts\nvendor-verbatim, stdlib only"]
