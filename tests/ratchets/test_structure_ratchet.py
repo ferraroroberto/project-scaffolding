@@ -475,7 +475,7 @@ def test_init_writes_a_sorted_baseline_and_never_overwrites(repo: Path) -> None:
     write(repo, "big.css", "a{}\n" * 11)
     assert run_mode(repo, init=True) == sr.EXIT_PASS
     assert (repo / sr.DEFAULT_BASELINE).read_text(encoding="utf-8") == (
-        '{\n  "version": 1,\n  "band": {"files": 0, "functions": 0},\n  "entries": [\n'
+        '{\n  "version": 1,\n  "band": {"files": 0, "functions": 0, "dirs": 0},\n  "entries": [\n'
         '    {"key": "fn:src/f.py:alpha", "lines": 7},\n'
         '    {"key": "fn:src/f.py:zeta", "lines": 6},\n'
         '    {"key": "size:big.css", "lines": 11},\n'

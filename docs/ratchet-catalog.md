@@ -180,6 +180,15 @@ The same band for functions: a function at or above `near_limit_ratio` of `max_f
 # fixed: split into helpers of about 75 lines
 ```
 
+#### `near-limit-folders`
+
+The same band for folders: a folder at or above `near_limit_ratio` of `max_dir_modules`, so 36 to 40 modules by default. **Default:** on.
+
+```
+# bad:  a folder of 35 modules gains its 36th
+# fixed: the new module goes in a domain subpackage, leaving the folder out of the band
+```
+
 The remaining rules read the repository's declared `shape` (a top-level key in `.fleet.toml`: `webapp-tray`, `streamlit`, `pipeline-cli`, `skills-governance`, `node`, `static-site` and others, listed in [repo-layout.md](repo-layout.md)). With no `shape` they are skipped, and the run says so.
 
 ```toml

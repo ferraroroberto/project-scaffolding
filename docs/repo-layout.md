@@ -18,7 +18,7 @@ These rules hold in every shape. The structure ratchet enforces all but the test
 
 ### Flat directory
 
-*Enforced.* A directory past **40 modules** (its own `.py`, `.js`, `.mjs` and `.css` files, `__init__.py` aside) takes no new module. New code goes in a domain subpackage (`src/<domain>/`, `tests/unit/<domain>/`), which is the only path once a directory is full.
+*Enforced.* A directory past **40 modules** (its own `.py`, `.js`, `.mjs` and `.css` files, `__init__.py` aside) takes no new module. New code goes in a domain subpackage (`src/<domain>/`, `tests/unit/<domain>/`), which is the only path once a directory is full. A split aims for about 30 modules: the count of directories holding 36–40 modules may not rise either ([near-limit band](structure-ratchet.md#near-limit-band)).
 
 ### Layer contract
 

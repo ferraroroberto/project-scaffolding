@@ -42,7 +42,7 @@ NAMED_IN_CODE = (
     "path", "module", "link", "port", "retired", "tree", "tree-missing",
     "dead-definition",
     "duplicate-block", "F401", "F841",
-    "near-limit-files", "near-limit-functions", "root-layout",
+    "near-limit-files", "near-limit-functions", "near-limit-folders", "root-layout",
     "probe",
 )
 

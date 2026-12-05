@@ -1,9 +1,9 @@
 """Tests for the structure ratchet's near-limit band.
 
-Files and functions at or above `near_limit_ratio` of their limit are counted per
-repo; the count is shrink-only. Throwaway git repos at small limits (file 20, function
-20, so the band is 18-20 lines and the split target 15), every mode, the upgrade of a
-baseline written before the band existed, and this repo's own adoption.
+Files, functions and folders at or above `near_limit_ratio` of their limit are counted per
+repo; each count is shrink-only. Throwaway git repos at small limits (file 20, function
+20, so the band is 18-20 lines and the split target 15; folder 10, so 9-10 modules), every
+mode, the upgrade of a baseline written before a band existed, and this repo's own adoption.
 """
 
 from __future__ import annotations
@@ -17,7 +17,8 @@ from scripts import structure_ratchet as sr
 from tests._git_repo import git, write
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CONFIG = "[structure_ratchet]\nenabled = true\nmax_file_lines = 20\nmax_function_lines = 20\n"
+CONFIG = ("[structure_ratchet]\nenabled = true\nmax_file_lines = 20\nmax_function_lines = 20\n"
+          "max_dir_modules = 10\n")
 
 
 def lines(n: int) -> str:
@@ -26,6 +27,11 @@ def lines(n: int) -> str:
 
 def py_function(name: str, n: int) -> str:
     return f"def {name}():\n" + "    x = 1\n" * (n - 1)
+
+
+def fill_dir(root: Path, folder: str, n: int) -> None:
+    for i in range(n):
+        write(root, f"{folder}/m{i}.py", "x = 1\n")
 
 
 @pytest.fixture
@@ -68,7 +74,7 @@ def test_init_records_the_band_and_over_limit_code_is_not_in_it(repo: Path) -> N
     write(repo, "src/big.py", lines(25))
     write(repo, "src/f.py", py_function("work", 19))
     assert run_mode(repo, init=True) == sr.EXIT_PASS
-    assert band(repo) == {"files": 2, "functions": 1}, "near.py and f.py; big.py is a size entry instead"
+    assert band(repo) == {"files": 2, "functions": 1, "dirs": 0}, "near.py and f.py; big.py is a size entry instead"
     assert run_mode(repo) == sr.EXIT_PASS
 
 
@@ -114,7 +120,7 @@ def test_leaving_the_band_passes_and_update_shrinks_the_count(
     assert run_mode(repo) == sr.EXIT_PASS
     assert "below the baseline" in capsys.readouterr().out
     assert run_mode(repo, update=True) == sr.EXIT_PASS
-    assert band(repo) == {"files": 0, "functions": 0}
+    assert band(repo) == {"files": 0, "functions": 0, "dirs": 0}
 
 
 def test_one_entering_while_another_leaves_keeps_the_count(repo: Path) -> None:
@@ -132,8 +138,51 @@ def test_update_never_raises_the_band_without_allow_additions(repo: Path) -> Non
     assert run_mode(repo, update=True) == sr.EXIT_RISE
     assert (repo / sr.DEFAULT_BASELINE).read_text(encoding="utf-8") == before
     assert run_mode(repo, update=True, allow=True) == sr.EXIT_PASS
-    assert band(repo) == {"files": 1, "functions": 0}
+    assert band(repo) == {"files": 1, "functions": 0, "dirs": 0}
     assert run_mode(repo) == sr.EXIT_PASS
+
+
+# ---------------------------------------------------------- the folder band
+
+def test_a_folder_entering_the_band_fails_and_only_the_flag_raises_it(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fill_dir(repo, "pkg", 8)
+    assert run_mode(repo, init=True) == sr.EXIT_PASS
+    write(repo, "pkg/m8.py", "x = 1\n")
+    capsys.readouterr()
+    assert run_mode(repo) == sr.EXIT_RISE
+    out = capsys.readouterr().out
+    assert "[near-limit folder] 1 folder(s) at 9-10 modules" in out
+    assert "baseline 0" in out
+    assert "- pkg/: 9 modules" in out
+    assert "domain subpackage until it holds about 8 modules" in out
+    assert "docs/repo-layout.md#flat-directory" in out
+    assert run_mode(repo, update=True) == sr.EXIT_RISE
+    assert run_mode(repo, update=True, allow=True) == sr.EXIT_PASS
+    assert band(repo) == {"files": 0, "functions": 0, "dirs": 1}
+    assert run_mode(repo) == sr.EXIT_PASS
+
+
+def test_a_folder_leaving_the_band_passes_and_update_shrinks_the_count(repo: Path) -> None:
+    fill_dir(repo, "pkg", 10)
+    assert run_mode(repo, init=True) == sr.EXIT_PASS
+    assert band(repo) == {"files": 0, "functions": 0, "dirs": 1}, "recording an existing repo passes"
+    assert run_mode(repo) == sr.EXIT_PASS
+    (repo / "pkg" / "m0.py").unlink()
+    (repo / "pkg" / "m1.py").unlink()
+    assert run_mode(repo) == sr.EXIT_PASS
+    assert run_mode(repo, update=True) == sr.EXIT_PASS
+    assert band(repo) == {"files": 0, "functions": 0, "dirs": 0}
+
+
+def test_an_over_limit_folder_shrunk_only_to_the_limit_still_fails(repo: Path) -> None:
+    fill_dir(repo, "pkg", 12)
+    run_mode(repo, init=True)
+    assert band(repo) == {"files": 0, "functions": 0, "dirs": 0}, "over the limit is a dir entry, not the band"
+    (repo / "pkg" / "m0.py").unlink()
+    (repo / "pkg" / "m1.py").unlink()
+    assert run_mode(repo) == sr.EXIT_RISE
 
 
 # ------------------------------------------------- upgrading an old baseline
@@ -154,17 +203,44 @@ def test_a_baseline_from_before_the_band_passes_then_update_records_it(
     assert run_mode(repo) == sr.EXIT_PASS, "re-vendoring never fails an adopter on the band"
     assert "not recorded" in capsys.readouterr().out
     assert run_mode(repo, update=True) == sr.EXIT_PASS, "recording the band is not an addition"
-    assert band(repo) == {"files": 1, "functions": 0}
+    assert band(repo) == {"files": 1, "functions": 0, "dirs": 0}
     write(repo, "src/next.py", lines(18))
     assert run_mode(repo) == sr.EXIT_RISE, "once recorded, the band is ratcheted"
 
 
 @pytest.mark.parametrize("value", ['{"files": 1}', '{"files": -1, "functions": 0}', '{"files": true, "functions": 0}',
-                                   "[1, 2]", '{"files": 1, "functions": 0, "dirs": 0}'])
+                                   "[1, 2]", '{"files": 1, "functions": 0, "folders": 0}',
+                                   '{"files": 1, "dirs": 0}'])
 def test_a_malformed_band_is_a_baseline_error(repo: Path, value: str) -> None:
     (repo / sr.DEFAULT_BASELINE).parent.mkdir(exist_ok=True)
     (repo / sr.DEFAULT_BASELINE).write_text(f'{{"version": 1, "band": {value}, "entries": []}}', encoding="utf-8")
     assert run_mode(repo) == sr.EXIT_CONFIG
+
+
+NO_FOLDER_BAND = '{\n  "version": 1,\n  "band": {"files": 1, "functions": 0},\n  "entries": []\n}\n'
+
+
+def test_a_baseline_from_before_the_folder_band_passes_then_update_records_it(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fill_dir(repo, "pkg", 9)
+    (repo / sr.DEFAULT_BASELINE).parent.mkdir(exist_ok=True)
+    (repo / sr.DEFAULT_BASELINE).write_text(NO_FOLDER_BAND, encoding="utf-8")
+    capsys.readouterr()
+    assert run_mode(repo) == sr.EXIT_PASS, "re-vendoring never fails an adopter on the folder band"
+    assert "near-limit folder count is not recorded" in capsys.readouterr().out
+    assert run_mode(repo, update=True) == sr.EXIT_PASS, "recording the folder count is not an addition"
+    assert band(repo) == {"files": 0, "functions": 0, "dirs": 1}, "the recorded file count only shrinks"
+    fill_dir(repo, "more", 9)
+    assert run_mode(repo) == sr.EXIT_RISE, "once recorded, the folder band is ratcheted"
+
+
+def test_a_recorded_band_still_fails_while_the_folder_count_is_unrecorded(repo: Path) -> None:
+    (repo / sr.DEFAULT_BASELINE).parent.mkdir(exist_ok=True)
+    (repo / sr.DEFAULT_BASELINE).write_text(NO_FOLDER_BAND, encoding="utf-8")
+    write(repo, "src/a.py", lines(19))
+    write(repo, "src/b.py", lines(19))
+    assert run_mode(repo) == sr.EXIT_RISE
 
 
 # ------------------------------------------------------------ self-adoption
