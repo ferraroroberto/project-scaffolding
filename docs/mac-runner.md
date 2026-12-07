@@ -225,7 +225,7 @@ Windows WebKit passes tests that the Mac's WebKit fails, so a branch that touche
 .venv/Scripts/python.exe scripts/ci/mac_premerge.py --repo <adopter> --branch pull/<N>/head        # no --test: the whole e2e suite
 ```
 
-The Mac's SSH destination (`user@host`) comes from `--host` or the `MAC_PREMERGE_HOST` environment variable, never from a tracked file. The PC half reads the branch's `[ci.nightly]` table from one anonymous shallow fetch and sends `scripts/ci/mac_premerge_remote.sh` to the Mac, which:
+The Mac's SSH destination (`user@host`) comes from `--host` or the `MAC_PREMERGE_HOST` environment variable, never from a tracked file. The PC half reads the branch's `[ci.nightly]` table from one anonymous shallow fetch and sends `scripts/ci/mac_premerge_remote.sh` to the Mac. A non-interactive SSH session has only the system directories on its `PATH`, so the script first appends the Homebrew prefixes (a Homebrew Node would otherwise be missing, and an adopter that bundles its ES modules at start serves them separately). It then:
 
 1. refuses at once when the runner is running a job, or when the Mac lock is held (it never waits);
 2. takes the lock, clones the scaffold's scripts and the branch commit anonymously into a disposable folder;
