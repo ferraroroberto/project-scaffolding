@@ -22,11 +22,11 @@ from typing import Any
 
 import pytest
 
-from scripts import unit_ledger as ul
+from scripts.ledger import unit_ledger as ul
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "ledger"
 ALL_ENVS = (ul.UNIT_REPORT_ENV, ul.SPAWN_REPORT_ENV, ul.CURRENT_UNIT_ENV, ul.TREE_ENV, ul.ONLY_ENV,
             ul.COVERAGE_REPORT_ENV, ul.COVERAGE_ROOT_ENV)
 

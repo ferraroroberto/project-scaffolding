@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import instruction_ratchet as ir
+from scripts.ratchets import instruction_ratchet as ir
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests.ratchets.test_instruction_ratchet import baseline_text, run_mode
@@ -265,7 +265,7 @@ def test_a_baseline_naming_an_unknown_rule_is_still_rejected(tmp_path: Path) -> 
 def test_a_missing_frontmatter_sibling_is_not_confirmed_never_a_pass(tmp_path: Path) -> None:
     lone = tmp_path / "scripts"
     lone.mkdir()
-    (lone / "instruction_ratchet.py").write_bytes((REPO_ROOT / "scripts" / "instruction_ratchet.py").read_bytes())
+    (lone / "instruction_ratchet.py").write_bytes((REPO_ROOT / "scripts" / "ratchets" / "instruction_ratchet.py").read_bytes())
     proc = subprocess.run(
         [sys.executable, "-P", str(lone / "instruction_ratchet.py"), "--root", str(tmp_path)],
         capture_output=True, text=True, encoding="utf-8", check=False, creationflags=NO_WINDOW, timeout=60,
@@ -277,8 +277,8 @@ def test_a_missing_frontmatter_sibling_is_not_confirmed_never_a_pass(tmp_path: P
 def test_the_frontmatter_sibling_is_catalogued_and_the_script_stays_within_the_structure_cap() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["instruction_frontmatter"] == {"src": "scripts/instruction_frontmatter.py"}
-    lines = (REPO_ROOT / "scripts" / "instruction_ratchet.py").read_text(encoding="utf-8").count("\n")
+    assert load_catalog(REPO_ROOT)["instruction_frontmatter"] == {"src": "scripts/ratchets/instruction_frontmatter.py"}
+    lines = (REPO_ROOT / "scripts" / "ratchets" / "instruction_ratchet.py").read_text(encoding="utf-8").count("\n")
     assert lines <= 1000
 
 

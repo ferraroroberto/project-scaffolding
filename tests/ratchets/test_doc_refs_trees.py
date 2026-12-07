@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import doc_refs_ratchet as dr
+from scripts.ratchets import doc_refs_ratchet as dr
 from tests._git_repo import git, write
 
 FILES = [

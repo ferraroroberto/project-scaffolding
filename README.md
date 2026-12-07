@@ -54,8 +54,8 @@ Clone this directory, rename it, and start building.
 - `brand/` + `scripts/tools/brand_gen.py` — the fleet icon/brand generator (favicon, PWA icons, tray `.ico`, Stream Deck button). See [`docs/brand-icons.md`](docs/brand-icons.md).
 - `CLAUDE.md` so AI coding agents can extend the project safely; `AGENTS.md` is a one-line pointer to it for non-Claude tools.
 - `.fleet.toml` — this repo's card on the fleet architecture map. **After cloning, replace its values** with your repo's own. Schema: `fleet-config/architecture/README.md`.
-- `scripts/*_ratchet.py` (stages: [Verification gate](#verification-gate)) — opt-in, vendor-verbatim baseline-and-ratchet gate stages; each fails only on a new hit past its committed baseline, and each is documented on its own page in `docs/`. Adopting them in any repo, fleet or not, with `scripts/tools/adopt_ratchets.py` and the cross-platform `scripts/run_ratchets.py`: [`docs/adopting-ratchets.md`](docs/adopting-ratchets.md). Every rule of every ratchet, by category, with code: [`docs/ratchet-catalog.md`](docs/ratchet-catalog.md).
-- `scripts/test_value_ratchet.py`, `scripts/unit_ledger.py`, `scripts/spawn_probe/`, `scripts/unit_ledger_pytest.py`, `scripts/weekly_burst.py` — opt-in, vendor-verbatim test value family: a per-unit run ledger, a ratchet that runs after the tests (new tests show their value, spawns and flakes only shrink) and the weekly burst for burn/load proofs, the fresh-clone re-run and the coverage map. See [`docs/test-value-ratchet.md`](docs/test-value-ratchet.md).
+- `scripts/ratchets/*_ratchet.py` (stages: [Verification gate](#verification-gate)) — opt-in, vendor-verbatim baseline-and-ratchet gate stages (flat in an adopter's `scripts/`); each fails only on a new hit past its committed baseline, and each is documented on its own page in `docs/`. Adopting them in any repo, fleet or not, with `scripts/tools/adopt_ratchets.py` and the cross-platform `scripts/ratchets/run_ratchets.py`: [`docs/adopting-ratchets.md`](docs/adopting-ratchets.md). Every rule of every ratchet, by category, with code: [`docs/ratchet-catalog.md`](docs/ratchet-catalog.md).
+- `scripts/ratchets/test_value_ratchet.py` and, in `scripts/ledger/`, `unit_ledger.py`, `spawn_probe/`, `unit_ledger_pytest.py`, `weekly_burst.py` — opt-in, vendor-verbatim test value family: a per-unit run ledger, a ratchet that runs after the tests (new tests show their value, spawns and flakes only shrink) and the weekly burst for burn/load proofs, the fresh-clone re-run and the coverage map. See [`docs/test-value-ratchet.md`](docs/test-value-ratchet.md).
 - `scripts/box_lock_gate.ps1` — vendor-verbatim wrapper that runs the gate under `fleet-config`'s shared box load lock, so a CPU-burn proof waits instead of starving the browser stage. See [Verification gate](#verification-gate).
 - `scripts/tools/gen_verify_skill.py` + `scripts/tools/verify_skill_templates.py` — generator for a web app's own `verify-<app>` skill. See [`docs/verify-skill.md`](docs/verify-skill.md).
 - `.fleet.toml`'s `[components]` table + `scripts/vendored_catalog.py` — the canonical catalog of every vendor-verbatim component this scaffold publishes. See [`docs/components.md`](docs/components.md).
@@ -166,42 +166,44 @@ src/
 brand/                      curated, vendor-verbatim Lucide SVG masters + catalog.json (fleet icon identity)
 scripts/
   ci/                         scaffold-only nightly-Mac tooling, never vendored: nightly_matrix.py, nightly_mac_fallback.py, ios_sim_smoke.py, audio_latency_probe.py, mac_runner_setup.sh (docs/mac-runner.md)
-  tools/                      scaffold-only generators and audits, never vendored: adopt_ratchets.py (copies chosen ratchets + siblings into any repo, declares them in .fleet.toml, writes first baselines); brand_gen.py (render_set(): favicon/apple-touch/maskable/tray/Stream-Deck icons from a brand master); gen_verify_skill.py + verify_skill_templates.py (a web app's own verify-<app> skill); routing_audit.py (nightly audit of what e2e routing skipped); vendored_py39_check.py (reads the vendored Python modules as 3.9 source, a gate stage); state_scoreboard.py + state_scoreboard_read.py + state_scoreboard_bugs.py (implicit-state-machine scoreboard from committed state, docs/implicit-state-machines.md)
+  tools/                      scaffold-only generators and audits, never vendored: adopt_ratchets.py (copies chosen ratchets + siblings into any repo, declares them in .fleet.toml, writes first baselines); brand_gen.py (render_set(): favicon/apple-touch/maskable/tray/Stream-Deck icons from a brand master); gen_verify_skill.py + verify_skill_templates.py (a web app's own verify-<app> skill); routing_audit.py (nightly audit of what e2e routing skipped); vendored_py39_check.py (the vendored modules read as 3.9 source, a gate stage); state_scoreboard.py + _read + _bugs (implicit-state-machine scoreboard, docs/implicit-state-machines.md)
+  ledger/                     the unit ledger and its readers
+  ratchets/                   the gate ratchets and siblings (flat in an adopter's scripts/)
+    comment_ratchet.py          gate stage: #NNN comment references (and opt-in docstring refs, history phrases) may not rise
+    conventions_ratchet.py      gate stage: fleet-convention rule hits may not rise
+    runtime_write_ratchet.py    gate stage: write targets under code folders may not rise; probes the test run for runtime files there
+    runtime_write_resolve.py    runtime_write_ratchet's sibling: resolves where each write target points
+    usage_track_ratchet.py      gate stage: untracked controls and sheets, and built tracking ids, may not rise
+    usage_track_scan.py         usage_track_ratchet's sibling: the HTML and JS readers
+    ux_surface_ratchet.py       gate stage: data-surface ids and the docs/ux-surfaces.yaml entries may not drift apart
+    ux_surface_map.py           ux_surface_ratchet's sibling: reads docs/ux-surfaces.yaml and generates docs/ux-surface-map.md
+    design_lint_ratchet.py      gate stage: design drift may not rise
+    request_budget_ratchet.py   gate stage: fixed-rate or fast polls and loops, per-request scans, default-pool submits may not rise
+    request_budget_scan.py      request_budget_ratchet's sibling: the JS and Python rule readers
+    windows_only_ratchet.py     gate stage: tests using a Windows-only API without the windows_only marker may not rise
+    probe_fake_ratchet.py       gate stage: probe modules without per-platform fakes may not rise
+    port_host_ratchet.py        gate stage: port and machine-local host literals outside the config resolver may not rise
+    install_standard_ratchet.py gate stage: missing install-standard pieces may not rise
+    clean_tree_ratchet.py       gate stage: paths a start smoke writes into `git status` may not rise
+    personal_data_ratchet.py    gate stage: personal data may not rise
+    glossary_ratchet.py         gate stage: avoided words may not rise
+    unknown_state_ratchet.py    gate stage: failures as empty may not rise
+    dead_code_ratchet.py        gate stage: unreferenced functions, classes, methods may not rise
+    doc_refs_ratchet.py         gate stage: dangling doc refs and retired names may not rise (sibling in doc_refs/)
+    docs_ratchet.py              gate stage: README byte budget + docs history markers may not rise
+    instruction_ratchet.py      gate stage: prompt-audit lint hits, size caps and opt-in shape findings in instruction files may not rise
+    instruction_frontmatter.py  the instruction ratchet's sibling: the SKILL.md frontmatter reader (vendored with it)
+    instruction_repeats.py      the instruction ratchet's sibling: the repeated-text finder behind the opt-in S-04 rule (vendored with it)
+    ratchet_baseline.py         every ratchet's sibling: the baseline in .ratchets/<name>.json
+    run_ratchets.py             runs every enabled ratchet, the runtime write probe around a test command; `--files` checks edited files
+    static_ratchet.py            gate stage: new duplicate code, unused names or bug/security patterns may not rise
+    structure_ratchet.py        gate stage: oversized files/functions, flat folders, src->app imports and misplaced files may not rise
+    structure_layout.py         the structure ratchet's sibling: the repo-shape contract
+    structure_band.py           the structure ratchet's sibling: the near-limit band's warnings
   box_lock_gate.ps1           vendor-verbatim wrapper: dot-sourced by verify-before-ship.ps1 to hold fleet-config's shared box load lock for the run
   classify_e2e.py             routes the e2e browser phase to skip/static/full from `.fleet.toml`'s [e2e] table
-  comment_ratchet.py          gate stage: #NNN comment references (and opt-in docstring refs, history phrases) may not rise
-  conventions_ratchet.py      gate stage: fleet-convention rule hits may not rise
-  runtime_write_ratchet.py    gate stage: write targets under code folders may not rise; probes the test run for runtime files there
-  runtime_write_resolve.py    runtime_write_ratchet's sibling: resolves where each write target points
-  usage_track_ratchet.py      gate stage: untracked controls and sheets, and built tracking ids, may not rise
-  usage_track_scan.py         usage_track_ratchet's sibling: the HTML and JS readers
-  ux_surface_ratchet.py       gate stage: data-surface ids and the docs/ux-surfaces.yaml entries may not drift apart
-  ux_surface_map.py           ux_surface_ratchet's sibling: reads docs/ux-surfaces.yaml and generates docs/ux-surface-map.md
-  design_lint_ratchet.py      gate stage: design drift may not rise
-  request_budget_ratchet.py   gate stage: fixed-rate or fast polls and loops, per-request scans, default-pool submits may not rise
-  request_budget_scan.py      request_budget_ratchet's sibling: the JS and Python rule readers
-  windows_only_ratchet.py     gate stage: tests using a Windows-only API without the windows_only marker may not rise
-  probe_fake_ratchet.py       gate stage: probe modules without per-platform fakes may not rise
-  port_host_ratchet.py        gate stage: port and machine-local host literals outside the config resolver may not rise
-  install_standard_ratchet.py gate stage: missing install-standard pieces may not rise
-  clean_tree_ratchet.py       gate stage: paths a start smoke writes into `git status` may not rise
-  personal_data_ratchet.py    gate stage: personal data may not rise
-  glossary_ratchet.py         gate stage: avoided words may not rise
-  unknown_state_ratchet.py    gate stage: failures as empty may not rise
-  dead_code_ratchet.py        gate stage: unreferenced functions, classes, methods may not rise
-  doc_refs_ratchet.py         gate stage: dangling doc refs and retired names may not rise (sibling in doc_refs/)
-  docs_ratchet.py              gate stage: README byte budget + docs history markers may not rise
   gen_tailscale_cert.py       copy-to-adapt HTTPS cert generator via `tailscale cert`
-  instruction_ratchet.py      gate stage: prompt-audit lint hits, size caps and opt-in shape findings in instruction files may not rise
-  instruction_frontmatter.py  the instruction ratchet's sibling: the SKILL.md frontmatter reader (vendored with it)
-  instruction_repeats.py      the instruction ratchet's sibling: the repeated-text finder behind the opt-in S-04 rule (vendored with it)
-  ratchet_baseline.py         every ratchet's sibling: the baseline in .ratchets/<name>.json and the one-time move from the root
-  run_ratchets.py             runs every enabled ratchet, the runtime write probe around a test command; `--files` checks edited files
   shot_baseline.py             gate stage: recaptured screenshots may not visibly drift from the committed baseline
-  static_ratchet.py            gate stage: new duplicate code, unused names or bug/security patterns may not rise
-  structure_ratchet.py        gate stage: oversized files/functions, flat directories, src->app imports, extra roots, loose root files, mistyped and misplaced files and redundant exceptions may not rise
-  structure_layout.py         the structure ratchet's sibling: the repo-shape contract (shape presets, root files, folder types, homes, exceptions; vendored with it)
-  structure_band.py           the structure ratchet's sibling: the near-limit band and its never-failing warning lines (vendored with it)
   usage_summary.py           per-view / per-control / device summary of an app's usage.sqlite3, --time = foreground minutes (exit 2 = no data yet)
   vendored_catalog.py         reads .fleet.toml's [components] table, the vendor-verbatim component catalog
   verify-before-ship.ps1       the one pass/fail pre-ship gate, sequencing every stage above

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from scripts import conventions_ratchet as cr
+from scripts.ratchets import conventions_ratchet as cr
 
 RULE = "browser-per-iteration"
 CFG = cr.Config(cr.DEFAULT_BASELINE, (RULE,))

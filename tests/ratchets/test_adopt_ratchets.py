@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import run_ratchets as rr
+from scripts.ratchets import run_ratchets as rr
 from scripts.tools import adopt_ratchets as ar
 from src.no_window import NO_WINDOW
 
@@ -34,17 +34,17 @@ def git_repo(path: Path) -> Path:
 
 def test_every_ratchet_lists_exactly_the_siblings_its_script_loads() -> None:
     for r in ar.RATCHETS:
-        text = (REPO_ROOT / "scripts" / f"{r.table}.py").read_text(encoding="utf-8")
+        text = (REPO_ROOT / "scripts" / "ratchets" / f"{r.table}.py").read_text(encoding="utf-8")
         loaded = set(re.findall(r'_load_sibling\("([\w/]+)"\)', text))
         assert loaded == set(r.siblings), r.name
 
 
 def test_every_ratchet_script_is_in_the_scaffold_catalog() -> None:
     components = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
-    sources = {v["src"] for v in components.values()}
+    sources = {v.get("dest", v["src"]) for v in components.values()}  # where an adopter keeps it
     for r in ar.RATCHETS:
         assert {f"scripts/{f}" for f in r.files} <= sources, r.name
-    on_disk = {p.stem.removesuffix("_ratchet") for p in (REPO_ROOT / "scripts").glob("*_ratchet.py")}
+    on_disk = {p.stem.removesuffix("_ratchet") for p in (REPO_ROOT / "scripts" / "ratchets").glob("*_ratchet.py")}
     assert on_disk == set(ar.BY_NAME) | set(ar.POST_RUN)
     assert not set(ar.BY_NAME) & set(ar.POST_RUN), "a post-run ratchet is never a pre-test stage"
 
@@ -92,7 +92,7 @@ def test_adopt_copies_declares_inits_and_is_idempotent(tmp_path: Path, capsys: p
     assert ar.main([str(target), "--ratchets", "comment,structure,runtime_write"]) == ar.EXIT_OK
     for name in ("comment_ratchet", "structure_ratchet", "structure_layout", "structure_band",
                  "runtime_write_ratchet", "runtime_write_resolve", "run_ratchets"):
-        assert (target / "scripts" / f"{name}.py").read_bytes() == (REPO_ROOT / "scripts" / f"{name}.py").read_bytes()
+        assert (target / "scripts" / f"{name}.py").read_bytes() == (REPO_ROOT / "scripts" / "ratchets" / f"{name}.py").read_bytes()
     data = tomllib.loads((target / ".fleet.toml").read_text(encoding="utf-8"))
     assert data["structure_ratchet"] == {"enabled": True}
     assert data["vendored"]["structure_band"]["dest"] == "scripts/structure_band.py"
@@ -108,7 +108,7 @@ def test_a_sibling_in_its_own_folder_is_copied_and_declared_by_its_stem(tmp_path
     target = git_repo(tmp_path / "t")
     assert ar.main([str(target), "--ratchets", "doc_refs"]) == ar.EXIT_OK  # `--init` loads the sibling
     rel = "scripts/doc_refs/doc_refs_trees.py"
-    assert (target / rel).read_bytes() == (REPO_ROOT / rel).read_bytes()
+    assert (target / rel).read_bytes() == (REPO_ROOT / "scripts" / "ratchets" / "doc_refs" / "doc_refs_trees.py").read_bytes()
     vendored = tomllib.loads((target / ".fleet.toml").read_text(encoding="utf-8"))["vendored"]
     assert vendored["doc_refs_trees"]["dest"] == rel
 

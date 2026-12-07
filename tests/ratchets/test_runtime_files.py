@@ -56,6 +56,6 @@ def test_a_gitignored_folder_of_the_checkout_is_allowed() -> None:
 
 
 def test_the_code_folders_match_the_ratchet_default() -> None:
-    from scripts import runtime_write_ratchet
+    from scripts.ratchets import runtime_write_ratchet
 
     assert CODE_FOLDERS == tuple(runtime_write_ratchet.DEFAULT_CODE_FOLDERS)

@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import docs_ratchet as dr
+from scripts.ratchets import docs_ratchet as dr
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
     assert_unreadable_file_not_confirmed,
@@ -606,13 +606,13 @@ def test_gate_runs_the_stage_after_the_comment_ratchet_and_before_mypy() -> None
     text = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     comment, stage, mypy = (text.index(s) for s in ('Invoke-Stage "comment ratchet"', 'Invoke-Stage "docs ratchet"', 'Invoke-Stage "mypy'))
     assert comment < stage < mypy
-    assert "scripts/docs_ratchet.py" in text
+    assert "scripts/ratchets/docs_ratchet.py" in text
 
 
 def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["docs_ratchet"] == {"src": "scripts/docs_ratchet.py"}
+    assert load_catalog(REPO_ROOT)["docs_ratchet"] == {"src": "scripts/ratchets/docs_ratchet.py"}
 
 
 def test_an_untracked_file_with_a_violation_fails(repo: Path) -> None:

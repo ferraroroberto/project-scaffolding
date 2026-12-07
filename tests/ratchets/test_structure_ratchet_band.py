@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import structure_ratchet as sr
+from scripts.ratchets import structure_ratchet as sr
 from tests._git_repo import git, write
 
 REPO_ROOT = Path(__file__).resolve().parents[2]

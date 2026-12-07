@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import runtime_write_ratchet as rw
+from scripts.ratchets import runtime_write_ratchet as rw
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
@@ -327,15 +327,15 @@ def test_both_files_are_catalogued_so_they_are_mypy_gated_and_drift_checked() ->
     from scripts.vendored_catalog import load_catalog
 
     catalog = load_catalog(REPO_ROOT)
-    assert catalog["runtime_write_ratchet"] == {"src": "scripts/runtime_write_ratchet.py"}
-    assert catalog["runtime_write_resolve"] == {"src": "scripts/runtime_write_resolve.py"}
+    assert catalog["runtime_write_ratchet"] == {"src": "scripts/ratchets/runtime_write_ratchet.py"}
+    assert catalog["runtime_write_resolve"] == {"src": "scripts/ratchets/runtime_write_resolve.py"}
 
 
 def test_the_script_runs_standalone_beside_its_sibling_and_exits_three_without_it(tmp_path: Path) -> None:
     """The gate runs `python scripts/runtime_write_ratchet.py`; an adopter that vendored one file must not pass."""
     scripts = tmp_path / "scripts"
     scripts.mkdir()
-    shutil.copy(REPO_ROOT / "scripts" / "runtime_write_ratchet.py", scripts)
+    shutil.copy(REPO_ROOT / "scripts" / "ratchets" / "runtime_write_ratchet.py", scripts)
     (tmp_path / ".fleet.toml").write_text("layer = 'x'\n", encoding="utf-8")
     command = [sys.executable, "-P", str(scripts / "runtime_write_ratchet.py"), "--root", str(tmp_path)]
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}  # the repo's own scripts/ must not resolve
@@ -343,8 +343,8 @@ def test_the_script_runs_standalone_beside_its_sibling_and_exits_three_without_i
                              creationflags=NO_WINDOW, check=False)
     assert missing.returncode == rw.EXIT_NOT_CONFIRMED, missing.stdout + missing.stderr
     assert "runtime_write_resolve.py is missing" in missing.stdout
-    shutil.copy(REPO_ROOT / "scripts" / "runtime_write_resolve.py", scripts)
-    shutil.copy(REPO_ROOT / "scripts" / "ratchet_baseline.py", scripts)
+    shutil.copy(REPO_ROOT / "scripts" / "ratchets" / "runtime_write_resolve.py", scripts)
+    shutil.copy(REPO_ROOT / "scripts" / "ratchets" / "ratchet_baseline.py", scripts)
     present = subprocess.run(command, capture_output=True, text=True, env=env, cwd=tmp_path,
                              creationflags=NO_WINDOW, check=False)
     assert present.returncode == rw.EXIT_PASS, present.stdout + present.stderr

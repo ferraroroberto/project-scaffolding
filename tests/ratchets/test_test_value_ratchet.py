@@ -34,8 +34,8 @@ from typing import Any
 
 import pytest
 
-from scripts import test_value_ratchet as tvr
-from scripts.test_value import test_value_mutants as tvm
+from scripts.ratchets import test_value_ratchet as tvr
+from scripts.ratchets.test_value import test_value_mutants as tvm
 from tests._git_repo import git, write
 
 NOW = datetime.now(UTC)

@@ -128,7 +128,9 @@ Recibo / Revisión / Report keep their first letters"]
 
   DATALOGS["data/\nlogs/app.log, input/, output/\n(gitignored)"]
 
-  subgraph scriptsdir["scripts/"]
+  subgraph scriptsdir["scripts/
+(the ratchets and their siblings, run_ratchets.py and the test value family
+sit in scripts/ratchets/; an adopter keeps them flat in its own scripts/)"]
     REPLACEAPP["replace_app.py (never vendored)
 runs this scaffold's installer_inplace.py on any app:
 an installer fix reaches every app with a git pull"]

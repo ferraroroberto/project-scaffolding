@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import comment_ratchet as cr
+from scripts.ratchets import comment_ratchet as cr
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
     assert_unreadable_file_not_confirmed,
@@ -844,13 +844,13 @@ def test_gate_runs_the_stage_between_ruff_and_mypy() -> None:
     text = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     ruff, stage, mypy = (text.index(s) for s in ('Invoke-Stage "ruff"', 'Invoke-Stage "comment ratchet"', 'Invoke-Stage "mypy'))
     assert ruff < stage < mypy
-    assert "scripts/comment_ratchet.py" in text
+    assert "scripts/ratchets/comment_ratchet.py" in text
 
 
 def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["comment_ratchet"] == {"src": "scripts/comment_ratchet.py"}
+    assert load_catalog(REPO_ROOT)["comment_ratchet"] == {"src": "scripts/ratchets/comment_ratchet.py"}
 
 
 def test_an_untracked_file_with_a_violation_fails(repo: Path) -> None:

@@ -13,12 +13,12 @@ from pathlib import Path
 
 import pytest
 
-from scripts import probe_fake_ratchet as pfr
+from scripts.ratchets import probe_fake_ratchet as pfr
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "probe_fake_ratchet.py"
+SCRIPT = REPO_ROOT / "scripts" / "ratchets" / "probe_fake_ratchet.py"
 
 FLEET = """\
 [probe_fake_ratchet]

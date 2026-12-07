@@ -24,8 +24,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import docs_ratchet
-from scripts import structure_ratchet as sr
+from scripts.ratchets import docs_ratchet
+from scripts.ratchets import structure_ratchet as sr
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
     assert_unreadable_file_not_confirmed,
@@ -818,13 +818,13 @@ def test_gate_runs_the_stage_after_the_docs_ratchet_and_before_mypy() -> None:
         text.index(s) for s in ('Invoke-Stage "docs ratchet"', 'Invoke-Stage "structure ratchet"', 'Invoke-Stage "mypy')
     )
     assert docs < stage < mypy
-    assert "scripts/structure_ratchet.py" in text
+    assert "scripts/ratchets/structure_ratchet.py" in text
 
 
 def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["structure_ratchet"] == {"src": "scripts/structure_ratchet.py"}
+    assert load_catalog(REPO_ROOT)["structure_ratchet"] == {"src": "scripts/ratchets/structure_ratchet.py"}
 
 
 def test_the_scaffold_declares_its_shape_and_its_layout_passes() -> None:

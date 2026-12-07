@@ -12,7 +12,7 @@ import pytest
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
-SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts" / "ratchets"
 RATCHETS = sorted(p.name for p in SCRIPTS.glob("*_ratchet.py"))
 
 

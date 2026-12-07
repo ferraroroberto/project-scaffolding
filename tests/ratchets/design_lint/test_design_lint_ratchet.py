@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import design_lint_ratchet as dlr
+from scripts.ratchets import design_lint_ratchet as dlr
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
@@ -269,7 +269,7 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
     })
     shutil.copytree(REPO_ROOT / REF / "nav", app / REF / "nav")
     git(app, "add", "-A")
-    gate = [sys.executable, str(REPO_ROOT / "scripts" / "design_lint_ratchet.py"), "--root", str(app)]
+    gate = [sys.executable, str(REPO_ROOT / "scripts" / "ratchets" / "design_lint_ratchet.py"), "--root", str(app)]
 
     def check(*args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run([*gate, *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -296,7 +296,7 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
 def test_the_gate_script_and_the_runner_carry_the_stage() -> None:
     gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     assert 'Invoke-Stage "design lint ratchet"' in gate
-    from scripts import run_ratchets
+    from scripts.ratchets import run_ratchets
 
     assert "design_lint" in run_ratchets.STAGES
 

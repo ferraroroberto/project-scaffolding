@@ -22,8 +22,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import glossary_ratchet as gr
-from scripts import run_ratchets
+from scripts.ratchets import glossary_ratchet as gr
+from scripts.ratchets import run_ratchets
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import assert_unreadable_file_not_confirmed, git_failure_test
@@ -336,7 +336,7 @@ test_git_that_cannot_list_the_tree_is_not_confirmed = git_failure_test(gr, run_m
 
 def test_the_script_runs_standalone(repo: Path) -> None:
     run_mode(repo, init=True)
-    proc = subprocess.run([sys.executable, "-P", str(REPO_ROOT / "scripts" / "glossary_ratchet.py"), "--root", str(repo)],
+    proc = subprocess.run([sys.executable, "-P", str(REPO_ROOT / "scripts" / "ratchets" / "glossary_ratchet.py"), "--root", str(repo)],
                           capture_output=True, text=True, encoding="utf-8", creationflags=NO_WINDOW, timeout=120,
                           check=False)
     assert proc.returncode == gr.EXIT_PASS, proc.stdout + proc.stderr
@@ -371,4 +371,4 @@ def test_this_repo_adopts_the_ratchet_after_personal_data() -> None:
     stages = run_ratchets.STAGES
     assert stages.index("glossary") == stages.index("personal_data") + 1
     gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
-    assert '"scripts/glossary_ratchet.py"' in gate
+    assert '"scripts/ratchets/glossary_ratchet.py"' in gate

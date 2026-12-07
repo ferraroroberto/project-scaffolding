@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import instruction_ratchet as ir
-from scripts import instruction_repeats as rep
+from scripts.ratchets import instruction_ratchet as ir
+from scripts.ratchets import instruction_repeats as rep
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests.ratchets.test_instruction_ratchet import baseline_text, run_mode
@@ -286,7 +286,7 @@ def _lone_script(tmp_path: Path, *siblings: str) -> Path:
     lone = tmp_path / "scripts"
     lone.mkdir()
     for name in ("instruction_ratchet", "instruction_frontmatter", "ratchet_baseline", *siblings):
-        (lone / f"{name}.py").write_bytes((REPO_ROOT / "scripts" / f"{name}.py").read_bytes())
+        (lone / f"{name}.py").write_bytes((REPO_ROOT / "scripts" / "ratchets" / f"{name}.py").read_bytes())
     return lone / "instruction_ratchet.py"
 
 
@@ -319,5 +319,5 @@ def test_a_repo_that_has_not_turned_the_rule_on_needs_no_sibling(tmp_path: Path)
 def test_the_sibling_is_catalogued_and_the_script_stays_within_the_structure_cap() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["instruction_repeats"] == {"src": "scripts/instruction_repeats.py"}
-    assert (REPO_ROOT / "scripts" / "instruction_ratchet.py").read_text(encoding="utf-8").count("\n") <= 1000
+    assert load_catalog(REPO_ROOT)["instruction_repeats"] == {"src": "scripts/ratchets/instruction_repeats.py"}
+    assert (REPO_ROOT / "scripts" / "ratchets" / "instruction_ratchet.py").read_text(encoding="utf-8").count("\n") <= 1000

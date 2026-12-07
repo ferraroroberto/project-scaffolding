@@ -52,7 +52,9 @@ from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = next((p for p in Path(__file__).resolve().parents if (p / ".fleet.toml").is_file()), Path(__file__).resolve().parent.parent)
+#: Where a repo keeps the ratchet scripts: flat in `scripts/`, or in `scripts/ratchets/` where the scaffold files them.
+SCRIPT_FOLDERS = ("scripts", "scripts/ratchets")
 #: Gate stage order: the cheap whole-tree checks first, the runtime write ratchet last.
 STAGES = ("static", "comment", "docs", "structure", "instruction", "doc_refs",
           "dead_code", "conventions", "runtime_write", "usage_track", "ux_surface", "design_lint", "request_budget",
@@ -96,7 +98,8 @@ def run_step(label: str, cmd: list[str], root: Path, timeout: float) -> int:
 
 
 def stage(root: Path, name: str, *extra: str) -> int:
-    script = root / "scripts" / f"{name}_ratchet.py"
+    candidates = [root / folder / f"{name}_ratchet.py" for folder in SCRIPT_FOLDERS]
+    script = next((c for c in candidates if c.is_file()), candidates[0])
     label = f"{name.replace('_', ' ')} ratchet" + (f" {extra[0]}" if extra else "")
     if not script.is_file():
         print(f"\n>> {label}\n{label}: scripts/{script.name} is missing though [{name}_ratchet] is enabled")

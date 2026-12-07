@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import usage_track_ratchet as ut
+from scripts.ratchets import usage_track_ratchet as ut
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
@@ -632,7 +632,7 @@ def test_git_that_cannot_list_the_tree_is_not_confirmed(
 def test_a_ratchet_vendored_without_its_reader_is_not_confirmed(tmp_path: Path) -> None:
     alone = tmp_path / "scripts" / "usage_track_ratchet.py"
     alone.parent.mkdir()
-    shutil.copyfile(REPO_ROOT / "scripts" / "usage_track_ratchet.py", alone)
+    shutil.copyfile(REPO_ROOT / "scripts" / "ratchets" / "usage_track_ratchet.py", alone)
     done = subprocess.run([sys.executable, "-P", str(alone)], capture_output=True, text=True, encoding="utf-8",
                           env={**os.environ, "PYTHONUTF8": "1"}, creationflags=NO_WINDOW, timeout=60, check=False)
     assert done.returncode == ut.EXIT_NOT_CONFIRMED
@@ -663,13 +663,13 @@ def test_gate_runs_the_stage_after_the_runtime_write_ratchet_and_before_mypy() -
                                 'Invoke-Stage "mypy')
     )
     assert before < stage < mypy
-    assert "scripts/usage_track_ratchet.py" in text
+    assert "scripts/ratchets/usage_track_ratchet.py" in text
 
 
 def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["usage_track_ratchet"] == {"src": "scripts/usage_track_ratchet.py"}
+    assert load_catalog(REPO_ROOT)["usage_track_ratchet"] == {"src": "scripts/ratchets/usage_track_ratchet.py"}
 
 
 def test_every_rule_is_documented() -> None:

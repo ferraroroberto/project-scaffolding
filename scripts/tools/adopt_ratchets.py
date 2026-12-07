@@ -35,7 +35,7 @@ sys.path.insert(0, str(SCAFFOLD_ROOT))  # a script's own dir is sys.path[0], not
 from src import runtime_files  # noqa: E402 -- needs the sys.path line above
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
 
-SCRIPTS = SCAFFOLD_ROOT / "scripts"
+SCRIPTS = SCAFFOLD_ROOT / "scripts" / "ratchets"  # the adopter keeps each file flat in its own scripts/
 RUNNER = "run_ratchets.py"
 INIT_TIMEOUT_S = 900
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
@@ -157,7 +157,7 @@ def vendored_key(name: str) -> str:
 def vendored_line(name: str, sha: str | None) -> str:
     key = vendored_key(name)
     pin = f', sha = "{sha}"' if sha else ""
-    return f'{key} = {{ src = "scripts/{name}"{pin}, dest = "scripts/{name}" }}\n'
+    return f'{key} = {{ src = "scripts/ratchets/{name}"{pin}, dest = "scripts/{name}" }}\n'
 
 
 def merge_toml(text: str, tables: list[str], vendored: list[str]) -> str:

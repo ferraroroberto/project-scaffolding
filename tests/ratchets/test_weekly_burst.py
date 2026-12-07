@@ -20,11 +20,11 @@ from typing import Any
 
 import pytest
 
-from scripts import unit_ledger as ul
-from scripts import weekly_burst as wb
+from scripts.ledger import unit_ledger as ul
+from scripts.ledger import weekly_burst as wb
 from tests._git_repo import git, write
 
-RATCHET = Path(__file__).resolve().parents[2] / "scripts" / "test_value_ratchet.py"
+RATCHET = Path(__file__).resolve().parents[2] / "scripts" / "ratchets" / "test_value_ratchet.py"
 
 # Reports the way a unit reporter does: one JSON line per unit to FLEET_GATE_UNIT_REPORT.
 FAKE = """\

@@ -119,9 +119,6 @@ from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any, Union
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
 def _load_sibling(name: str) -> ModuleType:
     """A sibling module, loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
     try:
@@ -141,6 +138,8 @@ def _load_sibling(name: str) -> ModuleType:
 # The pure readers (syntax-tree predicates, the web and text line rules) live in the sibling.
 _readers = _load_sibling("conventions_readers")
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
+
+REPO_ROOT = _baseline.repo_root(Path(__file__))
 _Findings = Callable[[Union[bytes, str], frozenset[str]], list[tuple[int, str]]]  # noqa: UP007, UP045 -- Python 3.9 evaluates this alias at import, where `X | Y` raises
 _RuleFindings = Callable[[Union[bytes, str], frozenset[str]], list[tuple[int, str, str]]]  # noqa: UP007, UP045 -- Python 3.9 evaluates this alias at import, where `X | Y` raises
 _docstring_ids: Callable[[ast.Module], set[int]] = _readers._docstring_ids

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import doc_refs_ratchet as dr
+from scripts.ratchets import doc_refs_ratchet as dr
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
     GIT_FAILURES,
@@ -511,13 +511,13 @@ def test_gate_runs_the_stage_after_the_instruction_ratchet_and_before_mypy() -> 
         text.index(s) for s in ('Invoke-Stage "instruction ratchet"', 'Invoke-Stage "doc refs ratchet"', 'Invoke-Stage "mypy')
     )
     assert before < stage < mypy
-    assert "scripts/doc_refs_ratchet.py" in text
+    assert "scripts/ratchets/doc_refs_ratchet.py" in text
 
 
 def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["doc_refs_ratchet"] == {"src": "scripts/doc_refs_ratchet.py"}
+    assert load_catalog(REPO_ROOT)["doc_refs_ratchet"] == {"src": "scripts/ratchets/doc_refs_ratchet.py"}
 
 
 def test_an_untracked_file_with_a_violation_fails(repo: Path) -> None:

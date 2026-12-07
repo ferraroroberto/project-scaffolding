@@ -275,3 +275,15 @@ def test_no_published_file_links_what_an_adopter_lacks(real_catalog: dict[str, d
                 if resolved != home and not resolved.startswith(f"{home}/"):
                     dead.append(f"{name}: relative link leaves {home}: {target}")
     assert not dead, "link by URL (…/blob/main/<file> or …/tree/main/<folder>) instead:\n" + "\n".join(dead)
+
+
+def test_a_component_filed_in_a_scripts_subfolder_keeps_the_adopters_flat_path_as_its_dest() -> None:
+    """An adopter keeps each ratchet and ledger file flat in `scripts/`; the drift scan finds a moved component there by its `dest`."""
+    table = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
+    folders = ("scripts/ratchets/", "scripts/ledger/")
+    filed = {key: entry for key, entry in table.items() if entry["src"].startswith(folders)}
+    wrong = {key: (entry["src"], entry.get("dest")) for key, entry in filed.items()
+             if entry.get("dest") != "scripts/" + entry["src"].split("/", 2)[2]}
+    assert not wrong, f"set dest to the flat scripts/ path of each: {wrong}"
+    assert not [key for key, entry in table.items() if "dest" in entry and key not in filed], (
+        "only the two script folders are filed apart from their adopters' path; any other dest needs its own reason here")

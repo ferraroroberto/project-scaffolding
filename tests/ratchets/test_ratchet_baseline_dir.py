@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import ratchet_baseline as rb
+from scripts.ratchets import ratchet_baseline as rb
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -26,7 +26,7 @@ NAMES = ("static", "comment", "docs", "structure", "instruction", "doc_refs", "d
 
 @pytest.mark.parametrize("name", NAMES)
 def test_every_ratchet_defaults_into_the_folder_through_the_sibling(name: str) -> None:
-    mod = importlib.import_module(f"scripts.{name}_ratchet")
+    mod = importlib.import_module(f"scripts.ratchets.{name}_ratchet")
     hyphenated = name.replace("_", "-")
     assert mod.DEFAULT_BASELINE == f".ratchets/{hyphenated}.json"
     assert rb.legacy_of(mod.DEFAULT_BASELINE) == f".{hyphenated}-ratchet-baseline.json"
@@ -72,7 +72,7 @@ def test_custom_path_is_left_alone(tmp_path: Path) -> None:
 
 
 def _run(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "docs_ratchet.py"), "--root", str(root), *args],
+    return subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "ratchets" / "docs_ratchet.py"), "--root", str(root), *args],
                           cwd=root, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=120, check=False)
 
 
@@ -94,7 +94,7 @@ def test_a_real_run_moves_the_baseline_an_adopter_named_by_the_old_default(tmp_p
 
 
 def test_test_value_reads_a_merge_base_from_before_the_move(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    mod = importlib.import_module("scripts.test_value_ratchet")
+    mod = importlib.import_module("scripts.ratchets.test_value_ratchet")
     calls: list[str] = []
 
     def fake_git(root: Path, args: list[str]) -> str | None:
