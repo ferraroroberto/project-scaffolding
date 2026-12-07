@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import windows_only_ratchet as wo
+from scripts.ratchets import windows_only_ratchet as wo
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import assert_unreadable_file_not_confirmed, git_failure_test
@@ -287,7 +287,7 @@ test_git_that_cannot_list_the_tree_is_not_confirmed = git_failure_test(wo, run_m
 
 
 def test_the_script_runs_standalone(repo: Path) -> None:
-    proc = subprocess.run([sys.executable, "-P", str(REPO_ROOT / "scripts" / "windows_only_ratchet.py"), "--root",
+    proc = subprocess.run([sys.executable, "-P", str(REPO_ROOT / "scripts" / "ratchets" / "windows_only_ratchet.py"), "--root",
                            str(repo), "--init"], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
@@ -309,7 +309,7 @@ def test_gate_runs_the_stage_after_the_request_budget_ratchet_and_before_mypy() 
 def test_the_script_is_catalogued() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["windows_only_ratchet"]["src"] == "scripts/windows_only_ratchet.py"
+    assert load_catalog(REPO_ROOT)["windows_only_ratchet"]["src"] == "scripts/ratchets/windows_only_ratchet.py"
 
 
 def test_every_rule_is_documented() -> None:

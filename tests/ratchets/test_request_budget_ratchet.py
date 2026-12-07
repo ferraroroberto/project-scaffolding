@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import request_budget_ratchet as rb
-from scripts import request_budget_scan as scan
+from scripts.ratchets import request_budget_ratchet as rb
+from scripts.ratchets import request_budget_scan as scan
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import assert_unreadable_file_not_confirmed, git_failure_test
@@ -340,7 +340,7 @@ test_git_that_cannot_list_the_tree_is_not_confirmed = git_failure_test(rb, run_m
 
 
 def test_the_script_runs_standalone_with_its_sibling(repo: Path) -> None:
-    proc = subprocess.run([sys.executable, "-P", str(REPO_ROOT / "scripts" / "request_budget_ratchet.py"), "--root",
+    proc = subprocess.run([sys.executable, "-P", str(REPO_ROOT / "scripts" / "ratchets" / "request_budget_ratchet.py"), "--root",
                            str(repo), "--init"], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
@@ -363,8 +363,8 @@ def test_the_script_is_catalogued_with_its_sibling() -> None:
     from scripts.vendored_catalog import load_catalog
 
     catalog = load_catalog(REPO_ROOT)
-    assert catalog["request_budget_ratchet"]["src"] == "scripts/request_budget_ratchet.py"
-    assert catalog["request_budget_scan"]["src"] == "scripts/request_budget_scan.py"
+    assert catalog["request_budget_ratchet"]["src"] == "scripts/ratchets/request_budget_ratchet.py"
+    assert catalog["request_budget_scan"]["src"] == "scripts/ratchets/request_budget_scan.py"
     assert 'requires = ["request_budget_scan", "ratchet_baseline"]' in (REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8")
 
 

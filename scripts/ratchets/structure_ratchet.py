@@ -57,7 +57,7 @@ layout = _load_sibling("structure_layout")
 near_band = _load_sibling("structure_band")
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = _baseline.repo_root(Path(__file__))
 
 BASELINE_VERSION = 1
 DEFAULT_BASELINE = ".ratchets/structure.json"

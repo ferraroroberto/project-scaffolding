@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import structure_band as sb
-from scripts import structure_ratchet as sr
+from scripts.ratchets import structure_band as sb
+from scripts.ratchets import structure_ratchet as sr
 from tests._git_repo import git, write
 
 CONFIG = ("[structure_ratchet]\nenabled = true\nmax_file_lines = 20\nmax_function_lines = 20\n"

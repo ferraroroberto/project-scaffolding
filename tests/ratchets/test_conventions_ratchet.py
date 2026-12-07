@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import conventions_ratchet as cr
+from scripts.ratchets import conventions_ratchet as cr
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
@@ -772,13 +772,13 @@ def test_git_that_cannot_list_the_tree_is_not_confirmed(
 def test_a_ratchet_vendored_without_its_readers_is_not_confirmed(tmp_path: Path) -> None:
     alone = tmp_path / "scripts" / "conventions_ratchet.py"
     alone.parent.mkdir()
-    shutil.copyfile(REPO_ROOT / "scripts" / "conventions_ratchet.py", alone)
+    shutil.copyfile(REPO_ROOT / "scripts" / "ratchets" / "conventions_ratchet.py", alone)
     done = subprocess.run([sys.executable, "-P", str(alone)], capture_output=True, text=True, encoding="utf-8",
                           env={**os.environ, "PYTHONUTF8": "1"}, creationflags=NO_WINDOW, timeout=60, check=False)
     assert done.returncode == cr.EXIT_NOT_CONFIRMED
     assert "conventions_readers.py is missing beside this script" in done.stdout
     for sibling in ("conventions_readers.py", "conventions_state.py", "ratchet_baseline.py"):
-        shutil.copyfile(REPO_ROOT / "scripts" / sibling, alone.with_name(sibling))
+        shutil.copyfile(REPO_ROOT / "scripts" / "ratchets" / sibling, alone.with_name(sibling))
     again = subprocess.run([sys.executable, "-P", str(alone), "--root", str(tmp_path)], capture_output=True, text=True,
                            encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"}, creationflags=NO_WINDOW,
                            timeout=60, check=False)
@@ -815,16 +815,16 @@ def test_gate_runs_the_stage_after_the_dead_code_ratchet_and_before_mypy() -> No
                                 'Invoke-Stage "mypy')
     )
     assert before < stage < mypy
-    assert "scripts/conventions_ratchet.py" in text
+    assert "scripts/ratchets/conventions_ratchet.py" in text
 
 
 def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
     from scripts.vendored_catalog import load_catalog
 
     catalog = load_catalog(REPO_ROOT)
-    assert catalog["conventions_ratchet"] == {"src": "scripts/conventions_ratchet.py"}
-    assert catalog["conventions_readers"] == {"src": "scripts/conventions_readers.py"}
-    assert catalog["conventions_state"] == {"src": "scripts/conventions_state.py"}
+    assert catalog["conventions_ratchet"] == {"src": "scripts/ratchets/conventions_ratchet.py"}
+    assert catalog["conventions_readers"] == {"src": "scripts/ratchets/conventions_readers.py"}
+    assert catalog["conventions_state"] == {"src": "scripts/ratchets/conventions_state.py"}
 
 
 def test_every_rule_is_documented_with_the_line_it_enforces() -> None:

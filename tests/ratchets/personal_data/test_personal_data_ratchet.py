@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import personal_data_ratchet as pd
+from scripts.ratchets import personal_data_ratchet as pd
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import assert_unreadable_file_not_confirmed, git_failure_test
@@ -483,7 +483,7 @@ def test_a_not_confirmed_path_masks_a_listed_term(repo: Path, capsys: pytest.Cap
 
 def test_the_script_runs_standalone(repo: Path) -> None:
     proc = subprocess.run(
-        [sys.executable, "-P", str(REPO_ROOT / "scripts" / "personal_data_ratchet.py"), "--root", str(repo), "--init"],
+        [sys.executable, "-P", str(REPO_ROOT / "scripts" / "ratchets" / "personal_data_ratchet.py"), "--root", str(repo), "--init"],
         capture_output=True, text=True, creationflags=NO_WINDOW, timeout=60)
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
@@ -505,7 +505,7 @@ def test_gate_runs_the_stage_after_the_clean_tree_ratchet_and_before_mypy() -> N
 def test_the_script_is_catalogued() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["personal_data_ratchet"]["src"] == "scripts/personal_data_ratchet.py"
+    assert load_catalog(REPO_ROOT)["personal_data_ratchet"]["src"] == "scripts/ratchets/personal_data_ratchet.py"
 
 
 def test_every_rule_is_documented() -> None:

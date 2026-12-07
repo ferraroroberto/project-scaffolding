@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import ux_surface_map as um
+from scripts.ratchets import ux_surface_map as um
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = REPO_ROOT / "docs" / "templates" / "ux-surfaces.yaml"

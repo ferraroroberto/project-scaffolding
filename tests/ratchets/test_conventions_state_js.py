@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import conventions_ratchet as cr
-from scripts import conventions_state as cs
+from scripts.ratchets import conventions_ratchet as cr
+from scripts.ratchets import conventions_state as cs
 from tests._git_repo import git, write
 from tests.ratchets.test_conventions_state import STATE, _toml, scan
 

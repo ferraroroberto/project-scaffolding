@@ -17,7 +17,7 @@ Nothing else: no fleet tooling, no private skill, no configuration repository.
 
 ## The ratchets
 
-Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. **Siblings** are modules the script loads from its own folder, or from a folder under it where the table shows one; copy them with it, at the same relative path, or it exits 3. Every script also loads `ratchet_baseline.py`, which keeps its baseline in `.ratchets/`; the table leaves it out of each row. **Start** marks the recommended first set: Python only, nothing to choose, and the default of `adopt_ratchets.py`.
+Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. Every path in this page is the one in the adopting repo, flat in `scripts/`; the scaffold keeps the same files in `scripts/ratchets/` and records that as the `src` of each `[components]` entry, with the flat path as its `dest`. **Siblings** are modules the script loads from its own folder, or from a folder under it where the table shows one; copy them with it, at the same relative path, or it exits 3. Every script also loads `ratchet_baseline.py`, which keeps its baseline in `.ratchets/`; the table leaves it out of each row. **Start** marks the recommended first set: Python only, nothing to choose, and the default of `adopt_ratchets.py`.
 
 | Ratchet | Script and siblings | Extra prerequisites | Cost | Start | Reference |
 |---|---|---|---|---|---|

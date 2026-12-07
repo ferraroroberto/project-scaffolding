@@ -313,7 +313,9 @@ def _from_config(root: Path, args: argparse.Namespace) -> Burst | None:
     if missing:
         raise ValueError(f"give {', '.join(missing)}: machine-local paths are arguments, never config")
     return Burst(repo=root, ledger=args.ledger, coverage_map=args.coverage_map, results_dir=args.results_dir,
-                 ratchet=args.ratchet or root / "scripts" / "test_value_ratchet.py",
+                 ratchet=args.ratchet or next((c for c in (root / "scripts" / "test_value_ratchet.py",
+                                                            root / "scripts" / "ratchets" / "test_value_ratchet.py") if c.is_file()),
+                                              root / "scripts" / "test_value_ratchet.py"),
                  gate=specs["gate"] or [], weekly=specs["weekly"],
                  gate_label=labels["label"], hermetic_label=labels["hermetic_label"])
 

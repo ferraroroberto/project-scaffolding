@@ -20,8 +20,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import structure_layout as layout
-from scripts import structure_ratchet as sr
+from scripts.ratchets import structure_layout as layout
+from scripts.ratchets import structure_ratchet as sr
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
@@ -291,10 +291,10 @@ def test_a_malformed_root_extras_is_a_baseline_error(tmp_path: Path, value: str)
 
 def test_the_siblings_are_catalogued_and_all_three_scripts_stay_under_the_limit() -> None:
     components = (REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8")
-    assert 'structure_layout = { src = "scripts/structure_layout.py" }' in components
-    assert 'structure_band  = { src = "scripts/structure_band.py" }' in components
+    assert 'structure_layout = { src = "scripts/ratchets/structure_layout.py", dest = "scripts/structure_layout.py" }' in components
+    assert 'structure_band  = { src = "scripts/ratchets/structure_band.py", dest = "scripts/structure_band.py" }' in components
     for name in ("structure_ratchet.py", "structure_layout.py", "structure_band.py"):
-        lines = (REPO_ROOT / "scripts" / name).read_text(encoding="utf-8").count("\n")
+        lines = (REPO_ROOT / "scripts" / "ratchets" / name).read_text(encoding="utf-8").count("\n")
         assert lines <= sr.DEFAULT_MAX_FILE_LINES, name
 
 
@@ -302,7 +302,7 @@ def _assert_runs_only_beside_both_siblings(tmp_path: Path, *interpreter_flags: s
     """Copy the ratchet alone, then each sibling in turn: exit 3 naming the missing one, then a run."""
     scripts = tmp_path / "scripts"
     scripts.mkdir(exist_ok=True)
-    shutil.copy(REPO_ROOT / "scripts" / "structure_ratchet.py", scripts)
+    shutil.copy(REPO_ROOT / "scripts" / "ratchets" / "structure_ratchet.py", scripts)
     (tmp_path / ".fleet.toml").write_text("layer = 'x'\n", encoding="utf-8")
     command = [sys.executable, *interpreter_flags, str(scripts / "structure_ratchet.py"), "--root", str(tmp_path)]
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}  # the repo's own scripts/ must not resolve
@@ -311,7 +311,7 @@ def _assert_runs_only_beside_both_siblings(tmp_path: Path, *interpreter_flags: s
                                  creationflags=NO_WINDOW, check=False)
         assert missing.returncode == sr.EXIT_NOT_CONFIRMED, missing.stdout + missing.stderr
         assert f"{sibling} is missing" in missing.stdout
-        shutil.copy(REPO_ROOT / "scripts" / sibling, scripts)
+        shutil.copy(REPO_ROOT / "scripts" / "ratchets" / sibling, scripts)
     present = subprocess.run(command, capture_output=True, text=True, env=env, cwd=tmp_path,
                              creationflags=NO_WINDOW, check=False)
     assert present.returncode == sr.EXIT_PASS, present.stdout + present.stderr

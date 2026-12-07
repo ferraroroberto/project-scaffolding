@@ -11,67 +11,67 @@
     Stages:
       1. byte-compile  — every .py under app/ src/ tests/ parses
       2. ruff          — lint the whole repo (ruff defaults + pyupgrade)
-      3. static ratchet — scripts/static_ratchet.py: fails only on a duplicate
+      3. static ratchet — scripts/ratchets/static_ratchet.py: fails only on a duplicate
                          block (jscpd, Python + JS), unused import/variable
                          (ruff F401/F841), curated bug/security pattern
                          (ruff B/S) or unsorted import block (ruff I001) NEW relative to the committed baseline;
                          opt-in via .fleet.toml [static_ratchet]; exit 3 =
                          "not confirmed" (Node/ruff unusable), a failure, never
                          a pass (docs/static-ratchet.md)
-      4. comment ratchet — scripts/comment_ratchet.py: fails only when a file's
+      4. comment ratchet — scripts/ratchets/comment_ratchet.py: fails only when a file's
                          count of #NNN issue references inside comments (py, js,
                          css, ps1) rises above the committed baseline; opt-in via
                          .fleet.toml [comment_ratchet]; exit 3 = "not confirmed"
                          (git/scanner unusable), a failure, never a pass
                          (docs/comment-ratchet.md)
-      5. docs ratchet  — scripts/docs_ratchet.py: fails only when the root
+      5. docs ratchet  — scripts/ratchets/docs_ratchet.py: fails only when the root
                          README passes its byte budget or a file's count of
                          history markers (issue references, dated and changelog
                          headings) in README.md / docs/**/*.md rises above the
                          committed baseline; opt-in via .fleet.toml
                          [docs_ratchet]; exit 3 = "not confirmed", a failure,
                          never a pass (docs/docs-ratchet.md)
-      6. structure ratchet — scripts/structure_ratchet.py: fails when a file
+      6. structure ratchet — scripts/ratchets/structure_ratchet.py: fails when a file
                          passes 1,000 lines, a Python/JS function 100 lines, a
                          directory 40 modules, or a src/ module imports app/,
                          beyond the committed baseline, or a root folder falls
                          outside the declared shape; opt-in via .fleet.toml
                          [structure_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/structure-ratchet.md)
-      7. instruction ratchet — scripts/instruction_ratchet.py: fails when an
+      7. instruction ratchet — scripts/ratchets/instruction_ratchet.py: fails when an
                          instruction file (CLAUDE.md, AGENTS.md, rules, SKILL.md,
                          a skill's reference docs) gains a hit of a deterministic
                          prompt-audit lint rule, or passes its size cap, beyond
                          the committed baseline; opt-in via .fleet.toml
                          [instruction_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/instruction-ratchet.md)
-      8. doc refs ratchet — scripts/doc_refs_ratchet.py: fails on a README.md,
+      8. doc refs ratchet — scripts/ratchets/doc_refs_ratchet.py: fails on a README.md,
                          CLAUDE.md or docs/**/*.md reference to a repo path,
                          python -m module or port that does not exist, beyond the
                          committed baseline; opt-in via .fleet.toml
                          [doc_refs_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/doc-refs-ratchet.md)
-      9. dead code ratchet — scripts/dead_code_ratchet.py: fails when a tracked
+      9. dead code ratchet — scripts/ratchets/dead_code_ratchet.py: fails when a tracked
                          Python file gains a function, class or method nothing
                          references (entry points excepted), beyond the
                          committed baseline; opt-in via .fleet.toml
                          [dead_code_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/dead-code-ratchet.md)
-     10. conventions ratchet — scripts/conventions_ratchet.py: fails when a
+     10. conventions ratchet — scripts/ratchets/conventions_ratchet.py: fails when a
                          tracked Python file gains a hit of an enabled
                          fleet-convention rule (no-window spawns, print in app
                          code, drive paths, raw secret compare, raw git), beyond
                          the committed baseline; opt-in per rule via .fleet.toml
                          [conventions_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/conventions-ratchet.md)
-     11. runtime write ratchet — scripts/runtime_write_ratchet.py: fails when a
+     11. runtime write ratchet — scripts/ratchets/runtime_write_ratchet.py: fails when a
                          tracked Python file gains a write target whose path
                          resolves under a code folder, beyond the committed
                          baseline; a new unresolvable target is exit 3 = "not
                          confirmed", a failure, never a pass; opt-in via
                          .fleet.toml [runtime_write_ratchet]
                          (docs/runtime-write-ratchet.md)
-     12. usage track ratchet — scripts/usage_track_ratchet.py: fails when a web
+     12. usage track ratchet — scripts/ratchets/usage_track_ratchet.py: fails when a web
                          app's HTML or JS gains a control with no constant
                          data-track id, a <dialog> with no data-track-view, or
                          a tracking id built at run time, beyond the committed
@@ -79,7 +79,7 @@
                          reach its usage log; opt-in per rule via .fleet.toml
                          [usage_track_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/usage-track-ratchet.md)
-     12b. ux surface ratchet — scripts/ux_surface_ratchet.py: fails when a web
+     12b. ux surface ratchet — scripts/ratchets/ux_surface_ratchet.py: fails when a web
                          app's HTML or JS gains a surface root with no
                          data-surface id, an id with no entry in
                          docs/ux-surfaces.yaml, a map entry no element
@@ -89,7 +89,7 @@
                          baseline; opt-in via .fleet.toml
                          [ux_surface_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/ux-surface-ratchet.md)
-     12bb. design lint ratchet — scripts/design_lint_ratchet.py: where the
+     12bb. design lint ratchet — scripts/ratchets/design_lint_ratchet.py: where the
                          design spec applies, runs fleet-config's design_lint
                          contracts and vendored-byte compare and fails on a
                          finding, or an in-app edit of a vendored file, that the
@@ -97,7 +97,7 @@
                          the scaffold never blocks; opt-in via .fleet.toml
                          [design_lint_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/design-lint-ratchet.md)
-     12c. request budget ratchet — scripts/request_budget_ratchet.py: fails when
+     12c. request budget ratchet — scripts/ratchets/request_budget_ratchet.py: fails when
                          a fixed-rate fetch poll, a poll under the 2 s floor,
                          an undeclared fast server loop, a directory walk in a
                          request handler, a shared-default-pool submit, or a
@@ -105,13 +105,13 @@
                          the committed baseline; opt-in via .fleet.toml
                          [request_budget_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/request-budget-ratchet.md)
-     12d. windows only ratchet — scripts/windows_only_ratchet.py: fails when a
+     12d. windows only ratchet — scripts/ratchets/windows_only_ratchet.py: fails when a
                          test that touches a Windows-only API lacks the
                          windows_only marker the Mac nightly filters on,
                          beyond the committed baseline; opt-in via .fleet.toml
                          [windows_only_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/windows-only-ratchet.md)
-     12e. probe fake ratchet — scripts/probe_fake_ratchet.py: fails when a
+     12e. probe fake ratchet — scripts/ratchets/probe_fake_ratchet.py: fails when a
                          declared process, port or listener probe module lacks
                          a test faking each platform's probe output beyond the
                          committed baseline, or when the branch's diff changes
@@ -120,14 +120,14 @@
                          opt-in via .fleet.toml [probe_fake_ratchet]; exit 3 =
                          "not confirmed", a failure, never a pass
                          (docs/probe-fake-ratchet.md)
-     12f. port host ratchet — scripts/port_host_ratchet.py: fails when a script
+     12f. port host ratchet — scripts/ratchets/port_host_ratchet.py: fails when a script
                          or code file gains a port literal or a machine-local
                          host outside the declared config resolvers and the
                          samples, beyond the committed baseline; opt-in via
                          .fleet.toml [port_host_ratchet]; exit 3 = "not
                          confirmed", a failure, never a pass
                          (docs/port-host-ratchet.md)
-     12g. install standard ratchet — scripts/install_standard_ratchet.py: fails
+     12g. install standard ratchet — scripts/ratchets/install_standard_ratchet.py: fails
                          when the repo lacks a piece of the install standard
                          (the installer modules at the scaffold's content,
                          [install.migrate] that parses, a playbook with
@@ -137,7 +137,7 @@
                          [install_standard_ratchet]; exit 3 = "not confirmed",
                          a failure, never a pass
                          (docs/install-standard-ratchet.md)
-     12h. clean tree ratchet — scripts/clean_tree_ratchet.py: records `git
+     12h. clean tree ratchet — scripts/ratchets/clean_tree_ratchet.py: records `git
                          status --porcelain`, runs the repo's declared start
                          smoke once (a free port, a scratch data dir), and
                          fails when it wrote a path beyond the committed
@@ -145,7 +145,7 @@
                          a smoke that did not start, or git unusable, is an
                          "exit 3, not confirmed": a failure, never a pass
                          (docs/clean-tree-ratchet.md)
-     12i. personal data ratchet — scripts/personal_data_ratchet.py: fails when
+     12i. personal data ratchet — scripts/ratchets/personal_data_ratchet.py: fails when
                          a tracked file gains an absolute local path, a personal
                          email, the owner's handle used as a value or a term
                          from the machine-local list beyond the committed
@@ -153,7 +153,7 @@
                          [personal_data_ratchet]; a term rule with no list is
                          unknown, "exit 3, not confirmed": a failure, never a
                          pass (docs/personal-data-ratchet.md)
-     12j. glossary ratchet — scripts/glossary_ratchet.py: fails when a tracked
+     12j. glossary ratchet — scripts/ratchets/glossary_ratchet.py: fails when a tracked
                          file gains a word the fleet glossary or GLOSSARY.md
                          lists under _Avoid_ beyond the committed baseline, or
                          on any malformed, self-contradicting or fleet-redefining
@@ -161,7 +161,7 @@
                          .fleet.toml [glossary_ratchet]; a missing fleet
                          glossary is "exit 3, not confirmed": a failure, never
                          a pass (docs/glossary-ratchet.md)
-     12k. unknown state ratchet — scripts/unknown_state_ratchet.py: fails
+     12k. unknown state ratchet — scripts/ratchets/unknown_state_ratchet.py: fails
                          when a Python function gains an empty return
                          ([], {}, "", 0) from an except branch or on a
                          non-zero returncode beyond the committed baseline;
@@ -200,7 +200,7 @@
                          slice did not; skipped with the browser suite; exit 3 =
                          "not confirmed", a failure, never a pass
                          (docs/playwright-ui-testing.md "Screenshot baseline")
-     17. runtime write probe — scripts/runtime_write_ratchet.py --probe: fails
+     17. runtime write probe — scripts/ratchets/runtime_write_ratchet.py --probe: fails
                          on any untracked or ignored file the test stages left
                          under a code folder (snapshot taken before stage 14);
                          an unreadable snapshot is exit 3 = "not confirmed"
@@ -322,33 +322,33 @@ Write-Host "vendored components (mypy --strict): $($VendoredModules.Count) targe
 
 Invoke-Stage "byte-compile"                      { & $py -m compileall -q app src tests }
 Invoke-Stage "ruff"                               { & $py -m ruff check . }
-Invoke-Stage "static ratchet"                     { & $py "scripts/static_ratchet.py" }
-Invoke-Stage "comment ratchet"                    { & $py "scripts/comment_ratchet.py" }
-Invoke-Stage "docs ratchet"                       { & $py "scripts/docs_ratchet.py" }
-Invoke-Stage "structure ratchet"                  { & $py "scripts/structure_ratchet.py" }
-Invoke-Stage "instruction ratchet"                { & $py "scripts/instruction_ratchet.py" }
-Invoke-Stage "doc refs ratchet"                   { & $py "scripts/doc_refs_ratchet.py" }
-Invoke-Stage "dead code ratchet"                  { & $py "scripts/dead_code_ratchet.py" }
-Invoke-Stage "conventions ratchet"                { & $py "scripts/conventions_ratchet.py" }
-Invoke-Stage "runtime write ratchet"              { & $py "scripts/runtime_write_ratchet.py" }
-Invoke-Stage "usage track ratchet"                { & $py "scripts/usage_track_ratchet.py" }
-Invoke-Stage "ux surface ratchet"                 { & $py "scripts/ux_surface_ratchet.py" }
-Invoke-Stage "design lint ratchet"                { & $py "scripts/design_lint_ratchet.py" }
-Invoke-Stage "request budget ratchet"             { & $py "scripts/request_budget_ratchet.py" }
-Invoke-Stage "windows only ratchet"               { & $py "scripts/windows_only_ratchet.py" }
-Invoke-Stage "probe fake ratchet"                 { & $py "scripts/probe_fake_ratchet.py" }
-Invoke-Stage "port host ratchet"                  { & $py "scripts/port_host_ratchet.py" }
-Invoke-Stage "install standard ratchet"           { & $py "scripts/install_standard_ratchet.py" }
-Invoke-Stage "clean tree ratchet"                 { & $py "scripts/clean_tree_ratchet.py" }
-Invoke-Stage "personal data ratchet"              { & $py "scripts/personal_data_ratchet.py" }
-Invoke-Stage "glossary ratchet"                   { & $py "scripts/glossary_ratchet.py" }
-Invoke-Stage "unknown state ratchet"              { & $py "scripts/unknown_state_ratchet.py" }
+Invoke-Stage "static ratchet"                     { & $py "scripts/ratchets/static_ratchet.py" }
+Invoke-Stage "comment ratchet"                    { & $py "scripts/ratchets/comment_ratchet.py" }
+Invoke-Stage "docs ratchet"                       { & $py "scripts/ratchets/docs_ratchet.py" }
+Invoke-Stage "structure ratchet"                  { & $py "scripts/ratchets/structure_ratchet.py" }
+Invoke-Stage "instruction ratchet"                { & $py "scripts/ratchets/instruction_ratchet.py" }
+Invoke-Stage "doc refs ratchet"                   { & $py "scripts/ratchets/doc_refs_ratchet.py" }
+Invoke-Stage "dead code ratchet"                  { & $py "scripts/ratchets/dead_code_ratchet.py" }
+Invoke-Stage "conventions ratchet"                { & $py "scripts/ratchets/conventions_ratchet.py" }
+Invoke-Stage "runtime write ratchet"              { & $py "scripts/ratchets/runtime_write_ratchet.py" }
+Invoke-Stage "usage track ratchet"                { & $py "scripts/ratchets/usage_track_ratchet.py" }
+Invoke-Stage "ux surface ratchet"                 { & $py "scripts/ratchets/ux_surface_ratchet.py" }
+Invoke-Stage "design lint ratchet"                { & $py "scripts/ratchets/design_lint_ratchet.py" }
+Invoke-Stage "request budget ratchet"             { & $py "scripts/ratchets/request_budget_ratchet.py" }
+Invoke-Stage "windows only ratchet"               { & $py "scripts/ratchets/windows_only_ratchet.py" }
+Invoke-Stage "probe fake ratchet"                 { & $py "scripts/ratchets/probe_fake_ratchet.py" }
+Invoke-Stage "port host ratchet"                  { & $py "scripts/ratchets/port_host_ratchet.py" }
+Invoke-Stage "install standard ratchet"           { & $py "scripts/ratchets/install_standard_ratchet.py" }
+Invoke-Stage "clean tree ratchet"                 { & $py "scripts/ratchets/clean_tree_ratchet.py" }
+Invoke-Stage "personal data ratchet"              { & $py "scripts/ratchets/personal_data_ratchet.py" }
+Invoke-Stage "glossary ratchet"                   { & $py "scripts/ratchets/glossary_ratchet.py" }
+Invoke-Stage "unknown state ratchet"              { & $py "scripts/ratchets/unknown_state_ratchet.py" }
 Invoke-Stage "mypy --strict (vendored)"           { & $py -m mypy @VendoredModules }
 Invoke-Stage "py39 (vendored)"                    { & $py "scripts/tools/vendored_py39_check.py" }
 # Runtime write probe, first half: what already sits untracked or ignored under
 # the code folders, so the probe after the tests names only what they wrote.
 $runtimeSnapshot = Join-Path ([IO.Path]::GetTempPath()) "runtime-write-snapshot-$PID.json"
-Invoke-Stage "runtime write probe (snapshot)"     { & $py "scripts/runtime_write_ratchet.py" --snapshot $runtimeSnapshot }
+Invoke-Stage "runtime write probe (snapshot)"     { & $py "scripts/ratchets/runtime_write_ratchet.py" --snapshot $runtimeSnapshot }
 Invoke-Stage "pytest (unit, non-e2e)"             { & $py -m pytest --ignore=tests/e2e }
 
 # ---------------------------------------------------------------- e2e routing
@@ -444,7 +444,7 @@ if ($tier -eq "skip") {
 if ($tier -eq "skip") {
     Write-Host "[SKIP] shot baseline - no e2e surface touched, so no screen was recaptured or compared" -ForegroundColor DarkGray
 }
-Invoke-Stage "runtime write probe"                { & $py "scripts/runtime_write_ratchet.py" --probe $runtimeSnapshot }
+Invoke-Stage "runtime write probe"                { & $py "scripts/ratchets/runtime_write_ratchet.py" --probe $runtimeSnapshot }
 
 Write-Host ""
 Write-Host "[PASS] all checks green - safe to ship." -ForegroundColor Green

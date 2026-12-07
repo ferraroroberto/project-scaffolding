@@ -9,13 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from scripts import run_ratchets
-from scripts import unknown_state_ratchet as usr
+from scripts.ratchets import run_ratchets
+from scripts.ratchets import unknown_state_ratchet as usr
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "unknown_state_ratchet.py"
+SCRIPT = REPO_ROOT / "scripts" / "ratchets" / "unknown_state_ratchet.py"
 
 FLEET = "[unknown_state_ratchet]\nenabled = true\n"
 
@@ -223,4 +223,4 @@ def test_this_repo_adopts_the_ratchet_last_in_the_gate() -> None:
     assert cfg is not None and (REPO_ROOT / cfg["baseline"]).is_file()
     assert run_ratchets.STAGES[-1] == "unknown_state"
     gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
-    assert '"scripts/unknown_state_ratchet.py"' in gate
+    assert '"scripts/ratchets/unknown_state_ratchet.py"' in gate

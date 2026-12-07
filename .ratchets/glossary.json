@@ -38,7 +38,7 @@
     {"key": "pyproject.toml", "counts": {"avoided-word": 1}},
     {"key": "scripts/classify_e2e.py", "counts": {"avoided-word": 1}},
     {"key": "scripts/shot_baseline.py", "counts": {"avoided-word": 1}},
-    {"key": "scripts/static_ratchet.py", "counts": {"avoided-word": 1}},
+    {"key": "scripts/ratchets/static_ratchet.py", "counts": {"avoided-word": 1}},
     {"key": "scripts/tools/gen_verify_skill.py", "counts": {"avoided-word": 1}},
     {"key": "scripts/verify-before-ship.ps1", "counts": {"avoided-word": 2}},
     {"key": "src/build_info.py", "counts": {"avoided-word": 1}},

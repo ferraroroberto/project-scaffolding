@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import static_ratchet as sr
+from scripts.ratchets import static_ratchet as sr
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -512,7 +512,7 @@ def tree(tmp_path: Path) -> Path:
 def ratchet(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     """The real CLI as the gate runs it: a subprocess, real jscpd + ruff."""
     return subprocess.run(
-        [sys.executable, str(REPO_ROOT / "scripts" / "static_ratchet.py"), "--root", str(root), *args],
+        [sys.executable, str(REPO_ROOT / "scripts" / "ratchets" / "static_ratchet.py"), "--root", str(root), *args],
         capture_output=True, text=True, encoding="utf-8", stdin=subprocess.DEVNULL, check=False, creationflags=NO_WINDOW,
         env={**os.environ, "PYTHONUTF8": "1"},
     )
@@ -689,13 +689,13 @@ def test_gate_runs_the_stage_between_ruff_and_mypy() -> None:
     text = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     ruff, stage, mypy = (text.index(s) for s in ('Invoke-Stage "ruff"', 'Invoke-Stage "static ratchet"', 'Invoke-Stage "mypy'))
     assert ruff < stage < mypy
-    assert "scripts/static_ratchet.py" in text
+    assert "scripts/ratchets/static_ratchet.py" in text
 
 
 def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    assert load_catalog(REPO_ROOT)["static_ratchet"] == {"src": "scripts/static_ratchet.py"}
+    assert load_catalog(REPO_ROOT)["static_ratchet"] == {"src": "scripts/ratchets/static_ratchet.py"}
 
 
 # ------------------------------------------- bug and security rules, real ruff

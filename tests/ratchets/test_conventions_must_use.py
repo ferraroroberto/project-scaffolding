@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import conventions_ratchet as cr
+from scripts.ratchets import conventions_ratchet as cr
 from tests._git_repo import git, write
 
 

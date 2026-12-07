@@ -14,11 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from scripts import install_standard_ratchet as isr
+from scripts.ratchets import install_standard_ratchet as isr
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPT = REPO_ROOT / "scripts" / "install_standard_ratchet.py"
+SCRIPT = REPO_ROOT / "scripts" / "ratchets" / "install_standard_ratchet.py"
 TEMPLATE_BAT = REPO_ROOT / "scripts" / "templates" / "setup.bat"
 TEMPLATE_PLAYBOOK = REPO_ROOT / "docs" / "templates" / "install-playbook.md"
 

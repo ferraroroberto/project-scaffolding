@@ -12,7 +12,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from scripts import conventions_ratchet as cr
+from scripts.ratchets import conventions_ratchet as cr
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOC = REPO_ROOT / "docs" / "conventions-ratchet.md"

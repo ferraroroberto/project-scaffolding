@@ -25,8 +25,8 @@ from pathlib import Path
 
 import pytest
 
-from scripts import ux_surface_map as um
-from scripts import ux_surface_ratchet as us
+from scripts.ratchets import ux_surface_map as um
+from scripts.ratchets import ux_surface_ratchet as us
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
@@ -214,7 +214,7 @@ def test_cross_check_names_a_missing_entry_a_stale_entry_and_a_duplicate_id() ->
 def test_the_stale_entry_hint_and_docstring_name_the_yaml_rootless_form() -> None:
     """The hint is printed on every failure; it must spell the form the YAML map schema accepts."""
     (hit,) = us.cross_check([], _sites(("a.gone", "m.yaml")), ("stale-entry",))
-    source = (REPO_ROOT / "scripts" / "ux_surface_ratchet.py").read_text(encoding="utf-8")
+    source = (REPO_ROOT / "scripts" / "ratchets" / "ux_surface_ratchet.py").read_text(encoding="utf-8")
     for text in (hit.message, source):
         assert "none: <reason>" in text
         assert "*Root" not in text
@@ -424,7 +424,7 @@ def test_git_that_cannot_list_the_tree_is_not_confirmed(
 def test_a_ratchet_vendored_without_its_tokenizer_is_not_confirmed(tmp_path: Path) -> None:
     alone = tmp_path / "scripts" / "ux_surface_ratchet.py"
     alone.parent.mkdir()
-    shutil.copyfile(REPO_ROOT / "scripts" / "ux_surface_ratchet.py", alone)
+    shutil.copyfile(REPO_ROOT / "scripts" / "ratchets" / "ux_surface_ratchet.py", alone)
     done = subprocess.run([sys.executable, "-P", str(alone)], capture_output=True, text=True, encoding="utf-8",
                           env={**os.environ, "PYTHONUTF8": "1"}, creationflags=NO_WINDOW, timeout=60, check=False)
     assert done.returncode == us.EXIT_NOT_CONFIRMED
@@ -458,8 +458,8 @@ def test_the_script_is_catalogued_with_its_siblings() -> None:
     from scripts.vendored_catalog import load_catalog
 
     catalog = load_catalog(REPO_ROOT)
-    assert catalog["ux_surface_ratchet"]["src"] == "scripts/ux_surface_ratchet.py"
-    assert catalog["ux_surface_map"]["src"] == "scripts/ux_surface_map.py"
+    assert catalog["ux_surface_ratchet"]["src"] == "scripts/ratchets/ux_surface_ratchet.py"
+    assert catalog["ux_surface_map"]["src"] == "scripts/ratchets/ux_surface_map.py"
     toml = (REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8")
     assert 'requires = ["usage_track_scan", "ux_surface_map", "ratchet_baseline"]' in toml
 

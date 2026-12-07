@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scripts import (
+from scripts.ratchets import (
     clean_tree_ratchet,
     comment_ratchet,
     conventions_ratchet,

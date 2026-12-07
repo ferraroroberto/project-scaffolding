@@ -1,6 +1,6 @@
 # The `[components]` catalog
 
-`.fleet.toml`'s `[components]` table is the canonical `<manifest key> → <src path>` map of every vendor-verbatim component this scaffold publishes, read by `scripts/vendored_catalog.py`. Only this repo carries it — an adopter declares what it copied in its own `[vendored]` table instead; this one declares what the scaffold publishes, and only the scaffold publishes.
+`.fleet.toml`'s `[components]` table is the canonical `<manifest key> → <src path>` map of every vendor-verbatim component this scaffold publishes (an entry may add `dest`, the path an adopter keeps it at when it differs from `src`; the ratchet scripts sit in `scripts/ratchets/` here and flat in `scripts/` there), read by `scripts/vendored_catalog.py`. Only this repo carries it — an adopter declares what it copied in its own `[vendored]` table instead; this one declares what the scaffold publishes, and only the scaffold publishes.
 
 ## Why it exists
 

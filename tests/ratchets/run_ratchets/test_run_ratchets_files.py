@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import (
+from scripts.ratchets import (
     comment_ratchet,
     conventions_ratchet,
     glossary_ratchet,
