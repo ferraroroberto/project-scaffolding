@@ -17,6 +17,17 @@
 # macOS ships bash 3.2: no arrays under `set -u` when empty, no mapfile.
 set -uo pipefail
 
+# A non-interactive ssh session starts with PATH=/usr/bin:/bin:/usr/sbin:/sbin, so a Node
+# installed under the Homebrew prefix is not found and an adopter that bundles its ES modules
+# at start (npx esbuild) serves them separately. Appended, so a tool already on PATH wins.
+for brew_bin in /opt/homebrew/bin /usr/local/bin; do
+  case ":$PATH:" in
+    *":$brew_bin:"*) ;;
+    *) [ -d "$brew_bin" ] && PATH="$PATH:$brew_bin" ;;
+  esac
+done
+export PATH
+
 REPO=$1 ADOPTER_URL=$2 SHA=$3 SCAFFOLD_URL=$4 SCAFFOLD_REF=$5 PYVER=$6
 BUDGET=$7 INSTALL_CAP=$8 STAMP=$9
 REQS=${10} E2E=${11} TESTS=${12} SAMPLES=${13}
