@@ -1,8 +1,14 @@
 [
     {
-        "number": 1178,
+        "number": 1189,
         "state": "OPEN",
         "stateReason": "",
+        "title": "ADR: an app's runtime never requires a fleet-config-only file without a vendored fallback"
+    },
+    {
+        "number": 1178,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: one machine-local hub address, read by one vendored resolver"
     },
     {

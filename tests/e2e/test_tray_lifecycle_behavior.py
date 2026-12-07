@@ -180,13 +180,36 @@ def _check_allsigned_start_and_restart_serve_head(env: harness.TrayEnv) -> None:
     assert served == new_sha != old_sha
 
 
-def _check_plain_start_without_shared_helper_serves_and_does_not_duplicate(
+def _check_restart_without_shared_helper_uses_the_vendored_copy(env: harness.TrayEnv) -> None:
+    """With no fleet-config install, start and `--restart` run the app's own
+    vendored helper and the restarted tray serves the new build."""
+    harness.remove_shared_helper(env.script_dir)
+
+    first = harness.run_tray_bat(env.tray_bat, [])
+    assert first.returncode == 0, first.stdout + first.stderr
+    assert "standalone" not in first.stdout, first.stdout
+    old_pids = harness.wait_for_tray_pids(env.venv_dir, env.tray_match)
+    assert old_pids, "no tray process detected after a start through the vendored helper"
+    old_sha = harness.poll_version(env.port, https=False)["git_sha"]
+
+    new_sha = harness.git_commit_allow_empty(env.script_dir, "bump build (vendored helper)")
+    restarted = harness.run_tray_bat(env.tray_bat, ["--restart"])
+    assert restarted.returncode == 0, restarted.stdout + restarted.stderr
+    assert "from a new process" in restarted.stdout, restarted.stdout + restarted.stderr
+
+    served = harness.poll_version(env.port, https=False, timeout=30)["git_sha"]
+    assert served == new_sha != old_sha
+    assert set(harness.wait_for_tray_pids(env.venv_dir, env.tray_match)).isdisjoint(old_pids)
+
+
+def _check_plain_start_without_any_helper_serves_and_does_not_duplicate(
     env: harness.TrayEnv,
 ) -> None:
-    """With no fleet-config helper on the box, a plain `tray.bat` still starts
-    the tray (exit 0, one NOTE line) and a second run adds no process
-    (project-scaffolding#345)."""
+    """With neither the shared nor the vendored helper, a plain `tray.bat`
+    still starts the tray (exit 0, one NOTE line) and a second run adds no
+    process."""
     harness.remove_shared_helper(env.script_dir)
+    harness.remove_vendored_helper(env.script_dir)
 
     first = harness.run_tray_bat(env.tray_bat, [])
     assert first.returncode == 0, first.stdout + first.stderr
@@ -209,14 +232,15 @@ def _check_plain_start_without_shared_helper_serves_and_does_not_duplicate(
     )
 
 
-def _check_restart_without_shared_helper_is_still_a_hard_error(env: harness.TrayEnv) -> None:
-    """`--restart` must not degrade to a plain start when the helper is missing:
-    it exits non-zero, names fleet-config, and starts nothing (#54, #345)."""
+def _check_restart_without_any_helper_is_still_a_hard_error(env: harness.TrayEnv) -> None:
+    """`--restart` must not degrade to a plain start when both helpers are
+    missing: it exits non-zero, names the vendored path, and starts nothing."""
     harness.remove_shared_helper(env.script_dir)
+    harness.remove_vendored_helper(env.script_dir)
 
     result = harness.run_tray_bat(env.tray_bat, ["--restart"])
     assert result.returncode != 0, result.stdout + result.stderr
-    assert "fleet-config" in result.stdout, result.stdout
+    assert r"scripts\tray_lifecycle.ps1" in result.stdout, result.stdout
     assert not listening_pids(env.port), "--restart must not start a tray"
 
 
@@ -274,10 +298,12 @@ def test_tray_lifecycle(tmp_path_factory: pytest.TempPathFactory) -> None:
             _check_https_loopback_self_signed_cert_restart_verifies(env_https=env_https)
         with c.case("allsigned_start_and_restart_serve_head"), _env(tmp_path_factory.mktemp("tray"), https=True) as env_https:
             _check_allsigned_start_and_restart_serve_head(env=env_https)
-        with c.case("plain_start_without_shared_helper_serves_and_does_not_duplicate"), _env(tmp_path_factory.mktemp("tray")) as env:
-            _check_plain_start_without_shared_helper_serves_and_does_not_duplicate(env=env)
-        with c.case("restart_without_shared_helper_is_still_a_hard_error"), _env(tmp_path_factory.mktemp("tray")) as env:
-            _check_restart_without_shared_helper_is_still_a_hard_error(env=env)
+        with c.case("restart_without_shared_helper_uses_the_vendored_copy"), _env(tmp_path_factory.mktemp("tray")) as env:
+            _check_restart_without_shared_helper_uses_the_vendored_copy(env=env)
+        with c.case("plain_start_without_any_helper_serves_and_does_not_duplicate"), _env(tmp_path_factory.mktemp("tray")) as env:
+            _check_plain_start_without_any_helper_serves_and_does_not_duplicate(env=env)
+        with c.case("restart_without_any_helper_is_still_a_hard_error"), _env(tmp_path_factory.mktemp("tray")) as env:
+            _check_restart_without_any_helper_is_still_a_hard_error(env=env)
         for start_on, label in ((0, "first_to_second"), (1, "second_to_first")):
             with c.case(f"restart_reclaims_tray_started_from_other_drive_spelling_{label}"):
                 _check_restart_reclaims_a_tray_started_from_the_other_spelling(

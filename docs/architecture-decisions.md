@@ -162,6 +162,16 @@ Enforcement: the [port host ratchet](port-host-ratchet.md) fails a new port or m
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/891
 
+### An app runs without fleet-config, through vendored fallbacks
+
+An app's runtime never requires a file that only a `fleet-config` install provides without a vendored fallback in the app's own repo. Where `fleet-config` is installed its shared copy is preferred, so a fix there is live at once; everywhere else the app runs its own copy, a scaffold `[components]` entry byte-identical to the master, declared under `[vendored]` and re-vendored by `/propagate-vendored`. The tray lifecycle helper is the first: `tray.bat` runs the shared `~/.claude/tray/tray_lifecycle.ps1`, else the vendored `scripts/tray_lifecycle.ps1` ([windows-tray.md](windows-tray.md)). Dev-only tools (gates, skills, hooks) are out of scope.
+
+Why: a computer with a fleet app but no `fleet-config` install could not restart the app, because its `tray.bat` needed a helper only that install provides.
+
+Enforcement: `tests/test_tray_lifecycle.py` holds the scaffold copy equal to the `fleet-config` master and proves the shared-then-vendored lookup; the drift scan reports an adopter's copy behind once the scaffold copy moves. Other runtime dependencies are tracked as checklist rows on the instance issue until each has its fallback.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1189
+
 ### Every app installs, reinstalls and migrates through the scaffold installer
 
 Every fleet app that has an install vendors the scaffold [installer](installer.md) and runs all three from it: `setup.bat` for a fresh install, `setup.bat -MigrateFrom <folder>` into a fresh clone, and `setup.bat -Replace` (run from a fresh clone, so an install of any age qualifies; `-InPlace` from an install new enough to have it), the reinstall into the same folder path that keeps the replaced copy as `<folder>.bak-YYYYMMDD-N` until the owner deletes it. What moves is declared in `.fleet.toml` (`[install.endpoint]`, `[install.migrate]` with `copy`, `secrets`, `shared`), never as a machine path. Each app keeps one playbook, `docs/install.md`, with Install, Update and Migrate sections, the Migrate section being only the installer call plus the steps only the owner can take. Updating in place stays the clean pull plus restart above; this decision covers reinstalling from scratch.

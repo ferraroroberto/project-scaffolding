@@ -196,6 +196,12 @@ path = "src/usage_log.py"
 tier = "full"
 path = "scripts/shot_baseline.py"
 
+# The vendored tray lifecycle helper: the tray lifecycle e2e drives it through
+# tray.bat when no shared copy is installed. Must precede the scripts/ rule.
+[[e2e.rule]]
+tier = "full"
+path = "scripts/tray_lifecycle.ps1"
+
 # The WebKit rerun of the request-budget test drives a browser too.
 [[e2e.rule]]
 tier = "full"
@@ -1010,6 +1016,9 @@ webapp_serve    = { src = "app/webapp/serve.py" }
 # Windows tray primitives -- docs/windows-tray.md (gotchas #4, #5).
 single_instance = { src = "app/tray/single_instance.py" }
 tray_watchdog   = { src = "app/tray/watchdog.py" }
+# The lifecycle helper tray.bat runs when no fleet-config install provides the shared copy;
+# a byte copy of fleet-config's scripts/tray/tray_lifecycle.ps1, held equal by tests/test_tray_lifecycle.py.
+tray_lifecycle  = { src = "scripts/tray_lifecycle.ps1" }
 
 # e2e harness primitives -- docs/playwright-ui-testing.md.
 geometry        = { src = "tests/e2e/_geometry.py" }

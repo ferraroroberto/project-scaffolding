@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from src.no_window import NO_WINDOW
-from tests.e2e._tray_harness import make_stub_venv, resolve_tray_lifecycle_path
+from tests.e2e._tray_harness import VENDORED_TRAY_LIFECYCLE, make_stub_venv, resolve_tray_lifecycle_path
 
 ROOT = Path(__file__).resolve().parents[1]
 # Fleet convention: always the absolute PowerShell 5.1 path, never `shutil.which`
@@ -71,9 +71,9 @@ _ECHO_ARGS = (
 def _make_app(tmp_path: Path, helper_body: str, *, venv: bool = True) -> dict[str, str]:
     """A throwaway app with the filled template and a stub helper; returns its environment.
 
-    The template resolves the helper at %USERPROFILE%/.claude/tray/tray_lifecycle.ps1
-    (project-scaffolding#153), so the stub lives under a fake home. With ``venv`` the app also
-    gets a stub `.venv` and the vendored launcher, as a real adopter has.
+    The template prefers the shared helper at %USERPROFILE%/.claude/tray/tray_lifecycle.ps1,
+    so the stub lives under a fake home. With ``venv`` the app also gets a stub `.venv` and the
+    vendored launcher, as a real adopter has.
     """
     probe = tmp_path / "_home" / ".claude" / "tray" / "tray_lifecycle.ps1"
     probe.parent.mkdir(parents=True)
@@ -237,6 +237,79 @@ def test_tray_template_does_not_leak_app_name_to_children(tmp_path: Path) -> Non
     assert out.get("APPNAMEENV") == "absent", result.stdout + result.stderr
     # The display name still reaches the lifecycle helper as its argument.
     assert out.get("APPNAMEARG") == "ProbeApp", result.stdout + result.stderr
+
+
+@pytest.mark.windows_only
+@pytest.mark.skipif(sys.platform != "win32", reason="tray lifecycle is Windows-only")
+@pytest.mark.parametrize(
+    ("shared", "vendored", "ran"),
+    [(True, True, "shared"), (False, True, "vendored"), (True, False, "shared")],
+    ids=["both", "vendored-only", "shared-only"],
+)
+def test_tray_template_prefers_the_shared_helper_then_the_vendored_copy(
+    tmp_path: Path, shared: bool, vendored: bool, ran: str
+) -> None:
+    """--restart runs the shared helper when fleet-config provides it, else the repo's own copy."""
+    env = _make_app(tmp_path, 'Write-Output "COPY=shared"\n' + _ECHO_ARGS)
+    if vendored:
+        (tmp_path / "scripts").mkdir()
+        (tmp_path / "scripts" / "tray_lifecycle.ps1").write_text(
+            _STUB_PARAMS + 'Write-Output "COPY=vendored"\n' + _ECHO_ARGS, encoding="utf-8"
+        )
+    if not shared:
+        (tmp_path / "_home" / ".claude" / "tray" / "tray_lifecycle.ps1").unlink()
+
+    result, out = _run_bat(tmp_path, env, "--restart")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert out.get("COPY") == ran, result.stdout + result.stderr
+    assert out.get("RESTART") == "True", result.stdout
+
+
+@pytest.mark.windows_only
+@pytest.mark.skipif(sys.platform != "win32", reason="tray lifecycle is Windows-only")
+def test_tray_template_restart_with_neither_helper_names_both_paths(tmp_path: Path) -> None:
+    """With no shared and no vendored copy, --restart exits 1 naming both places it looked."""
+    env = _make_app(tmp_path, _ECHO_ARGS)
+    (tmp_path / "_home" / ".claude" / "tray" / "tray_lifecycle.ps1").unlink()
+
+    result, out = _run_bat(tmp_path, env, "--restart")
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert ".claude/tray/tray_lifecycle.ps1" in result.stdout, result.stdout
+    assert r"scripts\tray_lifecycle.ps1" in result.stdout, result.stdout
+    assert "ACTION" not in out, result.stdout
+
+
+def _fleet_config_master() -> Path | None:
+    """fleet-config's master `tray_lifecycle.ps1`: the installed junction, else the checkout beside this one."""
+    shared = Path(os.path.expandvars("%USERPROFILE%")) / ".claude" / "tray" / "tray_lifecycle.ps1"
+    beside = ROOT.parent / "fleet-config" / "scripts" / "tray" / "tray_lifecycle.ps1"
+    return next((path for path in (shared, beside) if path.is_file()), None)
+
+
+def test_vendored_tray_lifecycle_matches_the_fleet_config_master() -> None:
+    """The scaffold's copy is fleet-config's master byte for byte, line endings aside.
+
+    The scaffold republishes the master as the `tray_lifecycle` component; this is what turns a
+    master change into a red here, after which the drift scan reports each adopter behind.
+    """
+    master = _fleet_config_master()
+    if master is None:
+        pytest.skip("NOT CONFIRMED: no fleet-config master reachable to compare the vendored copy against")
+
+    def normalised(path: Path) -> bytes:
+        return path.read_bytes().replace(b"\r\n", b"\n")
+
+    assert normalised(VENDORED_TRAY_LIFECYCLE) == normalised(master), (
+        f"scripts/tray_lifecycle.ps1 differs from {master}: copy the master over it byte for byte"
+    )
+
+
+def test_vendored_tray_lifecycle_is_ascii_only() -> None:
+    """Windows PowerShell 5.1 misparses a non-ASCII byte in an unsigned BOM-less script."""
+    raw = VENDORED_TRAY_LIFECYCLE.read_bytes()
+    assert all(byte <= 0x7F for byte in raw), "scripts/tray_lifecycle.ps1 must be ASCII-only"
 
 
 def test_tray_template_is_ascii_only() -> None:

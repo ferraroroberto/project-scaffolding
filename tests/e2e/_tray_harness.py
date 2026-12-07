@@ -4,15 +4,11 @@ Builds a throwaway "app repo" per test: a stub venv (just the redirect
 launcher stubs + pyvenv.cfg, copied from this repo's own real .venv -- see
 `make_stub_venv`), a one-commit git repo (the version-verify leg needs a real
 `git rev-parse HEAD`), a `tray.bat` materialized from the real
-`tray.bat.template`, and the REAL, canonical `tray_lifecycle.ps1` vendored in
-byte-for-byte (never a stub or a mock) via `resolve_tray_lifecycle_path()`.
+`tray.bat.template`, and the REAL `tray_lifecycle.ps1` (never a stub or a
+mock, via `resolve_tray_lifecycle_path()`) in both places the template looks:
+a fake home's shared `.claude/tray/` and the app's own vendored `scripts/`.
 Everything here drives real subprocesses; nothing simulates
 tray_lifecycle.ps1's own logic.
-
-project-scaffolding#153 moved the canonical `tray_lifecycle.ps1` out of this
-repo (it used to live at `app/tray/tray_lifecycle.ps1`, vendored verbatim into
-six sister repos) to ONE shared, machine-local copy owned by `fleet-config` --
-see `resolve_tray_lifecycle_path()` below for where this suite now finds it.
 """
 
 from __future__ import annotations
@@ -44,56 +40,26 @@ TRAY_BAT_TEMPLATE = ROOT / "tray.bat.template"
 PS_SCRIPT = ROOT / "src" / "ps_script.py"
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
 
-# fleet-config's PRIMARY checkout, beside this one -- not the only possible
-# location, but the one the committed fallback must reference (project-scaffolding#153):
-# a fresh machine that merged fleet-config#340 but hasn't run install.ps1 yet
-# still has the file here, just not junctioned to %USERPROFILE%\.claude\tray
-# yet. This is deliberately NOT a worktree path -- a worktree only carries the
-# file while a PR is in flight, so pinning to one would break the moment that
-# branch is deleted.
-_FLEET_CONFIG_PRIMARY_CHECKOUT = (
-    ROOT.parent / "fleet-config" / "scripts" / "tray" / "tray_lifecycle.ps1"
-)
+# The copy this scaffold publishes as the `tray_lifecycle` component, the bytes
+# every adopter vendors to its own scripts/.
+VENDORED_TRAY_LIFECYCLE = ROOT / "scripts" / "tray_lifecycle.ps1"
 
 
 def resolve_tray_lifecycle_path() -> Path:
-    """Resolve the canonical, machine-local `tray_lifecycle.ps1`.
+    """The `tray_lifecycle.ps1` this suite drives.
 
-    Preference order:
-    1. `TRAY_LIFECYCLE_PS1_OVERRIDE` env var -- an escape valve for local dev
-       against a fleet-config *worktree* that isn't the primary checkout
-       (e.g. this PR's own verification, run before fleet-config#340 has
-       merged). Never required in CI or by the committed expectations below.
-    2. The shared, junctioned path every real `tray.bat` calls
-       (`%USERPROFILE%/.claude/tray/tray_lifecycle.ps1`) -- present once
-       fleet-config#340 has merged AND its `install.ps1` has been run.
-    3. fleet-config's primary checkout (`scripts/tray/tray_lifecycle.ps1`),
-       pre-`install.ps1` -- so this suite stays green in the activation window between "fleet-config#340
-       merged" and "install.ps1 run on this box" (project-scaffolding#153).
-
-    Raises FileNotFoundError with a message naming fleet-config's
-    install.ps1 as the fix if none of the three resolve.
+    `TRAY_LIFECYCLE_PS1_OVERRIDE` names another copy (a fleet-config worktree
+    with an unmerged change to the master); otherwise the scaffold's own
+    vendored copy, so the suite needs no fleet-config install and proves the
+    bytes adopters receive. `tests/test_tray_lifecycle.py` holds that copy equal
+    to fleet-config's master.
     """
     override = os.environ.get("TRAY_LIFECYCLE_PS1_OVERRIDE")
     if override:
         overridden = Path(override)
         if overridden.exists():
             return overridden
-
-    shared = Path(os.path.expandvars(r"%USERPROFILE%")) / ".claude" / "tray" / "tray_lifecycle.ps1"
-    if shared.exists():
-        return shared
-
-    if _FLEET_CONFIG_PRIMARY_CHECKOUT.exists():
-        return _FLEET_CONFIG_PRIMARY_CHECKOUT
-
-    raise FileNotFoundError(
-        "tray_lifecycle.ps1 not found at the shared junctioned path "
-        f"({shared}) or fleet-config's primary checkout "
-        f"({_FLEET_CONFIG_PRIMARY_CHECKOUT}). Install/update fleet-config "
-        "and run its install.ps1 -- see fleet-config's README "
-        "(project-scaffolding#153)."
-    )
+    return VENDORED_TRAY_LIFECYCLE
 
 
 TRAY_LIFECYCLE_SRC = resolve_tray_lifecycle_path()
@@ -224,16 +190,13 @@ def materialize_tray_bat(
     """Materialize `tray.bat` from the real template, plus a throwaway fake
     `%USERPROFILE%` for this test only.
 
-    project-scaffolding#153: the template no longer resolves the helper under
-    `<script_dir>\\app\\tray\\`, it resolves `%USERPROFILE%/.claude/tray/
-    tray_lifecycle.ps1` -- the ONE shared, machine-local copy owned by
-    fleet-config. Rather than depend on (or mutate) this box's real
-    `~/.claude/tray/`, build a throwaway fake home under `script_dir/_home/
-    .claude/tray/` and hand `run_tray_bat` an env override pointing
-    `USERPROFILE` there, populated with the REAL helper (via
-    `resolve_tray_lifecycle_path()`, never a stub or a mock). This drives the
-    exact same `%USERPROFILE%`-relative resolution the real template performs,
-    fully isolated from the real machine's activation state.
+    The template prefers the shared `%USERPROFILE%/.claude/tray/
+    tray_lifecycle.ps1` and falls back to the app's own vendored
+    `scripts/tray_lifecycle.ps1`. Rather than depend on (or mutate) this box's
+    real `~/.claude/tray/`, build a throwaway fake home under `script_dir/_home/
+    .claude/tray/` that `run_tray_bat` points `USERPROFILE` at, and put the REAL
+    helper in both places; `remove_shared_helper` and `remove_vendored_helper`
+    take either away.
     """
     text = TRAY_BAT_TEMPLATE.read_text(encoding="utf-8")
     text = (
@@ -252,7 +215,14 @@ def materialize_tray_bat(
     fake_tray_home = fake_home_dir(script_dir) / ".claude" / "tray"
     fake_tray_home.mkdir(parents=True, exist_ok=True)
     shutil.copy2(resolve_tray_lifecycle_path(), fake_tray_home / "tray_lifecycle.ps1")
+    (script_dir / "scripts").mkdir(exist_ok=True)
+    shutil.copy2(resolve_tray_lifecycle_path(), vendored_helper_path(script_dir))
     return tray_bat
+
+
+def vendored_helper_path(script_dir: Path) -> Path:
+    """Where an adopter keeps its vendored `tray_lifecycle.ps1`."""
+    return script_dir / "scripts" / "tray_lifecycle.ps1"
 
 
 def fake_home_dir(script_dir: Path) -> Path:
@@ -265,12 +235,18 @@ def fake_home_dir(script_dir: Path) -> Path:
 def remove_shared_helper(script_dir: Path) -> Path:
     """Empty the fake home's `.claude/tray/` so the template sees no shared helper.
 
-    Models a PC that has none of the other fleet repos (project-scaffolding#345):
-    `materialize_tray_bat` copied the real helper in; this deletes only that
-    throwaway copy, never the machine's real `%USERPROFILE%/.claude/tray/`.
-    Returns the path that is now absent.
+    Models a PC with no fleet-config install: `materialize_tray_bat` copied the
+    real helper in; this deletes only that throwaway copy, never the machine's
+    real `%USERPROFILE%/.claude/tray/`. Returns the path that is now absent.
     """
     helper = fake_home_dir(script_dir) / ".claude" / "tray" / "tray_lifecycle.ps1"
+    helper.unlink()
+    return helper
+
+
+def remove_vendored_helper(script_dir: Path) -> Path:
+    """Delete the app's own vendored copy, modelling an adopter that never vendored it."""
+    helper = vendored_helper_path(script_dir)
     helper.unlink()
     return helper
 
