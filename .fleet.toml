@@ -118,6 +118,17 @@ tier       = "none"
 prefix     = "app/webapp/static/_vendored/"
 extensions = ["md"]
 
+# The recorder is plain JS with no markup or styles; no page of the gallery loads
+# it, and tests/vendored/test_recorder.py drives it under Node. Must precede the
+# app/webapp/ rule.
+[[e2e.rule]]
+tier       = "none"
+prefix     = "app/webapp/static/_vendored/recorder/"
+extensions = ["js"]
+[[e2e.rule]]
+tier = "none"
+path = "tests/vendored/_recorder_probe.mjs"
+
 # The HTTP/2 launch module is a server process with no browser surface of its own:
 # tests/test_serve.py boots it as a real process. Must precede the app/webapp/ rule.
 [[e2e.rule]]
@@ -977,6 +988,8 @@ toast           = { src = "app/webapp/static/_vendored/toast" }
 # The "New version available · Reload" prompt, on the toast's glass; polls through `poll`.
 build-watch     = { src = "app/webapp/static/_vendored/build-watch" }
 rec-wave        = { src = "app/webapp/static/_vendored/rec-wave" }
+# The tap-to-record core: recording starts when the mic is granted, the app's session opens behind it.
+recorder        = { src = "app/webapp/static/_vendored/recorder" }
 # The recorder's input name and silent-mic warning, built on rec-wave.
 mic-notice      = { src = "app/webapp/static/_vendored/mic-notice" }
 row-menu        = { src = "app/webapp/static/_vendored/row-menu" }
