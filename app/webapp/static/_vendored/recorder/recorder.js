@@ -168,6 +168,31 @@ function buildRecorder(t, o, env, onStop) {
   return rec;
 }
 
+// Asks for the mic and starts the recorder the moment it is granted. The
+// permission prompt is the one wait between the tap and recording: nothing
+// after it awaits the network or the audio context. Resolves 'recording',
+// 'cancelled' (cancelled while the prompt was up: only the grant to hand back)
+// or 'error' with the failing stage.
+async function openTake(t, o, env, onStop) {
+  try {
+    t.stream = await getUserMedia(env, o.constraints || { audio: true });
+  } catch (exc) {
+    return { status: 'error', exc: exc, stage: 'mic' };
+  }
+  t.timing.mark('mic');
+  if (t.cancelled) return { status: 'cancelled' };
+  let rec;
+  try {
+    rec = buildRecorder(t, o, env, onStop);
+  } catch (exc) {
+    releaseStream(t.stream);
+    return { status: 'error', exc: exc, stage: 'recorder' };
+  }
+  rec.start(o.chunkMs || DEFAULT_CHUNK_MS);
+  t.timing.mark('recording');
+  return { status: 'recording' };
+}
+
 // One take at a time per recorder: `start()` while a take is running is
 // refused, `stop()` and `cancel()` while idle do nothing, so a double tap
 // cannot open a second take or release one twice.
@@ -221,29 +246,13 @@ export function createRecorder(opts) {
     const t = newTake(o.now);
     take = t;
     state = 'arming';
-    // The permission prompt is the one wait between the tap and recording:
-    // nothing after it awaits the network or the audio context.
-    try {
-      t.stream = await getUserMedia(env, o.constraints || { audio: true });
-    } catch (exc) {
-      return fail(exc, 'mic');
-    }
-    t.timing.mark('mic');
-    if (t.cancelled) {
-      // Cancelled while the prompt was up: nothing was recorded, only the grant to hand back.
+    const opened = await openTake(t, o, env, function () { end(t, t.cancelled ? 'cancel' : 'stop'); });
+    if (opened.status === 'cancelled') {
       end(t, 'cancel');
       return false;
     }
-    let rec;
-    try {
-      rec = buildRecorder(t, o, env, function () { end(t, t.cancelled ? 'cancel' : 'stop'); });
-    } catch (exc) {
-      releaseStream(t.stream);
-      return fail(exc, 'recorder');
-    }
-    rec.start(o.chunkMs || DEFAULT_CHUNK_MS);
+    if (opened.status === 'error') return fail(opened.exc, opened.stage);
     state = 'recording';
-    t.timing.mark('recording');
     onRecording({ stream: t.stream, mime: t.mime });
     if (o.openSession) connectSession(t, o.openSession);
     return true;
