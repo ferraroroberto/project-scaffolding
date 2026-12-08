@@ -16,7 +16,7 @@ from pathlib import Path
 
 from src.no_window import NO_WINDOW
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 RECORDER = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "recorder" / "recorder.js"
 PROBE = Path(__file__).resolve().parent / "_recorder_probe.mjs"
 

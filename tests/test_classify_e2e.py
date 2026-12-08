@@ -887,8 +887,8 @@ def test_the_recorder_runs_no_browser_suite() -> None:
     cfg = load_config(REAL_FLEET_TOML)
     for paths in (
         ["app/webapp/static/_vendored/recorder/recorder.js"],
-        ["app/webapp/static/_vendored/recorder/recorder.js", "tests/vendored/test_recorder.py"],
+        ["app/webapp/static/_vendored/recorder/recorder.js", "tests/vendored/recorder/test_recorder.py"],
     ):
         assert classify(paths, cfg).tier == "skip", paths
-    probe = classify(["tests/vendored/_recorder_probe.mjs"], cfg)
+    probe = classify(["tests/vendored/recorder/_recorder_probe.mjs"], cfg)
     assert probe.tier == "skip"

@@ -90,6 +90,84 @@ export function createTakeTiming(now) {
 
 const DEFAULT_CHUNK_MS = 1000;
 
+function releaseStream(stream) {
+  stream.getTracks().forEach(function (tr) { tr.stop(); });
+}
+
+function getUserMedia(env, constraints) {
+  const md = env.mediaDevices || (globalThis.navigator && globalThis.navigator.mediaDevices);
+  if (!md || !md.getUserMedia) return Promise.reject(new Error('This browser cannot record'));
+  return md.getUserMedia(constraints);
+}
+
+function newTake(now) {
+  return {
+    timing: createTakeTiming(now), feed: createTakeFeed(), stream: null,
+    recorder: null, mime: '', streamed: false, connectCtrl: null, cancelled: false,
+  };
+}
+
+// Opens the session behind the recording. A stop, cancel or failure before it
+// answers leaves the take on the single upload, and an answer that arrives
+// after that is dropped.
+async function connectSession(t, openSession) {
+  const op = new AbortController();
+  t.connectCtrl = op;
+  let sink = null;
+  try {
+    sink = await openSession(op.signal);
+  } catch (_) {
+    sink = null;
+  }
+  if (t.connectCtrl !== op) return;
+  t.connectCtrl = null;
+  if (!sink) {
+    t.timing.mark('session', 'none, single upload');
+    return;
+  }
+  t.streamed = true;
+  t.timing.mark('session', 'streamed');
+  t.feed.connect(sink);
+}
+
+// Releases the mic and settles the take: its audio as the single upload's blob
+// (a stop that never streamed), or dropped (a cancel, or a take a session has).
+function settleTake(t, reason, log) {
+  if (t.connectCtrl) {
+    t.timing.mark('session', 'still opening at the stop, single upload');
+    t.connectCtrl.abort();
+    t.connectCtrl = null;
+  }
+  log(t.timing.line());
+  releaseStream(t.stream);
+  const held = t.feed.take();
+  let blob = null;
+  if (reason === 'stop' && !t.streamed && held.length) {
+    const type = (t.recorder && t.recorder.mimeType) || t.mime || 'audio/webm';
+    blob = new Blob(held, { type: type });
+    if (!blob.size) blob = null;
+  }
+  return { reason: reason, streamed: t.streamed, blob: blob, timing: t.timing };
+}
+
+// The MediaRecorder on the granted stream, feeding the take; null when the
+// browser cannot build one. Always sliced: the chunks recorded while the
+// session opens are held and sent once it does, and joined they are still one
+// take for the single upload.
+function buildRecorder(t, o, env, onStop) {
+  t.mime = o.mime !== undefined ? o.mime : pickAudioMime(env.MediaRecorder);
+  const Rec = env.MediaRecorder || globalThis.MediaRecorder;
+  const rec = t.mime ? new Rec(t.stream, { mimeType: t.mime }) : new Rec(t.stream);
+  rec.addEventListener('dataavailable', function (ev) {
+    if (!ev.data || !ev.data.size) return;
+    t.timing.mark('first chunk');
+    t.feed.push(ev.data);
+  });
+  rec.addEventListener('stop', onStop);
+  t.recorder = rec;
+  return rec;
+}
+
 // One take at a time per recorder: `start()` while a take is running is
 // refused, `stop()` and `cancel()` while idle do nothing, so a double tap
 // cannot open a second take or release one twice.
@@ -111,7 +189,6 @@ const DEFAULT_CHUNK_MS = 1000;
 export function createRecorder(opts) {
   const o = opts || {};
   const env = o.env || {};
-  const chunkMs = o.chunkMs || DEFAULT_CHUNK_MS;
   const log = o.log || function (msg) { console.info(msg); };
   const noop = function () {};
   const onRecording = o.onRecording || noop;
@@ -122,57 +199,18 @@ export function createRecorder(opts) {
   let state = 'idle';
   let take = null;
 
-  function getUserMedia(constraints) {
-    const md = env.mediaDevices || (globalThis.navigator && globalThis.navigator.mediaDevices);
-    if (!md || !md.getUserMedia) return Promise.reject(new Error('This browser cannot record'));
-    return md.getUserMedia(constraints);
-  }
-
-  function release(stream) {
-    stream.getTracks().forEach(function (tr) { tr.stop(); });
-  }
-
-  // Opens the session behind the recording. A stop, cancel or failure before
-  // it answers leaves the take on the single upload.
-  async function connect(t) {
-    if (!o.openSession) return;
-    const op = new AbortController();
-    t.connectCtrl = op;
-    let sink = null;
-    try {
-      sink = await o.openSession(op.signal);
-    } catch (_) {
-      sink = null;
-    }
-    if (t.connectCtrl !== op) return;
-    t.connectCtrl = null;
-    if (!sink) {
-      t.timing.mark('session', 'none, single upload');
-      return;
-    }
-    t.streamed = true;
-    t.timing.mark('session', 'streamed');
-    t.feed.connect(sink);
-  }
-
   function end(t, reason) {
-    if (t.connectCtrl) {
-      t.timing.mark('session', 'still opening at the stop, single upload');
-      t.connectCtrl.abort();
-      t.connectCtrl = null;
-    }
-    log(t.timing.line());
-    release(t.stream);
+    const result = settleTake(t, reason, log);
     state = 'idle';
     take = null;
-    const held = t.feed.take();
-    let blob = null;
-    if (reason === 'stop' && !t.streamed && held.length) {
-      const type = (t.recorder && t.recorder.mimeType) || t.mime || 'audio/webm';
-      blob = new Blob(held, { type: type });
-      if (!blob.size) blob = null;
-    }
-    onEnd({ reason: reason, streamed: t.streamed, blob: blob, timing: t.timing });
+    onEnd(result);
+  }
+
+  function fail(exc, stage) {
+    state = 'idle';
+    take = null;
+    onError(exc, stage);
+    return false;
   }
 
   async function start() {
@@ -180,54 +218,34 @@ export function createRecorder(opts) {
       log('[dictation] tap ignored: a take is already running');
       return false;
     }
-    const t = {
-      timing: createTakeTiming(o.now), feed: createTakeFeed(), stream: null,
-      recorder: null, mime: '', streamed: false, connectCtrl: null, cancelled: false,
-    };
+    const t = newTake(o.now);
     take = t;
     state = 'arming';
     // The permission prompt is the one wait between the tap and recording:
     // nothing after it awaits the network or the audio context.
-    let stream;
     try {
-      stream = await getUserMedia(o.constraints || { audio: true });
+      t.stream = await getUserMedia(env, o.constraints || { audio: true });
     } catch (exc) {
-      state = 'idle';
-      take = null;
-      onError(exc, 'mic');
-      return false;
+      return fail(exc, 'mic');
     }
-    t.stream = stream;
     t.timing.mark('mic');
     if (t.cancelled) {
       // Cancelled while the prompt was up: nothing was recorded, only the grant to hand back.
       end(t, 'cancel');
       return false;
     }
-    t.mime = o.mime !== undefined ? o.mime : pickAudioMime(env.MediaRecorder);
-    const Rec = env.MediaRecorder || globalThis.MediaRecorder;
+    let rec;
     try {
-      t.recorder = t.mime ? new Rec(stream, { mimeType: t.mime }) : new Rec(stream);
+      rec = buildRecorder(t, o, env, function () { end(t, t.cancelled ? 'cancel' : 'stop'); });
     } catch (exc) {
-      release(stream);
-      state = 'idle';
-      take = null;
-      onError(exc, 'recorder');
-      return false;
+      releaseStream(t.stream);
+      return fail(exc, 'recorder');
     }
-    t.recorder.addEventListener('dataavailable', function (ev) {
-      if (!ev.data || !ev.data.size) return;
-      t.timing.mark('first chunk');
-      t.feed.push(ev.data);
-    });
-    t.recorder.addEventListener('stop', function () { end(t, t.cancelled ? 'cancel' : 'stop'); });
-    // Always sliced: the chunks recorded while the session opens are held and
-    // sent once it does, and joined they are still one take for the single upload.
-    t.recorder.start(chunkMs);
+    rec.start(o.chunkMs || DEFAULT_CHUNK_MS);
     state = 'recording';
     t.timing.mark('recording');
-    onRecording({ stream: stream, mime: t.mime });
-    connect(t);
+    onRecording({ stream: t.stream, mime: t.mime });
+    if (o.openSession) connectSession(t, o.openSession);
     return true;
   }
 
