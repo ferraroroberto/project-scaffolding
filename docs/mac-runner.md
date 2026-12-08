@@ -40,7 +40,7 @@ gh variable list
 - **Least privilege**: `permissions: contents: read`, and every checkout sets `persist-credentials: false`.
 - **No secrets.** The runner holds only its own registration. Nothing in the workflow reads `secrets.*`.
 - **Adopter settings are data, not script.** An adopter's `[ci.nightly]` values reach the steps as environment variables, never as `${{ }}` text inside a `run:` script, and `scripts/ci/nightly_matrix.py` refuses any value outside a conservative character set (no spaces, quotes, `$`, backticks, `;`, `|`, `&`, redirects or globs), so a table cannot inject a command.
-- **Anonymous reads only.** The selection job reads each adopter's `main` with a shallow `git fetch` over HTTPS, with no credential helper and no prompt; an adopter must be public.
+- **Anonymous reads only.** The selection job reads each adopter's `main` with a shallow `git fetch` over HTTPS, with no credential helper and no prompt; a nightly adopter must be public. A private adopter is reachable only by the pre-merge check, which reads it with the PC's own git credentials and never puts a credential on the Mac (see "Pre-merge check").
 - **Results stay private.** A public repo's logs and artifacts are public, so the log and the step summary carry pass/fail lines only. Screenshots, failure traces, junit files and flaky test ids go to `~/mac-nightly-results/<repo>/<run id>/` in the runner user's home, outside every checkout, and nothing is uploaded. Runs older than 14 days are pruned.
 - **Fork approval stays on.** Repo Settings → Actions → General → "Approval for running fork pull request workflows from contributors" is set to require approval for all outside contributors. The workflow has no pull-request trigger, so this is depth, not the main line.
 
@@ -225,10 +225,10 @@ Windows WebKit passes tests that the Mac's WebKit fails, so a branch that touche
 .venv/Scripts/python.exe scripts/ci/mac_premerge.py --repo <adopter> --branch pull/<N>/head        # no --test: the whole e2e suite
 ```
 
-The Mac's SSH destination (`user@host`) comes from `--host` or the `MAC_PREMERGE_HOST` environment variable, never from a tracked file. The PC half reads the branch's `[ci.nightly]` table from one anonymous shallow fetch and sends `scripts/ci/mac_premerge_remote.sh` to the Mac. A non-interactive SSH session has only the system directories on its `PATH`, so the script first appends the Homebrew prefixes (a Homebrew Node would otherwise be missing, and an adopter that bundles its ES modules at start serves them separately). It then:
+The Mac's SSH destination (`user@host`) comes from `--host` or the `MAC_PREMERGE_HOST` environment variable, never from a tracked file. The PC half reads the branch's `[ci.nightly]` table from one anonymous shallow fetch and sends `scripts/ci/mac_premerge_remote.sh` to the Mac. A public adopter takes only that anonymous path, on both machines. A non-interactive SSH session has only the system directories on its `PATH`, so the script first appends the Homebrew prefixes (a Homebrew Node would otherwise be missing, and an adopter that bundles its ES modules at start serves them separately). It then:
 
 1. refuses at once when the runner is running a job, or when the Mac lock is held (it never waits);
-2. takes the lock, clones the scaffold's scripts and the branch commit anonymously into a disposable folder;
+2. takes the lock, clones the scaffold's scripts anonymously and puts the branch commit into a disposable folder: by anonymous clone, or by unpacking the bundle the PC sent (see "A private adopter");
 3. reuses a venv cached per repo and requirements hash under `~/mac-premerge-cache/` (built once, under its own 15-minute install cap), and installs WebKit;
 4. runs the named tests (they replace the suite paths in the table's `e2e` arguments; options stay) with the nightly's `--browser webkit` settings and its one retry, under a 10-minute budget;
 5. releases the lock and deletes the checkout. Junit files, traces and screenshots stay in `~/mac-premerge-results/<repo>/<stamp>/`. Cache and results older than 14 days are pruned.
@@ -240,7 +240,17 @@ The Mac's SSH destination (`user@host`) comes from `--host` or the `MAC_PREMERGE
 | `MAC_PREMERGE=fail seconds=N` | 1 | blocked, like a red gate |
 | `MAC_PREMERGE=unknown reason=...` | 3 | goes ahead; the reason is recorded in the finish record |
 
-`unknown` covers no host configured, an unreachable Mac, a busy Mac, the budget running out, no `[ci.nightly]` e2e leg, a branch without `pytest-playwright`, and no result. It is never a pass. Only the verdict line belongs in public text. A parametrized node id runs its whole function, since `[...]` is outside the allowed characters.
+`unknown` covers no host configured, an unreachable Mac, a busy Mac, the budget running out, no `[ci.nightly]` e2e leg, a branch without `pytest-playwright`, and no result. For a private adopter it has two reasons of its own: `could not read the pushed branch: the anonymous fetch failed (...) and no authentication is available (...)` (the PC's credentials cannot read it either) and `the bundle transfer failed: ...` (the bundle did not reach the Mac, or the Mac could not unpack it); a tree over 64 MiB is `could not bundle the branch commit`. It is never a pass. Only the verdict line belongs in public text. A parametrized node id runs its whole function, since `[...]` is outside the allowed characters.
+
+### A private adopter
+
+The anonymous fetch of a private repo fails, so only then does the PC retry with its own git credential helper: the one already configured, with prompts off (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`), so a missing credential fails at once and no token is ever pasted into a URL. A public adopter never reaches that retry. The `.fleet.toml` is read from that fetch as before, then the tested tree goes to the Mac as a git bundle:
+
+- **A one-commit snapshot, not the fetched commit.** A bundle of the shallow fetch's commit is created without error but cannot be unpacked: it lacks the parent the shallow boundary hides, and the Mac's fetch fails with "did not send all necessary objects". The PC therefore makes a parentless commit from the fetched tree (`git commit-tree <sha>^{tree}`) and bundles that; it unpacks cleanly and checks out the identical tree. `tests/ci/test_mac_premerge.py` holds both halves of that probe.
+- **Over the script's own stdin.** The bundle is base64 text spliced into the one quoted here-document slot of `mac_premerge_remote.sh`, so the stdin contract (the script, as bytes) is unchanged and the argument list gains only a trailing `bundle` word. With no `bundle` word the Mac clones anonymously as before.
+- **No credential on the Mac.** The Mac script takes no credential parameter, nothing is forwarded in the environment, and the credential helper's output never reaches a log or the verdict line. The bundle lives in the disposable folder and is deleted with it, like the clone it replaces. The scaffold's scripts are still fetched anonymously (the scaffold is public).
+
+The nightly is unchanged: its selection job stays anonymous, so a private repo is never a nightly adopter.
 
 **The Mac lock.** `scripts/ci/mac_lock.py` is one `mkdir` lock at `~/.mac-ci-lock`, shared by the pre-merge check and the nightly. Each nightly adopter job takes it before installing and frees it with `if: always()`, waiting up to 40 minutes for a pre-merge run in flight. A lock older than its longest possible holder is broken as stale: 40 minutes for the nightly, which only ever waits on a pre-merge run, and 100 minutes for the pre-merge check, which may meet a nightly adopter job. `release` frees only the caller's own lock.
 
@@ -276,7 +286,7 @@ A green night advances the state to the adopter's `HEAD`. A red or unknown night
 1. Add a `[ci.nightly]` table to the adopter's `.fleet.toml` and merge it to its `main` (nothing reads it until step 2).
 2. Add the repo's name as one line in this repo's `NIGHTLY_ADOPTERS` repository variable.
 
-The adopter must be public: the selection job reads it anonymously. When it declares `views`, it must also declare `[design.review.synthetic] command` in its `.fleet.toml`: the throwaway, engine-off instance the smoke boots. That command prints `URL=<base>` once the instance answers and stops when its stdin closes; the smoke reports `SMOKE=unknown` (exit 3, a failing state, never a pass) when it is missing.
+A nightly adopter must be public: the selection job reads it anonymously (a private repo gets only the pre-merge check). When it declares `views`, it must also declare `[design.review.synthetic] command` in its `.fleet.toml`: the throwaway, engine-off instance the smoke boots. That command prints `URL=<base>` once the instance answers and stops when its stdin closes; the smoke reports `SMOKE=unknown` (exit 3, a failing state, never a pass) when it is missing.
 
 ### The `[ci.nightly]` table
 

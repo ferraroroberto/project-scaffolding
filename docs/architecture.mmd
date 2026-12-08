@@ -391,6 +391,7 @@ scripts/tools/routing_audit.py: nightly audit of what per-change e2e routing ski
   MACPREMERGE["scripts/ci/mac_premerge.py + mac_premerge_remote.sh
 a UI branch's touched e2e tests on the Mac's WebKit before merge
 called by /issue-finish over SSH, never a GitHub trigger
+a private adopter is read with the PC's own git credentials and bundled to the Mac
 MAC_PREMERGE=pass|fail|unknown; fail blocks, unknown is recorded
 scripts/ci/mac_lock.py: the one mkdir lock shared with the nightly"]
   MACDOC -.->|sets up the runner for| NIGHTLYMAC

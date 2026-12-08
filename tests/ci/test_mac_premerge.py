@@ -8,6 +8,8 @@ values never reach the remote shell unchecked.
 
 from __future__ import annotations
 
+import base64
+import re
 import shlex
 import subprocess
 import sys
@@ -55,8 +57,15 @@ class FakeSsh:
         return subprocess.CompletedProcess(list(argv), self.returncode, self.stdout, self.stderr)
 
 
+def _never_authenticated(url: str, work: Path, ref: str):
+    raise AssertionError("a public adopter must never reach the authenticated path")
+
+
 def _check(ssh: FakeSsh, tests: Sequence[str] = ("tests/e2e/test_nav.py::test_tabs",), **kw):
-    defaults = {"host": "runner@mac.example.com", "owner": "someone", "fetch": _fetch()}
+    defaults = {
+        "host": "runner@mac.example.com", "owner": "someone", "fetch": _fetch(),
+        "fetch_auth": _never_authenticated,
+    }
     defaults.update(kw)
     return mp.check("app-a", "fix/12-nav", tests, ssh=ssh, stamp="20261203T000000Z", **defaults)
 
@@ -105,7 +114,8 @@ def test_no_host_is_unknown_without_any_call() -> None:
     [
         {"host": "-oProxyCommand=evil"},
         {"owner": None},
-        {"fetch": _fetch(sha=None, text=None, error="git fetch failed")},
+        {"fetch": _fetch(sha=None, text=None, error="git fetch failed"),
+         "fetch_auth": _fetch(sha=None, text=None, error="git fetch failed")},
         {"fetch": _fetch(text='[ci.nightly]\nskip_reason = "needs the tray"\n')},
         {"fetch": _fetch(text='[ci.nightly]\npython = "3.14"\nrequirements = ["r.txt"]\nunit = ["tests"]\n')},
         {"fetch": _fetch(text=None)},
@@ -129,7 +139,8 @@ def test_a_test_id_outside_the_allowed_characters_is_unknown(bad: str) -> None:
 def test_a_bad_branch_is_unknown() -> None:
     ssh = FakeSsh(stdout="MAC_PREMERGE=pass\n")
     for branch in ("../main", "-x", "a b"):
-        code, _, _ = mp.check("app-a", branch, [], "h", "someone", ssh=ssh, fetch=_fetch())
+        code, _, _ = mp.check("app-a", branch, [], "h", "someone", ssh=ssh, fetch=_fetch(),
+                              fetch_auth=_never_authenticated)
         assert code == 3
     assert ssh.calls == []
 
@@ -161,7 +172,7 @@ def test_the_remote_call_carries_the_branch_commit_and_table() -> None:
 def test_a_pull_request_head_is_fetched_by_its_pull_ref() -> None:
     fetch = _fetch()
     code, _, _ = mp.check("app-a", "pull/34/head", [], "h", "someone", ssh=FakeSsh(stdout="MAC_PREMERGE=pass\n"),
-                          fetch=fetch)
+                          fetch=fetch, fetch_auth=_never_authenticated)
     assert code == 0
     assert fetch.calls == [("https://github.com/someone/app-a.git", "refs/pull/34/head")]
 
@@ -199,3 +210,209 @@ def test_the_script_reaches_ssh_as_lf_bytes(monkeypatch: pytest.MonkeyPatch) -> 
     assert seen["input"] == b"set -u\nverdict() {\n}\n"
     assert not seen.get("text") and "encoding" not in seen
     assert done is not None and (done.stdout, done.stderr) == ("MAC_PREMERGE=pass\n", "log\n")
+
+
+# ---------------------------------------------------------------- a private adopter: PC credentials, bundle to the Mac
+BUNDLE = b"# v2 git bundle\n\x00\xff" * 40
+SECRET = "ghp_" + "Z9y8X7w6V5u4T3s2R1q0" * 2
+# What a credential looks like in a URL, a header or a token: none of it may reach the Mac or a public line.
+TOKEN_SHAPED = re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w+|https?://[^/\s@]+@|\bBearer\b|x-access-token", re.I)
+
+
+def _bundler(data: bytes | None = BUNDLE, why: str = "git bundle failed"):
+    calls: list[tuple[Path, str]] = []
+
+    def bundler(work: Path, sha: str):
+        calls.append((work, sha))
+        return data, ("" if data is not None else why)
+
+    bundler.calls = calls  # type: ignore[attr-defined]
+    return bundler
+
+
+def _private(ssh: FakeSsh, **kw):
+    """A private adopter: the anonymous read fails, the PC's own credentials succeed."""
+    auth = kw.pop("fetch_auth", _fetch())
+    defaults = {"fetch": _fetch(sha=None, text=None, error="git fetch failed"), "fetch_auth": auth,
+                "bundler": _bundler()}
+    defaults.update(kw)
+    return _check(ssh, **defaults)
+
+
+def test_a_public_adopter_never_reaches_the_authenticated_path() -> None:
+    ssh = FakeSsh(stdout="MAC_PREMERGE=pass seconds=1\n")
+    bundler = _bundler()
+    code, _, _ = _check(ssh, bundler=bundler)
+    assert code == 0
+    assert bundler.calls == []
+    (argv, script, _), = ssh.calls
+    assert len(argv) == 9 + 13, "the anonymous path sends the same thirteen arguments as before"
+    assert script == mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+
+
+def test_a_private_adopter_is_read_with_the_pc_credentials_then_bundled() -> None:
+    auth, bundler = _fetch(), _bundler()
+    ssh = FakeSsh(stdout="MAC_PREMERGE=pass seconds=42\n")
+    code, line, _ = _private(ssh, fetch_auth=auth, bundler=bundler)
+    assert (code, line) == (0, "MAC_PREMERGE=pass seconds=42")
+    assert auth.calls == [("https://github.com/someone/app-a.git", "refs/heads/fix/12-nav")]
+    (work, sha), = bundler.calls
+    assert sha == SHA and work.name == "auth"
+
+
+def test_the_bundle_reaches_the_mac_script_and_nothing_else_changes() -> None:
+    ssh = FakeSsh(stdout="MAC_PREMERGE=pass\n")
+    _private(ssh)
+    (argv, script, timeout), = ssh.calls
+    assert argv[9 + 13] == "bundle" and len(argv) == 9 + 14
+    plain = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+    encoded = base64.encodebytes(BUNDLE).decode("ascii").rstrip("\n")
+    assert script == plain.replace(mp.BUNDLE_SLOT, encoded)
+    assert base64.b64decode(encoded) == BUNDLE
+    assert mp.BUNDLE_SLOT not in script
+    assert timeout == mp.DEFAULT_BUDGET_S + mp.DEFAULT_INSTALL_CAP_S + mp.SSH_SLACK_S + len(BUNDLE) // mp.BUNDLE_BYTES_PER_S
+
+
+def test_the_mac_script_has_one_quoted_slot_and_no_credential_parameter() -> None:
+    script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+    assert script.count(mp.BUNDLE_SLOT) == 1
+    assert f"<<'PREMERGE_BUNDLE_END'\n{mp.BUNDLE_SLOT}\nPREMERGE_BUNDLE_END\n" in script, "a quoted here-document: nothing expands"
+    assert max(int(n) for n in re.findall(r"\$\{(\d+)", script)) == 14, "the script reads arguments 1-14 only"
+    assert not re.search(r"[A-Z_]*(TOKEN|PASSW|SECRET|CRED)[A-Z_]*", script), "no variable or argument holds a credential"
+    assert not TOKEN_SHAPED.search(script)
+
+
+@pytest.mark.parametrize(
+    ("kw", "reason"),
+    [
+        ({"fetch_auth": _fetch(sha=None, text=None, error="git fetch failed")},
+         "the anonymous fetch failed (git fetch failed) and no authentication is available (git fetch failed)"),
+        ({"bundler": _bundler(None, "git bundle failed")}, "could not bundle the branch commit (git bundle failed)"),
+    ],
+)
+def test_a_private_adopter_that_cannot_be_read_or_bundled_is_unknown_before_ssh(kw: dict, reason: str) -> None:
+    ssh = FakeSsh(stdout="MAC_PREMERGE=pass\n")
+    code, line, _ = _private(ssh, **kw)
+    assert code == 3 and reason in line
+    assert ssh.calls == []
+
+
+@pytest.mark.parametrize(
+    "ssh",
+    [
+        FakeSsh(raises=True),
+        FakeSsh(returncode=255, stderr="ssh: connect refused\n"),
+        FakeSsh(stdout="MAC_PREMERGE=unknown reason=the bundle transfer failed: the Mac could not unpack it\n",
+                returncode=3),
+    ],
+)
+def test_a_failed_bundle_transfer_is_its_own_unknown_reason(ssh: FakeSsh) -> None:
+    code, line, _ = _private(ssh)
+    assert code == 3 and "the bundle transfer failed" in line
+    assert "no authentication is available" not in line, "never confused with the unreadable-branch reason"
+
+
+def test_a_script_without_a_bundle_slot_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mp, "BUNDLE_SLOT", "@@NOT-IN-THE-SCRIPT@@")
+    ssh = FakeSsh(stdout="MAC_PREMERGE=pass\n")
+    code, line, _ = _private(ssh)
+    assert code == 3 and "no slot for the bundle" in line
+    assert ssh.calls == []
+
+
+def test_no_credential_reaches_argv_the_script_the_log_or_the_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_ASKPASS_TOKEN"):
+        monkeypatch.setenv(name, SECRET)
+    ssh = FakeSsh(stdout="MAC_PREMERGE=pass seconds=3\n", stderr="pytest log\n")
+    code, line, log = _private(ssh)
+    assert code == 0
+    (argv, script, _), = ssh.calls
+    sent = script.replace(base64.encodebytes(BUNDLE).decode("ascii").rstrip("\n"), "")
+    for text in (" ".join(argv), sent, line, log):
+        assert SECRET not in text and not TOKEN_SHAPED.search(text)
+    assert not any("credential" in a.lower() for a in argv), "no credential parameter exists"
+
+
+def _git_env_of(call: dict) -> tuple[list[str], dict[str, str]]:
+    return call["argv"], call["env"]
+
+
+@pytest.mark.parametrize("authenticated", [False, True])
+def test_only_the_retry_keeps_the_credential_helper_and_neither_prompts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, authenticated: bool,
+) -> None:
+    seen: list[dict] = []
+
+    def fake_run(argv, **kw):
+        seen.append({"argv": list(argv), "env": kw["env"]})
+        return subprocess.CompletedProcess(argv, 1, "", "")
+
+    monkeypatch.setattr(mp.nm.subprocess, "run", fake_run)
+    fetch = mp.fetch_authenticated if authenticated else mp.nm.fetch_ref
+    assert fetch("https://github.com/someone/app-a.git", tmp_path / "w", "refs/heads/x")[0] is None
+    argv, env = _git_env_of(seen[0])
+    assert ("credential.helper=" in argv) is (not authenticated)
+    assert env["GIT_TERMINAL_PROMPT"] == "0", "a missing credential fails at once, never waits for a person"
+    assert ("GCM_INTERACTIVE" in env) is authenticated
+    assert not any("@" in a for a in argv), "no token in the URL"
+
+
+def _git(cwd: Path, *args: str, check: bool = True) -> str:
+    done = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=check,
+                          stdin=subprocess.DEVNULL, creationflags=mp.NO_WINDOW)
+    return done.stdout.strip()
+
+
+def test_a_shallow_fetch_bundles_into_a_checkout_with_the_same_tree(tmp_path: Path) -> None:
+    """The probe: a bundle of the shallow commit itself cannot be unpacked; the one-commit snapshot can."""
+    src = tmp_path / "src"
+    src.mkdir()
+    _git(src, "init", "-q")
+    parent = ""
+    for n in (1, 2, 3):
+        (src / f"f{n}.txt").write_text(f"{n}\n", encoding="utf-8")
+        _git(src, "add", "-A")
+        tree = _git(src, "write-tree")
+        parent = _git(src, "-c", "user.name=t", "-c", "user.email=t@localhost", "commit-tree", tree,
+                      *(["-p", parent] if parent else []), "-m", f"c{n}")
+    _git(src, "update-ref", "refs/heads/main", parent)
+
+    work = tmp_path / "work"
+    sha, _, error = mp.nm.fetch_ref(src.as_uri(), work, "refs/heads/main")
+    assert (sha, error) == (parent, ""), "a shallow fetch of the local repo works"
+
+    # The bundle of the shallow commit itself is refused by the receiver: the parent is missing.
+    _git(work, "update-ref", "refs/premerge/raw", sha)
+    _git(work, "bundle", "create", str(tmp_path / "raw.bundle"), "refs/premerge/raw")
+    raw_recv = tmp_path / "raw-recv"
+    raw_recv.mkdir()
+    _git(raw_recv, "init", "-q")
+    assert subprocess.run(["git", "-C", str(raw_recv), "fetch", "-q", str(tmp_path / "raw.bundle"), "refs/premerge/raw"],
+                          capture_output=True, stdin=subprocess.DEVNULL, creationflags=mp.NO_WINDOW).returncode != 0
+
+    data, error = mp.make_bundle(work, sha)
+    assert error == "" and data is not None
+    bundle_file = tmp_path / "snapshot.bundle"
+    bundle_file.write_bytes(data)
+    recv = tmp_path / "recv"
+    recv.mkdir()
+    _git(recv, "init", "-q")
+    _git(recv, "fetch", "-q", str(bundle_file), mp.BUNDLE_REF)
+    _git(recv, "checkout", "-q", "FETCH_HEAD")
+    assert sorted(p.name for p in recv.iterdir() if p.is_file()) == ["f1.txt", "f2.txt", "f3.txt"]
+    assert _git(recv, "rev-parse", "FETCH_HEAD^{tree}") == _git(src, "rev-parse", f"{parent}^{{tree}}")
+    assert _git(recv, "rev-list", "--count", "FETCH_HEAD") == "1", "no history, so nothing for the shallow boundary to miss"
+
+
+def test_a_bundle_over_the_size_cap_is_refused(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def fake_git(cwd: Path, *args: str, **kw):
+        if args[-1] == "pre-merge snapshot":
+            return subprocess.CompletedProcess(args, 0, "d" * 40 + "\n", "")
+        if args[:2] == ("bundle", "create"):
+            (cwd / "snapshot.bundle").write_bytes(b"x" * 10)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(mp.nm, "_git", fake_git)
+    monkeypatch.setattr(mp, "MAX_BUNDLE_BYTES", 5)
+    data, error = mp.make_bundle(tmp_path, SHA)
+    assert data is None and "MiB" in error
