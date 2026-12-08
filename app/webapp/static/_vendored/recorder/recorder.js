@@ -90,6 +90,11 @@ export function createTakeTiming(now) {
 
 const DEFAULT_CHUNK_MS = 1000;
 
+// The recorder's states: idle -> arming (mic prompt up) -> recording -> stopping -> idle.
+const STATE = Object.freeze({
+  IDLE: 'idle', ARMING: 'arming', RECORDING: 'recording', STOPPING: 'stopping',
+});
+
 function releaseStream(stream) {
   stream.getTracks().forEach(function (tr) { tr.stop(); });
 }
@@ -170,27 +175,27 @@ function buildRecorder(t, o, env, onStop) {
 
 // Asks for the mic and starts the recorder the moment it is granted. The
 // permission prompt is the one wait between the tap and recording: nothing
-// after it awaits the network or the audio context. Resolves 'recording',
-// 'cancelled' (cancelled while the prompt was up: only the grant to hand back)
+// after it awaits the network or the audio context. Resolves kind 'recording',
+// 'cancel' (cancelled while the prompt was up: only the grant to hand back)
 // or 'error' with the failing stage.
 async function openTake(t, o, env, onStop) {
   try {
     t.stream = await getUserMedia(env, o.constraints || { audio: true });
   } catch (exc) {
-    return { status: 'error', exc: exc, stage: 'mic' };
+    return { kind: 'error', exc: exc, stage: 'mic' };
   }
   t.timing.mark('mic');
-  if (t.cancelled) return { status: 'cancelled' };
+  if (t.cancelled) return { kind: 'cancel' };
   let rec;
   try {
     rec = buildRecorder(t, o, env, onStop);
   } catch (exc) {
     releaseStream(t.stream);
-    return { status: 'error', exc: exc, stage: 'recorder' };
+    return { kind: 'error', exc: exc, stage: 'recorder' };
   }
   rec.start(o.chunkMs || DEFAULT_CHUNK_MS);
   t.timing.mark('recording');
-  return { status: 'recording' };
+  return { kind: 'recording' };
 }
 
 // One take at a time per recorder: `start()` while a take is running is
@@ -220,59 +225,58 @@ export function createRecorder(opts) {
   const onEnd = o.onEnd || noop;
   const onError = o.onError || noop;
 
-  // 'idle' -> 'arming' (mic prompt up) -> 'recording' -> 'stopping' -> 'idle'
-  let state = 'idle';
+  let state = STATE.IDLE;
   let take = null;
 
   function end(t, reason) {
     const result = settleTake(t, reason, log);
-    state = 'idle';
+    state = STATE.IDLE;
     take = null;
     onEnd(result);
   }
 
   function fail(exc, stage) {
-    state = 'idle';
+    state = STATE.IDLE;
     take = null;
     onError(exc, stage);
     return false;
   }
 
   async function start() {
-    if (state !== 'idle') {
+    if (state !== STATE.IDLE) {
       log('[dictation] tap ignored: a take is already running');
       return false;
     }
     const t = newTake(o.now);
     take = t;
-    state = 'arming';
+    state = STATE.ARMING;
     const opened = await openTake(t, o, env, function () { end(t, t.cancelled ? 'cancel' : 'stop'); });
-    if (opened.status === 'cancelled') {
+    if (opened.kind === 'cancel') {
       end(t, 'cancel');
       return false;
     }
-    if (opened.status === 'error') return fail(opened.exc, opened.stage);
-    state = 'recording';
+    if (opened.kind === 'error') return fail(opened.exc, opened.stage);
+    state = STATE.RECORDING;
     onRecording({ stream: t.stream, mime: t.mime });
     if (o.openSession) connectSession(t, o.openSession);
     return true;
   }
 
   function stop() {
-    if (state !== 'recording') return false;
-    state = 'stopping';
+    if (state !== STATE.RECORDING) return false;
+    state = STATE.STOPPING;
     take.recorder.stop();
     return true;
   }
 
   function cancel() {
-    if (state === 'arming') {
+    if (state === STATE.ARMING) {
       take.cancelled = true;
       return true;
     }
-    if (state !== 'recording') return false;
+    if (state !== STATE.RECORDING) return false;
     take.cancelled = true;
-    state = 'stopping';
+    state = STATE.STOPPING;
     take.recorder.stop();
     return true;
   }
