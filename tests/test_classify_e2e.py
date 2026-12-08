@@ -181,6 +181,8 @@ def test_real_rules_route_representative_paths() -> None:
     assert tier("src/ports_scan.py") == "full"
     # The tray lifecycle e2e drives tray.bat, which starts the helper through this.
     assert tier("src/ps_script.py") == "full"
+    # ...and runs the vendored helper when no shared copy is installed.
+    assert tier("scripts/tray_lifecycle.ps1") == "full"
     # Only the unit ratchet tests import it, so no browser test can break on it.
     assert tier("tests/_ratchet_not_confirmed.py") == "skip"
     # A vendored README is prose, even beside a surface's own files.

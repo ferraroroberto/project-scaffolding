@@ -40,7 +40,9 @@ flowchart TB
   REPLACEAPP -->|loads by path| INPLACE
   MIGRATE -->|loads| DECLARATION
   MIGRATE -->|loads| PORTSSCAN
-  TRAYTMPL -.->|calls by path, not vendored (#153)| FLEETCFGTRAY["fleet-config: scripts/tray/tray_lifecycle.ps1\nONE shared machine-local copy\n(external repo, ~/.claude/tray junction)"]
+  TRAYTMPL -.->|prefers, when installed| FLEETCFGTRAY["fleet-config: scripts/tray/tray_lifecycle.ps1\nthe master, shared through the\n~/.claude/tray junction (external repo)"]
+  TRAYTMPL -->|falls back to| TRAYPS["scripts/tray_lifecycle.ps1\nvendor-verbatim copy of the master\n(tray_lifecycle component)"]
+  TRAYPS -.->|byte copy of| FLEETCFGTRAY
 
   subgraph srcdir["src/ — non-UI Python (reusable from CLI + tests)"]
     CONFIG["config.py\npaths + env-driven settings"]
@@ -345,6 +347,7 @@ opt-in via .fleet.toml [unknown_state_ratchet]; exit 3 = not confirmed"]
   TRAYBEHAVIOR -->|materializes + drives| TRAYTMPL
   TRAYTMPL -->|starts the helper through| PSSCRIPT
   PSSCRIPT -.->|runs| FLEETCFGTRAY
+  PSSCRIPT -->|runs| TRAYPS
   HEALTHROUTES -->|imports build_identity| BUILDINFO
   RESTARTCHECK -.->|runs by absolute path, verifies a new pid serves HEAD| TRAYTMPL
   TRAYBEHAVIOR -->|resolves (shared path, falls back to\nfleet-config primary checkout), drives real lifecycle| FLEETCFGTRAY
