@@ -72,12 +72,19 @@ PROBE_TIMEOUT_S = 120
 
 
 # ------------------------------------------------------------------ git
-def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
-    """Run git anonymously (no credential helper, no prompt); None on spawn failure or timeout."""
+def _git(cwd: Path, *args: str, authenticated: bool = False) -> subprocess.CompletedProcess[str] | None:
+    """Run git anonymously (no credential helper, no prompt); None on spawn failure or timeout.
+
+    *authenticated* keeps the machine's own credential helper but still never prompts, so a
+    private read uses the credentials already configured and a missing one fails at once.
+    """
     env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
+    if authenticated:
+        env["GCM_INTERACTIVE"] = "never"
+    helper = [] if authenticated else ["-c", "credential.helper="]
     try:
         return subprocess.run(
-            ["git", "-c", "credential.helper=", "-C", str(cwd), *args],
+            ["git", *helper, "-C", str(cwd), *args],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, timeout=GIT_TIMEOUT_S, env=env,
         )
@@ -90,15 +97,19 @@ def fetch_main(url: str, work: Path) -> tuple[str | None, str | None, str]:
     return fetch_ref(url, work, "refs/heads/main")
 
 
-def fetch_ref(url: str, work: Path, ref: str) -> tuple[str | None, str | None, str]:
+def fetch_ref(
+    url: str, work: Path, ref: str, *, authenticated: bool = False,
+) -> tuple[str | None, str | None, str]:
     """(sha, .fleet.toml text, error) of *url*'s *ref* (e.g. ``refs/heads/main``), read from one shallow fetch.
 
     Reading both from the same fetch means the settings always belong to the
     commit that gets tested. A missing ``.fleet.toml`` gives text None, no error.
+    Anonymous unless *authenticated*, which only the pre-merge check's private-adopter
+    retry sets; the nightly's selection never does.
     """
     runtime_files.make_dirs(work)
     for args in (("init", "-q"), ("fetch", "-q", "--depth", "1", "--no-tags", url, ref)):
-        out = _git(work, *args)
+        out = _git(work, *args, authenticated=authenticated)
         if out is None or out.returncode != 0:
             return None, None, f"git {args[0]} failed"
     rev = _git(work, "rev-parse", "FETCH_HEAD")

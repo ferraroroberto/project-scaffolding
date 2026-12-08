@@ -9,6 +9,10 @@
 #   1 repo  2 adopter url  3 adopter sha  4 scaffold url  5 scaffold branch
 #   6 python version  7 test budget s  8 install cap s  9 run stamp
 #   10 requirements  11 e2e args  12 test ids  13 samples folder
+#   14 the word "bundle" when the PC spliced a git bundle into this script (a private
+#      adopter), else absent
+# No argument or variable here carries a credential: a private adopter's tree arrives
+# inside the script text, read by the PC with its own git credentials.
 #
 # Holds the shared Mac lock (scripts/ci/mac_lock.py) for the whole run and
 # never waits for it: a busy Mac is unknown, not a queue. The checkout is
@@ -30,7 +34,7 @@ export PATH
 
 REPO=$1 ADOPTER_URL=$2 SHA=$3 SCAFFOLD_URL=$4 SCAFFOLD_REF=$5 PYVER=$6
 BUDGET=$7 INSTALL_CAP=$8 STAMP=$9
-REQS=${10} E2E=${11} TESTS=${12} SAMPLES=${13}
+REQS=${10} E2E=${11} TESTS=${12} SAMPLES=${13} BUNDLE=${14:-}
 
 LOCK="$HOME/.mac-ci-lock"
 OWNER="premerge-$REPO-$STAMP"
@@ -110,7 +114,21 @@ if pgrep -f Runner.Worker >/dev/null 2>&1; then
   finish unknown "reason=the nightly runner is running a job" 3
 fi
 
-if ! (cd "$WORK/adopter" && anon_git init -q && anon_git fetch -q --depth 1 --no-tags "$ADOPTER_URL" "$SHA" \
+if [ "$BUNDLE" = bundle ]; then
+  # The PC replaces the slot line with the base64 of a one-commit bundle (the tested tree); the
+  # here-document is quoted, so nothing in it is expanded. No network is touched.
+  if ! "$TOOLS" -c 'import base64, sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.buffer.read()))' \
+        >"$WORK/adopter.bundle" <<'PREMERGE_BUNDLE_END'
+@@PREMERGE_BUNDLE_BASE64@@
+PREMERGE_BUNDLE_END
+  then
+    finish unknown "reason=the bundle transfer failed: the Mac could not decode it" 3
+  fi
+  if ! (cd "$WORK/adopter" && git init -q && git fetch -q "$WORK/adopter.bundle" refs/premerge/tested \
+        && git checkout -q FETCH_HEAD) >&2; then
+    finish unknown "reason=the bundle transfer failed: the Mac could not unpack it" 3
+  fi
+elif ! (cd "$WORK/adopter" && anon_git init -q && anon_git fetch -q --depth 1 --no-tags "$ADOPTER_URL" "$SHA" \
       && anon_git checkout -q FETCH_HEAD) >&2; then
   finish unknown "reason=could not fetch the branch commit" 3
 fi

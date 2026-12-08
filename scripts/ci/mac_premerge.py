@@ -14,15 +14,18 @@ on a pull request in this public repo, so this runs from the lane's own
 The PC half reads the branch's ``[ci.nightly]`` table from one anonymous shallow
 fetch, then sends ``mac_premerge_remote.sh`` to the Mac, which takes the shared
 Mac lock (never waiting), runs the tests on WebKit with the nightly's settings
-in a disposable checkout with a cached venv, and reports. The last line is the
-verdict:
+in a disposable checkout with a cached venv, and reports. A private adopter's
+anonymous fetch fails, so the PC retries with its own git credentials and sends
+the tested tree to the Mac as a git bundle inside the script text; no credential
+ever leaves the PC. The last line is the verdict:
 
 * ``MAC_PREMERGE=pass`` (exit 0): every test passed, or failed once and passed
   on the retry (``flaky=N``, reported, not blocking);
 * ``MAC_PREMERGE=fail`` (exit 1): a test failed twice; blocks the merge;
 * ``MAC_PREMERGE=unknown reason=...`` (exit 3): no host configured, Mac
-  unreachable, nightly running or lock held, the budget ran out, no result.
-  Never a pass; recorded in the finish report, not blocking.
+  unreachable, nightly running or lock held, the budget ran out, no result, the
+  branch unreadable (anonymously and with the PC's credentials), the bundle not
+  delivered. Never a pass; recorded in the finish report, not blocking.
 
 The Mac's SSH destination (``user@host``) comes from ``--host`` or the
 ``MAC_PREMERGE_HOST`` environment variable, never from this repo. Results
@@ -33,6 +36,7 @@ public text. Stdlib only, Python 3.11+.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime as dt
 import os
 import re
@@ -62,6 +66,15 @@ DEFAULT_INSTALL_CAP_S = 900
 SSH_SLACK_S = 300
 SSH_CONNECT_TIMEOUT_S = 15
 SSH_UNREACHABLE = 255
+# The Mac script's one marker line: where the base64 bundle goes, as the body of a quoted here-document.
+BUNDLE_SLOT = "@@PREMERGE_BUNDLE_BASE64@@"
+BUNDLE_ARG = "bundle"
+# A tree bigger than this is not streamed to the Mac in one script; the check reports unknown.
+MAX_BUNDLE_BYTES = 64 * 1024 * 1024
+# Allowance for pushing the bundle through ssh, charged on top of the other caps: 256 KiB a second.
+BUNDLE_BYTES_PER_S = 256 * 1024
+# The ref the snapshot commit lives on inside the throwaway work folder, and so inside the bundle.
+BUNDLE_REF = "refs/premerge/tested"
 
 _BRANCH = re.compile(r"^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]{1,200}$")
 # `pull/<N>/head` names a pull request's head commit, which GitHub keeps after the branch is deleted.
@@ -81,6 +94,7 @@ _EXITS = {"pass": EXIT_PASS, "fail": EXIT_FAIL, "unknown": EXIT_UNKNOWN}
 
 Ssh = Callable[[Sequence[str], str, float], "subprocess.CompletedProcess[str] | None"]
 Fetch = Callable[[str, Path, str], tuple[str | None, str | None, str]]
+Bundler = Callable[[Path, str], tuple[bytes | None, str]]
 
 
 def _ssh(argv: Sequence[str], script: str, timeout: float) -> subprocess.CompletedProcess[str] | None:
@@ -144,12 +158,54 @@ def verdict_of(stdout: str) -> tuple[str, str] | None:
     return None
 
 
+def fetch_authenticated(url: str, work: Path, ref: str) -> tuple[str | None, str | None, str]:
+    """``nm.fetch_ref`` with this PC's own git credentials (never a prompt, never a token in the URL)."""
+    return nm.fetch_ref(url, work, ref, authenticated=True)
+
+
+def make_bundle(work: Path, sha: str) -> tuple[bytes | None, str]:
+    """``(bundle bytes, error)`` carrying the tree of *sha*, from the shallow fetch in *work*.
+
+    A bundle of the shallow commit itself cannot be unpacked: the parent its shallow
+    boundary hides is not in it, so the Mac's fetch fails. A one-commit orphan made
+    from the fetched tree has no parent to miss and checks out the identical tree.
+    """
+    identity = ("-c", "user.name=premerge", "-c", "user.email=premerge@localhost", "-c", "commit.gpgsign=false")
+    made = nm._git(work, *identity, "commit-tree", f"{sha}^{{tree}}", "-m", "pre-merge snapshot")
+    snapshot = made.stdout.strip() if made is not None and made.returncode == 0 else ""
+    if not nm._SHA.match(snapshot):
+        return None, "git commit-tree failed"
+    for args in (("update-ref", BUNDLE_REF, snapshot), ("bundle", "create", "snapshot.bundle", BUNDLE_REF)):
+        out = nm._git(work, *args)
+        if out is None or out.returncode != 0:
+            return None, f"git {args[0]} failed"
+    try:
+        data = (work / "snapshot.bundle").read_bytes()
+    except OSError:
+        return None, "the bundle file could not be read"
+    if len(data) > MAX_BUNDLE_BYTES:
+        return None, f"the bundle is over {MAX_BUNDLE_BYTES // (1024 * 1024)} MiB"
+    return data, ""
+
+
+def with_bundle(script: str, bundle: bytes) -> str | None:
+    """*script* with *bundle* (base64, wrapped) in place of its slot; None when the script has no single slot."""
+    if script.count(BUNDLE_SLOT) != 1:
+        return None
+    return script.replace(BUNDLE_SLOT, base64.encodebytes(bundle).decode("ascii").rstrip("\n"))
+
+
 def check(
     repo: str, branch: str, tests: Sequence[str], host: str | None, owner: str | None, *,
     scaffold_ref: str = "main", budget_s: int = DEFAULT_BUDGET_S, install_cap_s: int = DEFAULT_INSTALL_CAP_S,
-    ssh: Ssh = _ssh, fetch: Fetch = nm.fetch_ref, stamp: str | None = None,
+    ssh: Ssh = _ssh, fetch: Fetch = nm.fetch_ref, fetch_auth: Fetch = fetch_authenticated,
+    bundler: Bundler = make_bundle, stamp: str | None = None,
 ) -> tuple[int, str, str]:
-    """``(exit code, verdict line, Mac log)`` of one pre-merge check."""
+    """``(exit code, verdict line, Mac log)`` of one pre-merge check.
+
+    A public adopter is read anonymously and cloned anonymously on the Mac. Only an
+    unreadable anonymous fetch (a private adopter) moves to *fetch_auth* and a bundle.
+    """
     def unknown(reason: str, log: str = "") -> tuple[int, str, str]:
         return EXIT_UNKNOWN, f"MAC_PREMERGE=unknown reason={nm.clean_reason(reason)}", log
 
@@ -166,11 +222,20 @@ def check(
         return unknown("a test id is outside the allowed characters")
 
     url = f"https://github.com/{owner}/{repo}.git"
+    bundle: bytes | None = None
     with tempfile.TemporaryDirectory(prefix="mac-premerge-") as tmp:
         ref = f"refs/{branch}" if _PULL.match(branch) else f"refs/heads/{branch}"
         sha, text, error = fetch(url, Path(tmp) / "work", ref)
-    if sha is None:
-        return unknown(f"could not read the pushed branch ({error})")
+        if sha is None:
+            sha, text, auth_error = fetch_auth(url, Path(tmp) / "auth", ref)
+            if sha is None:
+                return unknown(
+                    f"could not read the pushed branch: the anonymous fetch failed ({error}) and "
+                    f"no authentication is available ({auth_error})"
+                )
+            bundle, why = bundler(Path(tmp) / "auth", sha)
+            if bundle is None:
+                return unknown(f"could not bundle the branch commit ({why})")
     try:
         table = nm.parse_table(text)
     except ValueError as exc:
@@ -190,13 +255,25 @@ def check(
         script = REMOTE_SCRIPT.read_text(encoding="utf-8")
     except OSError:
         return unknown("the Mac-side script is missing from this checkout")
-    done = ssh(ssh_argv(host, args), script, budget_s + install_cap_s + SSH_SLACK_S)
+    timeout = budget_s + install_cap_s + SSH_SLACK_S
+    if bundle is not None:
+        args.append(BUNDLE_ARG)
+        bundled = with_bundle(script, bundle)
+        if bundled is None:
+            return unknown("the Mac-side script has no slot for the bundle")
+        script = bundled
+        timeout += len(bundle) // BUNDLE_BYTES_PER_S
+    done = ssh(ssh_argv(host, args), script, timeout)
     if done is None:
+        if bundle is not None:
+            return unknown("the bundle transfer failed: ssh could not run or ran past the time cap")
         return unknown("ssh could not run or ran past the time cap")
     log = done.stderr
     found = verdict_of(done.stdout)
     if found is None:
         if done.returncode == SSH_UNREACHABLE:
+            if bundle is not None:
+                return unknown("the bundle transfer failed: ssh could not connect to the Mac", log)
             return unknown("ssh could not connect to the Mac", log)
         return unknown(f"the Mac gave no verdict (exit {done.returncode})", log)
     word, line = found
@@ -205,7 +282,7 @@ def check(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--repo", required=True, help="adopter repo name (a public nightly adopter)")
+    parser.add_argument("--repo", required=True, help="adopter repo name (public: read anonymously; private: read with this PC's git credentials)")
     parser.add_argument("--branch", required=True, help="the pushed branch to test, or pull/<N>/head")
     parser.add_argument("--test", action="append", default=[], help="a test node id; repeat; none = the whole e2e suite")
     parser.add_argument("--host", default=os.environ.get(HOST_ENV), help=f"ssh destination; default ${HOST_ENV}")
