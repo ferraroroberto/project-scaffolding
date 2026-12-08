@@ -880,3 +880,15 @@ def test_classifier_spawns_git_only_through_the_two_env_pinning_helpers() -> Non
         and node.func.attr in {"run", "Popen", "call", "check_call", "check_output"}
     )
     assert spawners == ["_git_text", "_run_git"]
+
+
+def test_the_recorder_runs_no_browser_suite() -> None:
+    """The recorder is plain JS proven under Node, so editing it or its probe needs no browser."""
+    cfg = load_config(REAL_FLEET_TOML)
+    for paths in (
+        ["app/webapp/static/_vendored/recorder/recorder.js"],
+        ["app/webapp/static/_vendored/recorder/recorder.js", "tests/vendored/recorder/test_recorder.py"],
+    ):
+        assert classify(paths, cfg).tier == "skip", paths
+    probe = classify(["tests/vendored/recorder/_recorder_probe.mjs"], cfg)
+    assert probe.tier == "skip"
