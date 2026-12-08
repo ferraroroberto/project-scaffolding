@@ -56,10 +56,10 @@ import os
 import socket
 import subprocess
 import sys
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
-from collections.abc import Iterable, Mapping
 
 from src.no_window import NO_WINDOW
 

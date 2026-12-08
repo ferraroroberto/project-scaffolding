@@ -44,6 +44,7 @@ def _bind(tmp_path: Path, **kw: object) -> remote_bind.Bind:
 def test_off_binds_loopback_over_http(tmp_path: Path) -> None:
     bind = _bind(tmp_path, remote_access=False)
     assert (bind.host, bind.scheme, bind.state, bind.remote) == ("127.0.0.1", "http", "off", False)
+    assert bind.local_url == "http://127.0.0.1:8130"
     assert not (tmp_path / "certs").exists()
 
 
@@ -68,7 +69,8 @@ def test_on_with_a_tailnet_certificate_serves_it_on_every_interface(tmp_path: Pa
 def test_on_without_a_certificate_makes_a_self_signed_one_for_this_pc(tmp_path: Path) -> None:
     bind = _bind(tmp_path)
     assert (bind.host, bind.scheme, bind.state, bind.remote) == ("0.0.0.0", "https", "self-signed", True)
-    cert = x509.load_pem_x509_certificate(bind.cert.read_bytes())  # type: ignore[union-attr]
+    assert bind.local_url == "https://127.0.0.1:8130"
+    cert =x509.load_pem_x509_certificate(bind.cert.read_bytes())  # type: ignore[union-attr]
     san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     assert "testhost" in san.get_values_for_type(x509.DNSName)
     assert [str(a) for a in san.get_values_for_type(x509.IPAddress)] == ["192.0.2.10", "127.0.0.1"]
