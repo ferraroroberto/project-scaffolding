@@ -59,7 +59,7 @@ Diff-keyed gate at finish: checks the touched web UI still conforms to the desig
 
 ## HTTPS provisioning *(PWA)*
 
-- Tailnet-reached → `tailscale cert` via `scripts/gen_tailscale_cert.py` (preferred), with `--check` auto-renew wired into the app's own webapp launcher before uvicorn binds (mandatory); LAN-only → self-signed CA fallback (`gen_ssl_cert.py`), the only path that ships the `/install-ca` affordance. Full text: [HTTPS provisioning](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/webapp-pwa-conventions.md); procedure: [app onboarding §2–§3](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/app-onboarding.md). (`#89`.)
+- Tailnet-reached → `tailscale cert` via `scripts/gen_tailscale_cert.py` (preferred), with `--check` auto-renew wired into the app's own webapp launcher before uvicorn binds (mandatory); LAN-only → self-signed CA fallback (`gen_ssl_cert.py`), the only path that ships the `/install-ca` affordance. Full text: [HTTPS provisioning](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/webapp-pwa-conventions.md); procedure: [app onboarding §2–§3](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/app-onboarding.md). (`#89`.) Where the app listens comes only from the vendored `src/remote_bind.py` (manifest key `remote_bind`): remote access on by default, HTTPS on every interface with the tailnet or a self-signed certificate, loopback until a password is set, sign-in for every caller but this PC. (`#1197`.)
 
 ## Webapp PWA required surfaces (build-identity footer + Settings/CA-install) *(PWA)*
 

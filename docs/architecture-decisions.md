@@ -254,6 +254,16 @@ Enforcement: the [probe fake ratchet](probe-fake-ratchet.md) counts each declare
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1018
 
+### Every web app binds through one rule, remote access on by default
+
+Every fleet web app decides where it listens through the vendored `src/remote_bind.py` (manifest key `remote_bind`). `remote_access` is on unless the app's config turns it off. On, the app serves every interface over HTTPS: with the certificate in `webapp/certificates/` when there is one (a `tailscale cert` leaf or any other pair the module did not make, never touched), else with a self-signed leaf the module creates once there, reuses and renews only near expiry. Until an app password is set it stays on loopback and Settings says so; a pair it cannot use keeps it on loopback as its own state. Every caller that is not this PC signs in; loopback stays free.
+
+Why: apps that bound loopback whenever no tailnet certificate was present could not be opened from a phone on a computer reached over a VPN by IP, whatever their setting said; the launcher already proved the self-signed path with the browser's Proceed.
+
+Enforcement: the component's tests pin each state; adoption is tracked per app through its own issue, and an app that has not adopted keeps its own rule until then.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1202
+
 ### One fleet glossary plus a glossary per repo
 
 Every thing has one name across the fleet, in code, UI text, docs and issue titles. Two glossaries hold the names: the [fleet glossary](fleet-glossary.md), a vendored component (`fleet_glossary`) for the words every repo shares, and one `GLOSSARY.md` per repo for the app's own words, which never defines a fleet term again. Each entry is a bold term, a definition of one or two sentences, and optional `_Avoid_` (rejected synonyms) and `_Spellings_` lines; casing variants of a term are one term ([glossary.md](glossary.md)). Agents read both before naming anything, through one pointer line in `CLAUDE.md`, with no glossary text in always-on context. Terms are written in as decisions settle them, in the PR that applies them, and the owner reviews them there.
