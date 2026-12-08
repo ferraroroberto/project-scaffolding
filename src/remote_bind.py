@@ -58,7 +58,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, List, Mapping, Optional, Tuple
+from typing import Any
+from collections.abc import Iterable, Mapping
 
 from src.no_window import NO_WINDOW
 
@@ -103,8 +104,8 @@ class Bind:
     host: str
     port: int
     state: str
-    cert: Optional[Path] = None
-    key: Optional[Path] = None
+    cert: Path | None = None
+    key: Path | None = None
 
     @property
     def scheme(self) -> str:
@@ -119,7 +120,7 @@ class Bind:
     def local_url(self) -> str:
         return f"{self.scheme}://{LOOPBACK}:{self.port}"
 
-    def serve_args(self) -> List[str]:
+    def serve_args(self) -> list[str]:
         """The ``python -m app.webapp.serve`` flags for this bind."""
         args = ["--host", self.host, "--port", str(self.port)]
         if self.cert and self.key:
@@ -140,7 +141,7 @@ def remote_access_enabled(cfg: Mapping[str, Any]) -> bool:
     return bool(value)
 
 
-def is_loopback(host: Optional[str]) -> bool:
+def is_loopback(host: str | None) -> bool:
     """True for a loopback address (``127.0.0.0/8``, ``::1``, IPv4-mapped loopback) or ``localhost``."""
     if not host:
         return False
@@ -154,12 +155,12 @@ def is_loopback(host: Optional[str]) -> bool:
     return bool(address.is_loopback or (mapped is not None and mapped.is_loopback))
 
 
-def requires_sign_in(client_host: Optional[str]) -> bool:
+def requires_sign_in(client_host: str | None) -> bool:
     """Whether a caller must sign in: everyone but this PC, an unknown caller included."""
     return not is_loopback(client_host)
 
 
-def machine_names(extra: Iterable[str] = ()) -> List[str]:
+def machine_names(extra: Iterable[str] = ()) -> list[str]:
     """The names and addresses this PC answers on: hostname, its IPv4 addresses, localhost, loopback, ``extra``."""
     hostname = socket.gethostname()
     try:
@@ -167,7 +168,7 @@ def machine_names(extra: Iterable[str] = ()) -> List[str]:
     except OSError as exc:
         logger.warning(f"⚠️ this PC's addresses could not be listed, the certificate names its hostname only: {exc}")
         addresses = []
-    seen: List[str] = []
+    seen: list[str] = []
     for name in (hostname, socket.getfqdn(), *addresses, "localhost", LOOPBACK, *extra):
         name = str(name or "").strip()
         if name and name.lower() not in (n.lower() for n in seen):
@@ -201,7 +202,7 @@ OTHER = "other"
 UNREADABLE = "unreadable"
 
 
-def read_leaf(cert_path: Path) -> Tuple[str, Optional[datetime.datetime]]:
+def read_leaf(cert_path: Path) -> tuple[str, datetime.datetime | None]:
     """Whose certificate ``cert_path`` is: (``"own"``, its expiry), (``"other"``, None) or (``"unreadable"``, None)."""
     from cryptography import x509  # noqa: PLC0415 - only a certificate read needs it
     from cryptography.x509.oid import NameOID  # noqa: PLC0415
@@ -228,7 +229,7 @@ def create_self_signed(cert_dir: Path, names: Iterable[str]) -> None:
     from cryptography.hazmat.primitives.asymmetric import ec  # noqa: PLC0415
     from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID  # noqa: PLC0415
 
-    entries: List[Any] = []
+    entries: list[Any] = []
     for name in names:
         try:
             entries.append(x509.IPAddress(ipaddress.ip_address(name)))
@@ -266,7 +267,7 @@ def create_self_signed(cert_dir: Path, names: Iterable[str]) -> None:
     logger.info(f"✅ self-signed certificate created for {len(entries)} name(s), valid {VALID_DAYS} days")
 
 
-def _ensure_pair(cert_dir: Path, names: Iterable[str]) -> Optional[str]:
+def _ensure_pair(cert_dir: Path, names: Iterable[str]) -> str | None:
     """Make sure a usable pair is in ``cert_dir``; the state it serves, or None when none could be made."""
     cert_path, key_path = cert_dir / CERT_NAME, cert_dir / KEY_NAME
     if cert_path.is_file() and key_path.is_file():
@@ -303,7 +304,7 @@ def resolve_bind(
     remote_access: bool,
     password_set: bool,
     cert_dir: Path = CERT_DIR,
-    names: Optional[Iterable[str]] = None,
+    names: Iterable[str] | None = None,
 ) -> Bind:
     """Where the app listens; makes the self-signed leaf when remote access needs one and none is there."""
     port = int(port)
@@ -317,7 +318,7 @@ def resolve_bind(
     return Bind(EVERY_INTERFACE, port, state, cert_dir / CERT_NAME, cert_dir / KEY_NAME)
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m src.remote_bind", description="Print where the web app listens.")
     sub = parser.add_subparsers(dest="command", required=True)
     serve = sub.add_parser("serve-args", help="print the app.webapp.serve flags, one line")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import json
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ def _write_pair(cert_dir: Path, common_name: str, days: int) -> None:
     """A self-issued pair under ``common_name``, valid ``days`` from now."""
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)])
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     cert = (
         x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
         .serial_number(x509.random_serial_number())
@@ -129,7 +130,7 @@ def test_serve_args_command_reads_the_password_store(
     assert remote_bind.main(["serve-args", "--port", "8130", "--cert-dir", str(tmp_path / "certs")]) == 0
     assert capsys.readouterr().out.split() == ["--host", "127.0.0.1", "--port", "8130"]
 
-    store.write_text('{"password_hash": "%s"}' % password.hash_password("1234"), encoding="utf-8")
+    store.write_text(json.dumps({"password_hash": password.hash_password("1234")}), encoding="utf-8")
     assert remote_bind.main(["serve-args", "--port", "8130", "--cert-dir", str(tmp_path / "certs")]) == 0
     out = capsys.readouterr().out.split()
     assert out[:4] == ["--host", "0.0.0.0", "--port", "8130"] and "--ssl-certfile" in out
