@@ -273,3 +273,13 @@ Why: the same thing had several names across repos and inside one repo, so an ag
 Enforcement: the [glossary ratchet](glossary-ratchet.md) counts avoided words per file in a shrink-only baseline and fails, with no baseline, a malformed entry, an avoided word that is also defined, and a repo glossary that defines a fleet term. A word used in the wrong sense, a wrong definition or an unlisted synonym is left to review and the weekly audit.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1021
+
+### Hub callers identify themselves and never assume a model
+
+Every fleet app that calls a local LLM hub (the main hub or its lite sibling) sends `X-Client-Id: <repo>/<feature>` on every request, so the hub's request and error rows name the caller. It never assumes a hub serves a given model: the model is configurable, or read from the hub's `GET /v1/models`, and a model the hub does not serve is skipped with one clear log line naming the feature.
+
+Why: a hub logged repeated `400` errors for a model it does not serve, and nobody could trace them because the hard-coded caller sent no identity; the main hub already reads the header for attribution, but no app sent it and no rule said to.
+
+Enforcement: a ratchet enforces the header, filed separately after this record; existing callers are fixed per repo as it reports them. The hub usage guide in `fleet-config` points here.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1206
