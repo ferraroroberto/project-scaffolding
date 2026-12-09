@@ -603,7 +603,7 @@ allow   = [
 enabled = true
 rules   = ["no-window", "logging-not-print", "no-drive-path", "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout",
            "subprocess-timeout", "browser-per-iteration", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
-           "env-ignored", "launcher-tmp-ignored"]
+           "env-ignored", "launcher-tmp-ignored", "hub-client-id"]
 
 # Outbound HTTP goes through the pooled session, not a bare requests call.
 [[conventions_ratchet.must_use]]
@@ -1079,11 +1079,12 @@ doc_refs_ratchet = { src = "scripts/ratchets/doc_refs_ratchet.py", dest = "scrip
 # doc_refs_ratchet loads this sibling (the layout-tree reader); `requires` makes /propagate-vendored carry it.
 doc_refs_trees  = { src = "scripts/ratchets/doc_refs/doc_refs_trees.py", dest = "scripts/doc_refs/doc_refs_trees.py" }
 dead_code_ratchet = { src = "scripts/ratchets/dead_code_ratchet.py", dest = "scripts/dead_code_ratchet.py", requires = ["ratchet_baseline"] }
-conventions_ratchet = { src = "scripts/ratchets/conventions_ratchet.py", dest = "scripts/conventions_ratchet.py", requires = ["conventions_readers", "conventions_state", "ratchet_baseline"] }
+conventions_ratchet = { src = "scripts/ratchets/conventions_ratchet.py", dest = "scripts/conventions_ratchet.py", requires = ["conventions_readers", "conventions_state", "conventions_hub", "ratchet_baseline"] }
 # conventions_ratchet loads these siblings (the syntax-tree predicates and the web and text line rules; the
-# implicit-state-machine readers); `requires` makes /propagate-vendored carry all three.
+# implicit-state-machine readers; the hub-client-id reader); `requires` makes /propagate-vendored carry all four.
 conventions_readers = { src = "scripts/ratchets/conventions_readers.py", dest = "scripts/conventions_readers.py" }
 conventions_state = { src = "scripts/ratchets/conventions_state.py", dest = "scripts/conventions_state.py" }
+conventions_hub = { src = "scripts/ratchets/conventions_hub.py", dest = "scripts/conventions_hub.py" }
 usage_track_ratchet = { src = "scripts/ratchets/usage_track_ratchet.py", dest = "scripts/usage_track_ratchet.py", requires = ["usage_track_scan", "ratchet_baseline"] }
 # usage_track_ratchet loads this sibling (the HTML and JS readers); `requires` makes /propagate-vendored carry both.
 usage_track_scan = { src = "scripts/ratchets/usage_track_scan.py", dest = "scripts/usage_track_scan.py" }
