@@ -214,7 +214,7 @@ def _worker_probe(tmp_path: Path, ps_output: str) -> str | None:
     stub_dir = re.sub(r"^([A-Za-z]):", lambda m: "/" + m.group(1).lower(), tmp_path.as_posix())
     done = subprocess.run(
         [bash, "-c", f"PATH='{stub_dir}':$PATH; {fn.group(0)}\nrunner_worker"],
-        capture_output=True, text=True, timeout=30, check=False,
+        capture_output=True, text=True, creationflags=mp.NO_WINDOW, timeout=30, check=False,
     )
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
