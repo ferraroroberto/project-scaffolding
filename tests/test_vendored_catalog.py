@@ -45,6 +45,8 @@ SHARED_READMES = ("app/webapp/static/_vendored/README.md", "app/site/static/_ven
 LINK = re.compile(
     r"""\]\(\s*<?([^)\s>]+)|^ {0,3}\[[^\]]+\]:\s*<?([^\s>]+)|\b(?:href|src)=["']([^"'$]+)["']""", re.M
 )
+# Markdown code (a fence or an inline span) quotes link syntax rather than linking.
+MD_CODE = re.compile(r"^ {0,3}```.*?^ {0,3}```|`[^`\n]+`", re.M | re.S)
 REPO_URL = re.compile(r"https://github\.com/ferraroroberto/project-scaffolding/(blob|tree)/main/([^#?]*)")
 
 # The mypy --strict list `verify-before-ship.ps1` carried by hand before #230.
@@ -160,7 +162,7 @@ def test_every_requires_names_a_declared_component(real_catalog: dict[str, dict[
     table = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
     requires = {k: v["requires"] for k, v in table.items() if "requires" in v}
     assert requires.get("conventions_ratchet") == ["conventions_readers", "conventions_state", "conventions_hub",
-                                                   "ratchet_baseline"], (
+                                                   "ratchet_baseline", "conventions_ratchet_doc"], (
         "conventions_ratchet imports scripts/conventions_readers.py, conventions_state.py, conventions_hub.py and "
         "ratchet_baseline.py; "
         "re-vendoring it alone exits 3"
@@ -203,6 +205,61 @@ def test_every_loaded_sibling_is_required() -> None:
             elif sibling_key not in entry.get("requires", []):
                 missing.append(f'{key} loads {sibling_key} but its entry has no requires = ["{sibling_key}"]')
     assert not missing, "\n".join(missing)
+
+
+def _ratchet_entries() -> dict[str, dict[str, object]]:
+    """Each published ratchet script's catalog entry, keyed by its manifest key."""
+    table = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
+    return {key: entry for key, entry in table.items() if re.fullmatch(r"scripts/ratchets/\w+_ratchet\.py", entry["src"])}
+
+
+def _doc_path(script_src: str) -> str:
+    """`scripts/ratchets/doc_refs_ratchet.py` -> `docs/doc-refs-ratchet.md`."""
+    return f"docs/{Path(script_src).stem.removesuffix('_ratchet').replace('_', '-')}-ratchet.md"
+
+
+def test_every_ratchet_carries_its_rule_doc() -> None:
+    """The rule doc is the one explanation of a ratchet, so `/propagate-vendored` copies
+    it with the script: each ratchet `requires` a component whose `src` is its doc, and an
+    adopter keeps that doc at the same path (no `dest`), so one path is right everywhere."""
+    table = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
+    by_src = {entry["src"]: key for key, entry in table.items()}
+    ratchets = _ratchet_entries()
+    assert len(ratchets) >= 20, "the ratchet scripts were not found in the catalog"
+    wrong: list[str] = []
+    for key, entry in sorted(ratchets.items()):
+        doc = _doc_path(str(entry["src"]))
+        doc_key = by_src.get(doc)
+        if doc_key is None:
+            wrong.append(f"{key}: no component has src = {doc!r}")
+        elif "dest" in table[doc_key]:
+            wrong.append(f"{doc_key}: an adopter keeps the doc at {doc}, so it takes no dest")
+        elif doc_key not in entry.get("requires", []):  # type: ignore[operator]
+            wrong.append(f'{key}: add "{doc_key}" to its requires')
+    assert not wrong, "\n".join(wrong)
+
+
+def _output_strings(script: Path) -> str:
+    """Every string literal in a call (a print, an f-string argument, an error), docstrings left out."""
+    tree = ast.parse(script.read_text(encoding="utf-8"))
+    parts: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            for arg in [*node.args, *(kw.value for kw in node.keywords)]:
+                parts += [sub.value for sub in ast.walk(arg)
+                          if isinstance(sub, ast.Constant) and isinstance(sub.value, str)]
+    return "\n".join(parts)
+
+
+def test_every_ratchet_names_its_rule_doc_in_its_output() -> None:
+    """A reader of a red gate goes to the vendored doc, not to a CLAUDE.md that restates
+    the rule, so each ratchet's output (not only its docstring) names the doc's path."""
+    silent = sorted(
+        f"{entry['src']} never prints {_doc_path(str(entry['src']))}"
+        for entry in _ratchet_entries().values()
+        if _doc_path(str(entry["src"])) not in _output_strings(REPO_ROOT / str(entry["src"]))
+    )
+    assert not silent, "\n".join(silent)
 
 
 def test_mypy_gate_still_covers_every_historically_gated_module(
@@ -265,7 +322,8 @@ def test_no_published_file_links_what_an_adopter_lacks(real_catalog: dict[str, d
     dead: list[str] = []
     for home, path in _linking_files(real_catalog):
         name = path.relative_to(REPO_ROOT).as_posix()
-        for match in LINK.finditer(path.read_text(encoding="utf-8")):
+        text = path.read_text(encoding="utf-8")
+        for match in LINK.finditer(MD_CODE.sub("", text) if path.suffix == ".md" else text):
             target = next(group for group in match.groups() if group)
             url = REPO_URL.match(target)
             if url:

@@ -11,7 +11,7 @@ The test value family measures what a test suite costs and whether each new test
 | `test_value_mutants` | `scripts/test_value/test_value_mutants.py` | Loaded by the ratchet: the sole-kill evidence of `new-test-value`. |
 | `weekly_burst` | `scripts/weekly_burst.py` | The weekly job: burn and load units, a fresh-clone gate, the coverage map, the runtime medians. |
 
-It holds the decision "A new test earns its place, and the suite's cost only shrinks" in [architecture decisions](architecture-decisions.md). The shared ratchet contract applies: stdlib-only scripts copied byte for byte, a committed baseline that only shrinks unless `--allow-additions` says otherwise in review, exit 3 as its own failing state, and a `test-value-exempt: <reason>` marker for a single exception.
+It holds the decision "A new test earns its place, and the suite's cost only shrinks" in [architecture decisions](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/architecture-decisions.md). The shared ratchet contract applies: stdlib-only scripts copied byte for byte, a committed baseline that only shrinks unless `--allow-additions` says otherwise in review, exit 3 as its own failing state, and a `test-value-exempt: <reason>` marker for a single exception.
 
 It differs from the other ratchets in one way: it reads the results of a test run, so it runs **after** the tests, never as a pre-test stage, and `run_ratchets.py` does not run it.
 

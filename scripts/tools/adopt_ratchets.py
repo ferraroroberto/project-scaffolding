@@ -3,7 +3,8 @@
     python scripts/tools/adopt_ratchets.py <target-repo> [--ratchets comment,structure,...]
 
 For every chosen ratchet it copies the script and its sibling modules into
-`<target>/scripts/` byte for byte, records each copy in the target's
+`<target>/scripts/` and its rule doc to the same `docs/<name>-ratchet.md` path,
+byte for byte, records each copy in the target's
 `.fleet.toml` `[vendored]` table (so the ratchets skip their own vendored
 copies), appends a minimal `[<name>_ratchet]` table, copies the cross-platform
 runner `run_ratchets.py`, and runs `--init` to write each first baseline.
@@ -55,6 +56,11 @@ class Ratchet:
     @property
     def files(self) -> tuple[str, ...]:
         return (f"{self.table}.py", *(f"{s}.py" for s in self.siblings))
+
+    @property
+    def doc(self) -> str:
+        """The rule doc, kept at the same path in the adopter so the script's failure output is right there too."""
+        return f"docs/{self.name.replace('_', '-')}-ratchet.md"
 
 
 #: Every ratchet, in gate stage order (scripts/verify-before-ship.ps1, run_ratchets.py).
@@ -133,9 +139,8 @@ def has_ruff() -> bool:
 
 # ------------------------------------------------------------------- copying
 
-def copy_file(name: str, target: Path) -> str:
-    """Copy one script into `<target>/scripts/`; returns `copied`, `same` or `refused`."""
-    src, dest = SCRIPTS / name, target / "scripts" / name
+def copy_file(src: Path, dest: Path) -> str:
+    """Copy one file to `dest`; returns `copied`, `same` or `refused`."""
     if dest.exists():
         return "same" if dest.read_bytes() == src.read_bytes() else "refused"
     runtime_files.make_dirs(dest.parent)
@@ -161,6 +166,11 @@ def vendored_line(name: str, sha: str | None) -> str:
     key = vendored_key(name)
     pin = f', sha = "{sha}"' if sha else ""
     return f'{key} = {{ src = "scripts/ratchets/{name}"{pin}, dest = "scripts/{name}" }}\n'
+
+
+def doc_vendored_line(r: Ratchet, sha: str | None) -> str:
+    pin = f', sha = "{sha}"' if sha else ""
+    return f'{r.table}_doc = {{ src = "{r.doc}"{pin}, dest = "{r.doc}" }}\n'
 
 
 def merge_toml(text: str, tables: list[str], vendored: list[str]) -> str:
@@ -203,6 +213,7 @@ def plan_toml(target: Path, chosen: list[Ratchet], files: list[str], sha: str | 
         elif isinstance(existing, dict) and existing.get("enabled") is not True:
             notes.append(f"{r.name}: [{r.table}] exists but is not enabled -- left as is; set enabled = true")
     vendored = [vendored_line(f, sha) for f in files if vendored_key(f) not in vendored_table]
+    vendored += [doc_vendored_line(r, sha) for r in chosen if f"{r.table}_doc" not in vendored_table]
     new = merge_toml(text, tables, vendored)
     try:
         tomllib.loads(new)
@@ -285,7 +296,7 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
                 continue
             if name in files:
                 continue
-            state = copy_file(name, target)
+            state = copy_file(SCRIPTS / name, target / "scripts" / name)
             print(f"  scripts/{name}: {state}")
             if state == "refused":
                 print(f"    differs from this scaffold's copy -- not overwritten; compare, then delete it or keep {r.name} out")
@@ -293,7 +304,12 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
                 refused_files.add(name)
             else:
                 files.append(name)
-    runner_state = copy_file(RUNNER, target)
+        doc_state = copy_file(SCAFFOLD_ROOT / r.doc, target / r.doc)
+        print(f"  {r.doc}: {doc_state}")
+        if doc_state == "refused":
+            print(f"    differs from this scaffold's copy -- not overwritten; compare, then delete it or keep {r.name} out")
+            refused.add(r.name)
+    runner_state = copy_file(SCRIPTS / RUNNER, target / "scripts" / RUNNER)
     print(f"  scripts/{RUNNER}: {runner_state}")
     if runner_state == "refused":
         print("    differs from this scaffold's copy -- not overwritten")
@@ -323,7 +339,7 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
         code, last = init_ratchet(target, r)
         print(f"  {r.name}: exit {code} ({EXIT_MEANING.get(code, 'unexpected')}) -- {last}")
         failed |= code != 0
-    print("next: review and commit scripts/, .fleet.toml and the .ratchets/ baseline files; "
+    print("next: review and commit scripts/, the docs/*-ratchet.md copies, .fleet.toml and the .ratchets/ baseline files; "
           f"then wire `python scripts/{RUNNER}` into the gate (docs/adopting-ratchets.md)")
     return EXIT_FAILED if failed else EXIT_OK
 

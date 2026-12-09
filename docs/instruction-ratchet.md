@@ -2,7 +2,7 @@
 
 `scripts/instruction_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It runs the deterministic, lint-tier rules of the fleet's weekly prompt audit over a repo's instruction files, per file and per rule, and fails when a count **rises** above a committed baseline, or when a file passes its size cap. Existing debt never blocks work; it cannot grow either. A finding the weekly audit would file as a violation is refused at ship time instead of costing a cleanup issue a week later.
 
-It reuses the shape of the [docs ratchet](docs-ratchet.md) and the [structure ratchet](structure-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only.
+It reuses the shape of the [docs ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/docs-ratchet.md) and the [structure ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/structure-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only.
 
 "What is counted" below summarises what each rule catches. The rules come from the fleet's own prompt audit, whose full rule text is not public; this page covers the mechanism, and the summary is enough to fix a hit.
 
@@ -62,7 +62,7 @@ Four rules check the shape of the instruction files rather than their lines (S-0
 `CLAUDE.md` should point to a doc rather than restate it; restated text costs every session its tokens and drifts from the original. S-04 counts the runs of `repeated_text_words = N` or more consecutive words that a `CLAUDE.md` shares with a source. It is **off until the table sets that key** (a whole number, 5 or more; the fleet default is 12), so re-vendoring never turns an adopter red; once on, hits are baselined per file like any other count and may only shrink.
 
 - **Sources.** Every tracked `docs/**/*.md`, plus the owner's global `~/.claude/CLAUDE.md` when `repeated_text_global = true`. An instruction file under `docs/` is compared, never a source, and a file is never compared with itself (a repo that carries the global file as `extra_files` is checked against `docs/` only). `repeated_text_exclude = ["docs/x.md"]` removes a file from the sources: for a doc that is a deliberate copy of `CLAUDE.md` (this scaffold's `docs/agents/CLAUDE.master.md`, kept in sync by a test), which would otherwise absorb the whole file into one run. It needs `repeated_text_words`.
-- **Compared text.** The prose of each file: frontmatter, fenced blocks and inline code are dropped, then words are lowercased alphanumerics, so wrapping, markdown marks and punctuation do not hide a copy.
+- **Compared text.** The prose of each file: frontmatter, fenced blocks, inline code and URLs are dropped (two files linking the same page share an address, not text), then words are lowercased alphanumerics, so wrapping, markdown marks and punctuation do not hide a copy.
 - **Counted.** One hit per maximal run, so a pasted paragraph is one hit however long it is, and two separate copies are two. The report line names the first line of the run, its length and the source; the fix is to replace the text with a pointer to the source.
 - **Not confirmed.** `repeated_text_global = true` with no readable global file is exit 3, never a pass: the global file exists only on the owner's machine, so a repo that runs this gate in CI leaves `repeated_text_global` off. The option needs the `instruction_repeats` sibling; a script without it exits 3 only when the option is on.
 
@@ -127,7 +127,7 @@ A failing check names each file, the rule and its title, the count against its b
 
 Re-vendoring the script never breaks a repo that has not opted in: an absent `[instruction_ratchet]` table, or `enabled = false`, prints `instruction ratchet: not enabled` and exits 0 (declared, not inferred).
 
-1. Vendor `scripts/instruction_ratchet.py` and its siblings `scripts/instruction_frontmatter.py` and `scripts/instruction_repeats.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets instruction` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](adopting-ratchets.md); inside the fleet, `/propagate-vendored instruction_ratchet,instruction_frontmatter,instruction_repeats`; manifest keys of the same names) and declare all three in the repo's `[vendored]` table. A script without `instruction_frontmatter` exits 3, never a pass; without `instruction_repeats` it exits 3 only once `repeated_text_words` is set. It needs Python 3.11+ (`tomllib`).
+1. Vendor `scripts/instruction_ratchet.py` and its siblings `scripts/instruction_frontmatter.py` and `scripts/instruction_repeats.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets instruction` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); inside the fleet, `/propagate-vendored instruction_ratchet,instruction_frontmatter,instruction_repeats`; manifest keys of the same names) and declare all three in the repo's `[vendored]` table. A script without `instruction_frontmatter` exits 3, never a pass; without `instruction_repeats` it exits 3 only once `repeated_text_words` is set. It needs Python 3.11+ (`tomllib`).
 2. Add to the repo's own `.fleet.toml`:
 
    ```toml
@@ -147,7 +147,7 @@ Re-vendoring the script never breaks a repo that has not opted in: an absent `[i
    A repo that ships skills from another folder lists it in `skill_dirs` (for example `["skills", ".claude/skills"]`, with `extra_files = ["global-CLAUDE.md"]`).
 3. Run `python scripts/instruction_ratchet.py --init` and commit the baseline. Review it: it records every existing violation-cap hit and every over-cap file at today's size. **Adoption never requires the cleanup first**; burn-down issues lower it.
 4. Add a gate stage that runs `python scripts/instruction_ratchet.py` and fails on any non-zero exit. The scaffold's `scripts/verify-before-ship.ps1` places it after the structure ratchet and before `mypy`. **Do not path-route it**: the reader of one file depends on another (`AGENTS.md`), and a skill's reference docs live outside its folder.
-5. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` and a matching assertion in `tests/test_classify_e2e.py`.
+5. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` and a matching assertion in `tests/test_classify_e2e.py`.
 
 The script spawns `git` with `CREATE_NO_WINDOW`, derived locally (it is vendor-verbatim, so it cannot import `src/no_window.py`).
 

@@ -2,9 +2,9 @@
 
 `scripts/start_here_ratchet.py` is a baseline-and-ratchet stage of the Gate. It reads the repo and **fails when one of the two fleet guide pages is missing or hollow** and the committed baseline does not already list it. Existing debt never blocks work; it cannot grow either.
 
-It enforces "Start here and quick reference" in [readme-and-docs.md](readme-and-docs.md): `docs/start-here.md` takes a reader from a fresh clone to a running app in numbered steps, `docs/quick-reference.md` says how the app works behind the screens, and the README points at the first instead of repeating it. Without them every "how do I install this" question is answered by an agent reading the README and the docs again.
+It enforces "Start here and quick reference" in [readme-and-docs.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/readme-and-docs.md): `docs/start-here.md` takes a reader from a fresh clone to a running app in numbered steps, `docs/quick-reference.md` says how the app works behind the screens, and the README points at the first instead of repeating it. Without them every "how do I install this" question is answered by an agent reading the README and the docs again.
 
-It has the shape of the other ratchets ([adopting-ratchets.md](adopting-ratchets.md)): an opt-in `.fleet.toml` table, named rules, a committed baseline, the same flags, and exit 3 for "not confirmed". It is one stdlib-only file plus the shared `ratchet_baseline.py`, and it reads files only.
+It has the shape of the other ratchets ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md)): an opt-in `.fleet.toml` table, named rules, a committed baseline, the same flags, and exit 3 for "not confirmed". It is one stdlib-only file plus the shared `ratchet_baseline.py`, and it reads files only.
 
 ## Which repos it covers
 
@@ -22,7 +22,7 @@ The reason is required (an empty one is a configuration error) and the stage pri
 
 ### `pages-present`
 
-`docs/start-here.md` or `docs/quick-reference.md` (or the paths named by `start_here` and `quick_reference`) does not exist. One hit per page. Fix: copy [`templates/start-here.md`](templates/start-here.md) or [`templates/quick-reference.md`](templates/quick-reference.md), fill it in and run each command once.
+`docs/start-here.md` or `docs/quick-reference.md` (or the paths named by `start_here` and `quick_reference`) does not exist. One hit per page. Fix: copy [`templates/start-here.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/templates/start-here.md) or [`templates/quick-reference.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/templates/quick-reference.md), fill it in and run each command once.
 
 ### `readme-link`
 
@@ -44,7 +44,7 @@ Either page still holds the template's `<!-- Template: ... -->` comment, or an a
 
 ## What is not checked
 
-- **That the commands work.** A step's command and check are read as text. Running each step once on a clean checkout is part of writing the page ([readme-and-docs.md](readme-and-docs.md)).
+- **That the commands work.** A step's command and check are read as text. Running each step once on a clean checkout is part of writing the page ([readme-and-docs.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/readme-and-docs.md)).
 - **What the quick reference says.** Only that the page exists and carries no template text; its processes, ports, state and restart matrix are the author's.
 - **A single capitalised placeholder** such as `<FOLDER>`, which would also flag a legitimate `<PORT>` in prose.
 
