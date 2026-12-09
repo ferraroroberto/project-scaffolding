@@ -1073,54 +1073,78 @@ webkit_budget_check = { src = "scripts/tools/webkit_budget_check.py" }
 # Every ratchet loads this sibling to find its baseline in .ratchets/ and move an old root copy there once;
 # each ratchet's `requires` names it, so /propagate-vendored carries it.
 ratchet_baseline = { src = "scripts/ratchets/ratchet_baseline.py", dest = "scripts/ratchet_baseline.py" }
-static_ratchet = { src = "scripts/ratchets/static_ratchet.py", dest = "scripts/static_ratchet.py", requires = ["ratchet_baseline"] }
-comment_ratchet = { src = "scripts/ratchets/comment_ratchet.py", dest = "scripts/comment_ratchet.py", requires = ["ratchet_baseline"] }
-docs_ratchet    = { src = "scripts/ratchets/docs_ratchet.py", dest = "scripts/docs_ratchet.py", requires = ["ratchet_baseline"] }
-structure_ratchet = { src = "scripts/ratchets/structure_ratchet.py", dest = "scripts/structure_ratchet.py", requires = ["structure_layout", "structure_band", "ratchet_baseline"] }
+# Each ratchet's rule doc travels with its script: an adopter keeps it at the same docs/ path,
+# declared in its [vendored] table, and the failure output names that path (docs/components.md).
+static_ratchet = { src = "scripts/ratchets/static_ratchet.py", dest = "scripts/static_ratchet.py", requires = ["ratchet_baseline", "static_ratchet_doc"] }
+static_ratchet_doc = { src = "docs/static-ratchet.md" }
+comment_ratchet = { src = "scripts/ratchets/comment_ratchet.py", dest = "scripts/comment_ratchet.py", requires = ["ratchet_baseline", "comment_ratchet_doc"] }
+comment_ratchet_doc = { src = "docs/comment-ratchet.md" }
+docs_ratchet    = { src = "scripts/ratchets/docs_ratchet.py", dest = "scripts/docs_ratchet.py", requires = ["ratchet_baseline", "docs_ratchet_doc"] }
+docs_ratchet_doc = { src = "docs/docs-ratchet.md" }
+structure_ratchet = { src = "scripts/ratchets/structure_ratchet.py", dest = "scripts/structure_ratchet.py", requires = ["structure_layout", "structure_band", "ratchet_baseline", "structure_ratchet_doc"] }
+structure_ratchet_doc = { src = "docs/structure-ratchet.md" }
 # structure_ratchet loads these siblings (shape presets, extra roots, placement; the near-limit band
 # and its warning lines); `requires` makes /propagate-vendored carry all three.
 structure_layout = { src = "scripts/ratchets/structure_layout.py", dest = "scripts/structure_layout.py" }
 structure_band  = { src = "scripts/ratchets/structure_band.py", dest = "scripts/structure_band.py" }
-instruction_ratchet = { src = "scripts/ratchets/instruction_ratchet.py", dest = "scripts/instruction_ratchet.py", requires = ["instruction_frontmatter", "instruction_repeats", "ratchet_baseline"] }
+instruction_ratchet = { src = "scripts/ratchets/instruction_ratchet.py", dest = "scripts/instruction_ratchet.py", requires = ["instruction_frontmatter", "instruction_repeats", "ratchet_baseline", "instruction_ratchet_doc"] }
+instruction_ratchet_doc = { src = "docs/instruction-ratchet.md" }
 # instruction_ratchet loads this sibling (the SKILL.md frontmatter reader); `requires` makes /propagate-vendored carry it.
 instruction_frontmatter = { src = "scripts/ratchets/instruction_frontmatter.py", dest = "scripts/instruction_frontmatter.py" }
 # ...and, only when `repeated_text_words` is set (S-04), this one (the repeated-text finder).
 instruction_repeats = { src = "scripts/ratchets/instruction_repeats.py", dest = "scripts/instruction_repeats.py" }
-doc_refs_ratchet = { src = "scripts/ratchets/doc_refs_ratchet.py", dest = "scripts/doc_refs_ratchet.py", requires = ["doc_refs_trees", "ratchet_baseline"] }
+doc_refs_ratchet = { src = "scripts/ratchets/doc_refs_ratchet.py", dest = "scripts/doc_refs_ratchet.py", requires = ["doc_refs_trees", "ratchet_baseline", "doc_refs_ratchet_doc"] }
+doc_refs_ratchet_doc = { src = "docs/doc-refs-ratchet.md" }
 # doc_refs_ratchet loads this sibling (the layout-tree reader); `requires` makes /propagate-vendored carry it.
 doc_refs_trees  = { src = "scripts/ratchets/doc_refs/doc_refs_trees.py", dest = "scripts/doc_refs/doc_refs_trees.py" }
-dead_code_ratchet = { src = "scripts/ratchets/dead_code_ratchet.py", dest = "scripts/dead_code_ratchet.py", requires = ["ratchet_baseline"] }
-conventions_ratchet = { src = "scripts/ratchets/conventions_ratchet.py", dest = "scripts/conventions_ratchet.py", requires = ["conventions_readers", "conventions_state", "conventions_hub", "ratchet_baseline"] }
+dead_code_ratchet = { src = "scripts/ratchets/dead_code_ratchet.py", dest = "scripts/dead_code_ratchet.py", requires = ["ratchet_baseline", "dead_code_ratchet_doc"] }
+dead_code_ratchet_doc = { src = "docs/dead-code-ratchet.md" }
+conventions_ratchet = { src = "scripts/ratchets/conventions_ratchet.py", dest = "scripts/conventions_ratchet.py", requires = ["conventions_readers", "conventions_state", "conventions_hub", "ratchet_baseline", "conventions_ratchet_doc"] }
+conventions_ratchet_doc = { src = "docs/conventions-ratchet.md" }
 # conventions_ratchet loads these siblings (the syntax-tree predicates and the web and text line rules; the
 # implicit-state-machine readers; the hub-client-id reader); `requires` makes /propagate-vendored carry all four.
 conventions_readers = { src = "scripts/ratchets/conventions_readers.py", dest = "scripts/conventions_readers.py" }
 conventions_state = { src = "scripts/ratchets/conventions_state.py", dest = "scripts/conventions_state.py" }
 conventions_hub = { src = "scripts/ratchets/conventions_hub.py", dest = "scripts/conventions_hub.py" }
-usage_track_ratchet = { src = "scripts/ratchets/usage_track_ratchet.py", dest = "scripts/usage_track_ratchet.py", requires = ["usage_track_scan", "ratchet_baseline"] }
+usage_track_ratchet = { src = "scripts/ratchets/usage_track_ratchet.py", dest = "scripts/usage_track_ratchet.py", requires = ["usage_track_scan", "ratchet_baseline", "usage_track_ratchet_doc"] }
+usage_track_ratchet_doc = { src = "docs/usage-track-ratchet.md" }
 # usage_track_ratchet loads this sibling (the HTML and JS readers); `requires` makes /propagate-vendored carry both.
 usage_track_scan = { src = "scripts/ratchets/usage_track_scan.py", dest = "scripts/usage_track_scan.py" }
 # ux_surface_ratchet reads JS through usage_track_scan's tokenizer and the YAML map through ux_surface_map (also
 # the page generator adopters run); `requires` makes /propagate-vendored carry all three.
-ux_surface_ratchet = { src = "scripts/ratchets/ux_surface_ratchet.py", dest = "scripts/ux_surface_ratchet.py", requires = ["usage_track_scan", "ux_surface_map", "ratchet_baseline"] }
+ux_surface_ratchet = { src = "scripts/ratchets/ux_surface_ratchet.py", dest = "scripts/ux_surface_ratchet.py", requires = ["usage_track_scan", "ux_surface_map", "ratchet_baseline", "ux_surface_ratchet_doc"] }
+ux_surface_ratchet_doc = { src = "docs/ux-surface-ratchet.md" }
 ux_surface_map  = { src = "scripts/ratchets/ux_surface_map.py", dest = "scripts/ux_surface_map.py" }
-design_lint_ratchet = { src = "scripts/ratchets/design_lint_ratchet.py", dest = "scripts/design_lint_ratchet.py", requires = ["ratchet_baseline"] }
-request_budget_ratchet = { src = "scripts/ratchets/request_budget_ratchet.py", dest = "scripts/request_budget_ratchet.py", requires = ["request_budget_scan", "ratchet_baseline"] }
+design_lint_ratchet = { src = "scripts/ratchets/design_lint_ratchet.py", dest = "scripts/design_lint_ratchet.py", requires = ["ratchet_baseline", "design_lint_ratchet_doc"] }
+design_lint_ratchet_doc = { src = "docs/design-lint-ratchet.md" }
+request_budget_ratchet = { src = "scripts/ratchets/request_budget_ratchet.py", dest = "scripts/request_budget_ratchet.py", requires = ["request_budget_scan", "ratchet_baseline", "request_budget_ratchet_doc"] }
+request_budget_ratchet_doc = { src = "docs/request-budget-ratchet.md" }
 # request_budget_ratchet loads this sibling (the JS and Python rule readers); `requires` makes /propagate-vendored carry both.
 request_budget_scan = { src = "scripts/ratchets/request_budget_scan.py", dest = "scripts/request_budget_scan.py" }
-windows_only_ratchet = { src = "scripts/ratchets/windows_only_ratchet.py", dest = "scripts/windows_only_ratchet.py", requires = ["ratchet_baseline"] }
-probe_fake_ratchet = { src = "scripts/ratchets/probe_fake_ratchet.py", dest = "scripts/probe_fake_ratchet.py", requires = ["ratchet_baseline"] }
-port_host_ratchet = { src = "scripts/ratchets/port_host_ratchet.py", dest = "scripts/port_host_ratchet.py", requires = ["ratchet_baseline"] }
+windows_only_ratchet = { src = "scripts/ratchets/windows_only_ratchet.py", dest = "scripts/windows_only_ratchet.py", requires = ["ratchet_baseline", "windows_only_ratchet_doc"] }
+windows_only_ratchet_doc = { src = "docs/windows-only-ratchet.md" }
+probe_fake_ratchet = { src = "scripts/ratchets/probe_fake_ratchet.py", dest = "scripts/probe_fake_ratchet.py", requires = ["ratchet_baseline", "probe_fake_ratchet_doc"] }
+probe_fake_ratchet_doc = { src = "docs/probe-fake-ratchet.md" }
+port_host_ratchet = { src = "scripts/ratchets/port_host_ratchet.py", dest = "scripts/port_host_ratchet.py", requires = ["ratchet_baseline", "port_host_ratchet_doc"] }
+port_host_ratchet_doc = { src = "docs/port-host-ratchet.md" }
 # Pins the installer modules' content: re-vendor it with installer, installer_migrate, installer_declaration,
 # installer_inplace and ports_scan.
-install_standard_ratchet = { src = "scripts/ratchets/install_standard_ratchet.py", dest = "scripts/install_standard_ratchet.py", requires = ["ratchet_baseline"] }
-clean_tree_ratchet = { src = "scripts/ratchets/clean_tree_ratchet.py", dest = "scripts/clean_tree_ratchet.py", requires = ["ratchet_baseline"] }
-personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", dest = "scripts/personal_data_ratchet.py", requires = ["ratchet_baseline"] }
+install_standard_ratchet = { src = "scripts/ratchets/install_standard_ratchet.py", dest = "scripts/install_standard_ratchet.py", requires = ["ratchet_baseline", "install_standard_ratchet_doc"] }
+install_standard_ratchet_doc = { src = "docs/install-standard-ratchet.md" }
+clean_tree_ratchet = { src = "scripts/ratchets/clean_tree_ratchet.py", dest = "scripts/clean_tree_ratchet.py", requires = ["ratchet_baseline", "clean_tree_ratchet_doc"] }
+clean_tree_ratchet_doc = { src = "docs/clean-tree-ratchet.md" }
+personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", dest = "scripts/personal_data_ratchet.py", requires = ["ratchet_baseline", "personal_data_ratchet_doc"] }
+personal_data_ratchet_doc = { src = "docs/personal-data-ratchet.md" }
 # The fleet's shared words (docs/glossary.md); glossary_ratchet reads it, so `requires` carries both.
 fleet_glossary = { src = "docs/fleet-glossary.md" }
-glossary_ratchet = { src = "scripts/ratchets/glossary_ratchet.py", dest = "scripts/glossary_ratchet.py", requires = ["ratchet_baseline", "fleet_glossary"] }
-unknown_state_ratchet = { src = "scripts/ratchets/unknown_state_ratchet.py", dest = "scripts/unknown_state_ratchet.py", requires = ["ratchet_baseline"] }
-start_here_ratchet = { src = "scripts/ratchets/start_here_ratchet.py", dest = "scripts/start_here_ratchet.py", requires = ["ratchet_baseline"] }
-runtime_write_ratchet = { src = "scripts/ratchets/runtime_write_ratchet.py", dest = "scripts/runtime_write_ratchet.py", requires = ["runtime_write_resolve", "ratchet_baseline"] }
+glossary_ratchet = { src = "scripts/ratchets/glossary_ratchet.py", dest = "scripts/glossary_ratchet.py", requires = ["ratchet_baseline", "fleet_glossary", "glossary_ratchet_doc"] }
+glossary_ratchet_doc = { src = "docs/glossary-ratchet.md" }
+unknown_state_ratchet = { src = "scripts/ratchets/unknown_state_ratchet.py", dest = "scripts/unknown_state_ratchet.py", requires = ["ratchet_baseline", "unknown_state_ratchet_doc"] }
+unknown_state_ratchet_doc = { src = "docs/unknown-state-ratchet.md" }
+start_here_ratchet = { src = "scripts/ratchets/start_here_ratchet.py", dest = "scripts/start_here_ratchet.py", requires = ["ratchet_baseline", "start_here_ratchet_doc"] }
+start_here_ratchet_doc = { src = "docs/start-here-ratchet.md" }
+runtime_write_ratchet = { src = "scripts/ratchets/runtime_write_ratchet.py", dest = "scripts/runtime_write_ratchet.py", requires = ["runtime_write_resolve", "ratchet_baseline", "runtime_write_ratchet_doc"] }
+runtime_write_ratchet_doc = { src = "docs/runtime-write-ratchet.md" }
 # runtime_write_ratchet loads this sibling (the static path resolver); `requires` makes /propagate-vendored carry both.
 runtime_write_resolve = { src = "scripts/ratchets/runtime_write_resolve.py", dest = "scripts/runtime_write_resolve.py" }
 # The cross-platform ratchet runner adopt_ratchets.py copies into an outside repo (docs/adopting-ratchets.md).
@@ -1130,7 +1154,8 @@ run_ratchets = { src = "scripts/ratchets/run_ratchets.py", dest = "scripts/run_r
 unit_ledger     = { src = "scripts/ledger/unit_ledger.py", dest = "scripts/unit_ledger.py", requires = ["spawn_probe"] }
 spawn_probe     = { src = "scripts/ledger/spawn_probe", dest = "scripts/spawn_probe" }
 unit_ledger_pytest = { src = "scripts/ledger/unit_ledger_pytest.py", dest = "scripts/unit_ledger_pytest.py", requires = ["unit_ledger"] }
-test_value_ratchet = { src = "scripts/ratchets/test_value_ratchet.py", dest = "scripts/test_value_ratchet.py", requires = ["ratchet_baseline", "test_value_mutants"] }
+test_value_ratchet = { src = "scripts/ratchets/test_value_ratchet.py", dest = "scripts/test_value_ratchet.py", requires = ["ratchet_baseline", "test_value_mutants", "test_value_ratchet_doc"] }
+test_value_ratchet_doc = { src = "docs/test-value-ratchet.md" }
 # test_value_ratchet loads this sibling (the sole-kill mutants); `requires` makes /propagate-vendored carry it.
 test_value_mutants = { src = "scripts/ratchets/test_value/test_value_mutants.py", dest = "scripts/test_value/test_value_mutants.py" }
 weekly_burst    = { src = "scripts/ledger/weekly_burst.py", dest = "scripts/weekly_burst.py", requires = ["unit_ledger", "test_value_ratchet"] }

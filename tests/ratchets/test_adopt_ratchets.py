@@ -96,6 +96,10 @@ def test_adopt_copies_declares_inits_and_is_idempotent(tmp_path: Path, capsys: p
     data = tomllib.loads((target / ".fleet.toml").read_text(encoding="utf-8"))
     assert data["structure_ratchet"] == {"enabled": True}
     assert data["vendored"]["structure_band"]["dest"] == "scripts/structure_band.py"
+    for doc in ("comment-ratchet.md", "structure-ratchet.md", "runtime-write-ratchet.md"):
+        assert (target / "docs" / doc).read_bytes() == (REPO_ROOT / "docs" / doc).read_bytes()
+    # The dest is what every ratchet reads to skip a vendored copy, so the doc is never scanned as local prose.
+    assert data["vendored"]["comment_ratchet_doc"]["dest"] == "docs/comment-ratchet.md"
     for b in ("comment", "structure", "runtime-write"):
         assert (target / f".ratchets/{b}.json").is_file()
     before = (target / ".fleet.toml").read_bytes()

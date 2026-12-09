@@ -4,7 +4,7 @@
 
 A doc that names a script that moved or a port the app no longer binds sends the next reader, agent or human, down a dead end, and nothing else fails when the code moves. This is the mechanical share of the stale-documentation findings `/codebase-audit` files.
 
-It reuses the shape of the [docs ratchet](docs-ratchet.md) and the [instruction ratchet](instruction-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only.
+It reuses the shape of the [docs ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/docs-ratchet.md) and the [instruction ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/instruction-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only.
 
 ## What is a reference
 
@@ -14,7 +14,7 @@ Read outside fenced code blocks and HTML comments, line by line:
 |---|---|---|
 | `path` | Any whitespace token of an inline code span whose first segment is a **tracked top-level folder** | `` `scripts/classify_e2e.py` ``, `` `docs/` ``, `` `.\scripts\verify-before-ship.ps1 -Verbose` `` |
 | `module` | The token after `-m` in an inline code span, when its first segment is a tracked top-level folder or a root `.py` file | `` `python -m scripts.classify_e2e` `` |
-| `link` | A relative Markdown link or image target, a reference definition, an `href` or `src` attribute, resolved from the doc's own folder | `[guide](../README.md)` |
+| `link` | A relative Markdown link or image target, a reference definition, an `href` or `src` attribute, resolved from the doc's own folder | `[guide](https://github.com/ferraroroberto/project-scaffolding/blob/main/README.md)` |
 | `port` | `localhost:N`, `127.0.0.1:N`, `0.0.0.0:N` or `[::1]:N` anywhere on the line, or an inline code span that is only `:N` | `` `127.0.0.1:8447` ``, `` `:8447` `` |
 | `tree` | An entry of a fenced layout tree, with `trees = true` only. Resolved under the tree's root and reported by its repo-relative path, exactly as an inline mention of it would be (see [Layout trees](#layout-trees)) | `├── scripts/` then `│   └── old.py` |
 | `tree-missing` | With `trees_missing = true` only: a tracked file or folder that a tree marked as a complete listing does not name (see [Complete listings](#complete-listings)) | a `tree complete` fence |
@@ -167,7 +167,7 @@ A failing check prints `<doc>:<line>: <kind> `<reference>` does not exist` with 
 
 Re-vendoring the script never breaks a repo that has not opted in: an absent `[doc_refs_ratchet]` table, or `enabled = false`, prints `doc refs ratchet: not enabled` and exits 0 (declared, not inferred).
 
-1. Vendor `scripts/doc_refs_ratchet.py` and its sibling `scripts/doc_refs/doc_refs_trees.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets doc_refs` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](adopting-ratchets.md); inside the fleet, `/propagate-vendored doc_refs_ratchet`, which carries the sibling; manifest keys `doc_refs_ratchet` and `doc_refs_trees`) and declare both in the repo's `[vendored]` table. A missing sibling is exit 3, never a skip. It needs Python 3.11+ (`tomllib`) and `git`.
+1. Vendor `scripts/doc_refs_ratchet.py` and its sibling `scripts/doc_refs/doc_refs_trees.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets doc_refs` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); inside the fleet, `/propagate-vendored doc_refs_ratchet`, which carries the sibling; manifest keys `doc_refs_ratchet` and `doc_refs_trees`) and declare both in the repo's `[vendored]` table. A missing sibling is exit 3, never a skip. It needs Python 3.11+ (`tomllib`) and `git`.
 2. Add to the repo's own `.fleet.toml`:
 
    ```toml
@@ -184,7 +184,7 @@ Re-vendoring the script never breaks a repo that has not opted in: an absent `[d
 
 3. If the repo serves an app, list the ports of the other services its docs name in `allow_refs` first: a fleet web app names one to seven of them, the hub repo eighteen. Then run `python scripts/doc_refs_ratchet.py --init`, review the baseline, and commit it. Each entry is either a real stale reference worth a follow-up fix or an intentional pointer worth an `allow_refs` line. **Adoption never requires the fixes first.**
 4. Add a gate stage that runs `python scripts/doc_refs_ratchet.py` and fails on any non-zero exit. The scaffold's `scripts/verify-before-ship.ps1` places it after the instruction ratchet and before `mypy`. **Do not path-route it**: a code change can strand a doc reference without touching the doc.
-5. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` and a matching assertion in `tests/test_classify_e2e.py`.
+5. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` and a matching assertion in `tests/test_classify_e2e.py`.
 
 The script spawns `git` with `CREATE_NO_WINDOW`, derived locally (it is vendor-verbatim, so it cannot import `src/no_window.py`). It shares its config, glob, Markdown-block and baseline helpers with the sibling ratchets by copy, because each vendored file must be self-contained.
 

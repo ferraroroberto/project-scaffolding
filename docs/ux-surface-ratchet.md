@@ -1,6 +1,6 @@
 # UX surface ratchet
 
-`scripts/ux_surface_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It reads a web app's HTML and JS, its [UX surface map](ux-surface-map.md) (`docs/ux-surfaces.yaml`) and the page generated from it (`docs/ux-surface-map.md`), counts each rule's hits per file, and **fails when a file's count for a rule rises** above the committed baseline. Existing debt never blocks work; it cannot grow either.
+`scripts/ux_surface_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It reads a web app's HTML and JS, its [UX surface map](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ux-surface-map.md) (`docs/ux-surfaces.yaml`) and the page generated from it (`docs/ux-surface-map.md`), counts each rule's hits per file, and **fails when a file's count for a rule rises** above the committed baseline. Existing debt never blocks work; it cannot grow either.
 
 It holds the convention that the map and the code name the same surfaces:
 
@@ -8,7 +8,7 @@ It holds the convention that the map and the code name the same surfaces:
 
 The map is only useful while it is complete. A surface added without an entry, an entry left behind when its surface goes, or one id on two surfaces each make the map wrong without anyone noticing; this stage makes each of them a gate failure in the PR that causes it.
 
-It has the shape of the [usage track ratchet](usage-track-ratchet.md): an opt-in `.fleet.toml` table, named rules, a committed baseline, the same flags, and exit 3 for "not confirmed". It reads JS through that ratchet's tokenizer, `scripts/usage_track_scan.py`, so the two read strings, templates, comments and blocks the same way; it reads the map through `scripts/ux_surface_map.py`, the generator, so the ratchet and the page read the same file the same way. It is stdlib-only and imports nothing it scans.
+It has the shape of the [usage track ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/usage-track-ratchet.md): an opt-in `.fleet.toml` table, named rules, a committed baseline, the same flags, and exit 3 for "not confirmed". It reads JS through that ratchet's tokenizer, `scripts/usage_track_scan.py`, so the two read strings, templates, comments and blocks the same way; it reads the map through `scripts/ux_surface_map.py`, the generator, so the ratchet and the page read the same file the same way. It is stdlib-only and imports nothing it scans.
 
 ## The rules
 
@@ -53,7 +53,7 @@ The committed page is not what `scripts/ux_surface_map.py` generates from the ma
 ## What it reads
 
 - **Code:** every tracked or untracked-but-not-ignored file under `paths` with an HTML suffix (`.html`, `.htm`, `.jinja`, `.jinja2`, `.j2`) or a JS one (`.js`, `.mjs`), outside `exclude`, test folders, `node_modules`, `.venv`, `*.min.js` and every `[vendored]` destination. A surface a vendored component builds is stamped by the app's call site, which is scanned. A vendored file is read only for the ids it stamps itself (`build-watch`'s `app.update-banner`, `sign-in`'s `shared.login`): they keep a map entry from being stale, and no rule is applied to the vendored copy, since the app cannot edit it. An app still lists such an id in its map; nothing fails if it does not.
-- **The map:** the YAML file named by `map`, through the generator's strict subset reader and schema ([The map file](ux-surface-map.md#the-map-file)). Each `surfaces` item is an entry, counted on its `- id:` line. A map outside the subset or the schema (a tab, an anchor, an unknown key, an `area` not listed) fails the stage with its line, exit 1, and is never baselined: it has to be fixed before anything else can be counted.
+- **The map:** the YAML file named by `map`, through the generator's strict subset reader and schema ([The map file](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ux-surface-map.md#the-map-file)). Each `surfaces` item is an entry, counted on its `- id:` line. A map outside the subset or the schema (a tab, an anchor, an unknown key, an `area` not listed) fails the stage with its line, exit 1, and is never baselined: it has to be fixed before anything else can be counted.
 - **The page:** the file named by `page`, compared with what the generator renders from the map.
 
 ## Exceptions
@@ -91,12 +91,12 @@ exclude  = ["app/webapp/static/vendor/**"]
 | 2 | Bad configuration, baseline or arguments; a `map` that names a Markdown file |
 | 3 | **Not confirmed**: `git` could not list the tree, a file could not be read or is not UTF-8, or a JS source's strings, comments or braces do not close. Fails the gate; never a pass |
 
-A missing map is not baselined: an app that enables the stage copies `docs/templates/ux-surfaces.yaml` first. A Markdown map from before the YAML source moves as [Moving a Markdown map](ux-surface-map.md#moving-a-markdown-map) says.
+A missing map is not baselined: an app that enables the stage copies `docs/templates/ux-surfaces.yaml` first. A Markdown map from before the YAML source moves as [Moving a Markdown map](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ux-surface-map.md#moving-a-markdown-map) says.
 
 ## Adopting it
 
 1. Vendor `scripts/ux_surface_ratchet.py`, `scripts/usage_track_scan.py` and `scripts/ux_surface_map.py` (manifest keys `ux_surface_ratchet`, `usage_track_scan` and `ux_surface_map`) and add the stage to the gate after the usage track ratchet.
-2. Copy the template to `docs/ux-surfaces.yaml`, walk the app ([Starting a map](ux-surface-map.md#starting-a-map)) and generate the page.
+2. Copy the template to `docs/ux-surfaces.yaml`, walk the app ([Starting a map](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ux-surface-map.md#starting-a-map)) and generate the page.
 3. Add the table, run `--init`, and commit the baseline: today's unmarked roots, unmapped ids and stale entries go in as debt.
 4. Burn it down: each `data-surface` added with its entry lowers a count; `--update-baseline` records it.
 

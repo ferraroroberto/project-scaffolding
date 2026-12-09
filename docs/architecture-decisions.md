@@ -27,16 +27,16 @@ A convention that can be checked mechanically is enforced by a baseline-and-ratc
 - a committed `.ratchets/<name>.json`: `--update-baseline` only shrinks it, `--allow-additions` adds and shows in review;
 - exit 0 pass, 1 a measure rose, 2 bad config, 3 not confirmed (fails the gate, never a skip);
 - its own stage in `verify-before-ship`, never path-routed;
-- a `docs/<name>-ratchet.md` explaining the rule and how to fix a hit;
+- one `docs/<name>-ratchet.md` explaining the rule and how to fix a hit, vendored with the script: its own `[components]` entry that the script's entry `requires`, kept at the same path in an adopter, and named in the script's failure output;
 - a legitimate single exception carries `<rule>-exempt: <reason>`.
 
-A new convention arrives as a ratchet PR here, then `/propagate-vendored`; adopters go in green on an `--init` baseline and burn it down. A one-off lint, hook or checklist item needs a stated reason it cannot be a ratchet. A rule that cannot be checked mechanically stays prose and says why.
+A new convention arrives as a ratchet PR here, then `/propagate-vendored`; adopters go in green on an `--init` baseline and burn it down. A one-off lint, hook or checklist item needs a stated reason it cannot be a ratchet. A rule that cannot be checked mechanically stays prose and says why. A repo's `CLAUDE.md` does not restate a ratchet's rule: it points at the vendored doc, with only what is local to the repo.
 
-Why: prose rules and review steps drift, while a ratchet is deterministic, baselines existing debt instead of blocking on it, and fails the ship the moment a measure rises.
+Why: prose rules and review steps drift, while a ratchet is deterministic, baselines existing debt instead of blocking on it, and fails the ship the moment a measure rises. Shipping the one explanation with the script keeps the two from drifting apart in an adopter, and stops each repo re-telling the rule in its own words.
 
 Enforcement: a convention that is one pattern joins the [conventions ratchet](conventions-ratchet.md) as an opt-in rule, even when it reads text files rather than Python (`no-pwsh-stub` refuses the 0-byte `pwsh` stub run as a command in `.md`, `.ps1`, `.bat`, `.toml`, `.yml` and `.py` files; `subprocess-timeout` refuses a blocking `subprocess` call with no `timeout=`); one that needs its own perimeter, baseline semantics or size measure becomes a new ratchet. A convention that gives a job one home (a pooled HTTP session, one connection dependency, one static-file class) is a `[[conventions_ratchet.must_use]]` entry in the adopting repo's `.fleet.toml`: the `must-use` rule fails a call to the primitive made outside the declared helper, so a new single-home helper needs a data entry, not new code in the scaffold. A name a repo removes (a flag, a skill, an environment variable, a config key) is a `retired` entry in the [doc references ratchet](doc-refs-ratchet.md), added in the PR that removes it, so the name cannot return in prose.
 
-Issue: https://github.com/ferraroroberto/project-scaffolding/issues/560
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1215
 
 ### A new test earns its place, and the suite's cost only shrinks
 

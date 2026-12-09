@@ -4,7 +4,7 @@
 
 It exists for repositories that are shared with other people: absolute local paths, a personal email address, the owner's GitHub handle used as a default and the names of private apps are cheap to write and hard to notice in review. It catches that kind of leak. It is not a secret scanner, and a pass says nothing about git history.
 
-It has the shape of the other ratchets ([adopting-ratchets.md](adopting-ratchets.md)): an opt-in `.fleet.toml` table, named rules, a committed baseline, the same flags, and exit 3 for "not confirmed". It is one stdlib-only file beside the shared `ratchet_baseline.py`.
+It has the shape of the other ratchets ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md)): an opt-in `.fleet.toml` table, named rules, a committed baseline, the same flags, and exit 3 for "not confirmed". It is one stdlib-only file beside the shared `ratchet_baseline.py`.
 
 **The output never quotes what it found.** A finding is the file, the line and the rule, because gate logs get copied into pull requests and CI. A listed term inside a printed path or exemption reason is masked as `***`. The baseline holds paths and counts only.
 
@@ -153,7 +153,7 @@ rules    = ["user-path", "personal-email", "handle-default", "term-name", "term-
 exclude  = ["third_party/**"]              # globs; never scanned
 ```
 
-Then `scripts/tools/adopt_ratchets.py <target> --ratchets personal_data` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](adopting-ratchets.md)).
+Then `scripts/tools/adopt_ratchets.py <target> --ratchets personal_data` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md)).
 
 The scaffold enables it for itself with the pattern rules only, so its gate needs no machine-local file.
 

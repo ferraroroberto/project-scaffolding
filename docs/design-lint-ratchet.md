@@ -44,7 +44,7 @@ So a change to a component here does not turn every adopter's gate red, and an e
 ## Exceptions
 
 - A contract: a `[[design.accepted]]` entry in `.fleet.toml`, which `design_lint` itself applies.
-- A deliberate vendored fork: `[vendored_forks]` ([components.md](components.md)).
+- A deliberate vendored fork: `[vendored_forks]` ([components.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/components.md)).
 
 There is no line marker.
 

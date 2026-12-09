@@ -4,7 +4,7 @@
 
 Before it, each convention was guarded by a one-off test in whichever repo last hit the bug: a no-window spawn test here, a constant-time compare test in one app, a raw-git check in another. This stage is the one vendored copy of those guards. A repo that adopts it can delete its local duplicate once the matching rule is enabled and its baseline is committed.
 
-It reuses the shape of the [dead code ratchet](dead-code-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only and imports nothing it scans. It is four files: the ratchet (configuration, scanning, baseline), `scripts/conventions_readers.py`, the pure readers (syntax-tree predicates and the web and text line rules), `scripts/conventions_state.py`, the implicit-state-machine readers for Python and JavaScript/TypeScript, and `scripts/conventions_hub.py`, the `hub-client-id` reader, loaded only while that rule is on; the split keeps each under the structure limits.
+It reuses the shape of the [dead code ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/dead-code-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only and imports nothing it scans. It is four files: the ratchet (configuration, scanning, baseline), `scripts/conventions_readers.py`, the pure readers (syntax-tree predicates and the web and text line rules), `scripts/conventions_state.py`, the implicit-state-machine readers for Python and JavaScript/TypeScript, and `scripts/conventions_hub.py`, the `hub-client-id` reader, loaded only while that rule is on; the split keeps each under the structure limits.
 
 ## The rules
 
@@ -216,7 +216,7 @@ A fix passes a named constant (`timeout=GIT_TIMEOUT_S`) and handles `subprocess.
 
 > **Windows ephemeral port exhaustion takes down the whole fleet at once** — all local web apps dead 1–4 min at once, then self-healing, is a drained dynamic port range, not one app's diff … then fix the leaking burst and pool connections first.
 
-A browser context starts with an empty HTTP cache, so a capture walk that opens one per screenshot re-fetches every module and stylesheet each time, and every closed connection leaves a TIME_WAIT entry on the target port for minutes. One such walk left a few hundred sockets on one port and took the host's whole ephemeral pool with it. The convention is one browser and one reused context per walk, paced by the TIME_WAIT count: the vendored `tests/e2e/_paced_browser.py` (manifest key `paced_browser`), described under "One paced, reused browser for every walk" in [playwright-ui-testing.md](playwright-ui-testing.md).
+A browser context starts with an empty HTTP cache, so a capture walk that opens one per screenshot re-fetches every module and stylesheet each time, and every closed connection leaves a TIME_WAIT entry on the target port for minutes. One such walk left a few hundred sockets on one port and took the host's whole ephemeral pool with it. The convention is one browser and one reused context per walk, paced by the TIME_WAIT count: the vendored `tests/e2e/_paced_browser.py` (manifest key `paced_browser`), described under "One paced, reused browser for every walk" in [playwright-ui-testing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/playwright-ui-testing.md).
 
 A hit is, inside a `for`, `async for`, `while` or comprehension body:
 
@@ -278,7 +278,7 @@ Two kinds of read are legitimate and take `# host-identity-exempt: <reason>`: a 
 
 ### `hub-client-id`
 
-> **Every fleet app that calls a local LLM hub sends `X-Client-Id: <repo>/<feature>` on every request** ([architecture decisions](architecture-decisions.md), "hub callers identify themselves").
+> **Every fleet app that calls a local LLM hub sends `X-Client-Id: <repo>/<feature>` on every request** ([architecture decisions](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/architecture-decisions.md), "hub callers identify themselves").
 
 A hub shows the caller on its request and error rows only when the caller names itself. A caller that sends no header is untraceable: an error row says a model was refused, not which app asked. The rule reads one module at a time, in `scripts/conventions_hub.py`, which the ratchet loads only while the rule is on. A hit, outside test modules, is:
 
@@ -408,7 +408,7 @@ An entry is data in the adopting repo's own `.fleet.toml`. Re-vendoring `scripts
 
 ### `state-literal`
 
-> An *implicit state machine* is a concept that really has modes (stopped, loading, ready, failed) but never declares them as one official state. ([implicit-state-machines.md](implicit-state-machines.md))
+> An *implicit state machine* is a concept that really has modes (stopped, loading, ready, failed) but never declares them as one official state. ([implicit-state-machines.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/implicit-state-machines.md))
 
 The three state rules are the deterministic scan that page describes: they flag **suspects**, and an agent deep-dive confirms each one before anything is declared or refactored. A lifecycle word is one of `idle`, `loading`, `loaded`, `ready`, `starting`, `started`, `running`, `stopping`, `stopped`, `pending`, `queued`, `waiting`, `failed`, `finished`, `completed`, `done`, `cancelled`, `canceled`, `crashed`, `retrying`, `paused`, `resuming`, `connecting`, `connected`, `disconnected`, `booting`, `warming`, `succeeded`, `errored`, `aborted`, `expired`, `draining`, `terminated`, `killed`, `dead`, `offline`, `online`, `in_progress` and `scheduled` (any case). Generic outcome words (`error`, `success`, `ok`, `active`, `unknown`) are left out: as values they are mostly log levels, HTTP outcomes and toggles.
 
@@ -459,7 +459,7 @@ derive = "deriveUploadState"         # a top-level function or const there
 
 Code in a declared module is never reported by the three state rules. Its spellings still count toward the cross-module rules, so a second module that re-spells the declared states (`state-set-repeat`) or writes its flag (`state-write`) is a hit: the fix is to import the declared type or call the derive function. The table is validated whenever the stage is enabled: a missing `name`, `module` or `type`, a non-string value or an unknown key is a configuration error (exit 2). A declared JS/TS module resolves the same way: its top-level `const`, `let`, `var`, `function`, `class`, `enum`, `type` and `interface` names, exported or not, define it. With a state rule listed, a declared module that does not exist or parse, or that defines no top-level `type` or `derive` name, is **not confirmed** (exit 3), never a skip, because a stale declaration would exempt a module that no longer owns the state.
 
-**What the state rules cannot see.** A state held in names that say nothing (`if proc and not err`), a mode inferred from an empty field or a timer, an outcome passed as prose, unknown folded into a negative, and in-memory restart latches (a flag that survives in a long-lived process and is lost on restart). Those stay review-checklist items in [implicit-state-machines.md](implicit-state-machines.md). A status vocabulary that belongs to a remote API (a GitHub run's `in_progress`, a vehicle's `online`) is a hit at the boundary that translates it; that spot is usually the derive function, so declare it or mark it.
+**What the state rules cannot see.** A state held in names that say nothing (`if proc and not err`), a mode inferred from an empty field or a timer, an outcome passed as prose, unknown folded into a negative, and in-memory restart latches (a flag that survives in a long-lived process and is lost on restart). Those stay review-checklist items in [implicit-state-machines.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/implicit-state-machines.md). A status vocabulary that belongs to a remote API (a GitHub run's `in_progress`, a vehicle's `online`) is a hit at the boundary that translates it; that spot is usually the derive function, so declare it or mark it.
 
 #### State rules in JavaScript and TypeScript: how the files are read
 
@@ -538,7 +538,7 @@ A failing check prints every hit of the risen rule in the file, as `<path>:<line
 
 Re-vendoring the script never breaks a repo that has not opted in: an absent `[conventions_ratchet]` table, or `enabled = false`, prints `conventions ratchet: not enabled` and exits 0 (declared, not inferred).
 
-1. Vendor `scripts/conventions_ratchet.py` and its siblings `scripts/conventions_readers.py`, `scripts/conventions_state.py` and `scripts/conventions_hub.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets conventions` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](adopting-ratchets.md); inside the fleet, `/propagate-vendored conventions_ratchet`, whose `requires` carries every sibling; manifest keys `conventions_ratchet`, `conventions_readers`, `conventions_state` and `conventions_hub`) and declare all four in the repo's `[vendored]` table. The ratchet loads the siblings by path and exits 3 when one is missing. It needs Python 3.11+ (`tomllib`) and `git`; it parses code with the running interpreter's grammar, so run it with the interpreter the project targets.
+1. Vendor `scripts/conventions_ratchet.py` and its siblings `scripts/conventions_readers.py`, `scripts/conventions_state.py` and `scripts/conventions_hub.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets conventions` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); inside the fleet, `/propagate-vendored conventions_ratchet`, whose `requires` carries every sibling; manifest keys `conventions_ratchet`, `conventions_readers`, `conventions_state` and `conventions_hub`) and declare all four in the repo's `[vendored]` table. The ratchet loads the siblings by path and exits 3 when one is missing. It needs Python 3.11+ (`tomllib`) and `git`; it parses code with the running interpreter's grammar, so run it with the interpreter the project targets.
 2. Add to the repo's own `.fleet.toml`, enabling only the rules that apply:
 
    ```toml
@@ -562,7 +562,7 @@ Re-vendoring the script never breaks a repo that has not opted in: an absent `[c
 3. Declare every vendored copy in `[vendored]` first (an undeclared copy of a scaffold ratchet reports its own `git` spawn as yours). Then run `python scripts/conventions_ratchet.py --init`, review the baseline, and commit it. Each entry is either a violation worth a follow-up fix or a legitimate exception worth an exempt marker. **Adoption never requires the fixes first.**
 4. Add a gate stage that runs `python scripts/conventions_ratchet.py` and fails on any non-zero exit. The scaffold's `scripts/verify-before-ship.ps1` places it after the dead code ratchet and before `mypy`. **Do not path-route it**: it is cheap, and a rule added to `rules` must see the whole tree.
 5. Delete the repo's local guard test for a rule once that rule is enabled here with a baseline of zero for it; keep the test while the baseline still carries debt, because the test is zero-tolerance and the ratchet is not.
-6. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` and a matching assertion in `tests/test_classify_e2e.py`.
+6. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` and a matching assertion in `tests/test_classify_e2e.py`.
 
 The script spawns `git` with `CREATE_NO_WINDOW`, derived locally (it is vendor-verbatim, so it cannot import `src/no_window.py`), and with `GIT_OPTIONAL_LOCKS=0`. It shares its config, glob and baseline helpers with the sibling ratchets by copy, because each vendored file must be self-contained.
 
@@ -582,7 +582,7 @@ A promotion issue names the rule, plus the repo, pull request and check path for
 | The check… | Lands as |
 |---|---|
 | is a pattern in Python source that stdlib `ast` can see without importing the scanned code | a new rule in this stage |
-| is already reported by `ruff` or `jscpd` | a rule family in the [static ratchet](static-ratchet.md) |
+| is already reported by `ruff` or `jscpd` | a rule family in the [static ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/static-ratchet.md) |
 | is a call to one primitive that the repo's `CLAUDE.md` gives a single home | a `[[conventions_ratchet.must_use]]` entry in the adopting repo's `.fleet.toml`, no new code here |
 | is a one-line pattern in web or text files (a regex per line, a marker on the line or above it) | a new rule in this stage, as `password-input-vendored` and `no-pwsh-stub` are |
 | measures a size, or needs its own perimeter or baseline semantics rather than matching a pattern | a new ratchet with the same contract: opt-in table, committed baseline, shrink-only `--update-baseline`, visible `--allow-additions`, exit 3 for not confirmed |

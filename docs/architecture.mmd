@@ -282,6 +282,17 @@ the words every repo shares; GLOSSARY.md holds this repo's own"]
   VERIFY -->|runs, opt-in, after the personal data ratchet| GLRATCHET
   GLRATCHET -.->|reads [glossary_ratchet] + [vendored] from| FLEETTOML
   GLRATCHET -.->|reads the terms and avoided words of| FLEETGLOSS
+  RATCHETDOCS["docs/<name>-ratchet.md (one vendored component per ratchet,
+required by its script; an adopter keeps it at the same path):
+static-ratchet.md, comment-ratchet.md, docs-ratchet.md, structure-ratchet.md,
+instruction-ratchet.md, doc-refs-ratchet.md, dead-code-ratchet.md,
+conventions-ratchet.md, runtime-write-ratchet.md, usage-track-ratchet.md,
+ux-surface-ratchet.md, design-lint-ratchet.md, request-budget-ratchet.md,
+windows-only-ratchet.md, probe-fake-ratchet.md, port-host-ratchet.md,
+install-standard-ratchet.md, clean-tree-ratchet.md, personal-data-ratchet.md,
+glossary-ratchet.md, unknown-state-ratchet.md, start-here-ratchet.md,
+test-value-ratchet.md"]
+  ADOPTKIT -->|copies with each ratchet script, which names it on failure| RATCHETDOCS
   ADOPTKIT -->|copies into an outside repo + runs there| GLRATCHET
   USRATCHET["unknown_state_ratchet.py (vendor-verbatim, stdlib ast)
 empty returns from an except branch or a non-zero returncode

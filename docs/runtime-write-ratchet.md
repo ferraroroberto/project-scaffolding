@@ -1,11 +1,11 @@
 # Runtime write ratchet
 
-`scripts/runtime_write_ratchet.py` keeps runtime output (logs, run records, caches, databases) out of tracked code folders. The layout reserves `data/` for runtime input and output ([repo layout](repo-layout.md)), and a long-lived app's state belongs under the machine's runtime root (`src/runtime_data.py`). Nothing else enforced it, so a process could still write `run.log` next to the module that produced it. This stage has two halves:
+`scripts/runtime_write_ratchet.py` keeps runtime output (logs, run records, caches, databases) out of tracked code folders. The layout reserves `data/` for runtime input and output ([repo layout](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md)), and a long-lived app's state belongs under the machine's runtime root (`src/runtime_data.py`). Nothing else enforced it, so a process could still write `run.log` next to the module that produced it. This stage has two halves:
 
 - a **static check**, a baseline-and-ratchet gate stage that finds every write target in the repo's Python source and resolves where it points;
 - a **runtime probe** that brackets the test stages and fails on any file the run left under a code folder.
 
-It has the same shape as the [conventions ratchet](conventions-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only, in two files: the ratchet itself and its path resolver, `scripts/runtime_write_resolve.py`, which it loads from beside itself. With the resolver missing it exits 3.
+It has the same shape as the [conventions ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/conventions-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is stdlib-only, in two files: the ratchet itself and its path resolver, `scripts/runtime_write_resolve.py`, which it loads from beside itself. With the resolver missing it exits 3.
 
 ## The static check
 
@@ -93,11 +93,11 @@ An absent table, or `enabled = false`, skips both halves with a line saying so. 
 
 ## Enabling it in a repo with hits today
 
-1. Copy `scripts/runtime_write_ratchet.py` and `scripts/runtime_write_resolve.py` byte-for-byte and declare both in the repo's `[vendored]` table (`python scripts/tools/adopt_ratchets.py <repo> --ratchets runtime_write` from a scaffold checkout does both, see [adopting-ratchets.md](adopting-ratchets.md); manifest keys `runtime_write_ratchet` and `runtime_write_resolve`).
+1. Copy `scripts/runtime_write_ratchet.py` and `scripts/runtime_write_resolve.py` byte-for-byte and declare both in the repo's `[vendored]` table (`python scripts/tools/adopt_ratchets.py <repo> --ratchets runtime_write` from a scaffold checkout does both, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); manifest keys `runtime_write_ratchet` and `runtime_write_resolve`).
 2. Add the `[runtime_write_ratchet]` table with `enabled = true`.
 3. Record today's hits rather than fixing them first: `python scripts/runtime_write_ratchet.py --init`. Commit the baseline in the same PR.
 4. Wire the gate: the check after the conventions ratchet, `--snapshot` before the first pytest stage, `--probe` after the last test stage. `scripts/run_ratchets.py --tests <test command>` draws this bracket on any OS; this scaffold's `scripts/verify-before-ship.ps1` does the same in PowerShell.
-5. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](e2e-routing.md)), add a `none` rule for the baseline file.
+5. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/e2e-routing.md)), add a `none` rule for the baseline file.
 
 From then on, every write that moves to `data/` or the runtime root shrinks the baseline: run `--update-baseline`. Raising it takes `--update-baseline --allow-additions`, which shows up in review.
 

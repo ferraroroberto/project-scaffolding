@@ -1,5 +1,11 @@
 [
     {
+        "number": 1215,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: ratchets enforce conventions, and each rule doc travels with its script"
+    },
+    {
         "number": 1206,
         "state": "OPEN",
         "stateReason": "",
@@ -158,7 +164,7 @@
     {
         "number": 560,
         "state": "CLOSED",
-        "stateReason": "COMPLETED",
+        "stateReason": "NOT_PLANNED",
         "title": "ADR: ratchets are the default way to enforce a convention"
     }
 ]
