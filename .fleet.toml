@@ -1060,6 +1060,8 @@ shot_capture    = { src = "tests/e2e/_shot.py", requires = ["synthetic_host"] }
 # The fake account name, home folder and interpreter path tests read instead of the real host's
 # (conventions_ratchet's host-identity rule); the adopter's tests/conftest.py imports its fixture.
 synthetic_host  = { src = "tests/host/_synthetic_host.py" }
+# Directory listings come back shuffled while a test body runs, so a sorted-order assumption fails on Windows before the Mac nightly sees it (docs/listing-shuffle.md in the scaffold).
+listing_shuffle = { src = "tests/listing_shuffle/_listing_shuffle.py" }
 layout_lint     = { src = "tests/e2e/_layout_lint.py" }
 # A minute visible, a minute hidden on a fake clock, API requests counted by path (docs/polling-budget.md).
 request_budget_probe = { src = "tests/e2e/budget/_request_budget.py" }
