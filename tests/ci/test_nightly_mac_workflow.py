@@ -217,7 +217,7 @@ def test_the_premerge_script_puts_the_homebrew_prefix_on_the_ssh_path() -> None:
     """A non-interactive ssh PATH lacks Node; the script adds the prefixes before any adopter tool runs."""
     premerge = (REPO_ROOT / "scripts" / "ci" / "mac_premerge_remote.sh").read_text(encoding="utf-8")
     export = premerge.index("/opt/homebrew/bin /usr/local/bin")
-    assert export < premerge.index("pgrep -f Runner.Worker"), "PATH is set before the first command that uses it"
+    assert export < premerge.index("worker=$(runner_worker)"), "PATH is set before the first command that uses it"
     assert 'PATH="$PATH:$brew_bin"' in premerge, "appended, so a tool already on PATH wins"
 
 

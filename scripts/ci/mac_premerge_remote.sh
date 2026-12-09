@@ -88,8 +88,28 @@ anon_git() {
   GIT_TERMINAL_PROMPT=0 git -c credential.helper= "$@"
 }
 
-if pgrep -f Runner.Worker >/dev/null 2>&1; then
-  finish unknown "reason=the nightly runner is running a job" 3
+# Prints one line, "pid=N age=E parent=listener|other", for a running job's worker and nothing
+# when none runs. A worker is a process whose executable is Runner.Worker: a command line that
+# merely contains the name (an editor, a grep, a shell wrapping a probe) is not a job, and the
+# pid and age go into the verdict so a later report can be checked.
+runner_worker() {
+  ps -axo pid=,ppid=,etime=,command= 2>/dev/null | awk '
+    { pid = $1; exe[pid] = $4; ppid_of[pid] = $2; age_of[pid] = $3; order[++n] = pid }
+    END {
+      for (i = 1; i <= n; i++) {
+        pid = order[i]
+        if (exe[pid] ~ /(^|\/)Runner\.Worker$/) {
+          parent = (exe[ppid_of[pid]] ~ /(^|\/)Runner\.Listener$/) ? "listener" : "other"
+          printf "pid=%s age=%s parent=%s\n", pid, age_of[pid], parent
+          exit
+        }
+      }
+    }'
+}
+
+worker=$(runner_worker)
+if [ -n "$worker" ]; then
+  finish unknown "reason=the nightly runner is running a job (Runner.Worker $worker)" 3
 fi
 
 TOOLS=$(toolcache_python 3.13 || toolcache_python 3.14 || toolcache_python 3.12)
@@ -110,8 +130,9 @@ case $lock_line in
   *) finish unknown "reason=could not take the Mac lock" 3 ;;
 esac
 # The runner may have picked up a job between the first look and the lock.
-if pgrep -f Runner.Worker >/dev/null 2>&1; then
-  finish unknown "reason=the nightly runner is running a job" 3
+worker=$(runner_worker)
+if [ -n "$worker" ]; then
+  finish unknown "reason=the nightly runner is running a job (Runner.Worker $worker)" 3
 fi
 
 if [ "$BUNDLE" = bundle ]; then

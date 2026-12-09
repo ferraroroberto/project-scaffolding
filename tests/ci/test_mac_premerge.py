@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -195,6 +196,66 @@ def test_the_remote_script_never_waits_for_the_lock_and_releases_it() -> None:
     assert "trap cleanup EXIT" in script and "release --lock" in script
     assert "Runner.Worker" in script, "a running nightly job makes the check unknown"
     assert "-mtime +14" in script, "the venv cache and results are pruned after 14 days"
+
+
+def _worker_probe(tmp_path: Path, ps_output: str) -> str | None:
+    """Run the script's own `runner_worker` against a stub `ps`; None when no bash can run it."""
+    bash = shutil.which("bash")
+    if bash is None or sys.platform == "win32" and "system32" in bash.lower():
+        return None
+    script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+    fn = re.search(r"^runner_worker\(\) \{\n.*?^\}\n", script, re.S | re.M)
+    assert fn, "the script defines runner_worker"
+    (tmp_path / "ps.out").write_text(ps_output, encoding="utf-8", newline="\n")
+    stub = tmp_path / "ps"
+    stub.write_text(f"#!/bin/sh\ncat '{(tmp_path / 'ps.out').as_posix()}'\n", encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+    # A drive letter's colon would split the PATH entry; Git Bash spells C:/x as /c/x.
+    stub_dir = re.sub(r"^([A-Za-z]):", lambda m: "/" + m.group(1).lower(), tmp_path.as_posix())
+    done = subprocess.run(
+        [bash, "-c", f"PATH='{stub_dir}':$PATH; {fn.group(0)}\nrunner_worker"],
+        capture_output=True, text=True, creationflags=mp.NO_WINDOW, timeout=30, check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+LISTENER = "  200   100  31-18:05:55 /srv/actions-runner/bin/Runner.Listener run --startuptype service\n"
+
+
+def test_an_idle_runner_is_not_busy_however_the_name_appears(tmp_path: Path) -> None:
+    """Only a process whose executable is Runner.Worker is a job; a command line that names it is not."""
+    ps = LISTENER + (
+        "  301   300  00:09 bash -c sleep 4; pgrep -fl Runner.Worker\n"
+        "  302   300  00:09 grep Runner.Worker\n"
+        "  303     1  12:00 /usr/bin/less /srv/actions-runner/_diag/Runner.Worker.log\n"
+    )
+    out = _worker_probe(tmp_path, ps)
+    if out is None:
+        pytest.skip("no bash to run the Mac script's function")
+    assert out == ""
+
+
+def test_a_real_worker_is_busy_and_the_verdict_names_its_pid_and_age(tmp_path: Path) -> None:
+    ps = LISTENER + "  400   200  00:12:07 /srv/actions-runner/bin/Runner.Worker spawnclient 1 2\n"
+    out = _worker_probe(tmp_path, ps)
+    if out is None:
+        pytest.skip("no bash to run the Mac script's function")
+    assert out == "pid=400 age=00:12:07 parent=listener"
+
+
+def test_an_orphaned_worker_still_counts_and_is_reported_as_orphaned(tmp_path: Path) -> None:
+    ps = "  500     1  2-03:00:00 /srv/actions-runner/bin/Runner.Worker spawnclient 1 2\n"
+    out = _worker_probe(tmp_path, ps)
+    if out is None:
+        pytest.skip("no bash to run the Mac script's function")
+    assert out == "pid=500 age=2-03:00:00 parent=other"
+
+
+def test_the_busy_reason_carries_the_matched_worker() -> None:
+    script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+    assert script.count('(Runner.Worker $worker)') == 2, "both looks name the pid and age they matched"
+    assert "pgrep -f Runner.Worker" not in script
 
 
 def test_the_script_reaches_ssh_as_lf_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
