@@ -837,6 +837,19 @@ def test_config_path(synthetic_host):
     assert config_path() == synthetic_host.home / ".config" / "app.toml"
 ```
 
+#### `hub-client-id`
+
+A local LLM hub call or hub client with no `X-Client-Id` header: an Anthropic or OpenAI SDK client given a `base_url=` and no `default_headers=`, an `httpx` client whose `base_url` is a hub, or a request or `urllib` call whose url carries a hub API path (`/v1/messages`, `/v1/models`, ...) or a `hub`-named value. A headers value the scanner cannot see counts as carrying it; a bare path, a route decorator and test modules are not read. Read by the sibling `conventions_hub.py`, loaded only while the rule is on. Marker: `# hub-client-id-exempt: <reason>`, for a hub's own liveness probe or a benchmark.
+
+```python
+# bad
+client = Anthropic(api_key="local-dummy", base_url=hub_url)
+
+# fixed: the caller names itself on every request
+client = Anthropic(api_key="local-dummy", base_url=hub_url,
+                   default_headers={"X-Client-Id": "photo-ocr/ocr"})
+```
+
 #### `must-use`
 
 A call to a dotted name outside the file or files the repository declares as the one home for that job. Listing a `[[conventions_ratchet.must_use]]` entry is what turns the rule on; each entry takes `call` (a dotted name or a list), `helper`, `why` and an optional `paths` scope. The name is resolved through the module's imports (`import x as y`, `from x import f`). A method on an instance is not seen. `secret-compare` and `git-wrapper` are this same check with the call set built in. Marker: `# must-use-exempt: <reason>`.

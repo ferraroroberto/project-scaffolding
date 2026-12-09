@@ -825,6 +825,7 @@ def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> Non
     assert catalog["conventions_ratchet"] == {"src": "scripts/ratchets/conventions_ratchet.py"}
     assert catalog["conventions_readers"] == {"src": "scripts/ratchets/conventions_readers.py"}
     assert catalog["conventions_state"] == {"src": "scripts/ratchets/conventions_state.py"}
+    assert catalog["conventions_hub"] == {"src": "scripts/ratchets/conventions_hub.py"}
 
 
 def test_every_rule_is_documented_with_the_line_it_enforces() -> None:

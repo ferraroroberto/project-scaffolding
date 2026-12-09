@@ -66,7 +66,7 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("instruction", ("instruction_frontmatter", "instruction_repeats", "ratchet_baseline"), "-"),
     Ratchet("doc_refs", ("doc_refs/doc_refs_trees", "ratchet_baseline"), "-"),
     Ratchet("dead_code", ("ratchet_baseline",), "-"),
-    Ratchet("conventions", ("conventions_readers", "conventions_state", "ratchet_baseline"), "-",
+    Ratchet("conventions", ("conventions_readers", "conventions_state", "conventions_hub", "ratchet_baseline"), "-",
             'rules = ["subprocess-timeout"]  # pick more: docs/conventions-ratchet.md\n'),
     Ratchet("runtime_write", ("runtime_write_resolve", "ratchet_baseline"), "-"),
     Ratchet("usage_track", ("usage_track_scan", "ratchet_baseline"), "a web UI (HTML/JS) to scan",
