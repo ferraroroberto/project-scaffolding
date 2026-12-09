@@ -169,6 +169,15 @@
                          file that does not parse is "exit 3, not
                          confirmed": a failure, never a pass
                          (docs/unknown-state-ratchet.md)
+     12l. start here ratchet — scripts/ratchets/start_here_ratchet.py: fails when
+                         docs/start-here.md or docs/quick-reference.md is
+                         missing, the README does not link the start page,
+                         the start page lacks numbered checked steps or its
+                         closing "For an agent" block, or a page keeps
+                         template text, beyond the committed baseline;
+                         opt-in via .fleet.toml [start_here_ratchet]; a page
+                         that cannot be read is "exit 3, not confirmed": a
+                         failure, never a pass (docs/start-here-ratchet.md)
      13. mypy --strict — the vendor-verbatim primitives only; the list is
                          derived from .fleet.toml's [components] catalog via
                          scripts/vendored_catalog.py, never hand-maintained here
@@ -343,6 +352,7 @@ Invoke-Stage "clean tree ratchet"                 { & $py "scripts/ratchets/clea
 Invoke-Stage "personal data ratchet"              { & $py "scripts/ratchets/personal_data_ratchet.py" }
 Invoke-Stage "glossary ratchet"                   { & $py "scripts/ratchets/glossary_ratchet.py" }
 Invoke-Stage "unknown state ratchet"              { & $py "scripts/ratchets/unknown_state_ratchet.py" }
+Invoke-Stage "start here ratchet"                 { & $py "scripts/ratchets/start_here_ratchet.py" }
 Invoke-Stage "mypy --strict (vendored)"           { & $py -m mypy @VendoredModules }
 Invoke-Stage "py39 (vendored)"                    { & $py "scripts/tools/vendored_py39_check.py" }
 # Runtime write probe, first half: what already sits untracked or ignored under

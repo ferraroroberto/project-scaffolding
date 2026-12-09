@@ -218,9 +218,9 @@ def test_cli_skips_a_vendored_copy(repo: Path) -> None:
     assert json.loads((repo / ".ratchets/unknown-state.json").read_text(encoding="utf-8"))["entries"] == []
 
 
-def test_this_repo_adopts_the_ratchet_last_in_the_gate() -> None:
+def test_this_repo_adopts_the_ratchet_in_the_gate() -> None:
     cfg = usr.parse_config(usr.read_toml(REPO_ROOT))
     assert cfg is not None and (REPO_ROOT / cfg["baseline"]).is_file()
-    assert run_ratchets.STAGES[-1] == "unknown_state"
+    assert "unknown_state" in run_ratchets.STAGES
     gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     assert '"scripts/ratchets/unknown_state_ratchet.py"' in gate

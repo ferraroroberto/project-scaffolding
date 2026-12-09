@@ -889,6 +889,17 @@ enabled = true
 enabled = true
 
 # ---------------------------------------------------------------------------
+# Start here ratchet. scripts/verify-before-ship.ps1 runs
+# scripts/ratchets/start_here_ratchet.py, which fails when the repo lacks docs/start-here.md or
+# docs/quick-reference.md, a README link to the start page, the start page's numbered
+# checked steps and closing "For an agent" block, or has template text left in either page,
+# beyond the committed baseline. A repo with nothing to install declares
+# exempt = "<reason>". Opt-in per repo through this table. Mechanism + limits:
+# docs/start-here-ratchet.md.
+[start_here_ratchet]
+enabled = true
+
+# ---------------------------------------------------------------------------
 # Test value ratchet and weekly burst. scripts/ratchets/test_value_ratchet.py checks a
 # gate run recorded by scripts/ledger/unit_ledger.py: a new test unit shows its value
 # (red before the fix, a covered line no other unit covers, a sole mutant kill
@@ -1108,6 +1119,7 @@ personal_data_ratchet = { src = "scripts/ratchets/personal_data_ratchet.py", des
 fleet_glossary = { src = "docs/fleet-glossary.md" }
 glossary_ratchet = { src = "scripts/ratchets/glossary_ratchet.py", dest = "scripts/glossary_ratchet.py", requires = ["ratchet_baseline", "fleet_glossary"] }
 unknown_state_ratchet = { src = "scripts/ratchets/unknown_state_ratchet.py", dest = "scripts/unknown_state_ratchet.py", requires = ["ratchet_baseline"] }
+start_here_ratchet = { src = "scripts/ratchets/start_here_ratchet.py", dest = "scripts/start_here_ratchet.py", requires = ["ratchet_baseline"] }
 runtime_write_ratchet = { src = "scripts/ratchets/runtime_write_ratchet.py", dest = "scripts/runtime_write_ratchet.py", requires = ["runtime_write_resolve", "ratchet_baseline"] }
 # runtime_write_ratchet loads this sibling (the static path resolver); `requires` makes /propagate-vendored carry both.
 runtime_write_resolve = { src = "scripts/ratchets/runtime_write_resolve.py", dest = "scripts/runtime_write_resolve.py" }

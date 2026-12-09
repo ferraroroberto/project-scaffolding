@@ -74,21 +74,7 @@ Clone this directory, rename it, and start building.
 
 ## Setup
 
-From the repo root, after cloning (Windows / PowerShell):
-
-```powershell
-py -m venv .venv
-& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-POSIX:
-
-```bash
-python3 -m venv .venv
-./.venv/bin/python -m pip install -r requirements.txt
-```
-
-Never activate the venv — invoke its interpreter directly, as above and everywhere else in this README. That keeps every command copy-pasteable into a script, a hook, or an agent tool call, none of which inherit an `activate` from an interactive shell.
+Install and first run, step by step: [docs/start-here.md](docs/start-here.md); how the repo works behind the screens: [docs/quick-reference.md](docs/quick-reference.md). The venv is never activated: every command calls its interpreter by path, so it copy-pastes into a script, a hook or an agent tool call.
 
 ### Agent setup after cloning
 
@@ -188,6 +174,7 @@ scripts/
     personal_data_ratchet.py    gate stage: personal data may not rise
     glossary_ratchet.py         gate stage: avoided words may not rise
     unknown_state_ratchet.py    gate stage: failures as empty may not rise
+    start_here_ratchet.py       gate stage: a missing start-here or quick-reference page may not rise
     dead_code_ratchet.py        gate stage: unreferenced functions, classes, methods may not rise
     doc_refs_ratchet.py         gate stage: dangling doc refs and retired names may not rise (sibling in doc_refs/)
     docs_ratchet.py              gate stage: README byte budget + docs history markers may not rise
@@ -311,7 +298,7 @@ $env:STREAMLIT_E2E_LIVE = "1"; & .\.venv\Scripts\python.exe -m pytest tests/e2e
 & .\scripts\verify-before-ship.ps1
 ```
 
-It sequences, fail-fast: **byte-compile** → **ruff** (whole repo) → the opt-in **ratchets**, each failing only on a measure that rises above its committed baseline: [static](docs/static-ratchet.md) → [comment](docs/comment-ratchet.md) → [docs](docs/docs-ratchet.md) → [structure](docs/structure-ratchet.md) → [instruction](docs/instruction-ratchet.md) → [doc refs](docs/doc-refs-ratchet.md) → [dead code](docs/dead-code-ratchet.md) → [conventions](docs/conventions-ratchet.md) → [runtime write](docs/runtime-write-ratchet.md) → [usage track](docs/usage-track-ratchet.md) → [ux surface](docs/ux-surface-ratchet.md) → [request budget](docs/request-budget-ratchet.md) → [windows only](docs/windows-only-ratchet.md) → [probe fake](docs/probe-fake-ratchet.md) → [port host](docs/port-host-ratchet.md) → [install standard](docs/install-standard-ratchet.md) → [clean tree](docs/clean-tree-ratchet.md) → [personal data](docs/personal-data-ratchet.md) → [glossary](docs/glossary-ratchet.md) → [unknown state](docs/unknown-state-ratchet.md) → **mypy `--strict`** (vendor-verbatim primitives only) → **py39** (the same modules read as Python 3.9 source; [Python 3.9 floor](docs/components.md)) → **pytest (unit, non-e2e)** → **routed e2e** → **request budget on WebKit** (those tests, as the Mac nightly runs them; `[NOT RUN]` when WebKit is not installed, [Also on WebKit](docs/polling-budget.md)) → **shot baseline** (compares the browser slice's recaptured screenshots with the committed baseline; see [Screenshot baseline](docs/playwright-ui-testing.md)) → **runtime write probe** (fails on a file the test stages left under a code folder). Strictness lives in `pyproject.toml` (`[tool.ruff.lint]` adds `UP` to ruff's defaults; `[tool.mypy]` sets `strict = true`); the script only sequences the tools. The whole run is wrapped by `scripts/box_lock_gate.ps1` (vendor-verbatim, dot-sourced), which holds `fleet-config`'s shared box load lock so a CPU-burn proof waits instead of starving the browser stage.
+It sequences, fail-fast: **byte-compile** → **ruff** (whole repo) → the opt-in **ratchets**, each failing only on a measure that rises above its committed baseline: [static](docs/static-ratchet.md) → [comment](docs/comment-ratchet.md) → [docs](docs/docs-ratchet.md) → [structure](docs/structure-ratchet.md) → [instruction](docs/instruction-ratchet.md) → [doc refs](docs/doc-refs-ratchet.md) → [dead code](docs/dead-code-ratchet.md) → [conventions](docs/conventions-ratchet.md) → [runtime write](docs/runtime-write-ratchet.md) → [usage track](docs/usage-track-ratchet.md) → [ux surface](docs/ux-surface-ratchet.md) → [request budget](docs/request-budget-ratchet.md) → [windows only](docs/windows-only-ratchet.md) → [probe fake](docs/probe-fake-ratchet.md) → [port host](docs/port-host-ratchet.md) → [install standard](docs/install-standard-ratchet.md) → [clean tree](docs/clean-tree-ratchet.md) → [personal data](docs/personal-data-ratchet.md) → [glossary](docs/glossary-ratchet.md) → [unknown state](docs/unknown-state-ratchet.md) → [start here](docs/start-here-ratchet.md) → **mypy `--strict`** (vendor-verbatim primitives only) → **py39** (the same modules read as Python 3.9 source; [Python 3.9 floor](docs/components.md)) → **pytest (unit, non-e2e)** → **routed e2e** → **request budget on WebKit** (those tests, as the Mac nightly runs them; `[NOT RUN]` when WebKit is not installed, [Also on WebKit](docs/polling-budget.md)) → **shot baseline** (compares the browser slice's recaptured screenshots with the committed baseline; see [Screenshot baseline](docs/playwright-ui-testing.md)) → **runtime write probe** (fails on a file the test stages left under a code folder). Strictness lives in `pyproject.toml` (`[tool.ruff.lint]` adds `UP` to ruff's defaults; `[tool.mypy]` sets `strict = true`); the script only sequences the tools. The whole run is wrapped by `scripts/box_lock_gate.ps1` (vendor-verbatim, dot-sourced), which holds `fleet-config`'s shared box load lock so a CPU-burn proof waits instead of starving the browser stage.
 
 **The last stdout line of a gate run is `GATE-RESULT: PASS` or `GATE-RESULT: FAIL`**, on every path that can still run code: the pass, a failed stage, a missing `.venv`, a box load lock not taken in time (exit 3, printed by `box_lock_gate.ps1` since the inner gate never ran), and an unhandled terminating error (a script-scope `trap` prints the error on stdout first, since the `Stop` preference would otherwise send it to stderr only). Exit codes are unchanged, 0 for a pass and 1 for anything else. A pipeline reports its last command's status, so `verify-before-ship.ps1 | tail -40` turns a red run green: do not pipe the gate when its exit code matters, and a caller that cannot avoid a pipe asserts on that line. A run with no `GATE-RESULT:` line is not a pass; it was killed or timed out.
 
