@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "band": {"files": 5, "functions": 2, "dirs": 3},
+  "band": {"files": 5, "functions": 2, "dirs": 4},
   "root_extras": [],
   "shape_contract": {
     "root_files": [],

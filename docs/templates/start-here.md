@@ -59,6 +59,9 @@ cd <FOLDER>
 
 <DELETE IF THE APP HAS NO PHONE OR REMOTE ACCESS. Name the certificate command, the trust step and the install-on-phone step, each with its check. These need the owner's device and accounts.>
 
+- **Check:** <e.g. the phone opens the app's HTTPS address without a certificate warning>.
+- **If it fails:** <e.g. the certificate is not trusted on the phone: repeat the trust step>.
+
 ## Next
 
 - How the app works behind the screens: [quick-reference.md](quick-reference.md).

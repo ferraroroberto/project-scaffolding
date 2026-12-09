@@ -22,6 +22,7 @@ The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-on
 - [Personal data: personal data](#personal-data)
 - [Shared vocabulary: glossary](#shared-vocabulary)
 - [Failures reported as empty: unknown state](#failures-reported-as-empty)
+- [Start-here pages: start here](#start-here-pages)
 - [Test value: test value](#test-value)
 - [Exceptions and burn-down](#exceptions-and-burn-down)
 - [Adoption order](#adoption-order)
@@ -1813,6 +1814,85 @@ if proc.returncode != 0:
 # fixed
 if proc.returncode != 0:
     raise GitUnavailable(proc.stderr.strip())
+```
+
+## Start-here pages
+
+### Start here ratchet
+
+[start-here-ratchet.md](start-here-ratchet.md). Enforces "Start here and quick reference" in [readme-and-docs.md](readme-and-docs.md): every app carries `docs/start-here.md` (numbered steps, each with a check and a fix line, closed by a "For an agent" block) and `docs/quick-reference.md`, and its README links the first instead of repeating it. It reads files only. **On once enabled.** **No per-hit marker:** a repo with nothing to install declares `exempt = "<reason>"` in the table; a missing piece anywhere else goes in the baseline, reviewed.
+
+```toml
+[start_here_ratchet]
+enabled         = true
+start_here      = "docs/start-here.md"       # the default
+quick_reference = "docs/quick-reference.md"  # the default
+readme          = "README.md"                # the default
+# exempt        = "a library with nothing to install"
+```
+
+#### `pages-present`
+
+`docs/start-here.md` or `docs/quick-reference.md` does not exist. One hit per missing page.
+
+```text
+# bad: the README is the only install guide, rebuilt from the docs by every reader
+docs/
+  layout.md
+
+# fixed: copy docs/templates/start-here.md and docs/templates/quick-reference.md and fill them in
+docs/
+  start-here.md
+  quick-reference.md
+```
+
+#### `readme-link`
+
+The README is missing, or has no Markdown link to the start page outside a code fence (inline or reference style, an anchor is allowed, a URL is not).
+
+```markdown
+<!-- bad: the commands live in the README, so there are two places to keep current -->
+## Install
+Run `py -m venv .venv`, then `pip install -r requirements.txt`...
+
+<!-- fixed: a sentence and the link -->
+## Install
+Step by step, with a check for each: [docs/start-here.md](docs/start-here.md).
+```
+
+#### `start-here-shape`
+
+The start page has no `## N. Title` step, a step with no `Check:` line or no `If it fails:` line, or its last `##` section is not `## For an agent`. One hit per missing line, so a page fixes one step at a time.
+
+```markdown
+<!-- bad: the step ends at the command, and nothing closes the page -->
+## 2. Start the app
+
+    .\tray.bat
+
+<!-- fixed -->
+## 2. Start the app
+
+    .\tray.bat
+
+- **Check:** `/healthz` answers 200.
+- **If it fails:** read `data/logs/`.
+
+## For an agent
+
+Work the steps in order and run each check first. Stop at every step marked **human**.
+```
+
+#### `placeholders`
+
+Either page still holds the template's `<!-- Template: ... -->` comment or an `<ANGLE BRACKET>` placeholder (`<e.g. ...>`, or two or more capitalised words such as `<APP NAME>`).
+
+```markdown
+<!-- bad: the template was copied and not filled in -->
+# Start here: install and run <APP NAME>
+
+<!-- fixed -->
+# Start here: install and run Demo
 ```
 
 ## Test value

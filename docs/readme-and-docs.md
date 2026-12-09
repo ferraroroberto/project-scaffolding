@@ -61,7 +61,7 @@ Rules for both:
 2. Replace every `<ANGLE BRACKET>` placeholder, delete the comment block and the lines that do not apply, and run each command once on a clean checkout so the success checks are observed, not assumed.
 3. Cut the README's install section down to a pointer to `docs/start-here.md`.
 4. If the app has an in-app documents surface, add the "Start here" section to it.
-Nothing in the gate checks that the two files exist yet; a presence check would be a ratchet of its own.
+The [start here ratchet](start-here-ratchet.md) checks that both files exist, that the README links the first and that it keeps the template's steps and closing block; a repo with nothing to install declares an exemption with its reason.
 
 ## `docs/`
 

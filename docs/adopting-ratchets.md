@@ -42,6 +42,7 @@ Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. Every
 | personal data | `personal_data_ratchet.py` | a machine-local term list, or narrow `rules` | fast | | [personal-data-ratchet.md](personal-data-ratchet.md) |
 | glossary | `glossary_ratchet.py` | the vendored fleet glossary (`fleet_glossary`) | fast | | [glossary-ratchet.md](glossary-ratchet.md) |
 | unknown state | `unknown_state_ratchet.py` | nothing | fast | | [unknown-state-ratchet.md](unknown-state-ratchet.md) |
+| start here | `start_here_ratchet.py` | `docs/start-here.md`, `docs/quick-reference.md` and a README link, or `exempt` | fast | | [start-here-ratchet.md](start-here-ratchet.md) |
 
 The test value ratchet is not in this table: it reads a test run's recorded results, so it runs after the tests and `run_ratchets.py` and `adopt_ratchets.py` leave it out. Its siblings (`unit_ledger.py`, `spawn_probe/`, `unit_ledger_pytest.py`, `test_value/test_value_mutants.py`, `weekly_burst.py`), the gate wiring and the weekly job: [test-value-ratchet.md](test-value-ratchet.md).
 
