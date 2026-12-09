@@ -220,7 +220,7 @@ def _worker_probe(tmp_path: Path, ps_output: str) -> str | None:
     return done.stdout.strip()
 
 
-LISTENER = "  200   100  31-18:05:55 /Users/x/actions-runner/bin/Runner.Listener run --startuptype service\n"
+LISTENER = "  200   100  31-18:05:55 /srv/actions-runner/bin/Runner.Listener run --startuptype service\n"
 
 
 def test_an_idle_runner_is_not_busy_however_the_name_appears(tmp_path: Path) -> None:
@@ -228,7 +228,7 @@ def test_an_idle_runner_is_not_busy_however_the_name_appears(tmp_path: Path) -> 
     ps = LISTENER + (
         "  301   300  00:09 bash -c sleep 4; pgrep -fl Runner.Worker\n"
         "  302   300  00:09 grep Runner.Worker\n"
-        "  303     1  12:00 /usr/bin/less /Users/x/actions-runner/_diag/Runner.Worker.log\n"
+        "  303     1  12:00 /usr/bin/less /srv/actions-runner/_diag/Runner.Worker.log\n"
     )
     out = _worker_probe(tmp_path, ps)
     if out is None:
@@ -237,7 +237,7 @@ def test_an_idle_runner_is_not_busy_however_the_name_appears(tmp_path: Path) -> 
 
 
 def test_a_real_worker_is_busy_and_the_verdict_names_its_pid_and_age(tmp_path: Path) -> None:
-    ps = LISTENER + "  400   200  00:12:07 /Users/x/actions-runner/bin/Runner.Worker spawnclient 1 2\n"
+    ps = LISTENER + "  400   200  00:12:07 /srv/actions-runner/bin/Runner.Worker spawnclient 1 2\n"
     out = _worker_probe(tmp_path, ps)
     if out is None:
         pytest.skip("no bash to run the Mac script's function")
@@ -245,7 +245,7 @@ def test_a_real_worker_is_busy_and_the_verdict_names_its_pid_and_age(tmp_path: P
 
 
 def test_an_orphaned_worker_still_counts_and_is_reported_as_orphaned(tmp_path: Path) -> None:
-    ps = "  500     1  2-03:00:00 /Users/x/actions-runner/bin/Runner.Worker spawnclient 1 2\n"
+    ps = "  500     1  2-03:00:00 /srv/actions-runner/bin/Runner.Worker spawnclient 1 2\n"
     out = _worker_probe(tmp_path, ps)
     if out is None:
         pytest.skip("no bash to run the Mac script's function")
