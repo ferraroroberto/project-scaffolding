@@ -446,6 +446,18 @@ def test_other_files_vendored_and_generated_are_not_counted(repo: Path) -> None:
     assert run_mode(repo) == dr.EXIT_PASS
 
 
+def test_own_markdown_is_the_repos_docs_without_the_vendored_copies(repo: Path) -> None:
+    # An adopter's own docs guard reads this list, with or without the stage enabled.
+    write(repo, "docs/vendor/v.md", "v\n")
+    write(repo, "docs/shared.md", "s\n")
+    write(repo, "docs/shared.md.bak.md", "kept\n")
+    write(repo, "src/a.py", "x = 1\n")
+    (repo / ".fleet.toml").write_text(
+        '[vendored]\nx = { src = "s", dest = "docs/vendor" }\ny = { src = "s", dest = "docs/shared.md" }\n', encoding="utf-8"
+    )
+    assert dr.own_markdown(repo) == ["README.md", "docs/a.md", "docs/shared.md.bak.md"]
+
+
 def test_exclude_and_include_limit_the_tree(repo: Path) -> None:
     run_mode(repo, init=True)
     write(repo, "docs/reports/run.md", "## 2026-06-24\n#5\n")

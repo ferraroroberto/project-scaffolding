@@ -74,6 +74,9 @@ def test_unmatched_path_is_fail_safe_full() -> None:
     r = classify(["totally/unknown/thing.xyz"], cfg)
     assert r.tier == "full"
     assert any("unclassified" in reason for reason in r.reasons)
+    # `.ignore` steers search tools only, so it needs no rule; a declared rule still wins.
+    assert classify([".ignore"], cfg).tier == "skip"
+    assert classify([".ignore"], _cfg(Rule(tier=Category.FULL, path=".ignore"))).tier == "full"
 
 
 # --------------------------------------------------------------- tier maths

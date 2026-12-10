@@ -72,6 +72,7 @@ See this repo's own `.fleet.toml` for the complete worked example the scaffold s
 
 - **List `full` and `none` rules explicitly; let `unclassified` catch the rest.** Anything you don't classify falls to `full` by design. That is safe (over-tests) but noisy — if the gate keeps running `full` for diffs you expected to be `skip`, a path is unclassified and wants a `none` rule.
 - **CSS/JS route to `full`, never to a curated subset.** Global stylesheets and the WebKit projection are exactly where layout regressions surface; a hand-maintained "layout subset" is both drift-prone and an under-testing risk. Keep static assets to genuinely inert file types. The one narrowing a shared stylesheet gets is the rule-by-rule selector ownership in [Shared stylesheets](#shared-stylesheets--narrowing-by-the-rules-a-diff-changes) below, which fails safe to `full` on anything it can't attribute.
+- **`.ignore` needs no rule.** It only steers search tools and a re-vendor regenerates it, so the classifier routes it `none` when no rule of yours matches it; a declared rule still wins, and a missing or unusable table still runs the whole suite.
 - **Order matters.** A `static` rule for `_vendored/**.html` must come *before* the `full` rule for the enclosing `app/webapp/` prefix, or the broader rule wins first and the fragment routes to `full`.
 
 ### A built static site's table
