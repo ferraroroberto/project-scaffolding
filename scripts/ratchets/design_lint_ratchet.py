@@ -219,6 +219,7 @@ def working_tree_index(root: Path) -> Iterator[dict[str, str]]:
         copy = Path(tmp) / "index"
         try:
             if index.is_file():  # a repo with nothing staged yet has no index
+                # runtime-write-exempt: a throwaway copy of the index in the temp dir, removed with it
                 shutil.copyfile(index, copy)
         except OSError as exc:
             raise NotConfirmed(f"cannot copy the git index of {root.name}: {exc}") from exc
