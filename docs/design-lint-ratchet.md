@@ -10,6 +10,8 @@
 
 Only where `fleet-config`'s `ux_surface.py applies` says the design spec applies (the `## UX surface` block). Elsewhere it prints "not applicable" and passes. The same answer names the surface: a web app is linted against `design.md` and `design.dark.md`, a static site against `design.web.md`.
 
+It lints every file git tracks or does not ignore, staged or not. `design_lint` itself picks its files with `git ls-files`, so the stage runs it against a temporary copy of the index that also names the new files; the repo's own index is not written. Without this a freshly vendored component is read without the tokens it declares, and `--init` baselines a finding that is not there.
+
 It needs a fleet machine. `fleet-config` and `project-scaffolding` are found under `$FLEET_ROOT`, else beside the checkout that `~/.claude/skills/_lib` points at. A machine without them gets exit 3, never a pass.
 
 ## The rules
@@ -50,7 +52,6 @@ There is no line marker.
 
 ## What is not checked
 
-- Only what `design_lint` reads: files git tracks, so stage a new file before trusting a pass.
 - `design_lint` cuts long site lists. In a row held to its words, a new item that sorts after a full list is not seen; fewer than the cap, every item is.
 - A non-canonical `data-state` value is counted once however many elements use it, and only in an app that uses the lifecycle vocabulary at all.
 - The `tokens`, `adoption` and `siblings` lenses, and the rendered leg: `/design-sync` and `/design-review` keep them.
