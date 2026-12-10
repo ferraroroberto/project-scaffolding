@@ -17,6 +17,8 @@ without mirroring the other fails the gate before it can ship.
 from __future__ import annotations
 
 import difflib
+import re
+import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +65,26 @@ def test_master_template_body_matches_claude_md() -> None:
             "verbatim, only the `## This repository` footer differs "
             "(docs/agents/README.md, 'Updating the master').\n\n" + diff
         )
+
+
+def test_claude_md_points_at_every_ratchet_in_one_line() -> None:
+    """Each published ratchet has one `- `[table]`: `doc`` line, so the list
+    follows the `[components]` catalog and the rules stay in the vendored docs."""
+    components = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
+    ratchets = {
+        key: Path(entry["src"]).stem.replace("_", "-")
+        for key, entry in components.items()
+        if re.fullmatch(r"scripts/ratchets/\w+_ratchet\.py", entry["src"])
+    }
+    assert len(ratchets) >= 20, "the ratchet scripts were not found in the catalog"
+
+    lines = CLAUDE_MD.read_text(encoding="utf-8").splitlines()
+    wrong = [
+        f"- `[{key}]`: `docs/{stem}.md`"
+        for key, stem in sorted(ratchets.items())
+        if sum(line.startswith(f"- `[{key}]`: `docs/{stem}.md`") for line in lines) != 1
+    ]
+    assert not wrong, "CLAUDE.md 'Gate ratchets' needs exactly one of each line:\n" + "\n".join(wrong)
 
 
 def test_footers_are_allowed_to_differ() -> None:
