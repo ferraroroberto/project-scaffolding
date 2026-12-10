@@ -15,7 +15,7 @@ runs two of its lenses in the gate, so a change is blocked where it is made:
 
 `spec-contrast` (a defect of the design spec, not of the app) and
 `accepted-exception` (a stale `[[design.accepted]]` entry) are printed, never
-counted. Only files git tracks are linted, as `design_lint` reads them.
+counted. Every file git tracks or does not ignore is linted, staged or not.
 
 The stage runs only where `fleet-config`'s `ux_surface.py applies` says the design
 spec applies; elsewhere it says "not applicable" and passes.
@@ -48,10 +48,14 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from types import ModuleType
@@ -176,9 +180,9 @@ def find_tools() -> Tools:
     return tools
 
 
-def _run(cmd: list[str], what: str) -> bytes:
+def _run(cmd: list[str], what: str, extra_env: dict[str, str] | None = None) -> bytes:
     """A command's stdout; any failure to answer is NotConfirmed, with what it printed."""
-    env = {**os.environ, "PYTHONUTF8": "1", "GIT_OPTIONAL_LOCKS": "0"}
+    env = {**os.environ, "PYTHONUTF8": "1", "GIT_OPTIONAL_LOCKS": "0", **(extra_env or {})}
     try:
         proc = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
                               timeout=TOOL_TIMEOUT_S, env=env, check=False)
@@ -190,15 +194,37 @@ def _run(cmd: list[str], what: str) -> bytes:
     return proc.stdout
 
 
-def _json(cmd: list[str], what: str) -> Any:
+def _json(cmd: list[str], what: str, extra_env: dict[str, str] | None = None) -> Any:
     try:
-        return json.loads(_run(cmd, what).decode("utf-8"))
+        return json.loads(_run(cmd, what, extra_env).decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as exc:
         raise NotConfirmed(f"{what} did not print JSON: {exc}") from exc
 
 
-def _git(repo: Path, *args: str) -> bytes:
-    return _run(["git", "-C", str(repo), "-c", "core.quotepath=off", *args], f"git {args[0]} in {repo.name}")
+def _git(repo: Path, *args: str, extra_env: dict[str, str] | None = None) -> bytes:
+    return _run(["git", "-C", str(repo), "-c", "core.quotepath=off", *args], f"git {args[0]} in {repo.name}",
+                extra_env)
+
+
+@contextmanager
+def working_tree_index(root: Path) -> Iterator[dict[str, str]]:
+    """The environment under which `git ls-files` also names the files not staged yet.
+
+    `design_lint` picks its files with `git ls-files` but reads a vendored component from disk,
+    so one not yet staged is judged without the tokens it declares itself. The names go into a
+    throwaway copy of the index; the repo's own index is not written.
+    """
+    index = root / _git(root, "rev-parse", "--git-path", "index").decode("utf-8", "replace").strip()
+    with tempfile.TemporaryDirectory(prefix="design-lint-") as tmp:
+        copy = Path(tmp) / "index"
+        try:
+            if index.is_file():  # a repo with nothing staged yet has no index
+                shutil.copyfile(index, copy)
+        except OSError as exc:
+            raise NotConfirmed(f"cannot copy the git index of {root.name}: {exc}") from exc
+        env = {"GIT_INDEX_FILE": str(copy)}
+        _git(root, "add", "--intent-to-add", "--", ".", extra_env=env)
+        yield env
 
 
 def ux_surface(tools: Tools, root: Path) -> str | None:
@@ -213,11 +239,11 @@ def ux_surface(tools: Tools, root: Path) -> str | None:
     return kind
 
 
-def lint(tools: Tools, root: Path, lens: str, surface: str) -> Any:
+def lint(tools: Tools, root: Path, lens: str, surface: str, env: dict[str, str]) -> Any:
     cmd = [sys.executable, str(tools.lib / "design_lint"), lens, str(root), "--surface", surface]
     if lens == "vendored":
         cmd += ["--scaffold", str(tools.scaffold)]
-    return _json(cmd, f"design_lint {lens}")
+    return _json(cmd, f"design_lint {lens}", env)
 
 
 # -------------------------------------------------------------- contracts
@@ -325,9 +351,10 @@ def judge_file(tools: Tools, root: Path, app_file: Path, ref: str, verdict: str)
     return Counter({f"content {digest}": 1}), f"{rel} matches no version project-scaffolding committed"
 
 
-def vendored_findings(tools: Tools, root: Path, surface: str, forks: list[str]) -> tuple[list[Finding], list[str]]:
+def vendored_findings(tools: Tools, root: Path, surface: str, forks: list[str],
+                      env: dict[str, str]) -> tuple[list[Finding], list[str]]:
     """(findings, notes) from `design_lint vendored`, telling an edited copy from an old one."""
-    report = lint(tools, root, "vendored", surface)
+    report = lint(tools, root, "vendored", surface, env)
     if not isinstance(report, dict) or "components" not in report:
         why = report.get("error") if isinstance(report, dict) else "unexpected output"
         raise NotConfirmed(f"design_lint vendored: {why}")
@@ -361,8 +388,9 @@ def vendored_findings(tools: Tools, root: Path, surface: str, forks: list[str]) 
 
 
 def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[list[Finding], list[str]]:
-    contracts, contract_notes = contract_findings(lint(tools, root, "contracts", surface))
-    copies, copy_notes = vendored_findings(tools, root, surface, declared_forks(data))
+    with working_tree_index(root) as env:
+        contracts, contract_notes = contract_findings(lint(tools, root, "contracts", surface, env))
+        copies, copy_notes = vendored_findings(tools, root, surface, declared_forks(data), env)
     return contracts + copies, contract_notes + copy_notes
 
 

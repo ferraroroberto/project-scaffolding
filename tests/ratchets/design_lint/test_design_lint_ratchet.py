@@ -61,6 +61,11 @@ def commit(root: Path, files: dict[str, str], message: str = "c") -> None:
     git(root, "commit", "-q", "-m", message)
 
 
+def tracked(root: Path) -> str:
+    return subprocess.run(["git", "ls-files", "--stage"], cwd=root, check=True, capture_output=True, text=True,
+                          encoding="utf-8", creationflags=NO_WINDOW).stdout
+
+
 class Fixture:
     """A scaffold with two committed versions of nav, and an app that copied the newer one."""
 
@@ -209,6 +214,31 @@ def test_a_declared_fork_is_reported_not_counted(fx: Fixture) -> None:
     assert fx.run() == 0
 
 
+# ------------------------------------------------------------- what is linted
+
+# A lint that records which files git lists to it, which is how the real one picks its files.
+LISTING_LINT = (
+    "import pathlib, subprocess, sys\n"
+    "app = pathlib.Path(sys.argv[2])\n"
+    'listed = subprocess.run(["git", "-C", str(app), "ls-files"], capture_output=True, check=True,\n'
+    '                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout\n'
+    '(app / "lint-saw.txt").write_bytes(listed)\n'
+    'print((app / f"lint-{sys.argv[1]}.json").read_text())\n')
+
+
+def test_the_lint_sees_a_file_not_yet_staged_and_the_real_index_is_untouched(fx: Fixture) -> None:
+    (fx.lib / "design_lint" / "__main__.py").write_text(LISTING_LINT, encoding="utf-8")
+    write(fx.app, ".gitignore", "scratch.css\n")
+    write(fx.app, "scratch.css", "", track=False)
+    write(fx.app, "app/webapp/static/new.css", "", track=False)
+    staged_before = tracked(fx.app)
+    assert fx.run(init=True) == 0
+    saw = (fx.app / "lint-saw.txt").read_text(encoding="utf-8").splitlines()
+    assert "app/webapp/static/new.css" in saw
+    assert "scratch.css" not in saw
+    assert tracked(fx.app) == staged_before
+
+
 # ------------------------------------------------------------------ states
 
 def test_a_lint_that_cannot_answer_is_not_confirmed(fx: Fixture) -> None:
@@ -291,6 +321,32 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
     nav.write_text(nav.read_text(encoding="utf-8") + "// edited in the app\n", encoding="utf-8")
     seeded = check()
     assert seeded.returncode == 1 and "vendored: nav/nav-tabs.js" in seeded.stdout, seeded.stdout
+
+
+@pytest.mark.skipif(REAL is None, reason="fleet-config or the scaffold checkout is not on this machine")
+def test_a_newly_vendored_unstaged_component_reads_the_tokens_it_declares(tmp_path: Path) -> None:
+    app = repo(tmp_path / "app")
+    static = "app/webapp/static"
+    component = f"{REF}/select-native"
+    tokens = ("--control-h", "--hit-min", "--font-label", "--radius-md", "--input-bg", "--control-border",
+              "--ink", "--muted")
+    commit(app, {
+        ".fleet.toml": FLEET + f'[vendored]\nselect-native = {{ src = "{component}", dest = "{component}" }}\n',
+        "CLAUDE.md": f"## UX surface\n- design spec applies: yes\n- paths:\n  - {static}/**\n",
+        f"{static}/index.html": "<!doctype html>\n",
+        f"{static}/app.css": ":root { " + " ".join(f"{name}: 8px;" for name in tokens) + " }\n",
+    })
+    shutil.copytree(REPO_ROOT / component, app / component)  # as a re-vendor leaves it, before `git add`
+
+    first = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "scripts" / "ratchets" / "design_lint_ratchet.py"), "--root", str(app),
+         "--init"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW, check=False,
+        timeout=300)
+
+    assert first.returncode == 0, first.stdout
+    baseline = (app / ".ratchets" / "design-lint.json").read_text(encoding="utf-8")
+    assert "--native-inset" not in baseline, baseline
 
 
 def test_the_gate_script_and_the_runner_carry_the_stage() -> None:
