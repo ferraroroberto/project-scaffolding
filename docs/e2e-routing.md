@@ -16,9 +16,9 @@ The gate's browser phase runs one of three tiers, plus an optional narrowing of 
 
 | Tier | When | What runs |
 |---|---|---|
-| `skip` | every changed path matched a declared `none` rule (backend / docs / tooling only) | no browser suite at all |
+| `skip` | every changed path matched a declared `none` rule (backend / docs / tooling only), or is the rule-less `.ignore` | no browser suite at all |
 | `static` | the worst-matching path is a `static` rule (inert assets — images, fonts, an inert vendored HTML fragment) | the narrow `static_pytest_target` (e.g. the smoke test), on `static_browsers` |
-| `full` | any path matched a `full` rule, **or matched no rule at all**, **or** the diff is empty, **or** the repo declares no usable `[e2e]` table | the whole `full_pytest_target` (default `tests/e2e`) |
+| `full` | any path matched a `full` rule, **or matched no rule at all** (`.ignore` excepted), **or** the diff is empty, **or** the repo declares no usable `[e2e]` table | the whole `full_pytest_target` (default `tests/e2e`) |
 | `surface` | the diff would route `full`, but every `full`-tier path belongs to exactly one declared `[[e2e.surface]]` | that surface's `pytest_targets` (plus `static_pytest_target` if a static path rides along), suite-default browsers |
 
 The `full` row is the fail-safe. **Under-testing must never be the outcome of uncertainty** — an unrecognized path, a mixed diff, a malformed table, or an empty diff all run the full suite. The table only ever narrows what an *already-recognized-as-narrow* diff runs; it can never make an unmatched change run less.
@@ -72,6 +72,7 @@ See this repo's own `.fleet.toml` for the complete worked example the scaffold s
 
 - **List `full` and `none` rules explicitly; let `unclassified` catch the rest.** Anything you don't classify falls to `full` by design. That is safe (over-tests) but noisy — if the gate keeps running `full` for diffs you expected to be `skip`, a path is unclassified and wants a `none` rule.
 - **CSS/JS route to `full`, never to a curated subset.** Global stylesheets and the WebKit projection are exactly where layout regressions surface; a hand-maintained "layout subset" is both drift-prone and an under-testing risk. Keep static assets to genuinely inert file types. The one narrowing a shared stylesheet gets is the rule-by-rule selector ownership in [Shared stylesheets](#shared-stylesheets--narrowing-by-the-rules-a-diff-changes) below, which fails safe to `full` on anything it can't attribute.
+- **`.ignore` needs no rule.** It only steers search tools and a re-vendor regenerates it, so the classifier routes it `none` when no rule of yours matches it; a declared rule still wins, and a missing or unusable table still runs the whole suite.
 - **Order matters.** A `static` rule for `_vendored/**.html` must come *before* the `full` rule for the enclosing `app/webapp/` prefix, or the broader rule wins first and the fragment routes to `full`.
 
 ### A built static site's table
@@ -228,7 +229,7 @@ Moved verbatim from `CLAUDE.md` so the always-on file stays under its size cap. 
 Makes the local gate's browser phase proportionate to the diff instead of running all of `tests/e2e` every change. Proven in one app (`scripts/classify_e2e.py`), promoted here parameterized.
 
 - **Mechanism shared, rules declared per-project.** `scripts/classify_e2e.py` reads an `[e2e]` table from the repo's own `.fleet.toml` (paths→tier map). TOML so stdlib `tomllib` loads it with zero custom parsing, rules versioned beside the code they classify. `.fleet.toml` is the single auditable home for the routing table.
-- **Three tiers, worst-wins across the diff, plus an optional `surface` narrowing of `full`:** `skip` (every changed path declared `none` — backend/docs/tooling) — no browser suite runs; `static` (worst path declared `static` inert asset) → narrow `static_pytest_target`; `full` (any `full` path, any unmatched path, empty diff, or no usable `[e2e]` table) → whole `full_pytest_target`.
+- **Three tiers, worst-wins across the diff, plus an optional `surface` narrowing of `full`:** `skip` (every changed path declared `none` — backend/docs/tooling — or the rule-less `.ignore`) — no browser suite runs; `static` (worst path declared `static` inert asset) → narrow `static_pytest_target`; `full` (any `full` path, any unmatched path, empty diff, or no usable `[e2e]` table) → whole `full_pytest_target`.
 - **Fail-safe is the point — uncertainty escalates, never narrows.** Unrecognized path, mixed diff, malformed/absent table all route to `full`. The table can only shrink an already-recognized-narrow diff, never a matched change further. CSS/JS route to `full` (no curated "layout subset" — drift-prone, under-testing risk), except a declared shared stylesheet whose changed rules one surface's `selectors` own, and a self-only e2e module that runs just itself; `static` stays to genuinely inert types (images, fonts, inert vendored HTML fragments). Rules are first-match-wins — declare specific `static` rules before the broader `full` prefix they sit under.
 - **Wiring:** `verify-before-ship.*` runs byte-compile + non-e2e pytest **unconditionally**, then routes **only** the browser phase on the classifier's `E2E_TIER`. On CI (`$env:CI`) routing is bypassed, full suite always runs.
 - **Anti-drift guard mandatory — two required:** the `unclassified→full` fail-safe, **and** `tests/test_classify_e2e.py` loading the real `.fleet.toml` and asserting representative paths land in their intended tier. New e2e-relevant directory → add its `full` rule to `.fleet.toml` **and** a representative assertion to that test **in the same PR** (same anti-staleness contract as `.fleet.toml` `description` and `docs/architecture.mmd`).

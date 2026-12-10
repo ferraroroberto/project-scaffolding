@@ -85,6 +85,26 @@ Clone this repository anywhere (it is the source; nothing is installed from it),
 
    Never path-route a ratchet stage (run it only when some files changed): each one compares the whole tree with its baseline.
 
+## A repo's own tests about its ratchets
+
+`CLAUDE.md` points at each rule doc and restates nothing, so a test never reads ratchet facts out of it.
+
+| The test needs | It reads |
+|---|---|
+| which ratchets are on | the `[<name>_ratchet]` tables with `enabled = true` in `.fleet.toml` |
+| the rules switched on in one of them | that table's `rules` |
+| what a ratchet checks and how to fix a hit | `docs/<name>-ratchet.md`, vendored with the script |
+| that agents can find the explanation | `CLAUDE.md` names that doc path, once per enabled ratchet |
+
+```python
+fleet = tomllib.loads((ROOT / ".fleet.toml").read_text(encoding="utf-8"))
+on = [key for key, table in fleet.items() if key.endswith("_ratchet") and table.get("enabled") is True]
+claude = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+missing = [key for key in on if f"docs/{key.removesuffix('_ratchet').replace('_', '-')}-ratchet.md" not in claude]
+```
+
+Never assert a ratchet count, a stage range, a rule id or a sentence about a rule in `CLAUDE.md`: each forces the restatement back. A guard of the repo's own that reads Markdown takes its file list from `own_markdown` ([docs-ratchet.md](docs-ratchet.md)).
+
 ## Per-file mode, right after an edit
 
 `--files` answers for a few files in about a second, so an agent hears about a hit while it still has the edit in mind, not at the end of the lane:
