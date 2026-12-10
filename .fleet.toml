@@ -65,8 +65,9 @@ reason = "component gallery harness, no app shell; demo.html is deliberately a 4
 # always running the whole tests/e2e suite. Schema + rationale:
 # docs/e2e-routing.md. Mechanism: scripts/classify_e2e.py. A path matching no
 # rule below -- or a repo with no [e2e] table at all -- fails safe to the
-# full suite; this table only ever narrows what an *already-covered* diff
-# runs, never what an unmatched one runs.
+# full suite (the classifier's `_NEVER_UI` paths excepted); this table only
+# ever narrows what an *already-covered* diff runs, never what an unmatched
+# one runs.
 [e2e]
 static_pytest_target = "tests/e2e/test_smoke.py"
 static_browsers       = ["chromium"]

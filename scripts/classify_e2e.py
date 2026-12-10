@@ -17,8 +17,8 @@ browser loads, for a repo whose rules do not name them.
 
 Tiers:
 
-  * ``skip``    every changed path matched a declared "none" rule (no
-                browser impact) -> no browser suite runs.
+  * ``skip``    every changed path matched a declared "none" rule or is in
+                `_NEVER_UI` (no browser impact) -> no browser suite runs.
   * ``static``  the worst-matching path is a declared "static" rule (e.g. an
                 image asset or an inert vendored HTML fragment) -> a narrow
                 smoke target, declared as ``static_pytest_target``.
