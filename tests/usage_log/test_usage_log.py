@@ -12,6 +12,9 @@ import json
 import logging
 import re
 import sqlite3
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any
@@ -631,13 +634,7 @@ def test_referrer_events_are_stored_with_their_host(tmp_path: Path) -> None:
 def test_an_older_file_gains_the_site_columns_in_place(tmp_path: Path) -> None:
     """A usage.sqlite3 created before the site columns existed is migrated on the next write."""
     db = tmp_path / "usage.sqlite3"
-    conn = sqlite3.connect(db)
-    conn.executescript(
-        "CREATE TABLE events (id INTEGER PRIMARY KEY, ts TEXT NOT NULL, session_id TEXT NOT NULL,"
-        " kind TEXT NOT NULL, view_id TEXT, control_id TEXT, device_class TEXT NOT NULL,"
-        " os_class TEXT NOT NULL);"
-    )
-    conn.close()
+    _write_first_release_file(db)
     UsageLog(db).record(parse_batch(_body([{"kind": "view", "id": "board"}])))
     conn = sqlite3.connect(db)
     try:
@@ -646,6 +643,65 @@ def test_an_older_file_gains_the_site_columns_in_place(tmp_path: Path) -> None:
         conn.close()
     assert columns[-3:] == ["country", "visitor", "ip"]
     assert _rows(db) == [("view", "board", None, "phone", "ios")]
+
+
+def _write_first_release_file(db: Path) -> None:
+    """A file as the first release created it: no site columns."""
+    conn = sqlite3.connect(db)
+    conn.executescript(
+        "CREATE TABLE events (id INTEGER PRIMARY KEY, ts TEXT NOT NULL, session_id TEXT NOT NULL,"
+        " kind TEXT NOT NULL, view_id TEXT, control_id TEXT, device_class TEXT NOT NULL,"
+        " os_class TEXT NOT NULL);"
+    )
+    conn.close()
+
+
+def _record_together(db: Path) -> int:
+    """Two writers' first batches, released at the same moment; returns rows stored."""
+    gate = threading.Barrier(2)
+    batch = parse_batch(_body([{"kind": "view", "id": "board"}]))
+
+    def write() -> int:
+        gate.wait()
+        return UsageLog(db).record(batch)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        for future in [pool.submit(write) for _ in range(2)]:
+            future.result()  # a dropped batch raises sqlite3.OperationalError here
+    return len(_rows(db))
+
+
+def test_two_first_batches_against_a_missing_file_are_both_stored(tmp_path: Path) -> None:
+    """The race is a matter of microseconds, so it is run on many fresh files."""
+    for attempt in range(50):
+        assert _record_together(tmp_path / f"usage-{attempt}.sqlite3") == 2
+
+
+class _SlowColumnCheck(sqlite3.Connection):
+    """Holds the gap between reading the columns and adding the missing ones open."""
+
+    def execute(self, sql: str, *args: Any) -> sqlite3.Cursor:
+        cursor = super().execute(sql, *args)
+        if sql.startswith("PRAGMA table_info"):
+            time.sleep(0.05)
+        return cursor
+
+
+def test_two_first_batches_against_an_older_file_are_both_stored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = tmp_path / "usage.sqlite3"
+    _write_first_release_file(db)
+    # As any app that has run it: already in WAL, so only the column upgrade is left to race.
+    conn = sqlite3.connect(db)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.close()
+    connect = sqlite3.connect
+    monkeypatch.setattr(
+        "src.usage_log.sqlite3.connect",
+        lambda *a, **kw: connect(*a, factory=_SlowColumnCheck, **kw),
+    )
+    assert _record_together(db) == 2
 
 
 def test_summary_counts_countries_and_daily_visitors_when_present(tmp_path: Path) -> None:
