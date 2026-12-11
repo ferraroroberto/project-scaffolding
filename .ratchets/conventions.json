@@ -1,4 +1,14 @@
 {
   "version": 1,
-  "entries": []
+  "entries": [
+    {"key": "tests/_streamlit_lifecycle.py", "counts": {"sleep-poll": 1}},
+    {"key": "tests/e2e/_tray_harness.py", "counts": {"sleep-poll": 2}},
+    {"key": "tests/e2e/test_vendored_usage_log.py", "counts": {"sleep-poll": 1}},
+    {"key": "tests/fixtures/serve_app.py", "counts": {"sleep-poll": 1}},
+    {"key": "tests/test_browser_sweep.py", "counts": {"sleep-poll": 1}},
+    {"key": "tests/test_serve.py", "counts": {"sleep-poll": 4}},
+    {"key": "tests/vendored/test_installer_migrate_live.py", "counts": {"sleep-poll": 1}},
+    {"key": "tests/vendored/test_self_restart.py", "counts": {"sleep-poll": 2}},
+    {"key": "tests/vendored/test_self_restart_update.py", "counts": {"sleep-poll": 1}}
+  ]
 }

@@ -630,7 +630,7 @@ A curated set of ruff `B` (bugbear) and `S` (bandit) codes, plus `I001`, run in 
 
 ### Conventions ratchet
 
-[conventions-ratchet.md](conventions-ratchet.md). Fleet conventions that one syntax-tree or markup rule can check, each opted into per repository. **No rule is on by default:** `rules` is required and names the ones the repository enforces, and an unknown name is a configuration error, so a typo never runs with less than asked for. Test modules (and any file under `tests/` or `test/`) are held to `no-window` and `browser-per-iteration` only. Counts are per file and rule.
+[conventions-ratchet.md](conventions-ratchet.md). Fleet conventions that one syntax-tree or markup rule can check, each opted into per repository. **No rule is on by default:** `rules` is required and names the ones the repository enforces, and an unknown name is a configuration error, so a typo never runs with less than asked for. Test modules (and any file under `tests/` or `test/`) are held to `no-window` and `browser-per-iteration`, plus the two rules that read only them, `sleep-poll` and `host-identity`. Counts are per file and rule.
 
 ```toml
 [conventions_ratchet]
@@ -808,6 +808,19 @@ for url in urls:
 with paced_walk(browser, port) as walk:
     for url in urls:
         walk.visit(url)
+```
+
+#### `sleep-poll`
+
+A `time.sleep`, `asyncio.sleep` or `anyio.sleep` in a test module's wait loop: a `while` with a non-constant test, or a loop with a `break` or `return`. A test that looks again after a sleep loses the race on the slowest runner; join the work's own handle instead ([join-not-poll](join-not-poll.md)). A pacing loop (a fake producer, a ticker) is not a hit. A wait for another process takes `# sleep-poll-exempt: <reason>`.
+
+```python
+# bad
+while job.running:
+    time.sleep(0.05)
+
+# fixed
+join(job.thread)
 ```
 
 #### `path-sep`

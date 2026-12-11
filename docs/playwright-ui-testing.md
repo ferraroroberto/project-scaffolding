@@ -762,6 +762,8 @@ POSIX:
 
 ### Rules
 
+- **Join background work, don't poll for it.** A test that starts a thread, a pool
+  call or an asyncio task joins it before asserting: [join-not-poll](join-not-poll.md).
 - **Keep it small.** Target < 15 tests total. If I'm tempted to add
   a 20th, delete two first. **Count collected pytest nodes, not `def`s** —
   a parametrized matrix multiplies, and `/e2e-audit` measures the ratio
