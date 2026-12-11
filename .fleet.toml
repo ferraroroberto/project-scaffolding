@@ -603,7 +603,7 @@ allow   = [
 [conventions_ratchet]
 enabled = true
 rules   = ["no-window", "logging-not-print", "no-drive-path", "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout",
-           "subprocess-timeout", "browser-per-iteration", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
+           "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
            "env-ignored", "launcher-tmp-ignored", "hub-client-id"]
 
 # Outbound HTTP goes through the pooled session, not a bare requests call.
@@ -1068,6 +1068,8 @@ layout_lint     = { src = "tests/e2e/_layout_lint.py" }
 request_budget_probe = { src = "tests/e2e/budget/_request_budget.py" }
 # The resource soak (needs `resource_probe`); not a browser helper, so it lives in its own tests/soak/ folder.
 resource_soak   = { src = "tests/soak/_resource_soak.py" }
+# Joins a thread, future, pool or asyncio task before a test asserts on it (docs/join-not-poll.md in the scaffold).
+join_background = { src = "tests/background/_join_background.py" }
 
 # Scripts + library modules copied byte-for-byte into adopters.
 classify_e2e    = { src = "scripts/classify_e2e.py" }
