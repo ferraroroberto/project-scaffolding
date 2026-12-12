@@ -507,10 +507,38 @@ def path_sep_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[ast.AST
     return walker.hits
 
 
+CONSTANT_GETTER_RULE = "no-constant-getter"
+
+
+def constant_getter_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[ast.AST, str, str]]:
+    """A `get_*` function that takes arguments, reads none of them and returns only literals.
+
+    Its signature says the answer depends on the input while its body cannot: a magic constant hidden behind
+    a lookup-shaped name, so its reason is never written. A parameterless getter is a plain accessor.
+    """
+    if CONSTANT_GETTER_RULE not in rules:
+        return []
+    found: list[tuple[ast.AST, str, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.lstrip("_").startswith("get_"):
+            continue
+        args = node.args
+        params = {a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg) if a}
+        params -= {"self", "cls"}
+        body = [child for stmt in node.body for child in ast.walk(stmt)]
+        read = {n.id for n in body if isinstance(n, ast.Name)}
+        returned = [n.value for n in body if isinstance(n, ast.Return) and n.value is not None]
+        if params and returned and not params & read and all(isinstance(v, ast.Constant) for v in returned):
+            found.append((node, CONSTANT_GETTER_RULE,
+                          f"`{node.name}` ignores its arguments and returns only literals; name the value as a "
+                          "constant with its reason, or do the lookup"))
+    return found
+
+
 def tree_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[ast.AST, str, str]]:
     """The hits of every rule here that reads a whole module's syntax tree."""
     return [*browser_loop_hits(tree, rules), *sleep_poll_hits(tree, rules), *host_identity_hits(tree, rules),
-            *path_sep_hits(tree, rules)]
+            *path_sep_hits(tree, rules), *constant_getter_hits(tree, rules)]
 
 
 #: The vendored lock-out module's name, wherever the app copied it.

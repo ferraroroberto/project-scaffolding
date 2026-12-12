@@ -604,7 +604,7 @@ allow   = [
 enabled = true
 rules   = ["no-window", "logging-not-print", "no-drive-path", "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout",
            "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
-           "env-ignored", "launcher-tmp-ignored", "hub-client-id"]
+           "env-ignored", "launcher-tmp-ignored", "hub-client-id", "no-constant-getter"]
 
 # Outbound HTTP goes through the pooled session, not a bare requests call.
 [[conventions_ratchet.must_use]]
