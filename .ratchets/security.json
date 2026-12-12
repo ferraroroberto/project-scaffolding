@@ -1,12 +1,6 @@
 {
   "version": 1,
   "entries": [
-    {"key": "pip-audit:CVE-2026-115563:mcp", "file": "requirements.txt"},
-    {"key": "pip-audit:CVE-2026-116684:mcp", "file": "requirements.txt"},
-    {"key": "pip-audit:CVE-2026-116685:mcp", "file": "requirements.txt"},
-    {"key": "pip-audit:CVE-2026-116686:mcp", "file": "requirements.txt"},
-    {"key": "pip-audit:CVE-2026-132276:wcmatch", "file": "requirements.txt"},
-    {"key": "pip-audit:CVE-2026-59951:mcp", "file": "requirements.txt"},
     {"key": "ruff:S104:src/installer_migrate.py:fd489c33f7b2", "file": "src/installer_migrate.py"},
     {"key": "ruff:S104:src/remote_bind.py:6c5366fffb6a", "file": "src/remote_bind.py"},
     {"key": "semgrep:python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size:src/remote_bind.py:5c6f90d3581e", "file": "src/remote_bind.py"},
