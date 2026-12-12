@@ -12,7 +12,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 
 | Tool | What it finds | Install | Listed by default |
 |---|---|---|---|
-| `ruff` | the flake8-bandit codes the [static ratchet](static-ratchet.md) leaves out (table below) | `pip install ruff` | yes |
+| `ruff` | the flake8-bandit codes the [static ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/static-ratchet.md) leaves out (table below) | `pip install ruff` | yes |
 | `semgrep` | Semgrep Community Edition: the registry packs in `semgrep_configs` plus `security_rules.yaml` | `pip install semgrep` | yes |
 | `pip-audit` | known-vulnerable Python dependencies | `pip install pip-audit` | yes |
 | `gitleaks` | secrets in tracked files and files not yet added | a release binary from the gitleaks project on `PATH` | yes |
@@ -33,7 +33,7 @@ Install the Python tools into the repo's own virtual environment: the ratchet lo
 | Finding type | CWE | Caught by |
 |---|---|---|
 | Auth exposure: fail-open auth, binding all interfaces | 306 | `S104` for the bind; `auth-fail-open` |
-| Secrets and personal data in code, logs or shared temp files | 256, 798 | gitleaks, `S108`, the [personal data ratchet](personal-data-ratchet.md) |
+| Secrets and personal data in code, logs or shared temp files | 256, 798 | gitleaks, `S108`, the [personal data ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/personal-data-ratchet.md) |
 | Injection (SQL, shell) | 89, 78 | Semgrep registry, `sql-built-from-values`; shell (`S602`) stays in the static ratchet |
 | Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html` |
 | Path traversal | 22 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
