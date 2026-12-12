@@ -32,9 +32,17 @@ for brew_bin in /opt/homebrew/bin /usr/local/bin; do
 done
 export PATH
 
-REPO=$1 ADOPTER_URL=$2 SHA=$3 SCAFFOLD_URL=$4 SCAFFOLD_REF=$5 PYVER=$6
-BUDGET=$7 INSTALL_CAP=$8 STAMP=$9
-REQS=${10} E2E=${11} TESTS=${12} SAMPLES=${13} BUNDLE=${14:-}
+# An empty value arrives as this word (an MSYS ssh drops a quoted empty argument), and every
+# value goes through unempty so none of them shifts the numbering.
+EMPTY_ARG='@@EMPTY@@'
+unempty() {
+  [ "$1" = "$EMPTY_ARG" ] || printf '%s' "$1"
+}
+REPO=$(unempty "$1") ADOPTER_URL=$(unempty "$2") SHA=$(unempty "$3")
+SCAFFOLD_URL=$(unempty "$4") SCAFFOLD_REF=$(unempty "$5") PYVER=$(unempty "$6")
+BUDGET=$(unempty "$7") INSTALL_CAP=$(unempty "$8") STAMP=$(unempty "$9")
+REQS=$(unempty "${10}") E2E=$(unempty "${11}") TESTS=$(unempty "${12}") SAMPLES=$(unempty "${13}")
+BUNDLE=${14:-}
 
 LOCK="$HOME/.mac-ci-lock"
 OWNER="premerge-$REPO-$STAMP"

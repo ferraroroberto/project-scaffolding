@@ -69,6 +69,8 @@ SSH_UNREACHABLE = 255
 # The Mac script's one marker line: where the base64 bundle goes, as the body of a quoted here-document.
 BUNDLE_SLOT = "@@PREMERGE_BUNDLE_BASE64@@"
 BUNDLE_ARG = "bundle"
+# Stands in for an empty argument on the ssh command line; mac_premerge_remote.sh maps it back.
+EMPTY_ARG = "@@EMPTY@@"
 # A tree bigger than this is not streamed to the Mac in one script; the check reports unknown.
 MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 # Allowance for pushing the bundle through ssh, charged on top of the other caps: 256 KiB a second.
@@ -142,10 +144,14 @@ def node_ids(raw: Sequence[str]) -> list[str] | None:
 
 
 def ssh_argv(host: str, args: Sequence[str]) -> list[str]:
-    """``ssh`` reading the script from stdin; the remote shell sees each argument quoted."""
+    """``ssh`` reading the script from stdin; the remote shell sees each argument quoted.
+
+    An empty value goes as ``EMPTY_ARG``: Git for Windows' MSYS ``ssh`` strips the quotes of a
+    quoted empty string, so the argument would vanish and shift the ones after it.
+    """
     return [
         "ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={SSH_CONNECT_TIMEOUT_S}", host,
-        "bash", "-s", "--", *(shlex.quote(a) for a in args),
+        "bash", "-s", "--", *(shlex.quote(a or EMPTY_ARG) for a in args),
     ]
 
 
