@@ -20,8 +20,7 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     instructions mandate absolute system binaries;
   * `secret-compare` -- a `hmac.compare_digest` / `secrets.compare_digest` call
     outside the repo's declared helper (`secret_helpers`);
-  * `git-wrapper` -- a spawn whose program is literally `git` outside the
-    repo's declared wrapper (`git_wrappers`);
+  * `git-wrapper` -- a spawn whose program is literally `git` outside the repo's declared wrapper (`git_wrappers`);
   * `password-input-vendored` -- a password input (`type="password"` or a JS spelling of it)
     in a web file (`WEB_SUFFIXES` bar `.css`, never `.py`) outside a `_vendored/sign-in/`
     folder: every app's sign-in goes through the one vendored component;
@@ -49,8 +48,7 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     built in and the helper read from `secret_helpers` / `git_wrappers`. A method on an
     instance (`conn.replace`) is not seen;
   * `browser-per-iteration` -- a Playwright browser or context opened inside a loop body;
-  * `no-constant-getter` -- a `get_*` function that takes arguments, reads none of them and returns only
-    literals: a magic constant behind a lookup-shaped name; name it as a constant with its reason;
+  * `no-constant-getter` -- a `get_*` function that takes arguments, reads none and returns only literals;
   * `path-sep` -- a path a regex parsed (a `.bat`'s `scripts\\run.py`) joined with its backslashes kept;
   * `sleep-poll` -- a sleep in a test's wait loop (a `while` test, `break` or `return`): join the work instead;
   * `host-identity` -- a test reading the real account name or home folder (`getpass.getuser()`,
