@@ -837,6 +837,20 @@ for match in BAT_PY_RE.findall(text):
     candidate = root / match.replace("\\", "/")
 ```
 
+#### `no-constant-getter`
+
+A `get_*` function or method (a leading `_` allowed) that takes at least one parameter besides `self` or `cls`, reads none of them, and returns only literals on every `return` with a value. Its signature promises a lookup its body cannot do, so the constant's reason is never written. A parameterless getter, one that reads an argument, and test modules are not hits. Marker: `# no-constant-getter-exempt: <reason>`, for a signature a framework fixes.
+
+```python
+# bad
+def get_cluster_size(path):
+    return 4096
+
+# fixed
+# NTFS default cluster size; the fallback rounds up to it
+ASSUMED_CLUSTER_BYTES = 4096
+```
+
 #### `host-identity`
 
 A test reading the real account name or home folder: `getpass.getuser()`, `os.getlogin()`, `pwd.getpw*`, `Path.home()`, `os.path.expanduser("~...")` or `Path("~...").expanduser()`, or `USERNAME`/`USER`/`LOGNAME`/`LNAME`/`HOME`/`USERPROFILE`/`HOMEDRIVE`/`HOMEPATH` read through `os.environ[...]`, `os.environ.get` or `os.getenv`. Test modules only: on the developer's machine the real value is the expected one, so the test fails first on another host. Writes (`monkeypatch.setenv`) and `sys.executable` are not hits. Marker: `# host-identity-exempt: <reason>`, for a privacy check or a live-install guard.

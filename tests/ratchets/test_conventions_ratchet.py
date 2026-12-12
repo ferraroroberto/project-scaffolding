@@ -102,11 +102,46 @@ def test_malformed_table_fails_loud(body: str) -> None:
         pytest.param("no-pwsh-stub", "CMD = 'pwsh -File scripts/gate.ps1'\n",
                      "CMD = 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -File scripts/gate.ps1'\n",
                      id="no-pwsh-stub"),
+        pytest.param("no-constant-getter", "def get_block_size(path): return 512\n",
+                     "def get_block_size(path): return os.stat(path).st_blksize\n", id="no-constant-getter"),
     ],
 )
 def test_each_rule_fails_by_name_on_a_violation_and_passes_the_compliant_form(rule: str, bad: str, good: str) -> None:
     assert hits(bad) == [f"{rule}:{len(bad.splitlines())}"]  # each seeded violation is on its last line
     assert hits(good) == []
+
+
+def test_a_constant_getter_is_found_on_every_return_path_and_in_a_method() -> None:
+    src = ("class Disk:\n"
+           "    def get_block_size(self, path):\n"
+           "        try:\n"
+           "            if local():\n"
+           "                return 512\n"
+           "        except OSError:\n"
+           "            pass\n"
+           "        return 512\n")
+    assert hits(src) == ["no-constant-getter:2"]
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        pytest.param("def get_default():\n    return 1\n", id="parameterless"),
+        pytest.param("class A:\n    def get_kind(self):\n        return 'a'\n", id="self-only"),
+        pytest.param("def get_flag(path):\n    if path:\n        return 1\n    return 0\n", id="reads-its-argument"),
+        pytest.param("def get_size(path):\n    return NAMED\n", id="returns-a-name"),
+        pytest.param("def get_size(path):\n    log(path)\n", id="returns-nothing"),
+        pytest.param("def size(path):\n    return 512\n", id="not-a-getter"),
+        pytest.param("# no-constant-getter-exempt: a signature the framework fixes\n"
+                     "def get_size(path):\n    return 512\n", id="reasoned-marker"),
+    ],
+)
+def test_a_getter_that_reads_its_input_or_takes_none_passes(src: str) -> None:
+    assert hits(src) == []
+
+
+def test_test_modules_are_not_held_to_no_constant_getter() -> None:
+    assert hits("def get_size(path):\n    return 512\n", path="tests/test_a.py") == []
 
 
 def test_a_disabled_rule_reports_nothing() -> None:

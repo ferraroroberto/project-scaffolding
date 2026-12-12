@@ -49,6 +49,8 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     built in and the helper read from `secret_helpers` / `git_wrappers`. A method on an
     instance (`conn.replace`) is not seen;
   * `browser-per-iteration` -- a Playwright browser or context opened inside a loop body;
+  * `no-constant-getter` -- a `get_*` function that takes arguments, reads none of them and returns only
+    literals: a magic constant behind a lookup-shaped name; name it as a constant with its reason;
   * `path-sep` -- a path a regex parsed (a `.bat`'s `scripts\\run.py`) joined with its backslashes kept;
   * `sleep-poll` -- a sleep in a test's wait loop (a `while` test, `break` or `return`): join the work instead;
   * `host-identity` -- a test reading the real account name or home folder (`getpass.getuser()`,
@@ -177,7 +179,7 @@ GIT_TIMEOUT_S = 120
 RULES = ("no-window", "logging-not-print", "no-drive-path", "secret-compare", "git-wrapper",
          "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout", "no-pwsh-stub",
          "must-use", "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
-         "env-ignored", "launcher-tmp-ignored", "hub-client-id")
+         "env-ignored", "launcher-tmp-ignored", "hub-client-id", "no-constant-getter")
 #: The rules a test module is held to; fixtures legitimately spell drive paths, raw compares and raw git.
 TEST_RULES = frozenset({"no-window", "browser-per-iteration"})
 #: The rules only a test module is held to: app code reads the real host, and paces its loops, on purpose.
