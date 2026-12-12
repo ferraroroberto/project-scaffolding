@@ -159,7 +159,7 @@ def test_the_remote_call_carries_the_branch_commit_and_table() -> None:
     assert argv[:6] == ["ssh", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={mp.SSH_CONNECT_TIMEOUT_S}",
                         "runner@mac.example.com"]
     assert argv[6:9] == ["bash", "-s", "--"]
-    remote = [shlex.split(a)[0] if a != "''" else "" for a in argv[9:]]
+    remote = [shlex.split(a)[0] for a in argv[9:]]
     assert remote == [
         "app-a", "https://github.com/someone/app-a.git", SHA,
         "https://github.com/someone/project-scaffolding.git", "main", "3.14",
@@ -181,7 +181,46 @@ def test_a_pull_request_head_is_fetched_by_its_pull_ref() -> None:
 def test_no_named_tests_runs_the_whole_suite() -> None:
     ssh = FakeSsh(stdout="MAC_PREMERGE=pass\n")
     _check(ssh, tests=[])
-    assert ssh.calls[0][0][9 + 11] == "''"
+    assert ssh.calls[0][0][9 + 11] == mp.EMPTY_ARG
+
+
+def test_no_empty_argument_reaches_the_ssh_command_line() -> None:
+    """An MSYS ssh (Git Bash) drops a quoted empty argument, so every empty value goes as a word."""
+    argv = mp.ssh_argv("h", ["a", "", "b c", ""])
+    assert argv[9:] == ["a", mp.EMPTY_ARG, "'b c'", mp.EMPTY_ARG]
+    assert "''" not in argv and "" not in argv
+
+
+def _remote_args(argv: Sequence[str]) -> list[str] | None:
+    """Run the Mac script's own argument block on *argv* (as ssh delivers it); None when no bash can."""
+    bash = shutil.which("bash")
+    if bash is None or sys.platform == "win32" and "system32" in bash.lower():
+        return None
+    script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+    block = re.search(r"^EMPTY_ARG=.*?^BUNDLE=\$\{14:-\}\n", script, re.S | re.M)
+    assert block, "the script maps the empty-argument word back before using its arguments"
+    names = "REPO ADOPTER_URL SHA SCAFFOLD_URL SCAFFOLD_REF PYVER BUDGET INSTALL_CAP STAMP REQS E2E TESTS SAMPLES BUNDLE"
+    show = "\n".join(f'printf "<%s>\\n" "${n}"' for n in names.split())
+    done = subprocess.run(
+        [bash, "-c", f"set -u\n{block.group(0)}\n{show}", "bash", *argv],
+        capture_output=True, text=True, creationflags=mp.NO_WINDOW, timeout=30, check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return [line[1:-1] for line in done.stdout.splitlines()]
+
+
+def test_the_mac_script_maps_the_empty_word_back_without_shifting_arguments() -> None:
+    sent = ["r", "u", "s", "su", "ref", "3.14", "600", "900", "stamp", "requirements.txt",
+            "tests/e2e --e2e-autoboot", "", ""]
+    got = _remote_args([mp.EMPTY_ARG if a == "" else a for a in sent])
+    if got is None:
+        pytest.skip("no bash to run the Mac script's argument block")
+    assert got == [*sent, ""], "tests and samples are empty, the bundle word is absent, nothing shifted"
+
+
+def test_the_empty_word_is_the_same_on_both_halves() -> None:
+    script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+    assert f"EMPTY_ARG='{mp.EMPTY_ARG}'" in script
 
 
 def test_the_last_verdict_line_wins() -> None:
