@@ -178,6 +178,17 @@
                          opt-in via .fleet.toml [start_here_ratchet]; a page
                          that cannot be read is "exit 3, not confirmed": a
                          failure, never a pass (docs/start-here-ratchet.md)
+     12m. security ratchet — scripts/ratchets/security_ratchet.py: runs the
+                         maintained scanners listed in its `tools` (ruff's
+                         bandit codes, Semgrep with the registry packs and
+                         scripts/ratchets/security_rules.yaml, pip-audit,
+                         gitleaks) and fails on a new High finding, or a new
+                         finding in a file the change touches, beyond the
+                         committed baseline; opt-in via .fleet.toml
+                         [security_ratchet]; a listed tool that is not
+                         installed or does not answer is "exit 3, not
+                         confirmed": a failure, never a pass
+                         (docs/security-ratchet.md)
      13. mypy --strict — the vendor-verbatim primitives only; the list is
                          derived from .fleet.toml's [components] catalog via
                          scripts/vendored_catalog.py, never hand-maintained here
@@ -353,6 +364,7 @@ Invoke-Stage "personal data ratchet"              { & $py "scripts/ratchets/pers
 Invoke-Stage "glossary ratchet"                   { & $py "scripts/ratchets/glossary_ratchet.py" }
 Invoke-Stage "unknown state ratchet"              { & $py "scripts/ratchets/unknown_state_ratchet.py" }
 Invoke-Stage "start here ratchet"                 { & $py "scripts/ratchets/start_here_ratchet.py" }
+Invoke-Stage "security ratchet"                   { & $py "scripts/ratchets/security_ratchet.py" }
 Invoke-Stage "mypy --strict (vendored)"           { & $py -m mypy @VendoredModules }
 Invoke-Stage "py39 (vendored)"                    { & $py "scripts/tools/vendored_py39_check.py" }
 # Runtime write probe, first half: what already sits untracked or ignored under

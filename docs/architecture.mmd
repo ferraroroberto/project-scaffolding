@@ -291,6 +291,7 @@ ux-surface-ratchet.md, design-lint-ratchet.md, request-budget-ratchet.md,
 windows-only-ratchet.md, probe-fake-ratchet.md, port-host-ratchet.md,
 install-standard-ratchet.md, clean-tree-ratchet.md, personal-data-ratchet.md,
 glossary-ratchet.md, unknown-state-ratchet.md, start-here-ratchet.md,
+security-ratchet.md,
 test-value-ratchet.md"]
   ADOPTKIT -->|copies with each ratchet script, which names it on failure| RATCHETDOCS
   ADOPTKIT -->|copies into an outside repo + runs there| GLRATCHET
@@ -308,6 +309,13 @@ opt-in via .fleet.toml [start_here_ratchet]; exit 3 = not confirmed"]
   VERIFY -->|runs, opt-in, after the unknown state ratchet| SHRATCHET
   SHRATCHET -.->|reads [start_here_ratchet] from| FLEETTOML
   ADOPTKIT -->|copies into an outside repo + runs there| SHRATCHET
+  SECRATCHET["security_ratchet.py (vendor-verbatim) + security_rules.yaml
+ruff bandit codes, Semgrep, pip-audit, gitleaks findings: a new High
+or a new one in a touched file may not rise vs .ratchets/security.json
+opt-in via .fleet.toml [security_ratchet]; a listed tool not run = exit 3"]
+  VERIFY -->|runs, opt-in, after the start here ratchet| SECRATCHET
+  SECRATCHET -.->|reads [security_ratchet] from| FLEETTOML
+  ADOPTKIT -->|copies into an outside repo + runs there| SECRATCHET
   ADOPTKIT -->|writes the adopter's files through| RUNTIMEFILES
   VERIFY -->|runs after the e2e stage| SHOTBASE
   SHOTBASE -.->|reads [shot_baseline] from| FLEETTOML

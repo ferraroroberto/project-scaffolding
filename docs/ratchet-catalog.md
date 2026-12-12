@@ -23,6 +23,7 @@ The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-on
 - [Shared vocabulary: glossary](#shared-vocabulary)
 - [Failures reported as empty: unknown state](#failures-reported-as-empty)
 - [Start-here pages: start here](#start-here-pages)
+- [Security: security](#security)
 - [Test value: test value](#test-value)
 - [Exceptions and burn-down](#exceptions-and-burn-down)
 - [Adoption order](#adoption-order)
@@ -1922,6 +1923,113 @@ Either page still holds the template's `<!-- Template: ... -->` comment or an `<
 # Start here: install and run Demo
 ```
 
+## Security
+
+### Security ratchet
+
+[security-ratchet.md](security-ratchet.md). Runs maintained scanners (ruff's bandit codes, Semgrep Community Edition with registry packs, pip-audit, gitleaks; osv-scanner and npm audit optional), reduces their reports to one keyed list, and adds the rules below for patterns no scanner ships. A finding not in the baseline fails when it is High or when the change touches its file; a new Medium or Low finding in an untouched file is listed and passes. A listed tool that is missing is exit 3, never a pass. The registry rules and the dependency advisories are the scanners' own and are not listed here. **On once enabled**, every rule. **Except** one hit with `security-exempt: <reason>` on its line or in the comment block right above it; a marker with no reason exempts nothing.
+
+```toml
+[security_ratchet]
+enabled = true
+tools   = ["ruff", "semgrep", "pip-audit", "gitleaks"]   # the default
+```
+
+The ruff codes it runs, the ones the static ratchet leaves out:
+
+| Rule | Catches | Severity |
+|---|---|---|
+| `S104` | binding every interface; a deliberate LAN bind behind real auth takes the marker | medium |
+| `S108` | a fixed path in the shared temp folder | medium |
+| `S301` | a `pickle` load | high |
+| `S323` | an unverified TLS context | high |
+| `S403` | importing `pickle` | low |
+| `S501` | `verify=False` on an HTTP call | high |
+
+#### `auth-fail-open`
+
+A function named for auth, login, verification, tokens or permissions returns `True` from an exception handler, so an error grants access. High.
+
+```python
+# bad
+def check_token(token):
+    try:
+        return verify(token)
+    except ValueError:
+        return True
+
+# fixed
+def check_token(token):
+    try:
+        return verify(token)
+    except ValueError:
+        return False
+```
+
+#### `streamlit-unsafe-html`
+
+Streamlit renders a value that is neither a literal nor `html.escape(...)` as raw HTML. Medium.
+
+```python
+# bad
+st.markdown(f"<b>{name}</b>", unsafe_allow_html=True)
+
+# fixed
+st.markdown(html.escape(name), unsafe_allow_html=True)
+```
+
+#### `sql-built-from-values`
+
+SQL built from a value with an f-string, `+`, `%` or `.format`, then executed. A `join(...)` of placeholders and names such as `placeholders` or `cols` are left alone. High.
+
+```python
+# bad
+conn.execute(f"SELECT * FROM t WHERE name = '{user}'")
+
+# fixed
+conn.execute("SELECT * FROM t WHERE name = ?", (user,))
+```
+
+#### `joblib-load-without-digest`
+
+`joblib.load` runs code from the file it reads, in a function that never checks the file's digest. Medium.
+
+```python
+# bad
+def load(path):
+    return joblib.load(path)
+
+# fixed
+def load(path, digest):
+    if hashlib.sha256(open(path, "rb").read()).hexdigest() != digest:
+        raise ValueError(path)
+    return joblib.load(path)
+```
+
+#### `ai-safety-filter-off`
+
+A model safety filter is switched off: `HarmBlockThreshold.BLOCK_NONE` or `.OFF`, a `threshold` of `"BLOCK_NONE"` or `"OFF"`, `disable_safety_checker=True`. Medium.
+
+```python
+# bad
+types.SafetySetting(category="x", threshold=types.HarmBlockThreshold.BLOCK_NONE)
+
+# fixed
+types.SafetySetting(category="x", threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH)
+```
+
+#### `unbounded-image-decode`
+
+Pillow's decompression-bomb limit removed, or its warning silenced. Medium.
+
+```python
+# bad
+Image.MAX_IMAGE_PIXELS = None
+
+# fixed
+Image.MAX_IMAGE_PIXELS = 50_000_000
+```
+
 ## Test value
 
 ### Test value ratchet
@@ -2006,6 +2114,7 @@ Which ratchets take which:
 | personal data | `<rule>-exempt: <reason>` | `exclude`, `rules` |
 | glossary | `glossary-exempt: <reason>` (avoided words only) | `exclude`, `fleet_glossary`, `glossary` |
 | unknown state | `<rule>-exempt: <reason>` | `include`, `exclude` |
+| security | `security-exempt: <reason>` | `exclude`, `tools`, `ruff_rules`, `severity` |
 | test value | `test-value-exempt: <reason>` (new units only) | `unit_roots` |
 
 **A baseline is a ledger to burn to zero, never a permanent allowance.** It records debt, not approval:
@@ -2017,4 +2126,4 @@ Which ratchets take which:
 
 ## Adoption order
 
-[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, design lint in any fleet web app, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, glossary in any fleet repo once the fleet glossary is vendored, and unknown state in any repo with Python code (no choices). Run `--init` on each, review the baseline, and burn it down in later changes.
+[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, design lint in any fleet web app, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, glossary in any fleet repo once the fleet glossary is vendored, unknown state in any repo with Python code (no choices), and security once its scanners are installed on every machine that runs the gate. Run `--init` on each, review the baseline, and burn it down in later changes.

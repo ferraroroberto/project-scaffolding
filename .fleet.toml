@@ -563,6 +563,7 @@ allow_refs = [
     "scripts/ux_surface_map.py",
     "scripts/request_budget_scan.py",
     "scripts/runtime_write_resolve.py",
+    "scripts/security_rules.yaml",
     "scripts/unit_ledger*.py",
     "scripts/weekly_burst.py",
     "scripts/spawn_probe/*",
@@ -901,6 +902,20 @@ enabled = true
 enabled = true
 
 # ---------------------------------------------------------------------------
+# Security ratchet. scripts/verify-before-ship.ps1 runs
+# scripts/ratchets/security_ratchet.py, which runs maintained scanners (ruff's
+# bandit codes, Semgrep with the registry packs and security_rules.yaml,
+# pip-audit), keys their findings into one list and fails on a new High finding
+# or a new finding in a file the change touches, beyond the committed baseline.
+# A listed tool that is not installed is exit 3 (not run), never a pass. gitleaks
+# joins `tools` once its binary is installed on the machines that run this gate.
+# The custom rules' own fixtures live inside the rule tests, never in the tree.
+# Mechanism + limits: docs/security-ratchet.md.
+[security_ratchet]
+enabled = true
+tools   = ["ruff", "semgrep", "pip-audit"]
+
+# ---------------------------------------------------------------------------
 # Test value ratchet and weekly burst. scripts/ratchets/test_value_ratchet.py checks a
 # gate run recorded by scripts/ledger/unit_ledger.py: a new test unit shows its value
 # (red before the fix, a covered line no other unit covers, a sole mutant kill
@@ -1148,6 +1163,10 @@ unknown_state_ratchet = { src = "scripts/ratchets/unknown_state_ratchet.py", des
 unknown_state_ratchet_doc = { src = "docs/unknown-state-ratchet.md" }
 start_here_ratchet = { src = "scripts/ratchets/start_here_ratchet.py", dest = "scripts/start_here_ratchet.py", requires = ["ratchet_baseline", "start_here_ratchet_doc"] }
 start_here_ratchet_doc = { src = "docs/start-here-ratchet.md" }
+security_ratchet = { src = "scripts/ratchets/security_ratchet.py", dest = "scripts/security_ratchet.py", requires = ["ratchet_baseline", "security_rules", "security_ratchet_doc"] }
+# security_ratchet passes this file to Semgrep as its own rules; `requires` makes /propagate-vendored carry both.
+security_rules = { src = "scripts/ratchets/security_rules.yaml", dest = "scripts/security_rules.yaml" }
+security_ratchet_doc = { src = "docs/security-ratchet.md" }
 runtime_write_ratchet = { src = "scripts/ratchets/runtime_write_ratchet.py", dest = "scripts/runtime_write_ratchet.py", requires = ["runtime_write_resolve", "ratchet_baseline", "runtime_write_ratchet_doc"] }
 runtime_write_ratchet_doc = { src = "docs/runtime-write-ratchet.md" }
 # runtime_write_ratchet loads this sibling (the static path resolver); `requires` makes /propagate-vendored carry both.

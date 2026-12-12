@@ -20,8 +20,7 @@ Conventions:
 - Read the repo's `docs/layout.md` first; the tree for its shape is in `docs/repo-layout.md`. Before naming anything, read the [fleet glossary](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/fleet-glossary.md) and the repo's `GLOSSARY.md` (`docs/glossary.md`).
 - Four rules ([repo layout](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md)): never grow a 1,000-line file (add a sibling module), no new module in a 40-module directory (use a domain subpackage), `src/` never imports `app/`, tests mirror what they test.
 - Streamlit views: `app/views/<name>.py` exposing `render()`, registered in `app.py`; never `tab_x.py`, `x_tab.py` or `main()`.
-- A justified exception is declared in `extra_roots` in `.fleet.toml` and in `docs/layout.md`, never improvised.
-- With `[structure_ratchet]` enabled the gate enforces the first three rules: `docs/structure-ratchet.md`.
+- A justified exception is declared in `extra_roots` in `.fleet.toml` and in `docs/layout.md`, never improvised; with `[structure_ratchet]` enabled the gate enforces the first three rules: `docs/structure-ratchet.md`.
 ## Streamlit conventions
 *Apply only if this project uses Streamlit.*
 
@@ -153,6 +152,7 @@ Diff-keyed gate at finish: checks the touched web UI still conforms to the desig
 - `[glossary_ratchet]`: `docs/glossary-ratchet.md`
 - `[unknown_state_ratchet]`: `docs/unknown-state-ratchet.md`
 - `[start_here_ratchet]`: `docs/start-here-ratchet.md`
+- `[security_ratchet]`: `docs/security-ratchet.md`
 - `[test_value_ratchet]`: `docs/test-value-ratchet.md` (runs after the tests, with `[test_value_burst]`)
 ## Verification (before declaring a task done)
 Examples — adapt to the project's actual tooling. Windows / PowerShell: syntax `& .\.venv\Scripts\python.exe -m py_compile <file>`; lint (if configured) `ruff check .`; tests (if any exist) `& .\.venv\Scripts\python.exe -m pytest`; Streamlit boot check (UI changes) `& .\.venv\Scripts\python.exe -m streamlit run app/app.py --server.headless true`. POSIX: syntax `./.venv/bin/python -m py_compile <file>`; tests `./.venv/bin/python -m pytest`.

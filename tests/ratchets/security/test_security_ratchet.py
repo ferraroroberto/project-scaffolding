@@ -1,0 +1,291 @@
+"""The security ratchet: one normalised finding list from the scanners, the blocking rule, `not run`, the custom rules.
+
+The custom Semgrep rules run for real on a positive and a negative sample each, written to a throwaway folder
+so no other ratchet scans them. The blocking rule runs end to end on a throwaway git repo with ruff alone, the
+one scanner that needs no network. The other scanners' JSON is parsed from canned reports.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts.ratchets import security_ratchet as sr
+from src.no_window import NO_WINDOW
+
+POSITIVE = '''\
+import warnings
+
+import joblib
+import streamlit as st
+from google.genai import types
+from PIL import Image
+
+
+def check_token(token):
+    try:  # expect: auth-fail-open
+        return verify(token)
+    except ValueError:
+        return True
+
+
+def is_allowed(user):
+    try:  # expect: auth-fail-open
+        return lookup(user)
+    except:
+        log()
+        return True
+
+
+def page(name):
+    st.markdown(f"<b>{name}</b>", unsafe_allow_html=True)  # expect: streamlit-unsafe-html
+    st.write(name, unsafe_allow_html=True)  # expect: streamlit-unsafe-html
+
+
+def query(conn, user):
+    conn.execute(f"SELECT * FROM t WHERE name = '{user}'")  # expect: sql-built-from-values
+    conn.execute("SELECT * FROM t WHERE id = " + user)  # expect: sql-built-from-values
+    conn.execute("SELECT * FROM t WHERE id = %s" % user)  # expect: sql-built-from-values
+    conn.execute("SELECT * FROM t WHERE id = {}".format(user))  # expect: sql-built-from-values
+
+
+def load(path):
+    return joblib.load(path)  # expect: joblib-load-without-digest
+
+
+SAFETY = [types.SafetySetting(category="x", threshold=types.HarmBlockThreshold.BLOCK_NONE)]  # expect: ai-safety-filter-off
+OFF = {"category": "x", "threshold": "BLOCK_NONE"}  # expect: ai-safety-filter-off
+Image.MAX_IMAGE_PIXELS = None  # expect: unbounded-image-decode
+warnings.simplefilter("ignore", Image.DecompressionBombWarning)  # expect: unbounded-image-decode
+'''
+
+NEGATIVE = '''\
+import hashlib
+import html
+import warnings
+
+import joblib
+import streamlit as st
+from google.genai import types
+from PIL import Image
+
+
+def check_token(token):
+    try:
+        return verify(token)
+    except ValueError:
+        return False
+
+
+def parse_value(raw):
+    try:
+        return int(raw)
+    except ValueError:
+        return True
+
+
+def page(name):
+    st.markdown("<b>static</b>", unsafe_allow_html=True)
+    st.markdown(html.escape(name), unsafe_allow_html=True)
+    st.markdown(name)
+
+
+def query(conn, user, ids, cols):
+    conn.execute("SELECT * FROM t WHERE name = ?", (user,))
+    placeholders = ",".join("?" * len(ids))
+    conn.execute(f"SELECT * FROM t WHERE id IN ({placeholders})", ids)
+    conn.execute(f"SELECT * FROM t WHERE id IN ({','.join('?' * len(ids))})", ids)
+    conn.execute(f"SELECT {cols} FROM t")
+
+
+def load(path, digest):
+    if hashlib.sha256(open(path, "rb").read()).hexdigest() != digest:
+        raise ValueError(path)
+    return joblib.load(path)
+
+
+SAFETY = [types.SafetySetting(category="x", threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH)]
+MODE = types.FunctionCallingConfigMode.OFF
+Image.MAX_IMAGE_PIXELS = 50_000_000
+warnings.simplefilter("ignore", DeprecationWarning)
+'''
+
+
+def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path: Path) -> None:
+    exe = sr.find_exe("semgrep")
+    assert exe, "semgrep is in requirements.txt; install it into this .venv"
+    (tmp_path / "positive.py").write_text(POSITIVE, encoding="utf-8")
+    (tmp_path / "negative.py").write_text(NEGATIVE, encoding="utf-8")
+    proc = subprocess.run(
+        [exe, "scan", "--config", str(sr.RULES_FILE), "--json", "--metrics=off", "--disable-version-check", "--quiet",
+         "positive.py", "negative.py"],
+        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
+        creationflags=NO_WINDOW, check=False, env={**os.environ, "PYTHONUTF8": "1"},
+    )
+    report = json.loads(proc.stdout)
+    assert not report["errors"], report["errors"]
+    custom = sr.rule_ids(sr.RULES_FILE.read_text(encoding="utf-8"))
+    got = {(r["path"], r["start"]["line"], r["check_id"].rsplit(".", 1)[-1]) for r in report["results"]}
+    expected = {("positive.py", n, m.group(1)) for n, line in enumerate(POSITIVE.splitlines(), 1)
+                if (m := re.search(r"# expect: (\S+)", line))}
+    assert got == expected
+    assert {rule for _, _, rule in expected} == custom, "every rule in security_rules.yaml has a positive sample"
+
+
+# ------------------------------------------------------------- normalised list
+
+def collector(root: Path) -> sr._Collector:
+    return sr._Collector(root, sr.BUILTIN_EXCLUDES, {})
+
+
+def test_each_scanner_lands_in_one_keyed_list(tmp_path: Path) -> None:
+    (tmp_path / "app.py").write_text("x = 1\nserve(host='0.0.0.0')\n", encoding="utf-8")
+    col = collector(tmp_path)
+    sr.parse_ruff([{"code": "S104", "filename": str(tmp_path / "app.py"), "location": {"row": 2},
+                    "message": "bind"}], col)
+    sr.parse_semgrep({"results": [{"check_id": "scripts.ratchets.sql-built-from-values", "path": "app.py",
+                                   "start": {"line": 2}, "extra": {"severity": "ERROR", "message": "m"}}],
+                      "errors": []}, col, {"sql-built-from-values"})
+    dep = {"name": "pkg", "version": "1.0", "vulns": [{"id": "PYSEC-1", "fix_versions": ["1.1"]}]}
+    sr.parse_pip_audit({"dependencies": [dep, dep]}, col, "requirements.txt")  # one advisory listed twice
+    sr.parse_osv({"results": [{"source": {"path": "poetry.lock"}, "packages": [
+        {"package": {"name": "lib"}, "groups": [{"ids": ["GHSA-b", "GHSA-a"], "max_severity": "5.0"}]}]}]}, col)
+    sr.parse_npm_audit({"vulnerabilities": {"left-pad": {"severity": "moderate"}}}, col, "package-lock.json")
+    found = {f.key.rsplit(":", 1)[0] if f.tool in ("ruff", "semgrep") else f.key: f.severity for f in col.findings()}
+    assert found == {
+        "ruff:S104:app.py": "medium",
+        "semgrep:sql-built-from-values:app.py": "high",
+        "pip-audit:PYSEC-1:pkg": "high",
+        "osv-scanner:GHSA-a:lib": "medium",
+        "npm-audit:advisory:left-pad": "medium",
+    }
+
+
+def test_a_line_move_keeps_the_key_and_a_repeat_gets_an_ordinal(tmp_path: Path) -> None:
+    def keys(text: str, rows: list[int]) -> list[str]:
+        (tmp_path / "a.py").write_text(text, encoding="utf-8")
+        col = collector(tmp_path)
+        for row in rows:
+            col.code("ruff", "S501", "a.py", row, "high", "")
+        return [f.key for f in col.findings()]
+
+    first = keys("get(u, verify=False)\n", [1])
+    assert keys("\n\n   get(u,  verify=False)\n", [3]) == first
+    assert keys("get(u, verify=False)\nget(u, verify=False)\n", [1, 2]) == [first[0], first[0] + "#2"]
+
+
+def test_a_secret_is_keyed_and_reported_by_location_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "cfg.py").write_text("TOKEN = 'hunter2-not-real'\n", encoding="utf-8")
+    col = collector(tmp_path)
+    sr.parse_gitleaks([{"RuleID": "generic-api-key", "File": "cfg.py", "StartLine": 1,
+                        "Secret": "hunter2-not-real", "Match": "TOKEN = 'hunter2-not-real'"}], col, {"cfg.py"})
+    (f,) = col.findings()
+    assert f.key == "gitleaks:generic-api-key:cfg.py" and f.severity == "high"
+    sr._print("BLOCKING", [f])
+    assert "hunter2" not in repr(f) + capsys.readouterr().out
+
+
+def test_an_exempt_marker_needs_a_reason(tmp_path: Path) -> None:
+    (tmp_path / "a.py").write_text(
+        "# security-exempt: LAN bind behind the sign-in middleware\nbind('0.0.0.0')\n"
+        "bind('0.0.0.0')  # security-exempt:\n", encoding="utf-8")
+    col = collector(tmp_path)
+    col.code("ruff", "S104", "a.py", 2, "medium", "")
+    col.code("ruff", "S104", "a.py", 3, "medium", "")
+    assert [f.line for f in col.findings()] == [3] and col.exempted == 1
+
+
+# --------------------------------------------------------------- the gate
+
+def git(root: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=root, check=True,
+                   capture_output=True, timeout=60, creationflags=NO_WINDOW)
+
+
+def repo(tmp_path: Path, rules: str) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / ".fleet.toml").write_text(
+        f'[security_ratchet]\nenabled = true\ntools = ["ruff"]\nbase_ref = "main"\nruff_rules = [{rules}]\n',
+        encoding="utf-8")
+    (root / "old.py").write_text(
+        "import requests\nimport socketserver\n\n"
+        "socketserver.TCPServer(('0.0.0.0', 80), None)\n"
+        "LOG = '/tmp/app.log'\n"
+        "requests.get('https://example.invalid', verify=False, timeout=5)\n", encoding="utf-8")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "config", "core.hooksPath", str(tmp_path / "no-hooks"))  # the machine's commit hooks are not under test
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "base")
+    return root
+
+
+def check(root: Path, capsys: pytest.CaptureFixture[str], **mode: bool) -> tuple[int, str]:
+    code = sr.run(root, init=mode.get("init", False), update=False, allow_additions=False)
+    return code, capsys.readouterr().out
+
+
+def test_baselined_untouched_passes_new_in_touched_file_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = repo(tmp_path, '"S104"')
+    assert check(root, capsys, init=True)[0] == sr.EXIT_PASS
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "baseline")
+    git(root, "checkout", "-q", "-b", "feature")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_PASS and "PASS (1 baselined" in out
+    (root / "new.py").write_text("import socketserver\n\nsocketserver.TCPServer(('0.0.0.0', 81), None)\n",
+                                 encoding="utf-8")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NEW and "[medium] new.py:3 ruff S104" in out
+
+
+def test_new_medium_in_untouched_file_is_listed_new_high_fails(tmp_path: Path,
+                                                               capsys: pytest.CaptureFixture[str]) -> None:
+    root = repo(tmp_path, '"S104"')
+    check(root, capsys, init=True)
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "baseline")
+    git(root, "checkout", "-q", "-b", "feature")
+    toml = root / ".fleet.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace('"S104"', '"S104", "S108"'), encoding="utf-8")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_PASS and "listed, not blocking" in out and "old.py:5 ruff S108" in out
+    toml.write_text(toml.read_text(encoding="utf-8").replace('"S108"', '"S108", "S501"'), encoding="utf-8")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NEW and "[high] old.py:6 ruff S501" in out
+
+
+def test_unknown_touched_set_is_not_confirmed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = repo(tmp_path, '"S104"')
+    check(root, capsys, init=True)
+    toml = root / ".fleet.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace('"main"', '"no-such-ref"').replace(
+        '"S104"', '"S104", "S108"'), encoding="utf-8")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NOT_CONFIRMED and "NOT JUDGED" in out
+
+
+def test_a_listed_tool_that_is_missing_is_not_run(tmp_path: Path, capsys: pytest.CaptureFixture[str],
+                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    root = repo(tmp_path, '"S104"')
+    check(root, capsys, init=True)
+    toml = root / ".fleet.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace('["ruff"]', '["ruff", "gitleaks"]'), encoding="utf-8")
+    monkeypatch.setattr(sr, "find_exe", lambda name: None)
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NOT_CONFIRMED and "gitleaks: NOT RUN -- not installed" in out and "PASS" not in out
+    assert sr.run(root, init=False, update=True, allow_additions=False) == sr.EXIT_NOT_CONFIRMED
+
+
+def test_config_errors_fail_loud() -> None:
+    for bad in ('tools = ["trivy"]', 'ruff_rules = ["B006"]', 'severity = { S104 = "urgent" }', "colour = 1"):
+        with pytest.raises(sr.ConfigError):
+            sr.parse_config(f"[security_ratchet]\nenabled = true\n{bad}\n")
+    assert sr.parse_config("[security_ratchet]\nenabled = false\n") is None
+    cfg = sr.parse_config("[security_ratchet]\nenabled = true\n", has_package_json=True)
+    assert cfg is not None and "npm-audit" in cfg.tools and cfg.requirements is None

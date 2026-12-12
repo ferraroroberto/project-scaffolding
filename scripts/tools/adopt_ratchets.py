@@ -48,6 +48,7 @@ class Ratchet:
     siblings: tuple[str, ...]  # modules the script loads from beside itself
     needs: str  # prerequisites beyond Python 3.11 and git
     starter: str = ""  # extra lines the table needs before `--init` can run
+    data: tuple[str, ...] = ()  # non-module files the script reads from beside itself, copied with it
 
     @property
     def table(self) -> str:
@@ -55,7 +56,7 @@ class Ratchet:
 
     @property
     def files(self) -> tuple[str, ...]:
-        return (f"{self.table}.py", *(f"{s}.py" for s in self.siblings))
+        return (f"{self.table}.py", *(f"{s}.py" for s in self.siblings), *self.data)
 
     @property
     def doc(self) -> str:
@@ -100,6 +101,11 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("start_here", ("ratchet_baseline",),
             "docs/start-here.md, docs/quick-reference.md and a README link (docs/start-here-ratchet.md)",
             '# exempt = "a library with nothing to install"  # a reason; docs/start-here-ratchet.md\n'),
+    Ratchet("security", ("ratchet_baseline",),
+            "the scanners listed in `tools`: ruff, semgrep and pip-audit (pip install), gitleaks "
+            "(a release binary on PATH); a listed tool that is missing is exit 3 (docs/security-ratchet.md)",
+            'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/security-ratchet.md\n',
+            data=("security_rules.yaml",)),
 )
 BY_NAME = {r.name: r for r in RATCHETS}
 #: Ratchets that read a recorded test run, so they run after the tests and are wired by hand
