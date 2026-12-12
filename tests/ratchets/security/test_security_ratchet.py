@@ -289,3 +289,23 @@ def test_config_errors_fail_loud() -> None:
     assert sr.parse_config("[security_ratchet]\nenabled = false\n") is None
     cfg = sr.parse_config("[security_ratchet]\nenabled = true\n", has_package_json=True)
     assert cfg is not None and "npm-audit" in cfg.tools and cfg.requirements is None
+
+
+def test_pip_audit_reads_a_requirements_file_else_this_interpreters_packages(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], cwd: Path, tool: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, '{"dependencies": []}', "")
+
+    monkeypatch.setattr(sr, "_module_or_exe", lambda module, exe: ["pip-audit"])
+    monkeypatch.setattr(sr, "_run", fake_run)
+    cfg = sr.parse_config("[security_ratchet]\nenabled = true\ntools = [\"pip-audit\"]\n")
+    assert cfg is not None
+    sr.run_pip_audit(tmp_path, cfg, collector(tmp_path))  # no requirements.txt: a tool on PATH audits the repo's env
+    (tmp_path / "requirements.txt").write_text("requests\n", encoding="utf-8")
+    sr.run_pip_audit(tmp_path, cfg, collector(tmp_path))
+    paths = [calls[0][i + 1] for i, arg in enumerate(calls[0]) if arg == "--path"]
+    assert paths and paths[0] == sr.sysconfig.get_paths()["purelib"] and "-r" not in calls[0]
+    assert calls[1][1:3] == ["-r", "requirements.txt"] and "--path" not in calls[1]

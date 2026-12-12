@@ -13,13 +13,13 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | Tool | What it finds | Install | Listed by default |
 |---|---|---|---|
 | `ruff` | the flake8-bandit codes the [static ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/static-ratchet.md) leaves out (table below) | `pip install ruff` | yes |
-| `semgrep` | Semgrep Community Edition: the registry packs in `semgrep_configs` plus `security_rules.yaml` | `pip install semgrep` | yes |
-| `pip-audit` | known-vulnerable Python dependencies | `pip install pip-audit` | yes |
+| `semgrep` | Semgrep Community Edition: the registry packs in `semgrep_configs` plus `security_rules.yaml` | `uv tool install semgrep` (or `pipx install semgrep`) | yes |
+| `pip-audit` | known-vulnerable Python dependencies | `uv tool install pip-audit` (or `pipx`) | yes |
 | `gitleaks` | secrets in tracked files and files not yet added | a release binary from the gitleaks project on `PATH` | yes |
 | `osv-scanner` | advisories for any lockfile OSV reads (npm, Go, Cargo, Poetry...) | a release binary from the OSV project on `PATH` | no |
 | `npm-audit` | `npm audit` over the root `package.json` | Node.js with `npm` | when the root holds a `package.json` |
 
-Install the Python tools into the repo's own virtual environment: the ratchet looks for `semgrep` beside the interpreter that runs it before it looks on `PATH`, so an environment that is not activated still finds it. The binaries go wherever the machine keeps tools on `PATH`; the ratchet never downloads one. A repo that cannot have a tool on every machine that runs the gate leaves it out of `tools`, and the run says so on every check: `not listed in tools, not checked: gitleaks`.
+`ruff` runs as a module of the interpreter that runs the ratchet, so it goes into the repo's own environment; it has no dependencies. Install `semgrep` and `pip-audit` as isolated tools on `PATH` instead: Semgrep pins shared libraries (`click`, `jsonschema`, `opentelemetry`, `peewee`), and installing it into an app's environment downgrades or replaces what the app runs on. The ratchet looks beside its interpreter first and then on `PATH`, so a repo that already has them in its environment keeps working. With no requirements file, pip-audit audits that interpreter's site-packages by path, never the tool's own environment. The binaries go wherever the machine keeps tools on `PATH`; the ratchet never downloads one. A repo that cannot have a tool on every machine that runs the gate leaves it out of `tools`, and the run says so on every check: `not listed in tools, not checked: gitleaks`.
 
 **What each tool reads:**
 
@@ -130,7 +130,7 @@ server = make_server("0.0.0.0", port, app)
 ## Adopting it (opt-in per repo)
 
 1. Copy `scripts/security_ratchet.py`, `scripts/security_rules.yaml` and `scripts/ratchet_baseline.py` into the repo's `scripts/` (or run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`), and this page to `docs/security-ratchet.md`.
-2. Install the tools you will list: `pip install ruff semgrep pip-audit` into the repo's environment (add them to its development requirements), gitleaks on `PATH`.
+2. Install the tools you will list: `pip install ruff` into the repo's environment, `uv tool install semgrep` and `uv tool install pip-audit` (or `pipx`) on `PATH`, and gitleaks on `PATH`.
 3. Add the table to `.fleet.toml`:
 
    ```toml

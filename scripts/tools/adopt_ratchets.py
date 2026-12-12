@@ -102,8 +102,8 @@ RATCHETS: tuple[Ratchet, ...] = (
             "docs/start-here.md, docs/quick-reference.md and a README link (docs/start-here-ratchet.md)",
             '# exempt = "a library with nothing to install"  # a reason; docs/start-here-ratchet.md\n'),
     Ratchet("security", ("ratchet_baseline",),
-            "the scanners listed in `tools`: ruff, semgrep and pip-audit (pip install), gitleaks "
-            "(a release binary on PATH); a listed tool that is missing is exit 3 (docs/security-ratchet.md)",
+            "the scanners listed in `tools`: ruff (pip install), semgrep and pip-audit (uv tool install, isolated on PATH), "
+            "gitleaks (a release binary on PATH); a listed tool that is missing is exit 3 (docs/security-ratchet.md)",
             'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/security-ratchet.md\n',
             data=("security_rules.yaml",)),
 )

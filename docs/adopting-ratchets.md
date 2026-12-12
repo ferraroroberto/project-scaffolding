@@ -12,7 +12,7 @@ A ratchet measures one kind of debt (issue references in comments, oversized fil
 | `git`, target is a git work tree | every ratchet except static reads its file list from `git ls-files` | exit 3, not confirmed |
 | `ruff` installed for the same Python | the static ratchet only | static is not adopted |
 | Node with `npx` and network on first use | the static ratchet's duplicate check only | set `duplicates = false`; the check reports OFF |
-| The scanners the security ratchet lists in `tools` (`pip install ruff semgrep pip-audit`, a gitleaks binary on `PATH`) and network for the Semgrep registry and the advisory databases | the security ratchet only | leave the tool out of `tools`; a listed tool that is missing is exit 3 |
+| The scanners the security ratchet lists in `tools` (`ruff` in the repo's environment; `semgrep` and `pip-audit` as isolated tools on `PATH`; a gitleaks binary on `PATH`) and network for the Semgrep registry and the advisory databases | the security ratchet only | leave the tool out of `tools`; a listed tool that is missing is exit 3 |
 
 Nothing else: no fleet tooling, no private skill, no configuration repository.
 
@@ -52,7 +52,7 @@ The test value ratchet is not in this table: it reads a test run's recorded resu
 
 The security ratchet is the one ratchet that is not standard library only: it runs maintained scanners, so they must be installed on every machine that runs the gate, and it needs network for the Semgrep registry and the advisory databases. Nothing in it is specific to GitHub or to this fleet, so it runs the same in a private repo or a private GitLab project.
 
-1. Install the scanners into the repo's own environment and add them to its development requirements: `pip install ruff semgrep pip-audit`. Put the gitleaks release binary on `PATH` (osv-scanner too, if you list it).
+1. Install the scanners: `pip install ruff` into the repo's own environment, and `uv tool install semgrep` and `uv tool install pip-audit` (or `pipx install`) as isolated tools on `PATH`. Semgrep pins shared libraries, so installing it into an app's environment can downgrade what the app runs on. Put the gitleaks release binary on `PATH` (osv-scanner too, if you list it).
 2. Run `adopt_ratchets.py <target> --ratchets security`, or copy `security_ratchet.py`, `security_rules.yaml` and `ratchet_baseline.py` by hand. The starter table lists `ruff`, `semgrep`, `pip-audit` and `gitleaks`: remove a tool from `tools` on a machine that cannot have it, since a listed tool that is missing makes `--init` and every check exit 3.
 3. Review `.ratchets/security.json` like any baseline, with one rule for a public repo: quote a finding by rule and file only, never an exploit path or a live endpoint. A secret is keyed by rule and file and its value is never printed.
 4. Burn the baseline to zero in later changes. A new High finding always fails; so does any new finding in a file the change touches.

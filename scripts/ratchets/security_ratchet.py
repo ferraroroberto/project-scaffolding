@@ -12,7 +12,8 @@ Tools, each listed in `tools` (default: the first four):
   * `semgrep`     Semgrep Community Edition: the registry packs in `semgrep_configs`
                   plus `security_rules.yaml`
   * `pip-audit`   known-vulnerable Python dependencies in `requirements` (default:
-                  `requirements.txt` when it exists, else the running environment)
+                  `requirements.txt` when it exists, else the site-packages of the
+                  interpreter running this script)
   * `gitleaks`    secrets in tracked and new files, reported by location only
   * `osv-scanner` dependency advisories from any lockfile (optional)
   * `npm-audit`   `npm audit` (default on when the root holds a `package.json`)
@@ -36,7 +37,7 @@ Opt-in, per repo, in `.fleet.toml`:
     tools           = ["ruff", "semgrep", "pip-audit", "gitleaks"]
     semgrep_configs = ["p/python"]               # registry packs; the custom rules are always added
     ruff_rules      = ["S104", "S501"]           # replaces DEFAULT_RUFF_RULES
-    requirements    = ["requirements.txt"]       # default when it exists; [] = the running environment
+    requirements    = ["requirements.txt"]       # default when it exists; [] = this interpreter's site-packages
     severity        = { S104 = "high" }          # per-rule override: high, medium or low
     exclude         = ["legacy/**"]              # added to the built-in set
     base_ref        = "origin/main"              # default
@@ -67,6 +68,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import tomllib
 from collections import Counter
@@ -483,6 +485,12 @@ def find_exe(name: str) -> str | None:
     return shutil.which(name)
 
 
+def site_packages() -> list[str]:
+    """The site-packages folders of the interpreter running this script, purelib first."""
+    paths = sysconfig.get_paths()
+    return list(dict.fromkeys(paths[key] for key in ("purelib", "platlib")))
+
+
 def _module_or_exe(module: str, exe: str) -> list[str] | None:
     if importlib.util.find_spec(module) is not None:
         return [sys.executable, "-m", module]
@@ -492,8 +500,8 @@ def _module_or_exe(module: str, exe: str) -> list[str] | None:
 
 INSTALL_HINT = {
     "ruff": "pip install ruff",
-    "semgrep": "pip install semgrep",
-    "pip-audit": "pip install pip-audit",
+    "semgrep": "uv tool install semgrep, or pipx install semgrep",
+    "pip-audit": "uv tool install pip-audit, or pipx install pip-audit",
     "gitleaks": "a gitleaks release binary on PATH",
     "osv-scanner": "an osv-scanner release binary on PATH",
     "npm-audit": "Node.js with npm on PATH",
@@ -587,8 +595,11 @@ def run_pip_audit(root: Path, cfg: Config, col: _Collector) -> None:
     # A requirements file gives every machine the same answer; the environment holds the scanners' own packages.
     files = cfg.requirements if cfg.requirements is not None else (
         ("requirements.txt",) if (root / "requirements.txt").is_file() else ())
-    reqs = [arg for r in files for arg in ("-r", r)]
-    proc = _run([*cmd, *reqs, "-f", "json", "--progress-spinner", "off"], root, "pip-audit")
+    # With no requirements file, audit this interpreter's packages by path: a pip-audit installed
+    # as its own tool would otherwise audit the tool's environment instead of the repo's.
+    target = [arg for r in files for arg in ("-r", r)] if files else [
+        arg for site in site_packages() for arg in ("--path", site)]
+    proc = _run([*cmd, *target, "-f", "json", "--progress-spinner", "off"], root, "pip-audit")
     manifest = files[0] if files else "(environment)"
     parse_pip_audit(_json(proc, "pip-audit"), col, manifest)
 
