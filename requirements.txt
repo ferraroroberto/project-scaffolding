@@ -41,3 +41,9 @@ pytest-playwright>=0.5.0
 # consumer enforces on vendor-verbatim primitives. Config lives in pyproject.toml.
 ruff>=0.10.0
 mypy>=1.10.0
+
+# Security ratchet (scripts/ratchets/security_ratchet.py) — the scanners it runs.
+# gitleaks and osv-scanner are release binaries, not pip packages:
+# docs/security-ratchet.md says where to get them.
+semgrep>=1.100.0
+pip-audit>=2.7.0

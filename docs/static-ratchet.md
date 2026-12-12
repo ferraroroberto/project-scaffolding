@@ -36,11 +36,11 @@ The bar for a code: a new hit is something a reviewer fixes rather than argues w
 | `S603`, `S607` subprocess call / partial executable path (350, 148) | fires on every subprocess call; the injection risk is `shell=True`, which `S602` covers |
 | `B904` raise without `from` (369) | traceback-chaining style, not a defect |
 | `S110`, `S112` `try`-`except`-`pass`/`continue` (230, 43) | the sampled hits were deliberate best-effort cleanup |
-| `S608` SQL built from strings (151) | the sampled hits interpolate column lists or `?` placeholders with the values bound |
+| `S608` SQL built from strings (151) | the sampled hits interpolate column lists or `?` placeholders with the values bound; the [security ratchet](security-ratchet.md) runs a sharper rule instead |
 | `S311` non-crypto `random` (133) | games, jitter and sampling, not secrets |
 | `B905` `zip` without `strict=` (112) | style; adding `strict=True` changes behaviour |
 | `S310` `urlopen` with a variable URL (74) | fires on every urllib call |
-| `S104` binding all interfaces (54) | LAN-served apps bind `0.0.0.0` on purpose |
+| `S104` binding all interfaces (54) | LAN-served apps bind `0.0.0.0` on purpose; the [security ratchet](security-ratchet.md) runs it, with a marker for a deliberate bind |
 | `B023` loop variable captured by a closure (41) | every sampled closure was called inside the same iteration |
 | `B007` unused loop variable (38) | style |
 | `S105`, `S106`, `S107` hardcoded password (21, 15, 0) | fires on names containing "token" or "password": CLI flags, status constants |

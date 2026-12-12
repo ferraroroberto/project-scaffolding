@@ -12,6 +12,7 @@ A ratchet measures one kind of debt (issue references in comments, oversized fil
 | `git`, target is a git work tree | every ratchet except static reads its file list from `git ls-files` | exit 3, not confirmed |
 | `ruff` installed for the same Python | the static ratchet only | static is not adopted |
 | Node with `npx` and network on first use | the static ratchet's duplicate check only | set `duplicates = false`; the check reports OFF |
+| The scanners the security ratchet lists in `tools` (`pip install ruff semgrep pip-audit`, a gitleaks binary on `PATH`) and network for the Semgrep registry and the advisory databases | the security ratchet only | leave the tool out of `tools`; a listed tool that is missing is exit 3 |
 
 Nothing else: no fleet tooling, no private skill, no configuration repository.
 
@@ -43,8 +44,20 @@ Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. Every
 | glossary | `glossary_ratchet.py` | the vendored fleet glossary (`fleet_glossary`) | fast | | [glossary-ratchet.md](glossary-ratchet.md) |
 | unknown state | `unknown_state_ratchet.py` | nothing | fast | | [unknown-state-ratchet.md](unknown-state-ratchet.md) |
 | start here | `start_here_ratchet.py` | `docs/start-here.md`, `docs/quick-reference.md` and a README link, or `exempt` | fast | | [start-here-ratchet.md](start-here-ratchet.md) |
+| security | `security_ratchet.py`, `security_rules.yaml` (Semgrep rules, not a module) | the scanners listed in `tools` | slow (one to two minutes: Semgrep and pip-audit) | | [security-ratchet.md](security-ratchet.md) |
 
 The test value ratchet is not in this table: it reads a test run's recorded results, so it runs after the tests and `run_ratchets.py` and `adopt_ratchets.py` leave it out. Its siblings (`unit_ledger.py`, `spawn_probe/`, `unit_ledger_pytest.py`, `test_value/test_value_mutants.py`, `weekly_burst.py`), the gate wiring and the weekly job: [test-value-ratchet.md](test-value-ratchet.md).
+
+## Security
+
+The security ratchet is the one ratchet that is not standard library only: it runs maintained scanners, so they must be installed on every machine that runs the gate, and it needs network for the Semgrep registry and the advisory databases. Nothing in it is specific to GitHub or to this fleet, so it runs the same in a private repo or a private GitLab project.
+
+1. Install the scanners into the repo's own environment and add them to its development requirements: `pip install ruff semgrep pip-audit`. Put the gitleaks release binary on `PATH` (osv-scanner too, if you list it).
+2. Run `adopt_ratchets.py <target> --ratchets security`, or copy `security_ratchet.py`, `security_rules.yaml` and `ratchet_baseline.py` by hand. The starter table lists `ruff`, `semgrep`, `pip-audit` and `gitleaks`: remove a tool from `tools` on a machine that cannot have it, since a listed tool that is missing makes `--init` and every check exit 3.
+3. Review `.ratchets/security.json` like any baseline, with one rule for a public repo: quote a finding by rule and file only, never an exploit path or a live endpoint. A secret is keyed by rule and file and its value is never printed.
+4. Burn the baseline to zero in later changes. A new High finding always fails; so does any new finding in a file the change touches.
+
+CodeQL code scanning (free on public GitHub repos) and a weekly OWASP ZAP baseline scan of a running web app sit beside the gate, not in it: [security-ratchet.md](security-ratchet.md).
 
 [ratchet-catalog.md](ratchet-catalog.md) lists every rule of every ratchet by category, with a bad and a fixed snippet for each; read it to learn what a ratchet will flag before you adopt it.
 

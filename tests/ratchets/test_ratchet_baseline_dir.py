@@ -21,7 +21,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 NAMES = ("static", "comment", "docs", "structure", "instruction", "doc_refs", "dead_code", "conventions",
          "runtime_write", "usage_track", "ux_surface", "design_lint",
          "request_budget", "windows_only", "probe_fake", "port_host",
-         "install_standard", "clean_tree", "personal_data", "glossary", "unknown_state", "start_here", "test_value")
+         "install_standard", "clean_tree", "personal_data", "glossary", "unknown_state", "start_here", "security",
+         "test_value")
 
 
 @pytest.mark.parametrize("name", NAMES)
