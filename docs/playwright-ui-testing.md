@@ -1030,6 +1030,17 @@ what the browser actually laid out:
   instead of carrying their own copy.
 - `assert_no_horizontal_overflow(page)` — the measured
   `scrollWidth <= clientWidth` guard (generalizes the snippet above).
+- `assert_clearances(body, header=..., footer=..., min_px=16)` — an
+  open sheet's scrolling body clears its pinned header and footer:
+  scrolled to the top, the first visible child sits at least `min_px`
+  (`--space-md`) below the header; scrolled to the end, the last sits at
+  least that far above the footer's divider; the body's left and right
+  padding, and each block-level child's insets, match. Pass `None` for
+  an edge the sheet does not pin; a body with no visible child raises.
+  Call it from the e2e test that already opens each sheet, in its empty
+  state (a lone control, the case that goes flush) and a populated one,
+  at phone width, both themes. Token lint and screenshots cannot see a
+  missing gap; only the measured boxes do.
 - `chart_tick_budget` / `assert_chart_ticks` / `chart_dataset_cues` —
   live Chart.js v4 config reads via `Chart.getChart(canvas)`
   (`maxTicksLimit` / `autoSkip` / `maxRotation`, per-dataset

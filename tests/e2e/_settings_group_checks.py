@@ -21,7 +21,7 @@ from playwright.sync_api import Page, Playwright, expect
 from tests.e2e._cases import Cases
 from tests.e2e._color_assertions import set_theme as _set_theme
 from tests.e2e._color_assertions import style as _style
-from tests.e2e._geometry import assert_no_horizontal_overflow
+from tests.e2e._geometry import assert_clearances, assert_no_horizontal_overflow
 from tests.e2e.conftest import load_gallery
 
 _PHONE = {"width": 390, "height": 844}
@@ -351,6 +351,26 @@ def check_settings_group_sheet_fits_both_phone_heights(gallery: Page) -> None:
         gallery.locator("#demoSettingsClose").click()
 
 
+def check_settings_group_sheet_body_clears_header_and_footer(gallery: Page) -> None:
+    """settings-group: a sheet's body clears its title and Done's divider by the spacing step, populated and empty, both themes."""
+    _open_page(gallery)
+    gallery.locator("#demoSettingsLink").click()
+    expect(gallery.locator("#demoSettingsSheet")).to_be_visible()
+    body = gallery.locator("#demoSettingsSheetBody")
+    edges = {"header": gallery.locator("#demoSettingsSheet .detail-header"), "footer": gallery.locator("#demoSettingsSheet .detail-actions")}
+    for theme in ("light", "dark"):
+        _set_theme(gallery, theme)
+        assert_clearances(body, **edges)
+    # The empty state: a lone control is the body's only child, as in an empty list.
+    gallery.evaluate(
+        "() => { const b = document.querySelector('#demoSettingsSheetBody'), n = document.createElement('button');"
+        " n.type = 'button'; n.className = 'button-tint'; n.textContent = '+ New'; b.replaceChildren(n); }"
+    )
+    for theme in ("light", "dark"):
+        _set_theme(gallery, theme)
+        assert_clearances(body, **edges)
+
+
 def check_settings_group_dark(gallery: Page) -> None:
     """settings-group: the dark theme re-skins label, value, separator, canvas and field from the tokens."""
     _set_theme(gallery, "dark")
@@ -378,6 +398,7 @@ _CHECKS = (
     check_settings_group_number_fields_are_one_shape,
     check_settings_group_number_field_meets_the_hit_floor,
     check_settings_group_sheet_fits_both_phone_heights,
+    check_settings_group_sheet_body_clears_header_and_footer,
     check_select_native_meets_the_hit_floor,
     check_settings_group_dark,
 )
