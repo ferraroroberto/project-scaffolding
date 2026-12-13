@@ -36,8 +36,9 @@ SYSTEM_DRIVE = re.compile(
 )
 #: A bare drive root (`"C:\\"`) anchors a walk of the filesystem; it names no data location.
 DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]?\Z")
-#: The one folder a password input may live in: the vendored sign-in component, wherever it was copied.
-SIGN_IN_DIR = "_vendored/sign-in"
+#: The folders a password input may live in, wherever an app copied them: the vendored sign-in
+#: sheet (the password asked for) and the Security settings sheet (the password set).
+PASSWORD_DIRS = ("_vendored/sign-in", "_vendored/security-settings")
 CHIP_CLASS_RULE = "chip-class"
 #: Where a copy of the vendored toggle chip sits: only a repo that carries one owes it the class name.
 CHIP_STYLESHEET = "_vendored/chip/chip.css"
@@ -610,13 +611,13 @@ def web_file_rules(path: str, rules: set[str]) -> set[str]:
     """The web rules one web file is held to.
 
     A stylesheet owes `chip-class` alone (never a vendored or minified one: not the app's own names);
-    markup and scripts owe the others, and the sign-in component its own password field.
+    markup and scripts owe the others, and the password components their own password fields.
     """
     if path.lower().endswith(".css"):
         foreign = "_vendored" in path.split("/") or path.lower().endswith(".min.css")
         return set() if foreign else rules & {CHIP_CLASS_RULE}
     rules = rules - {CHIP_CLASS_RULE}
-    if path.startswith(SIGN_IN_DIR + "/") or f"/{SIGN_IN_DIR}/" in path:
+    if any(path.startswith(folder + "/") or f"/{folder}/" in path for folder in PASSWORD_DIRS):
         rules.discard("password-input-vendored")
     return rules
 
@@ -695,7 +696,8 @@ def password_findings(source: bytes | str, rules: frozenset[str]) -> list[tuple[
     hits = []
     for number, line in enumerate(lines, start=1):
         if _PASSWORD_INPUT.search(line) and not _web_marked("password-input-vendored", lines, number):
-            hits.append((number, f"password input outside the vendored sign-in component ({SIGN_IN_DIR}/)"))
+            hits.append((number, "password input outside the vendored password components ("
+                                 + ", ".join(f"{folder}/" for folder in PASSWORD_DIRS) + ")"))
     return hits
 
 

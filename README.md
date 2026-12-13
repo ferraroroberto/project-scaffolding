@@ -139,6 +139,7 @@ src/
   shell_etag.py             vendor-verbatim shell ETag + bodiless 304 (`shell_response`, weak tag)
   login_lockout.py          vendor-verbatim per-client login lock-out + guessing alert
   password.py               vendor-verbatim app password: PBKDF2 hash store, check, `python -m src.password set`
+  security_routes.py        Settings password route
   subject_text.py           vendor-verbatim reply/forward subject-prefix stripper (`clean_subject`, colon required)
   resource_probe.py         vendor-verbatim thread/handle/RSS sampler + runtime breadcrumb
   build_info.py             vendor-verbatim process build-identity capture (git_sha + built_at, captured once at import)

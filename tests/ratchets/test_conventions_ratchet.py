@@ -358,9 +358,12 @@ def test_a_line_that_only_mentions_passwords_is_not_a_hit(line: str) -> None:
 def test_the_vendored_component_tests_and_python_are_not_held_to_the_rule() -> None:
     assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/sign-in/sign-in.js") == []
     assert web_hits(_BESPOKE_MODAL, "_vendored/sign-in/sign-in.js") == []
+    assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/security-settings/security-settings.js") == []
+    assert web_hits(_BESPOKE_MODAL, "static/_vendored/security-settings/x.html") == []
     assert web_hits(_BESPOKE_MODAL, "tests/e2e/fixtures/login.html") == []
     assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/sign-in-old/x.html") == [
-        "password-input-vendored:4"], "only the component's own folder is exempt"
+        "password-input-vendored:4"], "only the components' own folders are exempt"
+    assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/security/x.html") == ["password-input-vendored:4"]
     assert hits('HTML = \'<input type="password">\'\n') == [], "the rule reads web files, not Python"
     assert cr.in_scope("app/webapp/static/index.html", ALL, ())
     assert not cr.in_scope("docs/sign-in.txt", ALL, ())
@@ -742,7 +745,7 @@ def test_a_bespoke_password_modal_fails_the_gate_beyond_its_baseline(
     capsys.readouterr()
     assert run_mode(tmp_path) == cr.EXIT_RISE
     assert ("app/webapp/static/settings.html:4: [password-input-vendored] password input outside the vendored "
-            "sign-in component (_vendored/sign-in/)") in capsys.readouterr().out
+            "password components (_vendored/sign-in/, _vendored/security-settings/)") in capsys.readouterr().out
 
 
 def test_no_baseline_is_ever_read_as_evidence(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

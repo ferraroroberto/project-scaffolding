@@ -22,8 +22,8 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     outside the repo's declared helper (`secret_helpers`);
   * `git-wrapper` -- a spawn whose program is literally `git` outside the repo's declared wrapper (`git_wrappers`);
   * `password-input-vendored` -- a password input (`type="password"` or a JS spelling of it)
-    in a web file (`WEB_SUFFIXES` bar `.css`, never `.py`) outside a `_vendored/sign-in/`
-    folder: every app's sign-in goes through the one vendored component;
+    in a web file (`WEB_SUFFIXES` bar `.css`, never `.py`) outside a `_vendored/sign-in/` or
+    `_vendored/security-settings/` folder: every app asks for and sets its password through them;
   * `nav-standalone-head` -- a web page linking the vendored nav's `nav-tabs.css`
     without its `viewport-fit=auto` + `black-translucent` page head;
   * `chip-class` -- in a repo carrying the vendored `chip`, a stylesheet selector starting at `.chip`;
