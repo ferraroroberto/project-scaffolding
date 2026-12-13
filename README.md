@@ -42,7 +42,6 @@ Clone this directory, rename it, and start building.
 - `src/shell_etag.py` — vendor-verbatim shell revalidation (manifest key `shell_etag`): `shell_response(request, stamped_html)` answers a matching `If-None-Match` with a bodiless `304`, under a weak `ETag` over the stamped HTML. See [`docs/webapp-pwa-conventions.md`](docs/webapp-pwa-conventions.md).
 - `src/login_lockout.py` — vendor-verbatim per-client login lock-out: `429` + `Retry-After` after repeated wrong passwords, one owner alert per guessing streak (manifest key `login_lockout`). See the sign-in sheet's [README](app/webapp/static/_vendored/sign-in/README.md) ("Server side").
 - `src/password.py` — vendor-verbatim app sign-in password (manifest key `password`): one salted hash, its check and `python -m src.password set`. See the sign-in sheet's [README](app/webapp/static/_vendored/sign-in/README.md) ("The password").
-- `src/security_routes.py` — vendor-verbatim Settings password route (manifest key `security_routes`): `GET`/`POST /api/security/password` behind the app's guard, writing through `src/password.py`. See the Security sheet's [README](app/webapp/static/_vendored/security-settings/README.md).
 - `src/subject_text.py` — vendor-verbatim reply/forward subject-prefix stripper (manifest key `subject_text`, colon required).
 - `src/no_window.py` — vendor-verbatim `CREATE_NO_WINDOW` subprocess-flag definitions, `NO_WINDOW` and `NEW_GROUP_NO_WINDOW` for a `CTRL_BREAK_EVENT` child (manifest key `no_window`). See `CLAUDE.md` ("Windows console-subprocess suppression").
 - `src/runtime_data.py` — vendor-verbatim runtime-data location resolver (manifest key `runtime_data`), so always-on SQLite writes land on a fast local drive. See `CLAUDE.md` ("Runtime data lives on a fast drive").
@@ -140,7 +139,7 @@ src/
   shell_etag.py             vendor-verbatim shell ETag + bodiless 304 (`shell_response`, weak tag)
   login_lockout.py          vendor-verbatim per-client login lock-out + guessing alert
   password.py               vendor-verbatim app password: PBKDF2 hash store, check, `python -m src.password set`
-  security_routes.py        vendor-verbatim Settings password route over password.py
+  security_routes.py        Settings password route
   subject_text.py           vendor-verbatim reply/forward subject-prefix stripper (`clean_subject`, colon required)
   resource_probe.py         vendor-verbatim thread/handle/RSS sampler + runtime breadcrumb
   build_info.py             vendor-verbatim process build-identity capture (git_sha + built_at, captured once at import)
