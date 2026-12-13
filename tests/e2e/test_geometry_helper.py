@@ -34,8 +34,8 @@ from tests.e2e._cases import cases
 from tests.e2e._geometry import (
     MATRIX,
     apply_matrix_leg,
-    assert_clearances,
     assert_chart_ticks,
+    assert_clearances,
     assert_min_target,
     assert_no_horizontal_overflow,
     assert_no_overlap,
