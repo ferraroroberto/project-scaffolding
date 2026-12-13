@@ -1039,7 +1039,7 @@ usage-log       = { src = "app/webapp/static/_vendored/usage-log" }
 # The one password sign-in sheet; conventions_ratchet's password-input-vendored rule holds apps to it.
 sign-in         = { src = "app/webapp/static/_vendored/sign-in" }
 # The Settings Security group: the Password row and its Set password sheet; its server half is `security_routes`.
-security-settings = { src = "app/webapp/static/_vendored/security-settings", requires = ["settings-group", "modal", "button", "select-native", "security_routes"] }
+security-settings = { src = "app/webapp/static/_vendored/security-settings", requires = ["settings-group", "modal", "button", "select-native", "page-foot", "security_routes"] }
 # Self-scheduling, single-flight polls that pause on a hidden tab; the request budget ratchet holds apps to it.
 poll            = { src = "app/webapp/static/_vendored/poll" }
 
