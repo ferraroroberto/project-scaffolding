@@ -447,6 +447,8 @@ def test_only_the_retry_keeps_the_credential_helper_and_neither_prompts(
         seen.append({"argv": list(argv), "env": kw["env"]})
         return subprocess.CompletedProcess(argv, 1, "", "")
 
+    # An inherited value would read as one `_git` added.
+    monkeypatch.delenv("GCM_INTERACTIVE", raising=False)
     monkeypatch.setattr(mp.nm.subprocess, "run", fake_run)
     fetch = mp.fetch_authenticated if authenticated else mp.nm.fetch_ref
     assert fetch("https://github.com/someone/app-a.git", tmp_path / "w", "refs/heads/x")[0] is None
