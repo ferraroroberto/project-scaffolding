@@ -422,8 +422,8 @@ pytest_targets = ["tests/e2e/test_vendored_sign_in.py"]
 [[e2e.surface]]
 name           = "security-settings"
 prefixes       = ["app/webapp/static/_vendored/security-settings/"]
-paths          = ["tests/e2e/test_vendored_security_settings.py"]
-pytest_targets = ["tests/e2e/test_vendored_security_settings.py"]
+paths          = ["tests/e2e/components/test_security_settings.py"]
+pytest_targets = ["tests/e2e/components/test_security_settings.py"]
 
 # The screenshot baseline: the comparison, its proof and the committed PNGs.
 # The capture helper tests/e2e/_shot.py stays out: conftest imports it, so an

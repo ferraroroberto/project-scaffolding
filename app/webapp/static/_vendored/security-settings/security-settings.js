@@ -132,12 +132,103 @@ function showState(value, configured) {
   }
 }
 
+function clearFields(s) {
+  s.next.value = '';
+  s.confirm.value = '';
+}
+
+function setBusy(s, on) {
+  s.busy = on;
+  s.save.textContent = on ? TEXT.saving : TEXT.save;
+  s.save.setAttribute('aria-busy', on ? 'true' : 'false');
+  s.save.disabled = on || !s.next.value || !s.confirm.value;
+  s.next.readOnly = on;
+  s.confirm.readOnly = on;
+}
+
+function showError(s, message, field) {
+  s.error.textContent = message;
+  s.error.hidden = false;
+  const target = field || s.next;
+  target.focus();
+  target.select();
+}
+
+// The sheet as it opens: both fields empty, Save the one action.
+function showEntry(s) {
+  s.title.textContent = TEXT.title;
+  s.hint.textContent = TEXT.hint;
+  s.fields.hidden = false;
+  s.error.hidden = true;
+  s.save.hidden = false;
+  s.restart.hidden = true;
+  s.later.hidden = true;
+  s.done.hidden = true;
+  clearFields(s);
+  setBusy(s, false);
+}
+
+// The sheet after a save: what is true now, and the restart when one is needed and the app has one.
+function showSaved(s, restartNeeded, canRestart) {
+  clearFields(s);
+  s.title.textContent = TEXT.savedTitle;
+  s.hint.textContent = savedText(restartNeeded);
+  s.fields.hidden = true;
+  s.error.hidden = true;
+  s.save.hidden = true;
+  const offer = restartNeeded && canRestart;
+  s.restart.hidden = !offer;
+  s.later.hidden = !offer;
+  s.done.hidden = offer;
+  (offer ? s.restart : s.done).focus();
+}
+
+// Checks the entries, posts the password and shows the outcome; onSaved runs after a stored save.
+function wireSave(s, endpoint, postJson, restart, onSaved) {
+  const onInput = () => { if (!s.busy) s.save.disabled = !s.next.value || !s.confirm.value; };
+  s.next.addEventListener('input', onInput);
+  s.confirm.addEventListener('input', onInput);
+  s.form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    if (s.busy || !s.next.value || !s.confirm.value) return;
+    if (s.next.value !== s.confirm.value) {
+      showError(s, MESSAGES.differ, s.confirm);
+      return;
+    }
+    s.error.hidden = true;
+    setBusy(s, true);
+    let answer;
+    try { answer = await postJson(endpoint, { password: s.next.value }); } catch (_) { answer = null; }
+    setBusy(s, false);
+    const refused = refusalText(answer);
+    if (refused) {
+      showError(s, refused);
+      return;
+    }
+    onSaved();
+    showSaved(s, answer.body.restart_needed, Boolean(restart));
+  });
+}
+
+// Every way out of the sheet; typed passwords never outlive it.
+function wireClose(s, restart) {
+  s.dialog.addEventListener('close', () => clearFields(s));
+  s.dialog.addEventListener('cancel', (ev) => { if (s.busy) ev.preventDefault(); });
+  s.close.addEventListener('click', () => { if (!s.busy) s.dialog.close(); });
+  s.done.addEventListener('click', () => s.dialog.close());
+  s.later.addEventListener('click', () => s.dialog.close());
+  s.restart.addEventListener('click', async () => {
+    s.dialog.close();
+    try { await restart(); } catch (exc) { console.warn('security-settings: restart failed to open', exc); }
+  });
+}
+
 /**
  * Wire the Password row: show whether a password is stored, and open the Set
  * password sheet on a tap. Resolves to whether a password is stored (null when
  * the route could not be read; the row still opens the sheet).
  *
- * @param {HTMLElement} row  the `[data-security-password]` row button.
+ * @param {HTMLElement} row  the Password row button (`#securityPasswordRow` in the skeleton).
  * @param {object} [opts]
  * @param {string} [opts.endpoint]  the app's route, `/api/security/password` by default.
  * @param {(url: string) => Promise<any>} [opts.fetchJson]  the app's authorized GET; throws on failure.
@@ -164,92 +255,11 @@ export async function bindSecuritySettings(row, opts) {
   showState(value, configured);
 
   const s = buildSheet();
-  let busy = false;
-
-  const clearFields = () => {
-    s.next.value = '';
-    s.confirm.value = '';
-  };
-  const setBusy = (on) => {
-    busy = on;
-    s.save.textContent = on ? TEXT.saving : TEXT.save;
-    s.save.setAttribute('aria-busy', on ? 'true' : 'false');
-    s.save.disabled = on || !s.next.value || !s.confirm.value;
-    s.next.readOnly = on;
-    s.confirm.readOnly = on;
-  };
-  const showError = (message, field) => {
-    s.error.textContent = message;
-    s.error.hidden = false;
-    const target = field || s.next;
-    target.focus();
-    target.select();
-  };
-  const entry = () => {
-    s.title.textContent = TEXT.title;
-    s.hint.textContent = TEXT.hint;
-    s.fields.hidden = false;
-    s.error.hidden = true;
-    s.save.hidden = false;
-    s.restart.hidden = true;
-    s.later.hidden = true;
-    s.done.hidden = true;
-    clearFields();
-    setBusy(false);
-  };
-  const saved = (restartNeeded) => {
-    clearFields();
-    s.title.textContent = TEXT.savedTitle;
-    s.hint.textContent = savedText(restartNeeded);
-    s.fields.hidden = true;
-    s.error.hidden = true;
-    s.save.hidden = true;
-    const offer = restartNeeded && Boolean(restart);
-    s.restart.hidden = !offer;
-    s.later.hidden = !offer;
-    s.done.hidden = offer;
-    (offer ? s.restart : s.done).focus();
-  };
-
-  const onInput = () => { if (!busy) s.save.disabled = !s.next.value || !s.confirm.value; };
-  s.next.addEventListener('input', onInput);
-  s.confirm.addEventListener('input', onInput);
-
-  s.form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    if (busy || !s.next.value || !s.confirm.value) return;
-    if (s.next.value !== s.confirm.value) {
-      showError(MESSAGES.differ, s.confirm);
-      return;
-    }
-    s.error.hidden = true;
-    setBusy(true);
-    let answer;
-    try { answer = await postJson(endpoint, { password: s.next.value }); } catch (_) { answer = null; }
-    setBusy(false);
-    const refused = refusalText(answer);
-    if (refused) {
-      showError(refused);
-      return;
-    }
-    configured = true;
-    showState(value, configured);
-    saved(answer.body.restart_needed);
-  });
-
-  // Typed passwords never outlive the sheet.
-  s.dialog.addEventListener('close', clearFields);
-  s.dialog.addEventListener('cancel', (ev) => { if (busy) ev.preventDefault(); });
-  s.close.addEventListener('click', () => { if (!busy) s.dialog.close(); });
-  s.done.addEventListener('click', () => s.dialog.close());
-  s.later.addEventListener('click', () => s.dialog.close());
-  s.restart.addEventListener('click', async () => {
-    s.dialog.close();
-    try { await restart(); } catch (exc) { console.warn('security-settings: restart failed to open', exc); }
-  });
-
+  s.busy = false;
+  wireSave(s, endpoint, postJson, restart, () => showState(value, true));
+  wireClose(s, restart);
   row.addEventListener('click', () => {
-    entry();
+    showEntry(s);
     s.dialog.showModal();
     s.next.focus();
   });
