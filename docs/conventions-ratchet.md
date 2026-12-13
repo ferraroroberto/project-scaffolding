@@ -86,11 +86,11 @@ A hit is a spawn (the same calls as `no-window`) whose program is literally `git
 
 ### `password-input-vendored`
 
-There is **no global-instruction line** for this rule. It enforces the scaffold's component contract: every web app that asks for its own password does it through the one vendored sign-in sheet (`app/webapp/static/_vendored/sign-in/`), never its own modal.
+There is **no global-instruction line** for this rule. It enforces the scaffold's component contract: every web app that asks for its own password does it through the one vendored sign-in sheet (`app/webapp/static/_vendored/sign-in/`), and sets it through the one Security settings sheet (`app/webapp/static/_vendored/security-settings/`), never its own modal.
 
 It reads web files rather than Python (as `nav-standalone-head` does): `.html`, `.htm`, `.js`, `.mjs`, `.cjs`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.svelte`, `.jinja`, `.jinja2` and `.j2`. A hit is a line that makes a password input: `type="password"` (any quote, or none), `type: 'password'`, `el.type = 'password'`, or `setAttribute('type', 'password')`. It is not reported:
 
-- inside a `_vendored/sign-in/` folder, wherever the app copied it: the component is the one place the field may live;
+- inside a `_vendored/sign-in/` or `_vendored/security-settings/` folder, wherever the app copied it: those components are the only places the field may live;
 - in a test file or anything under a `tests/` or `test/` folder (a bespoke modal fixture is how the rule is proven red);
 - on a line that only mentions passwords (`placeholder="password"`, `type="password-hint"`, a label).
 

@@ -417,6 +417,14 @@ prefixes       = ["app/webapp/static/_vendored/sign-in/"]
 paths          = ["tests/e2e/test_vendored_sign_in.py"]
 pytest_targets = ["tests/e2e/test_vendored_sign_in.py"]
 
+# The Security group's Set password sheet, driven by its own harness over the gallery
+# page; demo-security.js stays with demo.html (whole suite).
+[[e2e.surface]]
+name           = "security-settings"
+prefixes       = ["app/webapp/static/_vendored/security-settings/"]
+paths          = ["tests/e2e/test_vendored_security_settings.py"]
+pytest_targets = ["tests/e2e/test_vendored_security_settings.py"]
+
 # The screenshot baseline: the comparison, its proof and the committed PNGs.
 # The capture helper tests/e2e/_shot.py stays out: conftest imports it, so an
 # edit there runs the whole suite.
@@ -1030,6 +1038,8 @@ day-marks       = { src = "app/webapp/static/_vendored/day-marks" }
 usage-log       = { src = "app/webapp/static/_vendored/usage-log" }
 # The one password sign-in sheet; conventions_ratchet's password-input-vendored rule holds apps to it.
 sign-in         = { src = "app/webapp/static/_vendored/sign-in" }
+# The Settings Security group: the Password row and its Set password sheet; its server half is `security_routes`.
+security-settings = { src = "app/webapp/static/_vendored/security-settings", requires = ["settings-group", "modal", "button", "select-native", "security_routes"] }
 # Self-scheduling, single-flight polls that pause on a hidden tab; the request budget ratchet holds apps to it.
 poll            = { src = "app/webapp/static/_vendored/poll" }
 
@@ -1242,6 +1252,8 @@ login_lockout   = { src = "src/login_lockout.py" }
 login_alert     = { src = "src/login_alert.py" }
 # The app password's one hash store, check and setter; every login route verifies through it.
 password        = { src = "src/password.py" }
+# GET/POST /api/security/password: the Set password sheet's route, writing through password.
+security_routes = { src = "src/security_routes.py", requires = ["password"] }
 # Where a web app listens: remote access on by default, tailnet or self-signed HTTPS, loopback until a password is set.
 remote_bind     = { src = "src/remote_bind.py" }
 # A built static site's build, preview and gate check; site_serve and site_check import site_routes.

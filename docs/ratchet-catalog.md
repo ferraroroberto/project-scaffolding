@@ -711,7 +711,7 @@ run_git("status")
 
 #### `password-input-vendored`
 
-A password input (`type="password"`, `type: 'password'`, `.type = 'password'`, `setAttribute('type', 'password')`) in a web file outside a `_vendored/sign-in/` folder: every app's sign-in goes through the one vendored component. It reads web files (`.html`, `.htm`, `.js`, `.mjs`, `.cjs`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.svelte` and the Jinja suffixes), and it reads no `.py`.
+A password input (`type="password"`, `type: 'password'`, `.type = 'password'`, `setAttribute('type', 'password')`) in a web file outside a `_vendored/sign-in/` or `_vendored/security-settings/` folder: every app asks for and sets its password through those vendored components. It reads web files (`.html`, `.htm`, `.js`, `.mjs`, `.cjs`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.svelte` and the Jinja suffixes), and it reads no `.py`.
 
 ```html
 <!-- bad -->
