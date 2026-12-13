@@ -34,6 +34,7 @@ from tests.e2e._cases import cases
 from tests.e2e._geometry import (
     MATRIX,
     apply_matrix_leg,
+    assert_clearances,
     assert_chart_ticks,
     assert_min_target,
     assert_no_horizontal_overflow,
@@ -112,6 +113,8 @@ def _check_zero_matches_fail_loud(geometry_server: str, page: Page) -> None:
         effective_rects(page.locator(".does-not-exist"))
     with pytest.raises(AssertionError, match="no elements match"):
         assert_unpainted(page, page.locator(".does-not-exist"))
+    with pytest.raises(AssertionError, match="no visible child"):
+        assert_clearances(page.locator("#emptyBody"), header=None, footer=None)
 
 
 # ---------------------------------------------------------------------------
@@ -131,6 +134,11 @@ def _check_compliant_twin_passes_all_checks(
     # The unpainted read stamps both themes; the leg's theme must survive it.
     assert page.evaluate("document.documentElement.dataset.theme") == theme
     assert_no_horizontal_overflow(page)
+    assert_clearances(
+        page.locator("#sheetBody"),
+        header=page.locator("#sheetHead"),
+        footer=page.locator("#sheetFoot"),
+    )
     assert_chart_ticks(page, "#chart", max_ticks=4)
     cues = chart_dataset_cues(page, "#chart")
     assert len(cues) == 3
@@ -168,6 +176,24 @@ _VIOLATIONS: tuple[tuple[str, Callable[[Page], None], str], ...] = (
         "assert_chart_ticks(#badChart)",
         lambda page: assert_chart_ticks(page, "#badChart", max_ticks=8),
         "tick budget",
+    ),
+    (
+        "assert_clearances(#flushBody)",
+        lambda page: assert_clearances(
+            page.locator("#flushBody"),
+            header=page.locator("#flushHead"),
+            footer=page.locator("#flushFoot"),
+        ),
+        "above the footer",
+    ),
+    (
+        "assert_clearances(#lopsidedBody)",
+        lambda page: assert_clearances(
+            page.locator("#lopsidedBody"),
+            header=page.locator("#lopsidedHead"),
+            footer=page.locator("#lopsidedFoot"),
+        ),
+        "the body is inset 16px left but 4px right",
     ),
     (
         "assert_no_horizontal_overflow()",
