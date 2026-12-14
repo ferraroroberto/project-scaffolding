@@ -485,7 +485,7 @@ def _stop_report(tmp_path: Path, snap: m.Snapshot) -> m.MigrationReport:
     return report
 
 
-@pytest.mark.parametrize("address", ["192.0.2.7", "2001:db8::7"])
+@pytest.mark.parametrize("address", ["192.0.2.7", "2001:db8::7", "127.0.0.2"])
 def test_a_listener_that_cannot_answer_loopback_neither_holds_nor_owns_the_port(tmp_path: Path, address: str) -> None:
     stop = _stop_report(tmp_path, _listed([OUTSIDER], (77, address)))
     assert not stop.failed and _states(stop, "stop")["port 8453"] == "ok", stop.render()

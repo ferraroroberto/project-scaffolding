@@ -307,6 +307,8 @@ class UsageLog:
                 have = {row[1] for row in conn.execute("PRAGMA table_info(events)")}
                 for name, kind in _ADDED_COLUMNS:
                     if name not in have:
+                        # security-exempt: name and kind come from the constant _ADDED_COLUMNS, and SQLite takes
+                        # no parameter for an identifier.
                         conn.execute(f"ALTER TABLE events ADD COLUMN {name} {kind}")
         except BaseException:
             conn.close()

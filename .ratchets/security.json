@@ -1,17 +1,4 @@
 {
   "version": 1,
-  "entries": [
-    {"key": "ruff:S104:src/installer_migrate.py:fd489c33f7b2", "file": "src/installer_migrate.py"},
-    {"key": "ruff:S104:src/remote_bind.py:6c5366fffb6a", "file": "src/remote_bind.py"},
-    {"key": "semgrep:python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size:src/remote_bind.py:5c6f90d3581e", "file": "src/remote_bind.py"},
-    {"key": "semgrep:python.lang.security.audit.insecure-transport.requests.request-session-with-http.request-session-with-http:src/pooled_http.py:723c28a5d24a", "file": "src/pooled_http.py"},
-    {"key": "semgrep:python.lang.security.audit.logging.logger-credential-leak.python-logger-credential-disclosure:src/google_oauth/consent.py:ecbaaadbde06", "file": "src/google_oauth/consent.py"},
-    {"key": "semgrep:python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1:scripts/ratchets/static_ratchet.py:6b8ac6110fe5", "file": "scripts/ratchets/static_ratchet.py"},
-    {"key": "semgrep:python.lang.security.use-defused-xml-parse.use-defused-xml-parse:scripts/ci/nightly_matrix.py:eb2ebe0b8f22", "file": "scripts/ci/nightly_matrix.py"},
-    {"key": "semgrep:python.lang.security.use-defused-xml-parse.use-defused-xml-parse:scripts/tools/gen_verify_skill.py:eb2ebe0b8f22", "file": "scripts/tools/gen_verify_skill.py"},
-    {"key": "semgrep:python.lang.security.use-defused-xml-parse.use-defused-xml-parse:scripts/tools/routing_audit.py:eb2ebe0b8f22", "file": "scripts/tools/routing_audit.py"},
-    {"key": "semgrep:python.lang.security.use-defused-xml-parse.use-defused-xml-parse:scripts/tools/webkit_budget_check.py:53ffb63cbd59", "file": "scripts/tools/webkit_budget_check.py"},
-    {"key": "semgrep:sql-built-from-values:src/usage_log.py:d665cb6a8c88", "file": "src/usage_log.py"},
-    {"key": "semgrep:streamlit-unsafe-html:app/app.py:0235c1b532d6", "file": "app/app.py"}
-  ]
+  "entries": []
 }

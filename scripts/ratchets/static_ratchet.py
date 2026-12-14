@@ -375,7 +375,9 @@ def parse_jscpd(report: object, root: Path, excludes: tuple[str, ...]) -> list[F
             raise NotConfirmed(f"jscpd report entry is malformed: {exc!r}") from exc
         if is_excluded(a, excludes) or is_excluded(b, excludes):
             continue
-        digest = hashlib.sha1(" ".join(fragment.split()).encode("utf-8")).hexdigest()[:12]
+        # security-exempt: a content fingerprint for a baseline key, not a signature; another algorithm
+        # would re-key every committed baseline.
+        digest = hashlib.sha1(" ".join(fragment.split()).encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
         files = tuple(sorted((a, b)))
         snippet = " ".join(fragment.split())
         key = f"dup:{digest}:{files[0]}|{files[1]}"

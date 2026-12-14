@@ -313,6 +313,7 @@ def cmd_build(args: argparse.Namespace) -> int:
 def failed_ids(junit: Path) -> set[str] | None:
     """Ids (classname::name) of failed or errored testcases; None when the file is missing or unreadable."""
     try:
+        # security-exempt: a JUnit report from the pytest this run started; ElementTree fetches no external entities.
         root = ET.parse(junit).getroot()
     except (OSError, ET.ParseError):
         return None

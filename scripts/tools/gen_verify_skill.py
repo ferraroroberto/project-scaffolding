@@ -619,6 +619,7 @@ def probe_live(base_url: str, ready_path: str) -> tuple[bool, str]:
 def junit_problems(junit: Path, nodes: list[str]) -> list[str]:
     """Every mapped node must appear in the junit XML and have passed (all parametrized variants)."""
     try:
+        # security-exempt: a JUnit report from our own test run; ElementTree fetches no external entities.
         root = ET.parse(junit).getroot()
     except (OSError, ET.ParseError) as exc:
         return [f"junit XML {junit} is unreadable: {exc}"]
