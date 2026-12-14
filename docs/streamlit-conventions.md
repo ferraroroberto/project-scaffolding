@@ -9,7 +9,7 @@ Moved verbatim from `CLAUDE.md` so the always-on file stays under its size cap. 
 - Use `width="stretch"`/`width="content"`. **Never** introduce new `use_container_width=True` (deprecated); migrate existing uses when touched.
 - All mutable state in `st.session_state`; no module-level globals.
 - `@st.cache_data` for DataFrames/files; `@st.cache_resource` for DB clients/models.
-- Every widget needs a stable, explicit `key=`.
+- Every widget needs a stable, explicit `key=`, unique across the whole page run, all `st.tabs()` included. In a shared render helper the key encodes both the call site (`key_prefix`) and the helper itself — `f"{key_prefix}_resolve_identity_btn"`; with `f"{key_prefix}_resolve_btn"`, two helpers given the same prefix raise `StreamlitDuplicateElementKey`. A boot check does not catch it: verify a refactor of such helpers by rendering every view that uses them.
 - UI code only in the UI directory (e.g. `app/`); data logic in the non-UI package (e.g. `src/`). `streamlit` is never imported outside the UI directory, not even lazily inside a function. Enforced by ruff `TID251` (flake8-tidy-imports banned-api in `pyproject.toml`, run by `scripts/verify-before-ship.ps1`); `"app/**"` is the only per-file ignore — never widen it to make non-UI code pass. Streamlit-only helpers go under `app/` (e.g. `app/log_panel.py`).
 - User feedback via `st.error()`/`st.warning()`/`st.success()`, not `st.write()`.
 - **App layout:** main file (e.g. `app.py`) handles only page config, shared state, sidebar, routing. Default to native multipage nav — `st.navigation` + `st.Page`, one view per file exposing `render()`. `st.tabs()` for sub-sections *within* a view; sidebar radio only when asked.
