@@ -70,6 +70,8 @@ CERT_DIR = PROJECT_ROOT / "webapp" / "certificates"
 CERT_NAME = "cert.pem"
 KEY_NAME = "key.pem"
 LOOPBACK = "127.0.0.1"
+# security-exempt: resolve_bind uses this only with remote access on and an app password set,
+# and the app's sign-in then guards every caller but this PC.
 EVERY_INTERFACE = "0.0.0.0"
 # An app that leaves remote_access out of its config is reachable from the phone.
 DEFAULT_REMOTE_ACCESS = True
@@ -235,6 +237,8 @@ def create_self_signed(cert_dir: Path, names: Iterable[str]) -> None:
             entries.append(x509.IPAddress(ipaddress.ip_address(name)))
         except ValueError:
             entries.append(x509.DNSName(name))
+    # security-exempt: P-256 is the standard web TLS curve (128-bit strength) that every phone
+    # browser accepts on this self-signed leaf; the rule asks for a CNSA-level curve.
     key = ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, COMMON_NAME)])
     now = datetime.datetime.now(datetime.timezone.utc)

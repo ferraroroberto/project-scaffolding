@@ -83,5 +83,6 @@ def main(argv: list[str] | None = None) -> int:
     except (ConsentError, GoogleLibrariesMissingError, SharedClientError) as exc:
         logger.error("❌ %s", exc)
         return 1
+    # security-exempt: args.token is the token file's path, not the token.
     logger.info("✅ Token saved at %s. Never copy it to another app.", args.token)
     return 0

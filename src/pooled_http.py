@@ -42,6 +42,8 @@ def build_session(pool_size: int = _DEFAULT_POOL_SIZE) -> requests.Session:
     """
     session = requests.Session()
     adapter = HTTPAdapter(pool_connections=pool_size, pool_maxsize=pool_size)
+    # security-exempt: this only pools connections; the caller's URL picks the scheme, and the
+    # plain-HTTP peers are local services and LAN devices with no TLS.
     session.mount("http://", adapter)
     session.mount("https://", adapter)
     return session

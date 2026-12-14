@@ -94,6 +94,8 @@ def _resolve_module(repo: Path, classname: str) -> tuple[str, str] | None:
 def failing_nodes(junit: Path, repo: Path) -> list[tuple[str, bool]] | None:
     """(node id, module resolved) per failed or errored testcase; None when unreadable."""
     try:
+        # security-exempt: a JUnit report written by the adopter's test run, which already executes
+        # code here; ElementTree fetches no external entities.
         root = ET.parse(junit).getroot()
     except (OSError, ET.ParseError):
         return None
