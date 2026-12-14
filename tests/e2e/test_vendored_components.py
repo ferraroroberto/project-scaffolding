@@ -60,7 +60,11 @@ from tests.e2e._settings_group_checks import (
     run_settings_group_cases,
 )
 from tests.e2e.components._settings_row_cases import run_settings_row_cases
-from tests.e2e.components._toast_checks import check_sheet_toast_contract, check_toast_contract, run_toast_centring_cases
+from tests.e2e.components._toast_checks import (
+    check_sheet_toast_contract,
+    check_toast_contract,
+    run_toast_centring_cases,
+)
 from tests.e2e.conftest import STATIC_DIR
 
 _RANGE_ROWS = ("#demoRange2", "#demoRangeTabs", "#demoRange5")
