@@ -239,14 +239,28 @@ NEXT_ENTRY = GOOD_MAP.count("\n") + 1
 
 
 def write_map(root: Path, text: str) -> None:
-    """The map and the page it generates, both tracked."""
+    """The map, tracked; no page, which is a build output."""
     write(root, MAP, text)
-    write(root, PAGE, um.render(um.load(text, MAP), MAP))
+
+
+def rendered() -> str:
+    return um.render(um.load(GOOD_MAP, MAP), MAP)
+
+
+def commit(root: Path) -> None:
+    git(root, "config", "core.hooksPath", str(root / "no-hooks"))  # the machine's commit hooks are not under test
+    git(root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
+
+
+def commit_as_main(root: Path) -> None:
+    """Commit what is staged and make it `origin/main`, the base a change is measured from."""
+    commit(root)
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
 
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A throwaway git repo whose one surface matches its one map entry, with the page generated."""
+    """A throwaway git repo whose one surface matches its one map entry."""
     git(tmp_path, "init", "-q")
     (tmp_path / ".fleet.toml").write_text(TABLE, encoding="utf-8")
     write(tmp_path, HTML, GOOD_HTML)
@@ -293,29 +307,74 @@ def test_each_named_failure_is_red_then_green_once_fixed(
     assert run_mode(repo) == us.EXIT_PASS
 
 
-def test_a_hand_edited_or_missing_page_is_stale_generated_until_regenerated(
+@pytest.mark.parametrize("committed", [False, True], ids=["no-page", "committed-page"])
+def test_a_map_that_cannot_be_rendered_fails_with_or_without_a_committed_page(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], committed: bool
+) -> None:
+    if committed:
+        write(repo, PAGE, rendered())
+        commit_as_main(repo)
+    assert run_mode(repo, init=True) == us.EXIT_PASS
+
+    def broken(*_: object) -> str:
+        raise RuntimeError("renderer broke")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(us.smap, "render", broken)
+        with pytest.raises(RuntimeError, match="renderer broke"):
+            run_mode(repo)
+    write(repo, MAP, GOOD_MAP + "    colour: red\n")
+    assert run_mode(repo) == us.EXIT_RISE
+    assert f"the surface map is invalid: {MAP}:{NEXT_ENTRY}:" in capsys.readouterr().out
+
+
+def test_a_page_the_change_adds_is_a_committed_page_hit_until_it_is_ignored(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    commit_as_main(repo)
     assert run_mode(repo, init=True) == us.EXIT_PASS
-    page = (repo / PAGE).read_text(encoding="utf-8")
-    write(repo, PAGE, page.replace("# UX surface map: test", "# UX surface map: hand-edited"))
+    write(repo, PAGE, rendered(), track=False)
+    assert run_mode(repo) == us.EXIT_RISE, "generated and not ignored: the next `git add` takes it"
+    write(repo, PAGE, rendered())
     assert run_mode(repo) == us.EXIT_RISE
-    assert f"{PAGE}:3: [stale-generated]" in capsys.readouterr().out
-    write(repo, MAP, GOOD_MAP + entry("home.more", root="drawn inside the list"))
-    write(repo, PAGE, page)
-    assert run_mode(repo) == us.EXIT_RISE, "a map edited without regenerating the page"
-    (repo / PAGE).unlink()
-    assert run_mode(repo) == us.EXIT_RISE
-    assert f"{PAGE}:1: [stale-generated] the page is missing" in capsys.readouterr().out
-    assert um.main(["--root", str(repo)]) == um.EXIT_OK
+    assert f"{PAGE}: [committed-page]" in capsys.readouterr().out
+    git(repo, "rm", "-q", "--cached", PAGE)
+    write(repo, ".gitignore", PAGE + "\n")
     assert run_mode(repo) == us.EXIT_PASS
+    assert (repo / PAGE).is_file() and "committed-page] --" not in capsys.readouterr().out
 
 
-def test_a_page_checked_out_with_crlf_line_endings_is_not_stale(repo: Path) -> None:
+def test_a_page_committed_before_the_change_is_listed_and_fails_once_edited(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The state every adopter is in when the ratchet reaches it, before it removes the page."""
+    write(repo, PAGE, rendered())
+    commit_as_main(repo)
     assert run_mode(repo, init=True) == us.EXIT_PASS
-    page = (repo / PAGE).read_text(encoding="utf-8")
-    (repo / PAGE).write_bytes(page.replace("\n", "\r\n").encode("utf-8"))
     assert run_mode(repo) == us.EXIT_PASS
+    assert f"{PAGE}: [committed-page] -- listed, not failing" in capsys.readouterr().out
+    write(repo, PAGE, rendered() + "edited\n", track=False)
+    assert run_mode(repo) == us.EXIT_RISE
+    assert f"git rm --cached {PAGE}" in capsys.readouterr().out
+
+
+def test_a_committed_page_is_never_baselined(repo: Path) -> None:
+    commit_as_main(repo)
+    write(repo, PAGE, rendered())
+    assert run_mode(repo, init=True) == us.EXIT_PASS
+    assert run_mode(repo, update=True, allow=True) == us.EXIT_PASS
+    assert '"entries": []' in (repo / us.DEFAULT_BASELINE).read_text(encoding="utf-8")
+    assert run_mode(repo) == us.EXIT_RISE
+
+
+def test_a_committed_page_with_no_merge_base_is_not_confirmed(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write(repo, PAGE, rendered())
+    commit(repo)
+    assert run_mode(repo, init=True) == us.EXIT_PASS
+    assert run_mode(repo) == us.EXIT_NOT_CONFIRMED
+    assert "NOT CONFIRMED" in capsys.readouterr().out
 
 
 def test_a_reasoned_yaml_comment_above_an_entry_exempts_its_hit(repo: Path) -> None:

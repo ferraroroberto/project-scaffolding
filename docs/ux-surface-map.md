@@ -8,10 +8,10 @@ A layout change (a wider measure, a new band, a moved nav) has to be checked sur
 
 ## Where it lives
 
-Two files per web app, in the app's own repo:
+Two files per web app, in the app's own repo, only the first of them committed:
 
 - `docs/ux-surfaces.yaml`, the **map**: the single source, structured so a script and an agent read an entry without parsing prose. People and agents edit this file.
-- `docs/ux-surface-map.md`, the **page**: generated from the map by `scripts/ux_surface_map.py` (vendored beside the ratchet). It groups the entries by area, draws one Mermaid diagram per area and ends with a link index. It opens with a "generated, do not edit" line; the ratchet fails a page that is not byte for byte what the generator makes from the map.
+- `docs/ux-surface-map.md`, the **page**: generated from the map by `scripts/ux_surface_map.py` (vendored beside the ratchet). It groups the entries by area, draws one Mermaid diagram per area and ends with a link index. It opens with a "generated, do not edit" line. It is a build output: the app lists it in `.gitignore`, anyone who wants to read the diagrams writes it locally, and the ratchet's `committed-page` rule holds it out of the tree.
 
 A repo serving two apps keeps one map and one page per app, naming them in its `[ux_surface_ratchet]` `map` and `page` settings. Streamlit spikes and public static sites are exempt.
 
@@ -90,7 +90,7 @@ The file is read by a strict YAML subset, so the ratchet stays stdlib-only in ev
 
 ## The page and its diagrams
 
-`python scripts/ux_surface_map.py` writes the page; `--check` writes nothing and exits 1 when the page is not current. The page holds, in order: the app's notes and the walk; an index of areas with their surface counts; one section per area with its notes, its diagram and its entries; and a link index of every `links` edge.
+`python scripts/ux_surface_map.py` writes the page; `--check` writes nothing and exits 1 when the map does not render. The page holds, in order: the app's notes and the walk; an index of areas with their surface counts; one section per area with its notes, its diagram and its entries; and a link index of every `links` edge.
 
 Each area's diagram is a Mermaid `flowchart` with a node per surface in the area and an edge per link, labelled with its `via`. A link that crosses into or out of the area ends at a rounded stub node naming the surface and its area, so each diagram stays small enough to read and still shows the way in and out. A link to an id no entry lists is drawn as a stub saying so, and the ratchet counts it as `dangling-link`. The output is deterministic (map order, no timestamps), so regenerating an unchanged map changes nothing.
 
@@ -123,9 +123,9 @@ menu.dataset.surface = 'today.row-menu';
 
 ## Keeping it true
 
-A change that adds, removes, renames or reshapes a user-visible surface updates the map in the same PR, including the entry's `why` when the choice was deliberate, adds or removes the matching `data-surface`, and regenerates the page. A surface's entry and its attribute appear and disappear together.
+A change that adds, removes, renames or reshapes a user-visible surface updates the map in the same PR, including the entry's `why` when the choice was deliberate, and adds or removes the matching `data-surface`. A surface's entry and its attribute appear and disappear together.
 
-The gate holds this deterministically: the [UX surface ratchet](ux-surface-ratchet.md) fails a change that adds a surface root with no `data-surface`, an id with no entry, an entry no element carries, one id on two surfaces, a link to no entry, or a page not regenerated from the map, beyond the app's committed baseline. It sees what the markup and the JS declare; a screen or state built with no id at all is caught by the design-review and e2e walk, which reports every surface it opened that carries no `data-surface`.
+The gate holds this deterministically: the [UX surface ratchet](ux-surface-ratchet.md) fails a change that adds a surface root with no `data-surface`, an id with no entry, an entry no element carries, one id on two surfaces or a link to no entry, beyond the app's committed baseline; it also fails a map the page cannot be generated from, and a change that commits the page. It sees what the markup and the JS declare; a screen or state built with no id at all is caught by the design-review and e2e walk, which reports every surface it opened that carries no `data-surface`.
 
 ## Starting a map
 
@@ -134,8 +134,8 @@ The gate holds this deterministically: the [UX surface ratchet](ux-surface-ratch
 3. Read the markup and the JS for surfaces the walk did not reach (a dialog only an error opens, a picker only one path uses) and add them.
 4. Give each surface root its `data-surface`.
 5. Add each entry's `links` last, from the entries, and record the walk (date, build, widths, themes).
-6. Run `python scripts/ux_surface_map.py` and commit the map and the page together.
+6. Add `docs/ux-surface-map.md` to `.gitignore` and commit the map. `python scripts/ux_surface_map.py` writes the page to check the diagrams.
 
 ## Moving a Markdown map
 
-A map written as Markdown entries (a bold backticked id with *Root*, *Reach*, *Holds*, *Does*, *States*, *Why* fields and one hand-drawn graph) moves field for field: each entry becomes one item under `surfaces`, each `##` group one item under `areas`, `*Root:* none — <reason>` becomes `root:` with `none: <reason>`, each labelled field a list or text, and each edge of the old graph a `links` item on its source surface. Prose between entries goes in the area's or the map's `notes`. A `<!-- <rule>-exempt: <reason> -->` comment becomes a `# <rule>-exempt: <reason>` line right above the entry. Then drop `map = "docs/ux-surface-map.md"` from `[ux_surface_ratchet]` (the ratchet refuses a Markdown `map`), generate the page over the old file, and re-run the ratchet: the baseline's map counts move from the page's path to the map's.
+A map written as Markdown entries (a bold backticked id with *Root*, *Reach*, *Holds*, *Does*, *States*, *Why* fields and one hand-drawn graph) moves field for field: each entry becomes one item under `surfaces`, each `##` group one item under `areas`, `*Root:* none — <reason>` becomes `root:` with `none: <reason>`, each labelled field a list or text, and each edge of the old graph a `links` item on its source surface. Prose between entries goes in the area's or the map's `notes`. A `<!-- <rule>-exempt: <reason> -->` comment becomes a `# <rule>-exempt: <reason>` line right above the entry. Then drop `map = "docs/ux-surface-map.md"` from `[ux_surface_ratchet]` (the ratchet refuses a Markdown `map`), remove the old file with `git rm` and add it to `.gitignore`, and re-run the ratchet: the baseline's map counts move from the page's path to the map's.
