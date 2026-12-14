@@ -149,11 +149,13 @@ def _check_save_is_busy_while_pending_and_esc_waits(gallery: Page) -> None:
 
 def _check_a_save_that_applies_now_says_so_and_offers_done(gallery: Page) -> None:
     bodies = _open(gallery, configured=False,
-                   post=lambda r: r.fulfill(status=200, json={"restart_needed": False}))
+                   post=lambda r: r.fulfill(status=200,
+                                            json={"restart_needed": False, "access_token_created": True}))
     _type(gallery)
     gallery.click(_SAVE)
     expect(gallery.locator(f"{_DIALOG} .security-password-title")).to_have_text("Password saved")
-    expect(gallery.locator(_HINT)).to_have_text("Sign-ins use the new password from now on.")
+    expect(gallery.locator(_HINT)).to_have_text(
+        "Sign-ins use the new password from now on. Sign-in from other devices is set up too.")
     assert bodies == [{"password": _SECRET}]
     expect(gallery.locator(_VALUE)).to_have_text("Set")
     expect(gallery.locator(f"{_DIALOG} .security-password-restart")).to_be_hidden()

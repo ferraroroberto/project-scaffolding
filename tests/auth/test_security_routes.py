@@ -68,7 +68,8 @@ def test_an_old_plaintext_password_counts_as_configured(pw_file: Path) -> None:
 
 @pytest.mark.parametrize("needed", [True, False])
 def test_the_reply_carries_the_apps_restart_answer(pw_file: Path, needed: bool) -> None:
-    assert _client(restart=needed).post(PATH, json={"password": SECRET}).json() == {"restart_needed": needed}
+    reply = _client(restart=needed).post(PATH, json={"password": SECRET}).json()
+    assert reply == {"restart_needed": needed, "access_token_created": False}
 
 
 @pytest.mark.parametrize(
@@ -130,3 +131,82 @@ def test_the_password_never_reaches_the_log_or_a_reply(pw_file: Path, caplog: py
     assert SECRET not in ok.text and SECRET not in refused.text
     assert SECRET not in caplog.text
     assert SECRET not in pw_file.read_text(encoding="utf-8")
+
+
+class _Config:
+    """An app's live config: the token its sign-in reads, and a count of saves to disk."""
+
+    def __init__(self, token: str = "") -> None:
+        self.auth_token = token
+        self.saves = 0
+
+    def store(self, token: str) -> None:
+        self.auth_token = token
+        self.saves += 1
+
+
+def _token_app(cfg: _Config) -> FastAPI:
+    """The route wired to a token store, plus a sign-in shaped like the adopters' (503 with no token)."""
+    app = FastAPI()
+    app.include_router(
+        security_router(
+            guard=_guard,
+            restart_needed=lambda: False,
+            read_access_token=lambda: cfg.auth_token,
+            store_access_token=cfg.store,
+        )
+    )
+
+    @app.post("/api/login")
+    def login(body: dict[str, str]) -> dict[str, str]:
+        if not password.is_configured() or not cfg.auth_token:
+            raise HTTPException(status_code=503, detail="not configured")
+        if not password.check_password(body.get("password", "")):
+            raise HTTPException(status_code=401, detail="bad password")
+        return {"token": cfg.auth_token}
+
+    return app
+
+
+def test_a_password_saved_with_no_token_makes_one_and_sign_in_works_at_once(pw_file: Path) -> None:
+    cfg = _Config()
+    client = TestClient(_token_app(cfg), headers={"authorization": "Bearer ok"})
+    assert client.post("/api/login", json={"password": SECRET}).status_code == 503
+    reply = client.post(PATH, json={"password": SECRET})
+    assert reply.json() == {"restart_needed": False, "access_token_created": True}
+    assert len(cfg.auth_token) >= 40 and cfg.saves == 1
+    signed_in = client.post("/api/login", json={"password": SECRET})
+    assert signed_in.status_code == 200
+    assert signed_in.json() == {"token": cfg.auth_token}
+
+
+def test_an_existing_token_is_never_replaced(pw_file: Path) -> None:
+    cfg = _Config(token="already-there")
+    client = TestClient(_token_app(cfg), headers={"authorization": "Bearer ok"})
+    for _ in range(2):
+        assert client.post(PATH, json={"password": SECRET}).json()["access_token_created"] is False
+    assert cfg.auth_token == "already-there" and cfg.saves == 0
+
+
+def test_only_the_first_save_makes_a_token(pw_file: Path) -> None:
+    cfg = _Config()
+    client = TestClient(_token_app(cfg), headers={"authorization": "Bearer ok"})
+    created = [client.post(PATH, json={"password": SECRET}).json()["access_token_created"] for _ in range(2)]
+    assert created == [True, False] and cfg.saves == 1
+
+
+def test_the_token_never_reaches_a_reply_or_the_log(pw_file: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    cfg = _Config()
+    client = TestClient(_token_app(cfg), headers={"authorization": "Bearer ok"})
+    reply = client.post(PATH, json={"password": SECRET})
+    status = client.get(PATH)
+    assert cfg.auth_token
+    assert cfg.auth_token not in reply.text and cfg.auth_token not in status.text
+    assert cfg.auth_token not in caplog.text
+    assert "Created the access token" in caplog.text
+
+
+def test_a_token_reader_without_a_store_is_refused_at_wiring() -> None:
+    with pytest.raises(ValueError):
+        security_router(guard=_guard, restart_needed=lambda: False, read_access_token=lambda: "")
