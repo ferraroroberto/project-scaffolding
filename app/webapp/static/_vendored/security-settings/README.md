@@ -86,7 +86,7 @@ Nothing else is configurable: the title, the labels, the messages and the markup
 | Route | Answer |
 | --- | --- |
 | `GET /api/security/password` | `{"configured": bool}`: a hash is stored, or the app still has its old plaintext password (`legacy`). |
-| `POST /api/security/password` `{"password": "..."}` | `200 {"restart_needed": bool}` once the hash is stored; `422` when the body is not an object with a non-empty password string of at most 1,024 characters, storing nothing. |
+| `POST /api/security/password` `{"password": "..."}` | `200 {"restart_needed": bool}` once the hash is stored; `422` when the body is not an object with a non-empty password string of at most 1,024 characters, storing nothing; `415` before the body is read when the request is not declared `application/json`. |
 
 - **Who may call it** is the app's `guard`, required, the same dependency as its other write routes: a signed-in caller, or this PC.
 - **The store** is `src/password.py`'s: the same file (`APP_PASSWORD_FILE` or `config/app_password.json`) and the same `pbkdf2_sha256` format as the script. The hash runs off the event loop.
