@@ -349,7 +349,7 @@ paths          = [
     "tests/e2e/components/_data_structure_checks.py",
     "tests/e2e/components/_google_connection_checks.py",
     "tests/e2e/components/_settings_row_cases.py",
-    "tests/e2e/components/_toast_centring_checks.py",
+    "tests/e2e/components/_toast_checks.py",
     "tests/e2e/components/test_page_foot.py",
     "tests/e2e/_mic_notice_checks.py",
     "tests/e2e/_settings_group_checks.py",

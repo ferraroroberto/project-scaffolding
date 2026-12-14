@@ -1,6 +1,6 @@
-"""The toast family sits centred: the box on the page or sheet, the message in the box.
+"""Toast checks: the page and sheet toast contracts, and that the toast family sits centred.
 
-Left and right gaps are compared for the page toast, a sheet's toast and the two
+Centring means the box on the page or sheet, and the message in the box. Left and right gaps are compared for the page toast, a sheet's toast and the two
 persistent prompts, at phone and desktop width, in both themes, with a short, a
 long and an unbroken message. The probe page loads no `box-sizing` reset, so the
 toast stylesheets are held to centring on their own. The startup prompt is built
@@ -13,9 +13,11 @@ import json
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.e2e._cases import Cases
+from tests.e2e._color_assertions import set_theme as _set_theme
+from tests.e2e._color_assertions import style as _style
 
 _VENDORED = "/_vendored"
 _TOLERANCE_PX = 1.0
@@ -56,6 +58,102 @@ _GAPS = """([inner, outer]) => {
                   : { left: 0, right: document.documentElement.clientWidth };
   return { left: i.left - o.left, right: o.right - i.right };
 }"""
+
+
+def check_toast_contract(gallery: Page) -> None:
+    """toast: nav-bar glass, centred above the nav, one line; only an error tints, never green."""
+    gallery.click("#demoToastShow")
+    toast = gallery.locator("#toast")
+    expect(toast).to_be_visible()
+    expect(toast).to_have_attribute("role", "status")
+    expect(toast).to_have_attribute("aria-live", "polite")
+    assert _style(gallery, "#toast", "position") == "fixed"
+    # The nav-bar glass (--tabbar-bg), not a solid block and not a status colour.
+    assert _style(gallery, "#toast", "backgroundColor") == "rgba(255, 255, 255, 0.62)"
+    assert "blur(20px)" in _style(gallery, "#toast", "backdropFilter")
+    assert _style(gallery, "#toast", "color") == "rgb(31, 35, 40)"
+    assert _style(gallery, "#toast", "fontWeight") == "700"
+    assert _style(gallery, "#toast", "textAlign") == "center"
+    assert _style(gallery, "#toast", "borderRadius") == "12px"
+    # 8px above the nav: nav height 61 + 2 x margin 21 + 8, with no safe-area inset here.
+    assert _style(gallery, "#toast", "bottom") == "111px"
+    geo = gallery.evaluate(
+        "() => { const r = document.getElementById('toast').getBoundingClientRect();"
+        " return { mid: (r.left + r.right) / 2, vw: innerWidth, w: r.width, h: r.height }; }"
+    )
+    assert abs(geo["mid"] - geo["vw"] / 2) <= 1, geo  # centred
+    assert geo["w"] <= 560 and geo["h"] < 60, geo  # max-content: one line, bounded
+    # Only a real error tints, and it interrupts.
+    gallery.click("#demoToastError")
+    expect(toast).to_have_attribute("aria-live", "assertive")
+    assert _style(gallery, "#toast", "borderTopColor") == "rgb(207, 34, 46)"
+    assert _style(gallery, "#toast", "color") == "rgb(255, 255, 255)"
+    assert _style(gallery, "#toast", "backgroundColor") != "rgba(255, 255, 255, 0.62)"
+    # The next neutral toast drops the tint again.
+    gallery.click("#demoToastShow")
+    assert _style(gallery, "#toast", "backgroundColor") == "rgba(255, 255, 255, 0.62)"
+    # opts.icon draws the sprite glyph before the text, as nodes, and the text stays plain.
+    gallery.click("#demoToastIcon")
+    expect(toast.locator("svg.icon use")).to_have_attribute("href", "#i-copy")
+    expect(toast).to_have_text("Link copied")
+    gallery.click("#demoToastShow")
+    expect(toast.locator("svg")).to_have_count(0)
+    # opts.action: one tracked button on the same row; a tap runs it and hides the toast.
+    gallery.click("#demoToastAction")
+    action = toast.locator("button.toast-action")
+    expect(action).to_have_text("Undo")
+    expect(action).to_have_attribute("data-track", "toast.action")
+    assert _style(gallery, "#toast", "display") == "flex"
+    geo = gallery.evaluate(
+        "() => { const t = document.querySelector('#toast .toast-text').getBoundingClientRect();"
+        " const b = document.querySelector('#toast .toast-action').getBoundingClientRect();"
+        " return { tmid: (t.top + t.bottom) / 2, bmid: (b.top + b.bottom) / 2, h: b.height }; }"
+    )
+    assert abs(geo["tmid"] - geo["bmid"]) <= 1 and geo["h"] >= 44, geo  # one row, a 44px target
+    action.click()
+    expect(gallery.locator("#demoToastUndone")).to_be_visible()
+    expect(toast).to_be_hidden()
+    # The next plain toast drops the action again.
+    gallery.click("#demoToastShow")
+    expect(toast.locator("button")).to_have_count(0)
+    assert _style(gallery, "#toast", "display") == "block"
+    # Dark: the same glass over the dark nav-bar fill.
+    _set_theme(gallery, "dark")
+    assert _style(gallery, "#toast", "backgroundColor") == "rgba(42, 45, 52, 0.55)"
+    assert _style(gallery, "#toast", "color") == "rgb(230, 237, 243)"
+
+
+def check_sheet_toast_contract(gallery: Page) -> None:
+    """opts.host: the toast inside an open modal sheet rides above its footer, visible over the top layer."""
+    gallery.click("#openModalBtn")
+    expect(gallery.locator("#demoDialog")).to_be_visible()
+    gallery.evaluate(
+        "async () => { const m = await import('./toast/toast.js');"
+        " m.showToast('Sent', 'error', { ms: 0, host: document.getElementById('demoSheetToast') }); }"
+    )
+    sheet = gallery.locator("#demoSheetToast")
+    expect(sheet).to_be_visible()
+    expect(sheet).to_have_class("sheet-toast error")
+    expect(sheet).to_have_attribute("aria-live", "assertive")
+    # The page's own toast is untouched: the sheet carries its own.
+    expect(gallery.locator("#toast")).to_have_count(0)
+    assert _style(gallery, "#demoSheetToast", "position") == "absolute"
+    assert "blur(20px)" in _style(gallery, "#demoSheetToast", "backdropFilter")
+    geo = gallery.evaluate(
+        "() => { const t = document.getElementById('demoSheetToast').getBoundingClientRect();"
+        " const f = document.querySelector('#demoDialog .detail-actions').getBoundingClientRect();"
+        " return { gap: f.top - t.bottom, mid: (t.left + t.right) / 2, fmid: (f.left + f.right) / 2 }; }"
+    )
+    assert abs(geo["gap"] - 8) <= 1, geo  # 8px above the footer
+    assert abs(geo["mid"] - geo["fmid"]) <= 1, geo  # centred over it
+    gallery.evaluate(
+        "async () => { const m = await import('./toast/toast.js');"
+        " m.hideToast(document.getElementById('demoSheetToast')); }"
+    )
+    expect(sheet).to_be_hidden()
+
+
+# ---------------------------------------------------------------------- dark
 
 
 def _assert_centred(page: Page, inner: str, outer: str | None, what: str) -> None:
