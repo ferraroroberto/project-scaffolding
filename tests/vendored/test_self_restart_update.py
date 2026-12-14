@@ -185,22 +185,104 @@ def test_pull_refuses_while_the_index_is_locked_and_leaves_the_lock(pair: tuple[
     assert lock.exists()
 
 
-def test_pull_refuses_to_delete_a_live_file_it_stops_tracking(pair: tuple[Path, Path]) -> None:
+_LIVE = b'{"live": true}\r\n\x00\xff'
+
+
+def _untrack_live_file(pair: tuple[Path, Path], name: str = "docs/map.md") -> Path:
+    """Track ``name`` in the checkout, then push a range that untracks it.
+
+    The live copy is clean, as a generated page is: a modified one reads
+    ``dirty`` and is never pulled.
+    """
     checkout, upstream = pair
-    _commit(upstream, "config.json", "{}\n", "track config")
+    (upstream / name).parent.mkdir(parents=True, exist_ok=True)
+    (upstream / name).write_bytes(_LIVE)
+    _git(upstream, "add", "--", name)
+    _git(upstream, "commit", "-q", "-m", "track page")
     _git(upstream, "push", "-q", "origin", "main")
     inspect_update(checkout, fetch=True)
     assert pull_update(checkout)["state"] == "pulled"
-    (checkout / "config.json").write_text('{"live": true}\n', encoding="utf-8")
-    _git(checkout, "update-index", "--assume-unchanged", "config.json")  # a live edit, not dirt
-    _git(upstream, "rm", "-q", "--cached", "config.json")
-    _commit(upstream, ".gitignore", "config.json\n", "untrack config")
+    live = checkout / name
+    assert live.read_bytes() == _LIVE
+    _git(upstream, "rm", "-q", "--cached", name)
+    _commit(upstream, ".gitignore", f"{name}\n", "untrack page")
     _git(upstream, "push", "-q", "origin", "main")
     inspect_update(checkout, fetch=True)
+    return live
+
+
+def test_pull_keeps_a_live_file_it_stops_tracking(pair: tuple[Path, Path]) -> None:
+    checkout, upstream = pair
+    live = _untrack_live_file(pair)
+    stamp = live.stat().st_mtime
+    result = pull_update(checkout)
+    assert (result["state"], result["restored"]) == ("pulled", ["docs/map.md"])
+    assert _git(checkout, "rev-parse", "HEAD") == _git(upstream, "rev-parse", "HEAD")
+    assert live.read_bytes() == _LIVE
+    assert live.stat().st_mtime == stamp
+    assert _git(checkout, "check-ignore", "docs/map.md") == "docs/map.md"
+    assert _git(checkout, "status", "--porcelain") == ""
+    assert inspect_update(checkout, fetch=False)["state"] == "up-to-date"
+
+
+def test_pull_keeps_a_live_file_whose_name_git_would_quote(pair: tuple[Path, Path]) -> None:
+    checkout, _ = pair
+    live = _untrack_live_file(pair, "café map.md")
+    result = pull_update(checkout)
+    assert (result["state"], result["restored"]) == ("pulled", ["café map.md"])
+    assert live.read_bytes() == _LIVE
+
+
+def test_a_failed_put_back_is_its_own_state_and_keeps_the_copy(
+    pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checkout, upstream = pair
+    live = _untrack_live_file(pair)
+
+    real_copy = self_restart._copy_file
+
+    def refuse_put_back(source: Path, dest: Path) -> None:
+        if dest.is_relative_to(checkout):
+            raise OSError("disk full")
+        real_copy(source, dest)
+
+    monkeypatch.setattr(self_restart, "_copy_file", refuse_put_back)
+    result = pull_update(checkout)
+    assert result["state"] == "kept-aside"
+    assert result["kept_aside"] == ["docs/map.md"] and result["restored"] == []
+    assert "docs/map.md" in result["reason"]
+    assert _git(checkout, "rev-parse", "HEAD") == _git(upstream, "rev-parse", "HEAD")
+    assert not live.exists()
+    copy = Path(result["stash"]) / "docs" / "map.md"
+    assert copy.read_bytes() == _LIVE
+    copy.unlink()
+
+
+def test_a_failed_copy_refuses_and_changes_nothing(pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    checkout, _ = pair
+    live = _untrack_live_file(pair)
+    head = _git(checkout, "rev-parse", "HEAD")
+
+    def refuse(source: Path, dest: Path) -> None:
+        raise OSError("no room")
+
+    monkeypatch.setattr(self_restart, "_copy_file", refuse)
     result = pull_update(checkout)
     assert result["state"] == "refused"
-    assert "config.json" in result["reason"]
-    assert (checkout / "config.json").read_text(encoding="utf-8") == '{"live": true}\n'
+    assert "could not keep a copy of docs/map.md" in result["reason"]
+    assert _git(checkout, "rev-parse", "HEAD") == head
+    assert live.read_bytes() == _LIVE
+
+
+def test_auto_update_names_the_files_it_kept(pair: tuple[Path, Path], tmp_path: Path) -> None:
+    checkout, _ = pair
+    live = _untrack_live_file(pair)
+    status_dir = tmp_path / "status"
+    _auto_update(status_dir, True)
+    with _client(checkout, status_dir) as client:
+        answer = _wait_startup(client)
+    assert (answer["pull"]["state"], answer["pull"]["restored"]) == ("pulled", ["docs/map.md"])
+    assert live.read_bytes() == _LIVE
 
 
 def test_pull_lets_an_ordinary_deletion_through(pair: tuple[Path, Path]) -> None:

@@ -197,7 +197,19 @@ def test_an_unreadable_checkout_commit_is_not_confirmed(probe: dict[str, Any]) -
 
 def test_a_refused_pull_says_why(probe: dict[str, Any]) -> None:
     run = probe["update_pull_refused"]
-    assert run["pulled"].startswith("Pull refused: the pull would delete live files")
+    assert run["pulled"] == "Pull refused: a restart is running."
+    assert run["pullTone"] == "error"
+
+
+def test_a_pull_names_the_live_files_it_kept(probe: dict[str, Any]) -> None:
+    run = probe["update_pull_kept"]
+    assert run["pulled"] == "Pulled 1 commit · now at bbb2222. Kept docs/map.md (no longer tracked). Restart to run it."
+    assert run["pullTone"] is None
+
+
+def test_a_file_not_put_back_is_an_error_never_pulled(probe: dict[str, Any]) -> None:
+    run = probe["update_pull_kept_aside"]
+    assert run["pulled"] == "Pulled, but could not put back docs/map.md; a copy is kept in T."
     assert run["pullTone"] == "error"
 
 

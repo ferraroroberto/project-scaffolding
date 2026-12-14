@@ -53,7 +53,13 @@ def test_only_behind_offers_a_pull_and_only_pulled_a_restart(probe: dict[str, An
     p = probe["prompts"]
     assert p["behind"] == {"text": "Update available", "tone": "", "action": "pull-restart"}
     assert p["pulled"] == {"text": "Update downloaded", "tone": "", "action": "restart"}
-    for name in ("refused", "failed", "dirtyOn", "unknownOn", "strangeOn"):
+    assert p["pulledKept"] == {
+        "text": "Update downloaded. Kept docs/map.md (no longer tracked).", "tone": "", "action": "restart",
+    }
+    assert p["keptAside"]["text"] == (
+        "Not updated automatically. Pulled, but could not put back docs/map.md; a copy is kept in T."
+    )
+    for name in ("refused", "failed", "keptAside", "dirtyOn", "unknownOn", "strangeOn"):
         assert p[name]["action"] is None, name
         assert p[name]["text"].startswith("Not updated automatically."), name
 

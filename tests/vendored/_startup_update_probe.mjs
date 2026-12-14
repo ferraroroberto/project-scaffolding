@@ -54,6 +54,8 @@ const prompts = {
   none: startupPrompt(null),
   behind: startupPrompt({ state: 'behind', behind: 2 }),
   pulled: startupPrompt({ state: 'behind', pull: { state: 'pulled', sha: 'bbb2222' } }),
+  pulledKept: startupPrompt({ state: 'behind', pull: { state: 'pulled', sha: 'bbb2222', restored: ['docs/map.md'] } }),
+  keptAside: startupPrompt({ state: 'behind', pull: { state: 'kept-aside', reason: 'could not put back docs/map.md; a copy is kept in T' } }),
   refused: startupPrompt({ state: 'behind', pull: { state: 'refused', reason: 'a restart is running' } }),
   failed: startupPrompt({ state: 'behind', pull: { state: 'failed', reason: 'git merge failed: boom' } }),
   dirtyOff: startupPrompt({ state: 'dirty', auto_update: false }),
