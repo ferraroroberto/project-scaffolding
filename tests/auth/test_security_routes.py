@@ -82,10 +82,37 @@ def test_an_unusable_body_is_refused_and_stores_nothing(pw_file: Path, body: obj
     assert not pw_file.exists()
 
 
-def test_a_body_that_is_not_json_is_refused(pw_file: Path) -> None:
-    reply = _client().post(PATH, content=b"password=x", headers={"content-type": "application/x-www-form-urlencoded"})
+def test_a_json_declared_body_that_does_not_parse_is_refused(pw_file: Path) -> None:
+    reply = _client().post(PATH, content=b"password=x", headers={"content-type": "application/json"})
     assert reply.status_code == 422
     assert not pw_file.exists()
+
+
+@pytest.mark.parametrize(
+    ("content_type", "body"),
+    [
+        ("application/x-www-form-urlencoded", b"password=x"),
+        ("text/plain", b'{"password": "x"}'),
+        ("multipart/form-data; boundary=b", b'{"password": "x"}'),
+        ("application/json-seq", b'{"password": "x"}'),
+        (None, b'{"password": "x"}'),
+    ],
+    ids=["form", "text-plain-json", "multipart", "json-lookalike", "no-header"],
+)
+def test_a_write_not_declared_json_is_refused_before_it_is_read(
+    pw_file: Path, content_type: str | None, body: bytes
+) -> None:
+    headers = {"content-type": content_type} if content_type else {}
+    reply = _client().post(PATH, content=body, headers=headers)
+    assert reply.status_code == 415
+    assert not pw_file.exists()
+
+
+def test_a_json_write_with_a_charset_is_accepted(pw_file: Path) -> None:
+    body = b'{"password": "correct horse battery staple"}'
+    reply = _client().post(PATH, content=body, headers={"content-type": "Application/JSON; charset=utf-8"})
+    assert reply.status_code == 200
+    assert password.check_password(SECRET)
 
 
 def test_both_routes_sit_behind_the_guard(pw_file: Path) -> None:
