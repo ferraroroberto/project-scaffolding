@@ -15,7 +15,8 @@ values (the demo page omits the P3 twins on purpose).
 
 The action-row avatar, code-listing, day-row/day-marks, select/settings-group and
 chip checks live in `_action_row_avatar_checks.py`, `_code_listing_checks.py`,
-`_day_checks.py`, `_settings_group_checks.py` and `_chip_checks.py`, run as cases of the test below.
+`_day_checks.py`, `_settings_group_checks.py`, `_chip_checks.py` and
+`components/_toast_centring_checks.py`, run as cases of the test below.
 
 The `nav/` component has its own harness — `test_vendored_nav.py` — because a
 fixed, body-level nav can't share the gallery's scrolling page. The
@@ -59,6 +60,7 @@ from tests.e2e._settings_group_checks import (
     run_settings_group_cases,
 )
 from tests.e2e.components._settings_row_cases import run_settings_row_cases
+from tests.e2e.components._toast_centring_checks import run_toast_centring_cases
 from tests.e2e.conftest import STATIC_DIR
 
 _RANGE_ROWS = ("#demoRange2", "#demoRangeTabs", "#demoRange5")
@@ -871,6 +873,7 @@ def test_gallery_component_contracts(new_gallery: Callable[[], AbstractContextMa
             _check_toast_contract(gallery=gallery)
         with c.case("sheet_toast_contract"), new_gallery() as gallery:
             _check_sheet_toast_contract(gallery=gallery)
+        run_toast_centring_cases(c, new_page, static_server)
         with c.case("dark_control_fill_is_not_true_black"), new_gallery() as gallery:
             _check_dark_control_fill_is_not_true_black(gallery=gallery)
         with c.case("dark_labelled_surfaces_follow_the_control_fill"), new_gallery() as gallery:
