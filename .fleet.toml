@@ -706,9 +706,9 @@ exclude = [
 # scripts/ratchets/ux_surface_ratchet.py, which fails when a web app's HTML or JS gains a
 # surface root (a <dialog>, a dialog/menu/tabpanel role, a popover) with no
 # `data-surface` id, an id with no entry in its docs/ux-surfaces.yaml, a map
-# entry no element carries, a duplicated or non-constant id, a link to no entry,
-# or a docs/ux-surface-map.md page not regenerated from the map, beyond the
-# committed baseline. Opt-in per repo through this table, like
+# entry no element carries, a duplicated or non-constant id or a link to no
+# entry, beyond the committed baseline; also on a map that does not render and
+# on a change that commits the generated page. Opt-in per repo through this table, like
 # [usage_track_ratchet]. Off here: the scaffold serves no web app, so it has no
 # surface map; its docs/ux-surface-map.md is the convention, not a generated page.
 # Mechanism + limits: docs/ux-surface-ratchet.md.

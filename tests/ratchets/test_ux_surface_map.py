@@ -167,27 +167,21 @@ def test_an_area_with_no_surfaces_says_so_and_repeated_headings_number_like_gith
     assert "No surfaces yet." in page
 
 
-def test_first_difference_ignores_line_endings_and_names_the_line() -> None:
-    assert um.first_difference("a\nb\n", "a\r\nb\r\n") == 0
-    assert um.first_difference("a\nb\n", "a\nc\n") == 2
-    assert um.first_difference("a\nb\n", "a\n") == 2
-
-
 # --------------------------------------------------------------------- CLI
 
-def test_the_cli_writes_the_page_and_check_fails_until_it_is_current(
+def test_the_cli_writes_the_page_and_check_only_proves_the_map_renders(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / ".fleet.toml").write_text('[ux_surface_ratchet]\nmap = "ux/map.yaml"\npage = "ux/page.md"\n',
                                           encoding="utf-8")
     (tmp_path / "ux").mkdir()
     (tmp_path / "ux" / "map.yaml").write_text(TEMPLATE.read_text(encoding="utf-8"), encoding="utf-8")
-    assert um.main(["--root", str(tmp_path), "--check"]) == um.EXIT_FAIL
-    assert "is not what ux/map.yaml generates" in capsys.readouterr().out
+    assert um.main(["--root", str(tmp_path), "--check"]) == um.EXIT_OK
+    assert "ux/map.yaml renders" in capsys.readouterr().out
+    assert not (tmp_path / "ux" / "page.md").exists(), "--check writes nothing"
     assert um.main(["--root", str(tmp_path)]) == um.EXIT_OK
     written = (tmp_path / "ux" / "page.md").read_bytes()
     assert b"\r\n" not in written
-    assert um.main(["--root", str(tmp_path), "--check"]) == um.EXIT_OK
     assert um.main(["--root", str(tmp_path)]) == um.EXIT_OK
     assert (tmp_path / "ux" / "page.md").read_bytes() == written, "a second run is byte-identical"
 

@@ -1177,13 +1177,13 @@ app.include_router(health_router(service="my-app", authorize=is_signed_in))
 
 ## UX surfaces
 
-[ux-surface-ratchet.md](ux-surface-ratchet.md). A web app's [UX surface map](ux-surface-map.md) lists every surface under a stable id, and the code marks each surface root with the same id as `data-surface`. The map is `docs/ux-surfaces.yaml`, and `scripts/ux_surface_map.py` generates the readable `docs/ux-surface-map.md` from it. This ratchet reads the app's HTML and JavaScript, the map and the page, and counts, per file and rule, where they disagree: a code rule against the HTML or JS file, a map rule against the map, `stale-generated` against the page. **Every rule is on by default**; `rules` narrows them. A missing or invalid map is not baselined: the check fails until the template is copied or the map is fixed. **Except** one hit with `<rule>-exempt: <reason>` in a `//` comment in JavaScript, a `<!-- -->` comment in HTML or a `#` comment in the map, on its own line or in the comment block right above it. Or by `exclude`.
+[ux-surface-ratchet.md](ux-surface-ratchet.md). A web app's [UX surface map](ux-surface-map.md) lists every surface under a stable id, and the code marks each surface root with the same id as `data-surface`. The map is `docs/ux-surfaces.yaml`, and `scripts/ux_surface_map.py` generates the readable `docs/ux-surface-map.md` from it, a git-ignored build output that is never committed. This ratchet reads the app's HTML and JavaScript and the map, and counts, per file and rule, where they disagree: a code rule against the HTML or JS file, a map rule against the map. It renders the map on every run, so a map no page can be made from fails. **Every rule is on by default**; `rules` narrows them. A missing or invalid map is not baselined: the check fails until the template is copied or the map is fixed. Neither is `committed-page`, which has no exception. **Except** one hit with `<rule>-exempt: <reason>` in a `//` comment in JavaScript, a `<!-- -->` comment in HTML or a `#` comment in the map, on its own line or in the comment block right above it. Or by `exclude`.
 
 ```toml
 [ux_surface_ratchet]
 enabled = true
 map     = "docs/ux-surfaces.yaml"                               # the default
-page    = "docs/ux-surface-map.md"                              # the default, generated from the map
+page    = "docs/ux-surface-map.md"                              # the default, generated and git-ignored
 paths   = ["app/webapp/static/**", "app/webapp/templates/**"]   # the default
 ```
 
@@ -1277,13 +1277,13 @@ A map entry's `links` item whose `to:` id no entry lists. The page draws it to a
         via: the kebab
 ```
 
-#### `stale-generated`
+#### `committed-page`
 
-The committed `docs/ux-surface-map.md` is not what `scripts/ux_surface_map.py` generates from the map (line endings aside), or it is missing. The hit is on the first differing line. Never edit the page; change the map and regenerate.
+Git tracks `docs/ux-surface-map.md`, or would add it. The page is generated, never committed. It fails when the change adds or edits the page (measured from the merge base with `origin/main`), is listed without failing while the change leaves it alone, and is not confirmed (exit 3) without a merge base.
 
 ```text
-bad:   the map gained an entry, the page was not regenerated
-fixed: python scripts/ux_surface_map.py, and commit the map and the page together
+bad:   python scripts/ux_surface_map.py, then commit the page with the map
+fixed: docs/ux-surface-map.md in .gitignore; a tracked copy removed with git rm --cached
 ```
 
 ## Design system

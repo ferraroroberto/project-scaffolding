@@ -64,7 +64,7 @@ Clone this directory, rename it, and start building.
 - [`docs/architecture-decisions.md`](docs/architecture-decisions.md) — the register of standing architecture decisions, one `adr` issue each.
 - [`docs/owner-decisions.md`](docs/owner-decisions.md) — grill rounds and proposal reports.
 - [`docs/glossary.md`](docs/glossary.md) — the glossaries and their format.
-- [`docs/ux-surface-map.md`](docs/ux-surface-map.md) — the per-app map of every user-facing surface (the `docs/ux-surfaces.yaml` schema, stable ids, the `data-surface` attribute in code, the generated page with one diagram per area), with the copy-to-start [`docs/templates/ux-surfaces.yaml`](docs/templates/ux-surfaces.yaml).
+- [`docs/ux-surface-map.md`](docs/ux-surface-map.md) — the per-app map of every user-facing surface (the `docs/ux-surfaces.yaml` schema, stable ids, the `data-surface` attribute in code, the generated, never-committed page with one diagram per area), with the copy-to-start [`docs/templates/ux-surfaces.yaml`](docs/templates/ux-surfaces.yaml).
 - [`docs/implicit-state-machines.md`](docs/implicit-state-machines.md) — what an implicit state machine is, how to spot one (signs, a deterministic scan then an agent deep-dive), and the declared-state shape that replaces it.
 - [`docs/repo-layout.md`](docs/repo-layout.md) — where code goes: canonical tree, placement rules, extra roots per repo shape.
 - [`docs/layout.md`](docs/layout.md) — this repo's own layout: its folders and where new code goes.
@@ -164,7 +164,7 @@ scripts/
     usage_track_ratchet.py      gate stage: untracked controls and sheets, and built tracking ids, may not rise
     usage_track_scan.py         usage_track_ratchet's sibling: the HTML and JS readers
     ux_surface_ratchet.py       gate stage: data-surface ids and the docs/ux-surfaces.yaml entries may not drift apart
-    ux_surface_map.py           ux_surface_ratchet's sibling: reads docs/ux-surfaces.yaml and generates docs/ux-surface-map.md
+    ux_surface_map.py           ux_surface_ratchet's sibling: reads docs/ux-surfaces.yaml and generates docs/ux-surface-map.md (never committed)
     design_lint_ratchet.py      gate stage: design drift may not rise
     request_budget_ratchet.py   gate stage: fixed-rate or fast polls and loops, per-request scans, default-pool submits may not rise
     request_budget_scan.py      request_budget_ratchet's sibling: the JS and Python rule readers

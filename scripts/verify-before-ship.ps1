@@ -83,10 +83,10 @@
                          app's HTML or JS gains a surface root with no
                          data-surface id, an id with no entry in
                          docs/ux-surfaces.yaml, a map entry no element
-                         carries, a duplicated or non-constant id, a link to
-                         no entry, or a docs/ux-surface-map.md page not
-                         regenerated from the map, beyond the committed
-                         baseline; opt-in via .fleet.toml
+                         carries, a duplicated or non-constant id or a link to
+                         no entry, beyond the committed baseline; also a map
+                         that does not render, and a change that commits the
+                         generated docs/ux-surface-map.md; opt-in via .fleet.toml
                          [ux_surface_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/ux-surface-ratchet.md)
      12bb. design lint ratchet — scripts/ratchets/design_lint_ratchet.py: where the
