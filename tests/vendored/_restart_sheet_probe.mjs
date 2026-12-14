@@ -310,7 +310,15 @@ const result = {
   }),
   update_pull_refused: await updateScenario({
     check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'] } },
-    pull: { status: 200, body: { state: 'refused', reason: 'the pull would delete live files it stops tracking: config.json' } },
+    pull: { status: 200, body: { state: 'refused', reason: 'a restart is running' } },
+  }),
+  update_pull_kept: await updateScenario({
+    check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'] } },
+    pull: { status: 200, body: { state: 'pulled', sha: 'bbb2222', pulled: 1, restored: ['docs/map.md'] } },
+  }),
+  update_pull_kept_aside: await updateScenario({
+    check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'] } },
+    pull: { status: 200, body: { state: 'kept-aside', sha: 'bbb2222', reason: 'could not put back docs/map.md; a copy is kept in T' } },
   }),
   update_states: {
     ahead: updateText({ state: 'ahead', branch: 'main', behind: 0, ahead: 3 }),
