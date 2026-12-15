@@ -189,6 +189,16 @@
                          installed or does not answer is "exit 3, not
                          confirmed": a failure, never a pass
                          (docs/security-ratchet.md)
+     12n. untrack pull ratchet — scripts/ratchets/untrack_pull_ratchet.py:
+                         when the branch stops tracking a file its ignore
+                         rules ignore, replays that untrack against the
+                         Pull deployed on the target (src/self_update.py,
+                         else src/self_restart.py, at the merge base) and
+                         fails unless it pulls and keeps every live file;
+                         no baseline; opt-in via .fleet.toml
+                         [untrack_pull_ratchet]; a replay that cannot run is
+                         "exit 3, not confirmed": a failure, never a pass
+                         (docs/untrack-pull-ratchet.md)
      13. mypy --strict — the vendor-verbatim primitives only; the list is
                          derived from .fleet.toml's [components] catalog via
                          scripts/vendored_catalog.py, never hand-maintained here
@@ -365,6 +375,7 @@ Invoke-Stage "glossary ratchet"                   { & $py "scripts/ratchets/glos
 Invoke-Stage "unknown state ratchet"              { & $py "scripts/ratchets/unknown_state_ratchet.py" }
 Invoke-Stage "start here ratchet"                 { & $py "scripts/ratchets/start_here_ratchet.py" }
 Invoke-Stage "security ratchet"                   { & $py "scripts/ratchets/security_ratchet.py" }
+Invoke-Stage "untrack pull ratchet"               { & $py "scripts/ratchets/untrack_pull_ratchet.py" }
 Invoke-Stage "mypy --strict (vendored)"           { & $py -m mypy @VendoredModules }
 Invoke-Stage "py39 (vendored)"                    { & $py "scripts/tools/vendored_py39_check.py" }
 # Runtime write probe, first half: what already sits untracked or ignored under

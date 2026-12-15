@@ -29,6 +29,7 @@ from scripts.ratchets import (
     structure_ratchet,
     test_value_ratchet,
     unknown_state_ratchet,
+    untrack_pull_ratchet,
     usage_track_ratchet,
     windows_only_ratchet,
 )
@@ -69,6 +70,7 @@ def expected_rules() -> list[str]:
         *glossary_ratchet.RULES,
         *unknown_state_ratchet.RULES,
         *start_here_ratchet.RULES,
+        *untrack_pull_ratchet.RULES,
         *security_ratchet.DEFAULT_RUFF_RULES,
         *security_ratchet.rule_ids(security_ratchet.RULES_FILE.read_text(encoding="utf-8")),
         # `bare-exempt` is one rule shared with the request budget and port host rows.

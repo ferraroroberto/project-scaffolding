@@ -2030,6 +2030,29 @@ Image.MAX_IMAGE_PIXELS = None
 Image.MAX_IMAGE_PIXELS = 50_000_000
 ```
 
+## Untracking a file
+
+### Untrack pull ratchet
+
+[untrack-pull-ratchet.md](untrack-pull-ratchet.md). Enforces the two-release rule: a branch that stops tracking a file its ignore rules ignore must be pullable by the Pull already deployed on the target. It replays the untrack against the target's own `pull_update` in a throwaway folder. **No baseline and no per-hit marker:** an untrack is a one-off event, fixed by splitting the change.
+
+```toml
+[untrack_pull_ratchet]
+enabled = true
+```
+
+#### `untrack-not-pullable`
+
+The Pull at the merge base (`src/self_update.py`, else `src/self_restart.py`) refuses, fails, keeps a file aside or loses one when it meets the branch's untrack.
+
+```text
+# bad: one change stops tracking the generated page while machines still run a Pull that refuses it
+git rm --cached docs/ux-surface-map.md && echo docs/ux-surface-map.md >> .gitignore
+
+# fixed: first land a Pull that keeps the live file (self_restart at dcfcefa or later) on every machine,
+# then merge the same untrack in a second change
+```
+
 ## Test value
 
 ### Test value ratchet
@@ -2115,6 +2138,7 @@ Which ratchets take which:
 | glossary | `glossary-exempt: <reason>` (avoided words only) | `exclude`, `fleet_glossary`, `glossary` |
 | unknown state | `<rule>-exempt: <reason>` | `include`, `exclude` |
 | security | `security-exempt: <reason>` | `exclude`, `tools`, `ruff_rules`, `severity` |
+| untrack pull | none: split the change | `module`, `base` |
 | test value | `test-value-exempt: <reason>` (new units only) | `unit_roots` |
 
 **A baseline is a ledger to burn to zero, never a permanent allowance.** It records debt, not approval:
@@ -2126,4 +2150,4 @@ Which ratchets take which:
 
 ## Adoption order
 
-[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, design lint in any fleet web app, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, glossary in any fleet repo once the fleet glossary is vendored, unknown state in any repo with Python code (no choices), and security once its scanners are installed on every machine that runs the gate. Run `--init` on each, review the baseline, and burn it down in later changes.
+[adopting-ratchets.md](adopting-ratchets.md) has the steps and the prerequisites table, and `scripts/tools/adopt_ratchets.py` does them. A sensible order: start with the set that is Python only and needs no choices (comment, docs, structure, instruction, doc references, dead code, runtime write), then add static once `ruff` is installed, then conventions and usage track by choosing the rules that match the repository, ux surface once the web app has its surface map, design lint in any fleet web app, request budget (every rule on, no choices) in any repo, web code or not, windows only in any repo the Mac nightly tests, probe fake in any of those whose code probes processes, ports or listeners, and port host once the repo has a config resolver to list, then clean tree once it has a disposable start smoke to declare, install standard in any app that ships `setup.bat`, personal data in any repo other people will read, glossary in any fleet repo once the fleet glossary is vendored, unknown state in any repo with Python code (no choices), security once its scanners are installed on every machine that runs the gate, and untrack pull (no baseline, no choices) in any app that vendors the in-app Pull. Run `--init` on each, review the baseline, and burn it down in later changes.

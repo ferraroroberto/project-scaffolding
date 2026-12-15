@@ -37,6 +37,7 @@ known-first-party = ["views"]
 # would rewrite them back for this repo's 3.12 target.
 "src/usage_log.py" = ["UP007", "UP045", "UP017"]
 "src/self_restart.py" = ["UP007", "UP045"]
+"src/self_update.py" = ["UP007", "UP045"]
 "src/schema_routes.py" = ["UP045"]
 "src/security_routes.py" = ["UP045"]
 "src/google_oauth/**" = ["UP017"]

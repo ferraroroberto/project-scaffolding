@@ -45,6 +45,7 @@ Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. Every
 | unknown state | `unknown_state_ratchet.py` | nothing | fast | | [unknown-state-ratchet.md](unknown-state-ratchet.md) |
 | start here | `start_here_ratchet.py` | `docs/start-here.md`, `docs/quick-reference.md` and a README link, or `exempt` | fast | | [start-here-ratchet.md](start-here-ratchet.md) |
 | security | `security_ratchet.py`, `security_rules.yaml` (Semgrep rules, not a module) | the scanners listed in `tools` | slow (one to two minutes: Semgrep and pip-audit) | | [security-ratchet.md](security-ratchet.md) |
+| untrack pull | `untrack_pull_ratchet.py` (no baseline) | an in-app Pull (`src/self_update.py` or `src/self_restart.py`), else it passes; the target branch fetched | fast (seconds, only when the branch untracks a file) | | [untrack-pull-ratchet.md](untrack-pull-ratchet.md) |
 
 The test value ratchet is not in this table: it reads a test run's recorded results, so it runs after the tests and `run_ratchets.py` and `adopt_ratchets.py` leave it out. Its siblings (`unit_ledger.py`, `spawn_probe/`, `unit_ledger_pytest.py`, `test_value/test_value_mutants.py`, `weekly_burst.py`), the gate wiring and the weekly job: [test-value-ratchet.md](test-value-ratchet.md).
 

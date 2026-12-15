@@ -197,7 +197,9 @@ def test_an_unreadable_checkout_commit_is_not_confirmed(probe: dict[str, Any]) -
 
 def test_a_refused_pull_says_why(probe: dict[str, Any]) -> None:
     run = probe["update_pull_refused"]
-    assert run["pulled"] == "Pull refused: a restart is running."
+    assert run["pulled"] == (
+        "Pull refused: a restart is running. To fix: wait for the restart to finish, then Pull again."
+    )
     assert run["pullTone"] == "error"
 
 
