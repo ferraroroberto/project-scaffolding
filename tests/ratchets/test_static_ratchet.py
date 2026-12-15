@@ -837,6 +837,29 @@ def test_two_crashes_are_unknown_with_the_recorded_reason(repo: Path, monkeypatc
     assert str(NATIVE_CRASH) in str(exc.value) and "-11" in str(exc.value) and "second" in str(exc.value)
 
 
+def test_a_long_exclude_list_goes_through_a_config_file_not_the_command_line(
+    repo: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # `npx` runs through cmd.exe on Windows, which refuses a command line over 8,191 characters.
+    excludes = tuple(f"vendor/component_{i:04d}/**" for i in range(1000))
+    assert len(",".join(excludes)) > 3 * 8191
+    monkeypatch.setattr(shutil, "which", lambda name, *a, **k: "npx")
+    seen: list[tuple[list[str], list[str]]] = []
+
+    def runner(cmd: list[str], cwd: Path, what: str) -> subprocess.CompletedProcess[str]:
+        # Read while the run is live: the config goes away with its temporary folder.
+        config = json.loads(Path(cmd[cmd.index("--config") + 1]).read_text(encoding="utf-8"))
+        seen.append((cmd, config["ignore"]))
+        (Path(cmd[cmd.index("--output") + 1]) / "jscpd-report.json").write_text(
+            json.dumps(CLEAN_REPORT), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    assert sr.run_jscpd(repo, sr.Config(sr.DEFAULT_BASELINE, 10, 100, excludes), runner) == []
+    cmd, ignored = seen[0]
+    assert len(subprocess.list2cmdline(cmd)) < 1000
+    assert ignored == list(sr.BUILTIN_EXCLUDES + excludes)
+
+
 @pytest.mark.parametrize("code,crash", [(0, False), (1, False), (2, False), (-6, True), (134, True),
                                         (139, True), (0xC0000005, True), (0xC0000409, True), (3221225477, True)])
 def test_native_crash_codes(code: int, crash: bool) -> None:
