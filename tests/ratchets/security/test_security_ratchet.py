@@ -54,6 +54,16 @@ def query(conn, user):
     conn.execute("SELECT * FROM t WHERE id = {}".format(user))  # expect: sql-built-from-values
 
 
+def build(conn, table, where, order, clause, sql):
+    conn.execute(f"SELECT * FROM {table}")  # expect: sql-built-from-values
+    conn.execute("SELECT * FROM " + table)  # expect: sql-built-from-values
+    conn.execute(f"SELECT * FROM t WHERE {where}")  # expect: sql-built-from-values
+    conn.execute(f"SELECT * FROM t ORDER BY {order}")  # expect: sql-built-from-values
+    conn.execute(f"SELECT * FROM t {clause}")  # expect: sql-built-from-values
+    conn.execute(f"EXPLAIN {sql}")  # expect: sql-built-from-values
+    conn.execute(f"SELECT * FROM {quote_identifier(table)} WHERE name = '{table}'")  # expect: sql-built-from-values
+
+
 def load(path):
     return joblib.load(path)  # expect: joblib-load-without-digest
 
@@ -95,12 +105,15 @@ def page(name):
     st.markdown(name)
 
 
-def query(conn, user, ids, cols):
+def query(conn, user, ids, cols, table):
     conn.execute("SELECT * FROM t WHERE name = ?", (user,))
     placeholders = ",".join("?" * len(ids))
     conn.execute(f"SELECT * FROM t WHERE id IN ({placeholders})", ids)
     conn.execute(f"SELECT * FROM t WHERE id IN ({','.join('?' * len(ids))})", ids)
     conn.execute(f"SELECT {cols} FROM t")
+    conn.execute(f"SELECT * FROM {quote_identifier(table)}")
+    conn.execute("SELECT * FROM " + db.quote_identifier(table))
+    conn.execute(f"SELECT {cols} FROM {quote_identifier(table)} WHERE id IN ({placeholders})", ids)
 
 
 def load(path, digest):

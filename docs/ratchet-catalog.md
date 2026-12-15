@@ -1980,7 +1980,7 @@ st.markdown(html.escape(name), unsafe_allow_html=True)
 
 #### `sql-built-from-values`
 
-SQL built from a value with an f-string, `+`, `%` or `.format`, then executed. A `join(...)` of placeholders and names such as `placeholders` or `cols` are left alone. High.
+SQL built from a value with an f-string, `+`, `%` or `.format`, then executed. A `join(...)` of placeholders, names such as `placeholders` or `cols`, and a table or column name passed through `quote_identifier(...)` are left alone. High.
 
 ```python
 # bad
