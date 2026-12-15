@@ -51,6 +51,9 @@ iOS Safari — installed home-screen PWAs especially — heuristic-caches static
   - **`If-None-Match` is parsed, not string-compared:** a comma-separated list, `*`, and repeated header lines all count; a missing, empty or unparseable header gets the full body.
   - **It composes with the gzip layer:** the compression middleware leaves an app's `ETag` as set and a bodiless 304 is under its size minimum, so the two need no wiring (`tests/vendored/test_shell_etag.py` pins it).
   - This is revalidation, not offline caching: no `max-age`, no service worker.
+- **A stale installed PWA is not a bug; the hand-off says so.** An installed iOS home-screen PWA resumes on the page it loaded before the deploy while still looking live: anything that refreshes over the API without a page reload (a history list, say) keeps showing new data while the cached CSS and JS stay frozen. After a webapp change ships, the hand-off tells the owner to force-close the PWA from the app switcher and reopen it before judging the UI, not just "merged and live".
+  - **Signature:** several unrelated symptoms that together equal the exact pre-change rendering. A genuine partial deploy cannot produce that (a stale script alone and a stale stylesheet alone each fail differently), so on that signature verify the served build first (`GET /api/version` against `HEAD`) and do not reopen the issue or push a speculative fix.
+  - **Harness caveat:** desktop WebKit in the test harness is not real iOS Safari; native form-control internals differ.
 - **Ref:** reference snippet `docs/app-onboarding.md` §4. Service workers/offline caching are deliberately not used in the fleet.
 
 ## Usage log — local-only views, taps, device class *(PWA)*
