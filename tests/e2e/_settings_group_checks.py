@@ -19,6 +19,7 @@ from contextlib import AbstractContextManager
 from playwright.sync_api import Page, Playwright, expect
 
 from tests.e2e._cases import Cases
+from tests.e2e._color_assertions import contrast as _contrast
 from tests.e2e._color_assertions import set_theme as _set_theme
 from tests.e2e._color_assertions import style as _style
 from tests.e2e._geometry import assert_clearances, assert_no_horizontal_overflow
@@ -222,7 +223,6 @@ def check_settings_group_label_sits_above_its_card(gallery: Page) -> None:
     assert _style(gallery, head, "letterSpacing") in ("normal", "0px")
     assert _style(gallery, head, "fontSize") == "16px"
     assert _style(gallery, head, "fontWeight") == "700"
-    assert _style(gallery, head, "color") == "rgb(101, 109, 118)"  # --muted
     assert _box(gallery, head)[0] == 36
     # The label is not inside the card it names; groups are about 30px apart.
     assert gallery.locator("#demoSettingsGroup #demoSettingsHead").count() == 0
@@ -234,6 +234,20 @@ def check_settings_group_label_sits_above_its_card(gallery: Page) -> None:
             assert gap >= 4, f"{h} is {gap}px from its card at a {root_px} root"
         assert _lines(gallery, "#demoSettingsSwitchRow .settings-row-label") == 1
     assert_no_horizontal_overflow(gallery)
+
+
+def check_settings_group_label_clears_aa_on_the_canvas(gallery: Page) -> None:
+    """settings-group: the label measures at least 4.5:1 on the settings canvas, light and dark."""
+    _open_page(gallery)
+    for theme in ("light", "dark"):
+        _set_theme(gallery, theme)
+        for head in ("#demoSettingsHead", "#demoSettingsHead2"):
+            ratio = _contrast(
+                _style(gallery, head, "color"),
+                _style(gallery, "#demoSettingsPage", "backgroundColor"),
+                _style(gallery, "#demoSettingsPage", "backgroundColor"),
+            )
+            assert ratio >= 4.5, f"{head} is {ratio:.2f}:1 on the {theme} settings canvas"
 
 
 def check_settings_group_rows_and_value(gallery: Page) -> None:
@@ -375,7 +389,6 @@ def check_settings_group_dark(gallery: Page) -> None:
     """settings-group: the dark theme re-skins label, value, separator, canvas and field from the tokens."""
     _set_theme(gallery, "dark")
     _open_page(gallery)
-    assert _style(gallery, "#demoSettingsHead", "color") == "rgb(125, 133, 144)"
     assert _style(gallery, "#demoSettingsValue", "color") == "rgb(125, 133, 144)"
     assert gallery.evaluate(
         "() => getComputedStyle(document.querySelector('#demoSettingsLong'), '::before').backgroundColor"
@@ -392,6 +405,7 @@ _CHECKS = (
     check_settings_group_page_fills_the_phone,
     check_settings_group_page_is_a_centred_column_on_desktop,
     check_settings_group_label_sits_above_its_card,
+    check_settings_group_label_clears_aa_on_the_canvas,
     check_settings_group_rows_and_value,
     check_settings_group_select_is_the_muted_value,
     check_settings_group_switch_row_toggles_from_the_row,
