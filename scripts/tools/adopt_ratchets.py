@@ -106,6 +106,9 @@ RATCHETS: tuple[Ratchet, ...] = (
             "gitleaks (a release binary on PATH); a listed tool that is missing is exit 3 (docs/security-ratchet.md)",
             'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/security-ratchet.md\n',
             data=("security_rules.yaml",)),
+    Ratchet("untrack_pull", (),
+            "an in-app Pull vendored as src/self_update.py or src/self_restart.py (else it passes); the target "
+            "branch fetched as origin/<default> (docs/untrack-pull-ratchet.md)"),
 )
 BY_NAME = {r.name: r for r in RATCHETS}
 #: Ratchets that read a recorded test run, so they run after the tests and are wired by hand

@@ -813,6 +813,7 @@ probes  = [
     "src/ports_scan.py",
     "src/resource_probe.py",
     "src/self_restart.py",
+    "src/self_update.py",
     "tests/_port_probe.py",
     "tests/e2e/_browser_sweep.py",
     "tests/e2e/_e2e_live_guard.py",
@@ -923,6 +924,17 @@ enabled = true
 [security_ratchet]
 enabled = true
 tools   = ["ruff", "semgrep", "pip-audit"]
+
+# ---------------------------------------------------------------------------
+# Untrack pull ratchet. scripts/verify-before-ship.ps1 runs
+# scripts/ratchets/untrack_pull_ratchet.py, which, when the branch stops tracking a
+# file its ignore rules ignore, replays that untrack against the Pull deployed on
+# the target (src/self_update.py, else src/self_restart.py, at the merge base) and
+# fails unless that Pull pulls and keeps every live file: an untrack is a
+# two-release change. No baseline. Opt-in per repo through this table.
+# Mechanism + limits: docs/untrack-pull-ratchet.md.
+[untrack_pull_ratchet]
+enabled = true
 
 # ---------------------------------------------------------------------------
 # Test value ratchet and weekly burst. scripts/ratchets/test_value_ratchet.py checks a
@@ -1178,6 +1190,8 @@ security_ratchet = { src = "scripts/ratchets/security_ratchet.py", dest = "scrip
 # security_ratchet passes this file to Semgrep as its own rules; `requires` makes /propagate-vendored carry both.
 security_rules = { src = "scripts/ratchets/security_rules.yaml", dest = "scripts/security_rules.yaml" }
 security_ratchet_doc = { src = "docs/security-ratchet.md" }
+untrack_pull_ratchet = { src = "scripts/ratchets/untrack_pull_ratchet.py", dest = "scripts/untrack_pull_ratchet.py", requires = ["untrack_pull_ratchet_doc"] }
+untrack_pull_ratchet_doc = { src = "docs/untrack-pull-ratchet.md" }
 runtime_write_ratchet = { src = "scripts/ratchets/runtime_write_ratchet.py", dest = "scripts/runtime_write_ratchet.py", requires = ["runtime_write_resolve", "ratchet_baseline", "runtime_write_ratchet_doc"] }
 runtime_write_ratchet_doc = { src = "docs/runtime-write-ratchet.md" }
 # runtime_write_ratchet loads this sibling (the static path resolver); `requires` makes /propagate-vendored carry both.
@@ -1238,7 +1252,10 @@ setup_bat       = { src = "scripts/templates/setup.bat", requires = ["installer"
 # One shell-neutral tray restart: runs tray.bat by absolute path, fails unless a new process serves HEAD.
 restart_check   = { src = "src/restart_check.py", requires = ["build_info"] }
 # The page-foot restart sheet's server half: declared targets, detached runner, recorded endings.
-self_restart    = { src = "src/self_restart.py" }
+self_restart    = { src = "src/self_restart.py", requires = ["self_update"] }
+# The update half of the restart: check, pull with live files kept aside, the terminal pull. Stdlib only,
+# so the untrack pull ratchet can load the deployed copy by path.
+self_update     = { src = "src/self_update.py" }
 usage_log       = { src = "src/usage_log.py" }
 # Server-Timing queue/worker split, slow and over-budget lines, timed named pools (docs/polling-budget.md).
 request_timing  = { src = "src/request_timing.py" }

@@ -310,7 +310,7 @@ const result = {
   }),
   update_pull_refused: await updateScenario({
     check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'] } },
-    pull: { status: 200, body: { state: 'refused', reason: 'a restart is running' } },
+    pull: { status: 200, body: { state: 'refused', reason: 'a restart is running', recovery: 'wait for the restart to finish, then Pull again' } },
   }),
   update_pull_kept: await updateScenario({
     check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'] } },

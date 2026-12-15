@@ -8,7 +8,9 @@ TestClient; nothing here touches this repo's own checkout.
 
 from __future__ import annotations
 
+import json
 import logging
+import os
 import subprocess
 import sys
 import tempfile
@@ -23,7 +25,9 @@ from fastapi.testclient import TestClient
 
 from src import self_restart
 from src.no_window import NO_WINDOW
-from src.self_restart import RestartStore, RestartTarget, inspect_update, pull_update, restart_router, run_spec
+from src import self_update
+from src.self_restart import RestartStore, RestartTarget, restart_router, run_spec
+from src.self_update import inspect_update, pull_update
 
 ORIGIN = {"origin": "http://testserver"}
 APP_TARGET = RestartTarget("app", "Restart app", self_restart.TRAY_RESTART)
@@ -138,7 +142,7 @@ def test_a_fetch_timeout_is_unknown_with_its_reason(pair: tuple[Path, Path], mon
             raise subprocess.TimeoutExpired(argv, kwargs.get("timeout", 0))
         return real_run(argv, *args, **kwargs)
 
-    monkeypatch.setattr(self_restart.subprocess, "run", slow_fetch)
+    monkeypatch.setattr(self_update.subprocess, "run", slow_fetch)
     result = inspect_update(checkout, fetch=True)
     assert result["state"] == "unknown"
     assert "did not finish" in result["reason"]
@@ -171,6 +175,11 @@ def test_pull_refuses_anything_but_behind(pair: tuple[Path, Path], setup: str) -
     result = pull_update(checkout)
     assert result["state"] == "refused"
     assert _git(checkout, "rev-parse", "HEAD") == head
+    hint = {"dirty": "`git status`", "ahead": "push them", "wrong-branch": "`git switch main`"}.get(setup)
+    if hint is None:
+        assert "recovery" not in result  # in sync: there is nothing to do
+    else:
+        assert hint in result["recovery"]
 
 
 def test_pull_refuses_while_the_index_is_locked_and_leaves_the_lock(pair: tuple[Path, Path]) -> None:
@@ -182,6 +191,7 @@ def test_pull_refuses_while_the_index_is_locked_and_leaves_the_lock(pair: tuple[
     result = pull_update(checkout)
     assert result["state"] == "refused"
     assert "locked" in result["reason"]
+    assert "never delete the lock file" in result["recovery"]
     assert lock.exists()
 
 
@@ -239,18 +249,19 @@ def test_a_failed_put_back_is_its_own_state_and_keeps_the_copy(
     checkout, upstream = pair
     live = _untrack_live_file(pair)
 
-    real_copy = self_restart._copy_file
+    real_copy = self_update._copy_file
 
     def refuse_put_back(source: Path, dest: Path) -> None:
         if dest.is_relative_to(checkout):
             raise OSError("disk full")
         real_copy(source, dest)
 
-    monkeypatch.setattr(self_restart, "_copy_file", refuse_put_back)
+    monkeypatch.setattr(self_update, "_copy_file", refuse_put_back)
     result = pull_update(checkout)
     assert result["state"] == "kept-aside"
     assert result["kept_aside"] == ["docs/map.md"] and result["restored"] == []
     assert "docs/map.md" in result["reason"]
+    assert result["recovery"] == f"copy docs/map.md from {result['stash']} back into the app's folder"
     assert _git(checkout, "rev-parse", "HEAD") == _git(upstream, "rev-parse", "HEAD")
     assert not live.exists()
     copy = Path(result["stash"]) / "docs" / "map.md"
@@ -266,12 +277,41 @@ def test_a_failed_copy_refuses_and_changes_nothing(pair: tuple[Path, Path], monk
     def refuse(source: Path, dest: Path) -> None:
         raise OSError("no room")
 
-    monkeypatch.setattr(self_restart, "_copy_file", refuse)
+    monkeypatch.setattr(self_update, "_copy_file", refuse)
     result = pull_update(checkout)
     assert result["state"] == "refused"
     assert "could not keep a copy of docs/map.md" in result["reason"]
+    assert result["recovery"] == self_update.TERMINAL_PULL
     assert _git(checkout, "rev-parse", "HEAD") == head
     assert live.read_bytes() == _LIVE
+
+
+def test_the_terminal_pull_fetches_and_keeps_a_live_file(pair: tuple[Path, Path]) -> None:
+    checkout, upstream = pair
+    live = _untrack_live_file(pair)
+    _push(upstream, "after the untrack")
+    done = subprocess.run([sys.executable, "-m", "src.self_update", "pull"], cwd=checkout,
+                          env=dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[2])),
+                          capture_output=True, text=True, encoding="utf-8", timeout=60,
+                          creationflags=NO_WINDOW, check=False)
+    assert done.returncode == 0, done.stderr
+    answer = json.loads(done.stdout)
+    assert (answer["state"], answer["restored"]) == ("pulled", ["docs/map.md"])
+    assert _git(checkout, "rev-parse", "HEAD") == _git(upstream, "rev-parse", "HEAD")
+    assert live.read_bytes() == _LIVE
+
+
+def test_the_terminal_pull_names_the_next_step_when_it_cannot_pull(
+    pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+) -> None:
+    checkout, upstream = pair
+    _push(upstream, "new")
+    (checkout / "app.py").write_text("edited\n", encoding="utf-8")
+    monkeypatch.chdir(checkout)
+    assert self_update.main(["pull"]) == 1
+    answer = json.loads(capsys.readouterr().out)
+    assert (answer["state"], answer["reason"]) == ("refused", "the checkout is dirty")
+    assert "`git status`" in answer["recovery"]
 
 
 def test_auto_update_names_the_files_it_kept(pair: tuple[Path, Path], tmp_path: Path) -> None:

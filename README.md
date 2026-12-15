@@ -50,6 +50,7 @@ Clone this directory, rename it, and start building.
 - `src/build_info.py` — vendor-verbatim process build-identity capture (manifest key `build_info`). See `CLAUDE.md` ("Restart/deploy coverage — merged is not shipped").
 - `src/restart_check.py` — vendor-verbatim shell-neutral tray restart (key `restart_check`): fails unless a new process serves `HEAD`.
 - `src/self_restart.py` — vendor-verbatim server half of the page-foot restart (manifest key `self_restart`): `GET`/`POST /api/restart` behind the app's own auth, runs only targets declared in code, through a runner detached from the tray's process tree, and records each ending. See the page-foot [README](app/webapp/static/_vendored/page-foot/README.md) ("Restart from the readout").
+- `src/self_update.py` — vendor-verbatim update half of that restart (manifest key `self_update`, required by `self_restart`): the update check, the Pull that keeps a live file the update stops tracking, a `recovery` step on every answer but `pulled`, and the terminal pull `python -m src.self_update pull`. Stdlib only, so the untrack pull ratchet can replay the deployed copy.
 - `src/google_oauth/` — vendor-verbatim Google access (manifest key `google_oauth`): one shared OAuth client, one token per app, a Settings row. See [`docs/google-oauth.md`](docs/google-oauth.md).
 - `src/doc_capture/` — vendor-verbatim doc-capture screenshot engine + README "tour" regen. See [`src/doc_capture/README.md`](src/doc_capture/README.md).
 - `brand/` + `scripts/tools/brand_gen.py` — the fleet icon/brand generator (favicon, PWA icons, tray `.ico`, Stream Deck button). See [`docs/brand-icons.md`](docs/brand-icons.md).
@@ -145,6 +146,7 @@ src/
   build_info.py             vendor-verbatim process build-identity capture (git_sha + built_at, captured once at import)
   health_routes.py          vendor-verbatim /healthz + /api/version router
   self_restart.py           vendor-verbatim page-foot restart
+  self_update.py            vendor-verbatim update check + Pull (keeps untracked live files; terminal pull)
   google_connection_routes.py Google status route
   schema_routes.py SQLite structure route
   notify/                   vendor-verbatim Telegram notifier (send_text + factory/config)
@@ -178,6 +180,7 @@ scripts/
     unknown_state_ratchet.py    gate stage: failures as empty may not rise
     start_here_ratchet.py       gate stage: a missing start-here or quick-reference page may not rise
     security_ratchet.py         gate stage: new scanner findings (High, or in a touched file) may not rise
+    untrack_pull_ratchet.py     gate stage: an untrack the deployed Pull cannot carry is blocked (no baseline)
     dead_code_ratchet.py        gate stage: unreferenced functions, classes, methods may not rise
     doc_refs_ratchet.py         gate stage: dangling doc refs and retired names may not rise (sibling in doc_refs/)
     docs_ratchet.py              gate stage: README byte budget + docs history markers may not rise

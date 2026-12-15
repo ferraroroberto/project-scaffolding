@@ -93,6 +93,8 @@ stop them, rename <app> to <app>.bak-YYYYMMDD-N, move the incoming
 clone to <app>, then its -MigrateFrom the live copy"]
     RESTARTCHECK["restart_check.py\none shell-neutral tray restart: runs tray.bat by\nabsolute path, exits non-zero unless a new process\nserves HEAD (needs build_info.py)"]
     SELFRESTART["self_restart.py\nGET/POST /api/restart behind the app's own guard\nruns only targets declared in code, runner detached\nvia cmd /c start, every ending recorded\nonce-per-start update check, opt-in auto pull\n(server half of _vendored/page-foot/restart-sheet.js)"]
+    SELFUPDATE["self_update.py\nupdate check + Pull: fast-forward a behind checkout,\nkeep a live file the update untracks, recovery on every refusal\nterminal pull: python -m src.self_update pull\nstdlib only (replayed by untrack_pull_ratchet)"]
+    SELFRESTART -->|imports the update half| SELFUPDATE
     RESOURCEPROBE["resource_probe.py\nsample_process(pid): threads, handles, RSS\nstart_breadcrumb(logger) logs them on an interval\nvendor-verbatim; unreadable = SampleUnavailable, never 0"]
     COMPRESSION["compression.py\nStreamSafeGZipMiddleware, registered last\nvendor-verbatim; never compresses SSE,\nMJPEG, websockets or already-compressed media"]
     SHELLETAG["shell_etag.py
@@ -318,6 +320,14 @@ opt-in via .fleet.toml [security_ratchet]; a listed tool not run = exit 3"]
   VERIFY -->|runs, opt-in, after the start here ratchet| SECRATCHET
   SECRATCHET -.->|reads [security_ratchet] from| FLEETTOML
   ADOPTKIT -->|copies into an outside repo + runs there| SECRATCHET
+  UPRATCHET["untrack_pull_ratchet.py (vendor-verbatim, stdlib)
+a branch that stops tracking an ignored file is replayed against
+the Pull on the target (self_update.py at the merge base): it must pull
+and keep every live file; no baseline; replay not run = exit 3"]
+  VERIFY -->|runs, opt-in, after the security ratchet| UPRATCHET
+  UPRATCHET -.->|reads [untrack_pull_ratchet] from| FLEETTOML
+  UPRATCHET -.->|loads the target's copy of| SELFUPDATE
+  ADOPTKIT -->|copies into an outside repo + runs there| UPRATCHET
   ADOPTKIT -->|writes the adopter's files through| RUNTIMEFILES
   VERIFY -->|runs after the e2e stage| SHOTBASE
   SHOTBASE -.->|reads [shot_baseline] from| FLEETTOML
