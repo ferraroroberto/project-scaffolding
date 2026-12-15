@@ -302,6 +302,7 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
                 "recovery": f"copy {', '.join(kept_aside)} from {stash} back into the app's folder"}
     if not merged.ok:
         logger.warning("⚠️ update pull failed: %s", merged.reason)
+        # state-literal-exempt: the Pull's own answer, read by page-foot's restart-sheet.js
         return {"state": "failed", "reason": merged.reason, "recovery": TERMINAL_PULL}
     logger.info("ℹ️ update pulled %s commit(s) onto %s", check["behind"], check["branch"])
     for path in restored:

@@ -152,8 +152,7 @@ Diff-keyed gate at finish: checks the touched web UI still conforms to the desig
 - `[glossary_ratchet]`: `docs/glossary-ratchet.md`
 - `[unknown_state_ratchet]`: `docs/unknown-state-ratchet.md`
 - `[start_here_ratchet]`: `docs/start-here-ratchet.md`
-- `[security_ratchet]`: `docs/security-ratchet.md`
-- `[untrack_pull_ratchet]`: `docs/untrack-pull-ratchet.md` (an untrack is a two-release change: first land a Pull that keeps the untracked live file everywhere, then merge the untrack)
+- `[security_ratchet]`: `docs/security-ratchet.md`; `[untrack_pull_ratchet]`: `docs/untrack-pull-ratchet.md` (an untrack is a two-release change: first land a Pull that keeps the untracked live file everywhere, then merge the untrack)
 - `[test_value_ratchet]`: `docs/test-value-ratchet.md` (runs after the tests, with `[test_value_burst]`)
 ## Verification (before declaring a task done)
 Examples — adapt to the project's actual tooling. Windows / PowerShell: syntax `& .\.venv\Scripts\python.exe -m py_compile <file>`; lint (if configured) `ruff check .`; tests (if any exist) `& .\.venv\Scripts\python.exe -m pytest`; Streamlit boot check (UI changes) `& .\.venv\Scripts\python.exe -m streamlit run app/app.py --server.headless true`. POSIX: syntax `./.venv/bin/python -m py_compile <file>`; tests `./.venv/bin/python -m pytest`.

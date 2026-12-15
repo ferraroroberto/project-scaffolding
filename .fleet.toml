@@ -813,7 +813,6 @@ probes  = [
     "src/ports_scan.py",
     "src/resource_probe.py",
     "src/self_restart.py",
-    "src/self_update.py",
     "tests/_port_probe.py",
     "tests/e2e/_browser_sweep.py",
     "tests/e2e/_e2e_live_guard.py",
