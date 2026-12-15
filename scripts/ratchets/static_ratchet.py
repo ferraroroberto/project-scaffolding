@@ -470,6 +470,7 @@ def _jscpd_attempt(
         # The ignore list grows with every vendored component, and `npx` goes through cmd.exe,
         # which refuses a command line over 8,191 characters: the list travels in a file.
         config = Path(out_dir) / "jscpd-config.json"
+        # runtime-write-exempt: the run's own temporary folder, removed when the attempt ends
         config.write_text(json.dumps({"ignore": ignore}), encoding="utf-8")
         proc = runner([*cmd, "--config", str(config), "--output", out_dir], root, "jscpd")
         report_path = Path(out_dir) / "jscpd-report.json"
