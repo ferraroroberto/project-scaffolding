@@ -398,6 +398,7 @@ def summarize(
     since = format_ts(end - timedelta(days=days))
     where = "FROM events WHERE ts >= ?"
     params = (since,)
+    # security-exempt: the interpolated text is a literal WHERE clause; every value is bound through params.
     totals = conn.execute(
         f"SELECT COUNT(*), COUNT(DISTINCT session_id), MIN(ts), MAX(ts) {where}", params
     ).fetchone()
@@ -456,6 +457,7 @@ def _site_counts(conn: sqlite3.Connection, where: str, params: Sequence[object])
         " GROUP BY country ORDER BY COUNT(DISTINCT session_id) DESC, country",
         params,
     )
+    # security-exempt: the interpolated text is a literal WHERE clause; every value is bound through params.
     visitors = conn.execute(
         f"SELECT COUNT(DISTINCT visitor) {where} AND visitor IS NOT NULL", params
     ).fetchone()[0]
