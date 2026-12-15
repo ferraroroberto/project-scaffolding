@@ -23,9 +23,8 @@ import pytest
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
-from src import self_restart
+from src import self_restart, self_update
 from src.no_window import NO_WINDOW
-from src import self_update
 from src.self_restart import RestartStore, RestartTarget, restart_router, run_spec
 from src.self_update import inspect_update, pull_update
 
