@@ -6,6 +6,7 @@ fake notifier that records what it was handed.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import pytest
@@ -100,6 +101,69 @@ def test_clients_are_counted_separately(clock: FakeClock) -> None:
     assert lockout.record_failure("b") == 0.0
 
 
+# ------------------------------------------------------------------ a burst
+
+def test_a_burst_checked_before_any_failure_lands_gets_no_more_tries_than_one_by_one(clock: FakeClock) -> None:
+    lockout = LoginLockout(clock=clock)
+    passed = [lockout.retry_after("a") == 0.0 for _ in range(20)]
+    assert passed.count(True) == 6, "the five free attempts plus the one that earns the first wait"
+    assert lockout.retry_after("a") == 2.0
+
+
+def test_a_burst_through_an_awaiting_route_is_held_to_the_same_count(clock: FakeClock) -> None:
+    lockout = LoginLockout(clock=clock)
+    verdicts: list[int] = []
+
+    async def login() -> None:
+        if lockout.retry_after("a") > 0:
+            verdicts.append(429)
+            return
+        await asyncio.sleep(0)  # the body read and the hash in a thread
+        lockout.record_failure("a")
+        verdicts.append(401)
+
+    async def burst() -> None:
+        await asyncio.gather(*(login() for _ in range(20)))
+
+    asyncio.run(burst())
+    assert verdicts.count(401) == 6
+    assert verdicts.count(429) == 14
+
+
+def test_past_the_free_attempts_only_one_guess_is_in_flight(clock: FakeClock) -> None:
+    lockout = LoginLockout(clock=clock)
+    _fail(lockout, "a", 6)
+    clock.advance(2)
+    assert lockout.retry_after("a") == 0.0
+    assert lockout.retry_after("a") == 4.0, "the second waits as if the first had failed"
+    assert lockout.record_failure("a") == 4.0
+    assert lockout.retry_after("a") == 4.0
+
+
+def test_a_success_in_flight_clears_the_held_places(clock: FakeClock) -> None:
+    lockout = LoginLockout(clock=clock)
+    for _ in range(6):
+        assert lockout.retry_after("a") == 0.0
+    lockout.reset("a")
+    assert [lockout.retry_after("a") for _ in range(6)] == [0.0] * 6
+
+
+def test_a_place_its_route_never_settles_lapses(clock: FakeClock) -> None:
+    lockout = LoginLockout(clock=clock, hold=30)
+    for _ in range(6):
+        lockout.retry_after("a")  # say each answered 503 and counted nothing
+    assert lockout.retry_after("a") > 0
+    clock.advance(30)
+    assert lockout.retry_after("a") == 0.0
+
+
+def test_held_places_stay_bounded(clock: FakeClock) -> None:
+    lockout = LoginLockout(clock=clock, max_clients=3)
+    for i in range(10):
+        lockout.retry_after(f"c{i}")
+    assert list(lockout._pending) == ["c7", "c8", "c9"]
+
+
 # ------------------------------------------------------------------ the table
 
 def test_a_full_table_drops_forgotten_clients_first(clock: FakeClock) -> None:
@@ -140,6 +204,7 @@ def test_a_new_failure_makes_a_client_the_newest(clock: FakeClock) -> None:
         {"base_delay": 10.0, "max_delay": 5.0},
         {"max_delay": 7200.0},
         {"alert_cooldown": -1.0},
+        {"hold": 0.0},
     ],
 )
 def test_a_nonsense_policy_is_refused(kwargs: dict[str, float]) -> None:
