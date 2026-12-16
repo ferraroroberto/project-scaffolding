@@ -83,6 +83,16 @@ def test_an_unusable_body_is_refused_and_stores_nothing(pw_file: Path, body: obj
     assert not pw_file.exists()
 
 
+def test_a_password_under_eight_characters_is_refused_and_eight_is_stored(pw_file: Path) -> None:
+    client = _client()
+    short = client.post(PATH, json={"password": "7 chars"})
+    assert short.status_code == 422
+    assert short.json() == {"detail": "the password must be at least 8 characters"}
+    assert not pw_file.exists()
+    assert client.post(PATH, json={"password": "8 chars!"}).status_code == 200
+    assert password.check_password("8 chars!")
+
+
 def test_a_json_declared_body_that_does_not_parse_is_refused(pw_file: Path) -> None:
     reply = _client().post(PATH, content=b"password=x", headers={"content-type": "application/json"})
     assert reply.status_code == 422

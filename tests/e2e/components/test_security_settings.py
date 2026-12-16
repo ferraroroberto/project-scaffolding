@@ -110,6 +110,27 @@ def _check_entries_that_differ_are_refused_before_any_request(gallery: Page, the
     assert bodies == []
 
 
+def _check_the_minimum_is_shown_and_a_shorter_entry_is_refused_before_any_request(
+        gallery: Page, theme: str) -> None:
+    set_theme(gallery, theme)
+    bodies = _open(gallery, post=lambda r: r.fulfill(status=200, json={"restart_needed": False}))
+    minimum = gallery.locator(f"{_DIALOG} .security-password-minimum")
+    expect(minimum).to_be_visible()
+    expect(minimum).to_have_text("At least 8 characters.")
+    assert gallery.get_attribute(_NEW, "minlength") == "8"
+    assert gallery.get_attribute(_NEW, "aria-describedby") == minimum.get_attribute("id")
+    # Seven characters, eight UTF-16 units: counted as the server counts them.
+    _type(gallery, "six ch\U0001f511", "six ch\U0001f511")
+    gallery.click(_SAVE)
+    expect(gallery.locator(_ERROR)).to_have_text("The password must be at least 8 characters")
+    assert gallery.evaluate("document.activeElement.classList.contains('security-password-new')")
+    assert bodies == []
+    _type(gallery, "8 chars!", "8 chars!")
+    gallery.click(_SAVE)
+    expect(gallery.locator(f"{_DIALOG} .security-password-title")).to_have_text("Password saved")
+    assert bodies == [{"password": "8 chars!"}]
+
+
 def _check_each_server_refusal_has_its_one_message(gallery: Page) -> None:
     for status, message in [(401, "Sign in again to change the password"), (422, "The app refused this password"),
                             (500, "Not saved (HTTP 500)")]:
@@ -203,6 +224,9 @@ def test_security_settings_contract(new_gallery: Callable[[], AbstractContextMan
         for theme in ["light", "dark"]:
             with c.case(f"entries_that_differ_are_refused_before_any_request[{theme}]"), new_gallery() as gallery:
                 _check_entries_that_differ_are_refused_before_any_request(gallery=gallery, theme=theme)
+            with c.case(f"the_minimum_is_shown_and_enforced[{theme}]"), new_gallery() as gallery:
+                _check_the_minimum_is_shown_and_a_shorter_entry_is_refused_before_any_request(
+                    gallery=gallery, theme=theme)
         with c.case("each_server_refusal_has_its_one_message"), new_gallery() as gallery:
             _check_each_server_refusal_has_its_one_message(gallery=gallery)
         with c.case("an_unreachable_server_says_so"), new_gallery() as gallery:
