@@ -22,18 +22,35 @@ NAV = f"{REF}/nav/nav-tabs.js"
 SPRITE = f"{REF}/icons/icons-sprite.html"
 
 # A stand-in for fleet-config's skills/_lib: it answers from files the test writes, so the
-# ratchet's own judgment is tested on any machine. The real lint is exercised at the end.
+# ratchet's own judgment is tested on any machine. A lens with no file written for it goes to
+# the real `design_lint`, whose answer the vendored verdicts are tested against.
 FAKE = {
     "ux_surface.py": 'import pathlib, sys\nprint((pathlib.Path(sys.argv[2]) / "ux.txt").read_text())\n',
     "design_lint/__init__.py": "",
     "design_lint/__main__.py": (
-        "import pathlib, sys\n"
-        'print((pathlib.Path(sys.argv[2]) / f"lint-{sys.argv[1]}.json").read_text())\n'),
-    "design_lint/files.py": (
-        "def find_vendored_root(root):\n"
-        '    return root / "app/webapp/static/_vendored"\n'),
-    "design_lint/vendored.py": f'REF_DIRS = {{"web-app": "{REF}", "web-page": "app/site/static/_vendored"}}\n',
+        "import os, pathlib, subprocess, sys\n"
+        'canned = pathlib.Path(sys.argv[2]) / f"lint-{sys.argv[1]}.json"\n'
+        "if canned.is_file():\n"
+        "    print(canned.read_text())\n"
+        "else:\n"
+        '    run = subprocess.run([sys.executable, os.environ["REAL_DESIGN_LINT"], *sys.argv[1:]], capture_output=True,\n'
+        '                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))\n'
+        "    sys.stdout.buffer.write(run.stdout)\n"
+        "    sys.stderr.buffer.write(run.stderr)\n"
+        "    sys.exit(run.returncode)\n"),
 }
+
+
+def _real_tools() -> dlr.Tools | None:
+    try:
+        tools = dlr.find_tools()
+    except dlr.NotConfirmed:
+        return None
+    return tools if (tools.scaffold / REF).is_dir() else None
+
+
+REAL = _real_tools()
+needs_real_lint = pytest.mark.skipif(REAL is None, reason="fleet-config or the scaffold checkout is not on this machine")
 
 
 def row(check: str, status: str, detail: str, evidence: str | None = None) -> dict[str, object]:
@@ -81,7 +98,6 @@ class Fixture:
         commit(self.app, {".fleet.toml": FLEET, NAV: "// v2\n"})
         self.applies("yes")
         self.contracts(row("focus-visible-ring", "PASS", "fine"))
-        self.vendored({"nav-tabs.js": "IDENTICAL"})
 
     def applies(self, answer: str) -> None:
         (self.app / "ux.txt").write_text(f"SPEC_APPLIES={answer}\nSPEC_KIND=web-app\n", encoding="utf-8")
@@ -89,17 +105,25 @@ class Fixture:
     def contracts(self, *rows: dict[str, object]) -> None:
         (self.app / "lint-contracts.json").write_text(json.dumps(list(rows)), encoding="utf-8")
 
-    def vendored(self, files: dict[str, str], component: str = "nav") -> None:
-        report = {"components": {component: {"status": "FORKED", "files": files}}}
-        (self.app / "lint-vendored.json").write_text(json.dumps(report), encoding="utf-8")
+    def canned_vendored(self, files: dict[str, str], states: dict[str, object] | None) -> None:
+        """A vendored answer written by hand, for what the real lint cannot be made to say."""
+        entry: dict[str, object] = {"status": "FORKED", "files": files}
+        if states is not None:
+            entry["copy_state"] = states
+        (self.app / "lint-vendored.json").write_text(json.dumps({"components": {"nav": entry}}), encoding="utf-8")
 
     def run(self, **mode: bool) -> int:
         return dlr.run(self.app, tools=dlr.Tools(self.lib, self.scaffold), **mode)
 
 
 @pytest.fixture
-def fx(tmp_path: Path) -> Fixture:
-    return Fixture(tmp_path)
+def fx(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Fixture:
+    if REAL is not None:
+        monkeypatch.setenv("REAL_DESIGN_LINT", str(REAL.lib / "design_lint"))
+    fixture = Fixture(tmp_path)
+    if REAL is None:  # nothing to ask: every vendored copy matches
+        fixture.canned_vendored({}, {})
+    return fixture
 
 
 # --------------------------------------------------------------- contracts
@@ -164,54 +188,72 @@ def test_findings_on_different_files_are_separate_and_lines_are_ignored() -> Non
 
 # ---------------------------------------------------------------- vendored
 
+@needs_real_lint
 def test_an_in_app_edit_of_a_vendored_file_fails(fx: Fixture) -> None:
     assert fx.run(init=True) == 0
     commit(fx.app, {NAV: "// v2\n// local tweak\n"})
-    fx.vendored({"nav-tabs.js": "FORKED"})
     assert fx.run() == 1
 
 
+@needs_real_lint
 def test_a_further_edit_of_a_baselined_copy_fails(fx: Fixture) -> None:
     commit(fx.app, {NAV: "// forked\n"})
-    fx.vendored({"nav-tabs.js": "FORKED"})
     assert fx.run(init=True) == 0
     assert fx.run() == 0
     commit(fx.app, {NAV: "// forked again\n"})
     assert fx.run() == 1
 
 
+@needs_real_lint
 def test_a_copy_that_is_only_behind_the_scaffold_never_blocks(fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
     assert fx.run(init=True) == 0
     (fx.app / NAV).write_bytes(b"// v1\r\n")
-    fx.vendored({"nav-tabs.js": "FORKED"})
     assert fx.run() == 0
     assert "behind project-scaffolding" in capsys.readouterr().out
 
 
+@needs_real_lint
 def test_a_deleted_file_fails_and_a_never_copied_one_does_not(fx: Fixture) -> None:
     assert fx.run(init=True) == 0
-    fx.vendored({"nav-tabs.js": "IDENTICAL", "added-upstream.css": "MISSING"})
+    commit(fx.scaffold, {f"{REF}/nav/added-upstream.css": "a {}\n"})
     assert fx.run() == 0
     (fx.app / NAV).unlink()
-    fx.vendored({"nav-tabs.js": "MISSING"})
     assert fx.run() == 1
 
 
-def test_a_trimmed_older_sprite_is_behind_and_an_edited_symbol_is_not() -> None:
-    versions = [b'<symbol id="a">one</symbol><symbol id="b">b</symbol>', b'<symbol id="a">two</symbol>']
-    assert dlr.was_published(b'<symbol id="a">one</symbol>', versions, "icons-sprite.html")
-    assert not dlr.was_published(b'<symbol id="a">mine</symbol>', versions, "icons-sprite.html")
-    assert not dlr.was_published(b"// mine\n", versions, "nav-tabs.js")
+@needs_real_lint
+def test_a_trimmed_older_sprite_is_behind_and_an_edited_symbol_is_not(fx: Fixture) -> None:
+    assert fx.run(init=True) == 0
+    commit(fx.app, {SPRITE: '<symbol id="a">one</symbol>\n'})
+    assert fx.run() == 0
+    commit(fx.app, {SPRITE: '<symbol id="a">mine</symbol>\n'})
+    assert fx.run() == 1
 
 
-def test_a_declared_fork_is_reported_not_counted(fx: Fixture) -> None:
+@needs_real_lint
+def test_a_declared_fork_is_reported_not_counted(fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
     assert fx.run(init=True) == 0
     (fx.app / ".fleet.toml").write_text(
         FLEET + f'[vendored_forks]\nnav = {{ src = "{REF}/nav", reason = "extra tab", upstream = "o/r#1" }}\n',
         encoding="utf-8")
     commit(fx.app, {NAV: "// forked\n"})
-    fx.vendored({"nav-tabs.js": "FORKED"})
     assert fx.run() == 0
+    assert "declared fork: nav/nav-tabs.js" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("states, said", [
+    (None, "no copy_state"),
+    ({}, "no copy_state for nav/nav-tabs.js"),
+    ({"nav-tabs.js": {"ref": NAV, "state": "unconfirmed", "why": "shallow clone"}}, "shallow clone"),
+    ({"nav-tabs.js": {"ref": NAV, "state": "new-word"}}, "unusable copy_state"),
+])
+def test_a_differing_copy_the_lint_cannot_place_is_not_confirmed(
+        fx: Fixture, capsys: pytest.CaptureFixture[str], states: dict[str, object] | None, said: str) -> None:
+    fx.canned_vendored({}, {})
+    assert fx.run(init=True) == 0
+    fx.canned_vendored({"nav-tabs.js": "FORKED"}, states)
+    assert fx.run() == 3
+    assert said in capsys.readouterr().out
 
 
 # ------------------------------------------------------------- what is linted
@@ -228,6 +270,7 @@ LISTING_LINT = (
 
 def test_the_lint_sees_a_file_not_yet_staged_and_the_real_index_is_untouched(fx: Fixture) -> None:
     (fx.lib / "design_lint" / "__main__.py").write_text(LISTING_LINT, encoding="utf-8")
+    fx.canned_vendored({}, {})
     write(fx.app, ".gitignore", "scratch.css\n")
     write(fx.app, "scratch.css", "", track=False)
     write(fx.app, "app/webapp/static/new.css", "", track=False)
@@ -248,8 +291,8 @@ def test_a_lint_that_cannot_answer_is_not_confirmed(fx: Fixture) -> None:
     fx.contracts(row("focus-visible-ring", "PASS", "fine"))
     (fx.app / "lint-vendored.json").write_text('{"error": "scaffold _vendored not found"}', encoding="utf-8")
     assert fx.run() == 3
-    fx.vendored({"nav-tabs.js": "UNREADABLE"})
-    assert fx.run() == 3
+    fx.canned_vendored({}, {})
+    assert fx.run() == 0
     (fx.app / "ux.txt").write_text("nothing useful", encoding="utf-8")
     assert fx.run() == 3
 
@@ -275,18 +318,7 @@ def test_a_fleet_root_without_fleet_config_is_exit_3(fx: Fixture, monkeypatch: p
 
 # --------------------------------------------------- the real design lint
 
-def _real_tools() -> dlr.Tools | None:
-    try:
-        tools = dlr.find_tools()
-    except dlr.NotConfirmed:
-        return None
-    return tools if (tools.scaffold / REF).is_dir() else None
-
-
-REAL = _real_tools()
-
-
-@pytest.mark.skipif(REAL is None, reason="fleet-config or the scaffold checkout is not on this machine")
+@needs_real_lint
 def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path) -> None:
     assert REAL is not None
     app = repo(tmp_path / "app")
@@ -323,7 +355,7 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
     assert seeded.returncode == 1 and "vendored: nav/nav-tabs.js" in seeded.stdout, seeded.stdout
 
 
-@pytest.mark.skipif(REAL is None, reason="fleet-config or the scaffold checkout is not on this machine")
+@needs_real_lint
 def test_a_newly_vendored_unstaged_component_reads_the_tokens_it_declares(tmp_path: Path) -> None:
     app = repo(tmp_path / "app")
     static = "app/webapp/static"
