@@ -283,3 +283,23 @@ Why: a hub logged repeated `400` errors for a model it does not serve, and nobod
 Enforcement: a ratchet enforces the header, filed separately after this record; existing callers are fixed per repo as it reports them. The hub usage guide in `fleet-config` points here.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1206
+
+### One signed-in public connector may type into sessions
+
+Tailscale is the only path to sensitive surfaces, with one exception that starts with app-launcher's first voice write tool: app-launcher's **voice connector**, a public MCP endpoint that can read and type into sessions. Every condition is a code path, never an instruction to a model:
+
+- **Own listener and hostname:** a separate loopback process behind its own Cloudflare tunnel hostname. The launcher's hostname and its refusal of terminal routes through Cloudflare do not change.
+- **Two sign-in layers:** Cloudflare Access is the one sign-in at the edge, so unauthenticated traffic never reaches the PC, and the connector independently verifies Cloudflare's signed token and the owner's identity.
+- **Off by default:** a master switch and a switch per vendor; off means nothing is listening.
+- **Armed window for writes:** write tools work only for 12 hours after the owner arms them from the launcher on the tailnet with the passkey. Outside it the connector only reads.
+- **Refusals:** secret-looking text, destructive steers and killing a session are refused by voice.
+- **Read-back:** answering a prompt, stopping a session and a yolo dispatch each need a second, confirming call that repeats what will happen.
+- **Log and tag:** every call is logged without message text, and every voice-sent message carries a visible sender tag.
+
+No other app gains a public path to a sensitive surface; a second one needs its own decision.
+
+Why: every hosted voice mode calls a custom connector from the vendor's cloud, so a tailnet-only server cannot serve one, and the realtime speech APIs that could run privately are metered. The owner accepts that session output, personal conversations included, goes to whichever vendor's voice chat reads it. A read tool hands untrusted session text to a model that also holds write tools: the conditions bound what a hijacked model can do, they do not remove the risk.
+
+Enforcement: code and tests in app-launcher, built with the connector's steps. No ratchet: the conditions are the run-time behaviour of one app's listener, which a fleet-wide static scan cannot check.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1265
