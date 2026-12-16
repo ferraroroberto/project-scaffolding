@@ -93,6 +93,11 @@ def test_a_password_under_eight_characters_is_refused_and_eight_is_stored(pw_fil
     assert password.check_password("8 chars!")
 
 
+def test_the_sheet_shows_the_setters_floor() -> None:
+    script = Path(__file__).parents[2] / "app/webapp/static/_vendored/security-settings/security-settings.js"
+    assert f"const MIN_LENGTH = {password.MIN_LENGTH};" in script.read_text(encoding="utf-8")
+
+
 def test_a_json_declared_body_that_does_not_parse_is_refused(pw_file: Path) -> None:
     reply = _client().post(PATH, content=b"password=x", headers={"content-type": "application/json"})
     assert reply.status_code == 422
