@@ -96,7 +96,7 @@ Nothing else is configurable: the title, the labels, the messages and the markup
 
 - **Who may call it** is the app's `guard`, required, the same dependency as its other write routes: a signed-in caller, or this PC.
 - **The store** is `src/password.py`'s: the same file (`APP_PASSWORD_FILE` or `config/app_password.json`) and the same `pbkdf2_sha256` format as the script. The hash runs off the event loop.
-- **The floor is on setting, not signing in.** The login check has no minimum, so a shorter password already stored keeps working until it is changed. `python -m src.password set`, the terminal fallback, has no minimum either.
+- **The floor is on setting, not signing in.** The login check has no minimum, so a shorter password already stored keeps working until it is changed. The floor is `MIN_LENGTH` in `src/password.py`, so `python -m src.password set`, the terminal fallback, refuses the same entry.
 - **A new password applies at once:** every login reads the stored hash. `restart_needed` covers state the app fixed when it started, chiefly the bind `src/remote_bind.py` chose.
 - **The access token comes with the password.** An app whose sign-in from another device also needs an access token passes `read_access_token` and `store_access_token` (both or neither). A save that finds no token makes one with `secrets.token_urlsafe(32)`, as the token scripts do, and hands it to `store_access_token`, which persists it and updates the running app's config so sign-in works without a restart. An existing token is never replaced, and two saves at once make at most one.
 - **Never logged or echoed.** Replies carry no part of the password or the access token, and `src/password.py` logs only that a hash was stored.
