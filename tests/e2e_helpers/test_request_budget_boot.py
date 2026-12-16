@@ -112,6 +112,22 @@ class _LateChainPage(_FakePage):
         self.clock.run_for = run_for
 
 
+class _LateCatchUpPage(_FakePage):
+    """The read the return to the foreground sends, announced `delay` seconds after the page call returns."""
+
+    def __init__(self, delay: float | None) -> None:
+        super().__init__()
+        self.delay = delay
+
+    def boot(self) -> None:
+        pass
+
+    def evaluate(self, script: str) -> int:
+        if "__requestBudgetSetHidden(false)" in script and self.delay is not None:
+            self.request("/api/board", at=self.delay)
+        return 0
+
+
 @pytest.fixture(autouse=True)
 def _fake_real_time(monkeypatch: pytest.MonkeyPatch) -> None:
     _CURRENT.clear()
@@ -132,6 +148,25 @@ def test_a_late_read_of_the_visible_minute_is_not_hidden() -> None:
     reading = measure_request_budget(_LateChainPage(), "https://app.test/", minute_ms=2_000)  # type: ignore[arg-type]
     assert reading.visible == {"/api/chained": 1}, reading.summary()
     assert not reading.hidden, reading.summary()
+
+
+def test_a_late_catch_up_read_is_still_counted() -> None:
+    reading = measure_request_budget(_LateCatchUpPage(0.2), "https://app.test/", minute_ms=2_000)  # type: ignore[arg-type]
+    assert reading.catch_up == {"/api/board": 1}, reading.summary()
+
+
+def test_a_named_catch_up_read_is_waited_for() -> None:
+    reading = measure_request_budget(
+        _LateCatchUpPage(3.0), "https://app.test/", minute_ms=2_000, catch_up_reads=("/api/board",)  # type: ignore[arg-type]
+    )
+    assert reading.catch_up == {"/api/board": 1}, reading.summary()
+
+
+def test_a_named_catch_up_read_that_never_comes_is_not_confirmed() -> None:
+    with pytest.raises(RequestBudgetUnknown, match="NOT CONFIRMED: no catch-up read of /api/board"):
+        measure_request_budget(
+            _LateCatchUpPage(None), "https://app.test/", minute_ms=2_000, catch_up_reads=("/api/board",)  # type: ignore[arg-type]
+        )
 
 
 def test_a_failed_resume_does_not_mask_the_measurement_error() -> None:

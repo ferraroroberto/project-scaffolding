@@ -67,7 +67,7 @@ def _probe(page: Page, base_url: str, script: str) -> str:
 
 
 def _keeps_the_budget(page: Page, base_url: str) -> None:
-    reading = measure_request_budget(page, _probe(page, base_url, _STARTPOLL))
+    reading = measure_request_budget(page, _probe(page, base_url, _STARTPOLL), catch_up_reads=("/api/board",))
     assert_request_budget(reading, visible_max=12)
     assert sum(reading.visible.values()) >= 11, f"a 5 s poll reads about 12 times a minute: {reading.summary()}"
     assert reading.catch_up == {"/api/board": 1}, reading.summary()
@@ -93,8 +93,9 @@ def _second_boot_wave_is_not_visible(page: Page, base_url: str) -> None:
 _STREAMS = ("/api/events",)
 
 
-def _measure_streaming(page: Page, base_url: str, script: str):
-    return measure_request_budget(page, _probe(page, base_url, script), stream_paths=_STREAMS)
+def _measure_streaming(page: Page, base_url: str, script: str, catch_up_reads: tuple[str, ...] = ()):
+    url = _probe(page, base_url, script)
+    return measure_request_budget(page, url, stream_paths=_STREAMS, catch_up_reads=catch_up_reads)
 
 
 def _stream_is_measured_not_unknown(page: Page, base_url: str) -> None:
@@ -103,7 +104,7 @@ def _stream_is_measured_not_unknown(page: Page, base_url: str) -> None:
 
 
 def _stream_closed_on_hide_is_one_catch_up_read(page: Page, base_url: str) -> None:
-    reading = _measure_streaming(page, base_url, _STREAM_CLOSES_ON_HIDE)
+    reading = _measure_streaming(page, base_url, _STREAM_CLOSES_ON_HIDE, catch_up_reads=_STREAMS)
     assert_request_budget(reading, visible_max=12)
     assert not reading.visible, f"the stream opened at boot is not counted: {reading.summary()}"
     assert reading.catch_up == {"/api/events": 1}, reading.summary()
