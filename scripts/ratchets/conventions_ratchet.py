@@ -9,15 +9,11 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
 
   * `no-window` -- a `subprocess.run/Popen/call/check_call/check_output` or
     `asyncio.create_subprocess_*` call with no `creationflags=` keyword;
-  * `logging-not-print` -- a builtin `print(...)` in app code (`print_paths`),
-    outside a command-line module (an `if __name__ == "__main__":` block anywhere,
-    an `argparse`/`click`/`typer`/`fire`/`optparse` import, a `cli.py` or
-    `__main__.py` name, or a `cli/` folder), not writing to a file, and not a
-    `print` the module binds itself;
-  * `no-drive-path` -- a string literal that starts with a Windows drive letter
-    (`E:\\data`, `C:/x`); the system folders `?:\\Windows`, `?:\\Program Files`,
-    `?:\\Program Files (x86)` and `?:\\ProgramData` are never reported, because the
-    instructions mandate absolute system binaries;
+  * `logging-not-print` -- a builtin `print(...)` in app code (`print_paths`), outside a command-line module
+    (a `__main__` guard, an `argparse`/`click`/`typer`/`fire`/`optparse` import, a `cli.py`, `__main__.py` or
+    `cli/` name), not writing to a file, and not a `print` the module binds itself;
+  * `no-drive-path` -- a string literal that starts with a Windows drive letter (`E:\\data`, `C:/x`); never
+    reported: `?:\\Windows`, `?:\\Program Files`, `?:\\Program Files (x86)` and `?:\\ProgramData`;
   * `secret-compare` -- a `hmac.compare_digest` / `secrets.compare_digest` call outside the repo's declared helper (`secret_helpers`);
   * `git-wrapper` -- a spawn whose program is literally `git` outside the repo's declared wrapper (`git_wrappers`);
   * `password-input-vendored` -- a password input (`type="password"` or a JS spelling of it)
@@ -26,34 +22,23 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
   * `nav-standalone-head` -- a web page linking the vendored nav's `nav-tabs.css`
     without its `viewport-fit=auto` + `black-translucent` page head;
   * `chip-class` -- in a repo carrying the vendored `chip`, a stylesheet selector starting at `.chip`;
-  * `login-lockout` -- a FastAPI password route (`@<x>.post(".../login")`) in a
-    module that does not import the vendored `login_lockout`, or whose handler
-    never calls `retry_after(...)`: every password route answers `429` with
-    `Retry-After` after repeated wrong passwords;
-  * `no-pwsh-stub` -- the `pwsh` stub run as a command (`pwsh` / `pwsh.exe` followed by a switch, or the first
-    quoted item of an argv list) in a `.md`, `.ps1`, `.bat`, `.cmd`, `.toml`, `.json`, `.yml`, `.yaml` or `.py`
-    file: on the fleet's main machine `pwsh` is a 0-byte alias, so a gate or restart command written with it
-    never runs. An absolute path to a real install, and `shell: pwsh`, are not hits. It reads text lines, so a
-    line that only names the stub to forbid it carries the marker on the same line or the line right above;
+  * `login-lockout` -- a FastAPI password route (`@<x>.post(".../login")`) in a module that does not import
+    the vendored `login_lockout`, or whose handler never calls `retry_after(...)`;
+  * `no-pwsh-stub` -- the 0-byte `pwsh` stub run as a command in a text or `.py` file (an absolute path to a
+    real install, and `shell: pwsh`, are not hits); a line that only names it carries the marker;
   * `subprocess-timeout` -- a `subprocess.run/call/check_call/check_output` call with no `timeout=` keyword
-    (and no `**kwargs`, which may carry it): an unattended run that hangs on the child never reports it.
-    `Popen` and `asyncio.create_subprocess_*` are not hits, because their lifetime is managed by the caller;
-  * `must-use` -- a call to a dotted name (`sqlite3.connect`, `requests.get`) outside
-    the file(s) the repo declares as the one home for that job. The repo lists one
-    `[[conventions_ratchet.must_use]]` table per helper (`call`, `helper`, `why`,
-    optional `paths`); listing an entry is what turns the rule on. The name is
-    resolved through the module's imports (`import x as y`, `from x import f`), the way
-    `secret-compare` and `git-wrapper` resolve theirs: the same check with the call set
-    built in and the helper read from `secret_helpers` / `git_wrappers`. A method on an
-    instance (`conn.replace`) is not seen;
+    (and no `**kwargs`); `Popen` and the async spawns are not hits;
+  * `must-use` -- a call to a dotted name (`sqlite3.connect`, `requests.get`) outside the file(s) the repo
+    declares as the one home for that job, one `[[conventions_ratchet.must_use]]` table per helper (listing
+    one turns the rule on). Names resolve through the module's imports; a method on an instance is not seen;
   * `browser-per-iteration` -- a Playwright browser or context opened inside a loop body;
   * `no-constant-getter` -- a `get_*` function that takes arguments, reads none and returns only literals;
+  * `static-mount` -- a `StaticFiles` call or subclass outside the vendored `static_mount.py`; on for every
+    enabled stage without being named in `rules`;
   * `path-sep` -- a path a regex parsed (a `.bat`'s `scripts\\run.py`) joined with its backslashes kept;
   * `sleep-poll` -- a sleep in a test's wait loop (a `while` test, `break` or `return`): join the work instead;
   * `host-identity` -- a test reading the real account name or home folder (`getpass.getuser()`,
-    `os.getlogin()`, `pwd.getpw*`, `Path.home()`, `expanduser` on a `~` path, or `USERNAME`/`HOME`/...
-    through `os.environ[...]`, `os.environ.get` or `os.getenv`); checked in test modules only, because
-    there the real value is the expected one on the developer's machine and wrong on every other host;
+    `Path.home()`, `expanduser("~")`, `USERNAME`/`HOME` from the environment); test modules only;
   * `state-monkeypatch` -- a test's `<patcher>.setattr(<x>.state, ...)`, which pytest 9.2 undoes by deleting the attribute: use a fixture;
   * `hub-client-id` -- a local LLM hub call or client that sets no `X-Client-Id` header (`conventions_hub.py`);
   * `state-literal`, `state-set-repeat`, `state-write` -- implicit-state-machine suspects in Python and
@@ -68,22 +53,9 @@ Test modules (and every file under a `tests/` or `test/` folder) are skipped by 
 with a `# <rule>-exempt: <reason>` comment on its own lines or in the comment block right above it (in a
 web file `<!-- ... -->`, `// ...` or `/* ... */`); a marker with no reason exempts nothing.
 
-Opt-in, per adopter, in its own `.fleet.toml`:
-
-    [conventions_ratchet]
-    enabled        = true
-    baseline       = ".ratchets/conventions.json"  # default
-    rules          = ["no-window", "no-drive-path"]          # required: the rules this repo enforces
-    exclude        = ["src/generated/**"]                    # globs; never scanned
-    print_paths    = ["app/", "src/"]                        # logging-not-print scope (default)
-    secret_helpers = ["src/secret_compare.py"]               # required by secret-compare
-    git_wrappers   = ["src/git_run.py"]                      # required by git-wrapper
-
-    [[conventions_ratchet.must_use]]                         # one table per helper; enables must-use
-    call   = "sqlite3.connect"                               # a dotted name, or a list of them
-    helper = ["src/db.py"]                                   # the file(s) that may make the call
-    why    = "CLAUDE.md: one get_db dependency owns the connection"
-    paths  = ["src/", "app/"]                                # optional scope; default the whole repo
+Opt-in, per adopter, in its own `.fleet.toml` (`[conventions_ratchet]`: `enabled`, `baseline`, `rules`,
+`exclude`, `exclude_by_rule`, `print_paths`, `secret_helpers`, `git_wrappers`, `[[must_use]]`); the one
+rule on without being named is `static-mount`. Every key is shown in docs/conventions-ratchet.md.
 
 Exit codes: 0 pass or not enabled; 1 a count rose, or the baseline is missing /
 a mode was refused; 2 bad configuration, baseline or arguments; 3 NOT CONFIRMED
@@ -113,7 +85,7 @@ import tomllib
 import warnings
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any, Union
@@ -177,7 +149,9 @@ GIT_TIMEOUT_S = 120
 RULES = ("no-window", "logging-not-print", "no-drive-path", "secret-compare", "git-wrapper",
          "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout", "no-pwsh-stub",
          "must-use", "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-monkeypatch", "state-literal", "state-set-repeat", "state-write",
-         "env-ignored", "launcher-tmp-ignored", "hub-client-id", "no-constant-getter")
+         "env-ignored", "launcher-tmp-ignored", "hub-client-id", "no-constant-getter", "static-mount")
+#: The rules every enabled stage runs unnamed, and the vendored mount's file name: the one place a `StaticFiles` is built.
+DEFAULT_RULES, STATIC_MOUNT_MODULE = ("static-mount",), "static_mount.py"
 #: The rules a test module is held to; fixtures legitimately spell drive paths, raw compares and raw git.
 TEST_RULES = frozenset({"no-window", "browser-per-iteration"})
 #: The rules only a test module is held to: app code reads the real host, and paces its loops, on purpose.
@@ -199,8 +173,10 @@ SPAWNS = frozenset({
 #: The spawns that wait for the child to exit; `Popen` returns at once and its lifetime is managed elsewhere.
 BLOCKING_SPAWNS = frozenset({"subprocess.run", "subprocess.call", "subprocess.check_call", "subprocess.check_output"})
 SECRET_COMPARES = frozenset({"hmac.compare_digest", "secrets.compare_digest"})
+STATIC_FILES = frozenset({"fastapi.staticfiles.StaticFiles", "starlette.staticfiles.StaticFiles"})
 #: Modules whose imports are always followed; a `must_use` entry adds its own call's module.
-_TRACKED_MODULES = frozenset({"subprocess", "asyncio", "hmac", "secrets"})
+_TRACKED_MODULES = frozenset({"subprocess", "asyncio", "hmac", "secrets", "fastapi", "fastapi.staticfiles",
+                              "starlette", "starlette.staticfiles"})
 _DOTTED_NAME = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+\Z")
 #: A module that is a command-line entry point prints its output by design.
 _CLI_MODULES = frozenset({"argparse", "click", "typer", "fire", "optparse"})
@@ -267,6 +243,11 @@ BUILTIN_POLICIES = {
                            lambda name: f"`{name}` spawns git directly, not through the repo's wrapper",
                            _GIT_PROGRAMS),
 }
+
+
+#: The rule every enabled stage runs: its call set is fixed and its one home is the vendored module's file name.
+STATIC_MOUNT_POLICY = _Policy("static-mount", STATIC_FILES,
+                              lambda name: f"`{name}` outside {STATIC_MOUNT_MODULE}: mount the vendored `StampedStaticFiles`")
 
 
 @dataclass(frozen=True)
@@ -363,7 +344,7 @@ def parse_config(toml_text: str) -> Config | None:
         _str_list(table, "git_wrappers", ()),
         entries,
         _checked(_state.parse_machines, data.get("state_machines", [])),
-        _checked(_readers.parse_exclude_by_rule, table.get("exclude_by_rule", {}), cfg_rules),
+        _checked(_readers.parse_exclude_by_rule, table.get("exclude_by_rule", {}), cfg_rules + DEFAULT_RULES),
     )
     for rule, key in REQUIRED_KEYS.items():
         if rule in cfg.rules and not getattr(cfg, key):
@@ -453,6 +434,8 @@ def rules_for(path: str, cfg: Config) -> frozenset[str]:
         rules.discard("secret-compare")
     if any(_under(path, w) for w in cfg.git_wrappers):
         rules.discard("git-wrapper")
+    if PurePosixPath(path).name == STATIC_MOUNT_MODULE:
+        rules.discard("static-mount")
     rules -= _readers.rules_skipped(path, cfg.exclude_by_rule)
     if "must-use" in rules and not entries_for(path, cfg):
         rules.discard("must-use")
@@ -485,6 +468,8 @@ class _Scanner(ast.NodeVisitor):
         self.rules = rules
         self.docstrings = docstrings
         self.policies = [p for rule, p in BUILTIN_POLICIES.items() if rule in rules]
+        if "static-mount" in rules:
+            self.policies.append(STATIC_MOUNT_POLICY)
         self.tracked = set(_TRACKED_MODULES)
         if "must-use" in rules:
             self.policies.extend(_entry_policy(e) for e in entries)
@@ -581,6 +566,14 @@ class _Scanner(ast.NodeVisitor):
         for policy in self.policies:
             if name in policy.calls and (not policy.programs or _program(node) in policy.programs):
                 self.hits.append((node, policy.rule, policy.message(name)))
+        self.generic_visit(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        # A subclass is how an app re-implements the mount without ever calling the class.
+        if "static-mount" in self.rules:
+            for base in node.bases:
+                if (name := self._resolve(base)) in STATIC_FILES:
+                    self.hits.append((base, "static-mount", STATIC_MOUNT_POLICY.message(name)))
         self.generic_visit(node)
 
     def visit_Constant(self, node: ast.Constant) -> None:
@@ -805,6 +798,11 @@ def _report_added(added: Counts, found: dict[str, list[Hit]], baseline: Counts) 
                     print(f"    {path}:{h.line}: [{rule}] {h.message}")
 
 
+def with_default_rules(cfg: Config) -> Config:
+    """`cfg` with the rules every enabled stage runs added to the ones the repo named."""
+    return replace(cfg, rules=tuple(r for r in RULES if r in cfg.rules or r in DEFAULT_RULES))
+
+
 def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     try:
         cfg, vendored = load_config(root)
@@ -817,6 +815,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
             return EXIT_CONFIG
         print("conventions ratchet: not enabled (no [conventions_ratchet] enabled = true in .fleet.toml)")
         return EXIT_PASS
+    cfg = with_default_rules(cfg)
     baseline_path = _baseline.resolve(root, cfg.baseline, DEFAULT_BASELINE, "conventions ratchet")
     if baseline_path is None:
         return EXIT_CONFIG

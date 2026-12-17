@@ -631,7 +631,7 @@ A curated set of ruff `B` (bugbear) and `S` (bandit) codes, plus `I001`, run in 
 
 ### Conventions ratchet
 
-[conventions-ratchet.md](conventions-ratchet.md). Fleet conventions that one syntax-tree or markup rule can check, each opted into per repository. **No rule is on by default:** `rules` is required and names the ones the repository enforces, and an unknown name is a configuration error, so a typo never runs with less than asked for. Test modules (and any file under `tests/` or `test/`) are held to `no-window` and `browser-per-iteration`, plus the three rules that read only them, `sleep-poll`, `host-identity` and `state-monkeypatch`. Counts are per file and rule.
+[conventions-ratchet.md](conventions-ratchet.md). Fleet conventions that one syntax-tree or markup rule can check, each opted into per repository. **One rule is on by default**, `static-mount`; every other rule is opt-in: `rules` is required and names the ones the repository enforces, and an unknown name is a configuration error, so a typo never runs with less than asked for. Test modules (and any file under `tests/` or `test/`) are held to `no-window` and `browser-per-iteration`, plus the three rules that read only them, `sleep-poll`, `host-identity` and `state-monkeypatch`. Counts are per file and rule.
 
 ```toml
 [conventions_ratchet]
@@ -894,6 +894,18 @@ client = Anthropic(api_key="local-dummy", base_url=hub_url)
 # fixed: the caller names itself on every request
 client = Anthropic(api_key="local-dummy", base_url=hub_url,
                    default_headers={"X-Client-Id": "photo-ocr/ocr"})
+```
+
+#### `static-mount`
+
+A `fastapi.staticfiles.StaticFiles` or `starlette.staticfiles.StaticFiles` call, or a class with one as a base, in any file but `static_mount.py`. On for every repository that enables the stage, with no `rules` entry and no `must_use` table, so a new web app is covered from adoption; an existing mount is recorded in the baseline and moved to the vendored `StampedStaticFiles` later. `exclude_by_rule` keeps one path out. Marker: `# static-mount-exempt: <reason>`.
+
+```python
+# bad
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# fixed
+app.mount("/static", StampedStaticFiles(directory=STATIC_DIR, build=fleet_hash(STATIC_DIR)), name="static")
 ```
 
 #### `must-use`

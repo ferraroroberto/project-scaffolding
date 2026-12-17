@@ -8,7 +8,7 @@ It reuses the shape of the [dead code ratchet](https://github.com/ferraroroberto
 
 ## The rules
 
-Each rule is opted into by name in `rules`. A rule that needs the repo's own helper refuses to run until the helper is declared, so a repo without one is never flagged for not using it.
+Each rule is opted into by name in `rules`, except `static-mount`, which every enabled stage runs. A rule that needs the repo's own helper refuses to run until the helper is declared, so a repo without one is never flagged for not using it.
 
 **Test modules** (any file under a `tests/` or `test/` folder, `test_*.py`, `*_test.py`, `conftest.py`) are held to `no-window` and `browser-per-iteration` only. Fixtures legitimately spell drive paths, raw compares and raw git calls; a capture walk is as likely to live in a test as in a script. `sleep-poll`, `host-identity` and `state-monkeypatch` are the other way round: they read test modules only.
 
@@ -394,9 +394,31 @@ The global excludes file is switched off, not only discounted: git reports a glo
 
 **Enabling it in a repo that has the hit today.** Add the line to `.gitignore` in the same change that adds `"launcher-tmp-ignored"` to `rules`. Do not baseline it: the fix is one line.
 
+### `static-mount`
+
+There is **no global-instruction line** for this rule. It enforces the repo's static-asset convention (`CLAUDE.md`, "Webapp static-asset cache-busting"): a web page's static files are served only through the vendored `StampedStaticFiles` in `src/static_mount.py` (manifest key `static_mount`).
+
+A bare `StaticFiles` mount sends no `Cache-Control`. After an update a browser reuses a cached module next to a newer one, the module graph fails at import, and nothing on the page can be clicked. The convention used to be prose, so a new app could mount the stock class and pass its gate.
+
+**It is the one rule that is on without being named.** Every repo that enables the stage runs it, with no `rules` entry and no `[[conventions_ratchet.must_use]]` table, so a new web app is held to it from adoption. A repo with no static mount has no hit, so nothing changes for it. `exclude_by_rule = { static-mount = [...] }` keeps one path out (a preview script that serves a downloaded file, say); a single call takes the marker below.
+
+A hit is a call to `fastapi.staticfiles.StaticFiles` or `starlette.staticfiles.StaticFiles`, **or a class that lists one as a base**, in any file but one named `static_mount.py`, wherever the adopter copied it. The subclass counts because a private `CachingStaticFiles(StaticFiles)` is how an app re-implements the mount without ever calling the stock class by name. The name is resolved through the module's imports the way `must-use` resolves its own (`from starlette.staticfiles import StaticFiles as SF`, `import starlette.staticfiles as sf`, `from fastapi import staticfiles`). It is not reported in a test module, for a relative import, or for a `StaticFiles` the module defines itself.
+
+```python
+# bad
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+# fixed: src/static_mount.py is vendored verbatim; the build is one value for the whole graph
+app.mount("/static", StampedStaticFiles(directory=STATIC_DIR, build=fleet_hash(STATIC_DIR)), name="static")
+```
+
+A mount that is a documented exception carries `# static-mount-exempt: <reason>`. Wiring and the cache policies: [app onboarding §4a](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/app-onboarding.md).
+
+**Enabling it in a repo that mounts `StaticFiles` today.** Re-vendoring the script turns the rule on, so the same change records today's mounts: `--update-baseline --allow-additions` (or `--init` when there is no baseline yet). Moving each mount to the vendored class shrinks the baseline with `--update-baseline`; the goal is a baseline with no `static-mount` entries, not a standing ledger. A repo whose stage is not enabled is unaffected.
+
 ### `must-use`
 
-There is **no global-instruction line** for this rule. It enforces a convention the repo's own `CLAUDE.md` states by naming one home for a job: a pooled HTTP session, one SQLite connection dependency, one static-file class, one atomic-write helper. The scaffold's own `CLAUDE.md` names several (outbound-connection discipline, the `get_db` dependency, `CachingStaticFiles`).
+There is **no global-instruction line** for this rule. It enforces a convention the repo's own `CLAUDE.md` states by naming one home for a job: a pooled HTTP session, one SQLite connection dependency, one atomic-write helper. The scaffold's own `CLAUDE.md` names several (outbound-connection discipline, the `get_db` dependency).
 
 Re-implementing a canonical helper is the most common duplication finding the audits report, and `jscpd` misses it because the copies are rarely byte-identical. This rule checks the thing that is stable instead: a call to the primitive the helper wraps, made outside the helper. It is data, not code. A repo lists one table per helper in its own `.fleet.toml`, and listing the first entry is what turns the rule on (it need not be named in `rules`):
 
@@ -432,7 +454,7 @@ resp = requests.get(url, timeout=10)
 
 `secret-compare` and `git-wrapper` run through the same code path: each is a built-in entry whose call set is fixed and whose helper is read from `secret_helpers` or `git_wrappers`. They keep their rule names, config keys and baseline keys.
 
-**Entries worth declaring.** An entry names the repo's own home for the job, so the scaffold can recommend the ones whose home it defines, and a shape for the ones whose home differs per repo. All three below were dry-run over the fleet (hit counts and what was checked by hand are in the table at the end); `paths` keeps the first and the third off one-shot scripts and migrations:
+**Entries worth declaring.** An entry names the repo's own home for the job, so the scaffold can recommend the ones whose home it defines, and a shape for the ones whose home differs per repo. Both below were dry-run over the fleet (hit counts and what was checked by hand are in the table at the end); `paths` keeps both off one-shot scripts and migrations:
 
 ```toml
 [[conventions_ratchet.must_use]]
@@ -442,20 +464,15 @@ why    = "CLAUDE.md: outbound-connection discipline, one pooled session"
 paths  = ["app/", "src/"]
 
 [[conventions_ratchet.must_use]]
-call   = ["fastapi.staticfiles.StaticFiles", "starlette.staticfiles.StaticFiles"]
-helper = ["src/static_versioning.py"]
-why    = "CLAUDE.md: static assets go through CachingStaticFiles"
-
-[[conventions_ratchet.must_use]]
 call   = "sqlite3.connect"
 helper = ["src/db.py"]                           # the module that defines get_db: replace with the repo's own
 why    = "CLAUDE.md: one get_db dependency owns the connection"
 paths  = ["app/", "src/"]
 ```
 
-The first two helpers are scaffold-vendored files at a fixed path. The `sqlite3.connect` helper is the repo's own, and its name differs (`db.py`, `connection.py`, `store.py`): name the file that holds `get_db`, or the folder when the connection is built in several modules of one package. `os.replace` suits the same shape with an atomic-write helper as its home.
+The first helper is a scaffold-vendored file at a fixed path (the static-file mount is the built-in `static-mount` rule, not an entry). The `sqlite3.connect` helper is the repo's own, and its name differs (`db.py`, `connection.py`, `store.py`): name the file that holds `get_db`, or the folder when the connection is built in several modules of one package. `os.replace` suits the same shape with an atomic-write helper as its home.
 
-An entry is data in the adopting repo's own `.fleet.toml`. Re-vendoring `scripts/conventions_ratchet.py` never adds one, so no adopter turns red until its owner pastes the entry and records today's hits (below). The scaffold's own `.fleet.toml` declares the first and the third, with its usage log as the one `sqlite3.connect` home and a baseline of zero.
+An entry is data in the adopting repo's own `.fleet.toml`. Re-vendoring `scripts/conventions_ratchet.py` never adds one, so no adopter turns red until its owner pastes the entry and records today's hits (below). The scaffold's own `.fleet.toml` declares both, with its usage log as the one `sqlite3.connect` home and a baseline of zero.
 
 **Enabling an entry in a repo that has hits today.** Add the table, then record today's hits with `--update-baseline --allow-additions` (or `--init` when there is no baseline yet). Fix them in a follow-up: each fixed call shrinks the baseline with `--update-baseline`, and the goal is a baseline with no `must-use` entries left, not a standing ledger. A call that should stay takes the marker above.
 
@@ -642,7 +659,7 @@ A promotion issue names the rule, plus the repo, pull request and check path for
 
 ### Landing it
 
-A new rule is off until a repo names it in `rules`, so re-vendoring the script never breaks a repo. A rule that needs the repo's own helper refuses to run without it. Close the promotion issue with the scaffold pull request that ships the rule. Then roll the rule out with `/propagate-vendored conventions_ratchet`, plus one adoption issue in each repo that wrote the local check: enable the rule, commit its baseline, and delete the local test as step 5 of "Adopting it" describes.
+A new rule is off until a repo names it in `rules`, so re-vendoring the script never breaks a repo. A rule that needs the repo's own helper refuses to run without it. The one exception is a rule that holds a convention every new app must meet from its first commit (`static-mount`): it is on for every enabled stage, so its re-vendor change records the baseline in the same pull request. Close the promotion issue with the scaffold pull request that ships the rule. Then roll the rule out with `/propagate-vendored conventions_ratchet`, plus one adoption issue in each repo that wrote the local check: enable the rule, commit its baseline, and delete the local test as step 5 of "Adopting it" describes.
 
 ## Cost and measured hit rate
 
@@ -657,7 +674,7 @@ A read-only dry run with **every rule on** over every fleet checkout (42 repos),
 | `git-wrapper` | 24 | 11 | all | 24 of 24 raw `git` spawns; 4 are the repos' own wrappers and 10 are the scaffold's vendored scripts, which adopters exclude through `[vendored]`. Of the three repos that have a wrapper today, one real hit remains: an undeclared vendored copy |
 | `login-lockout` | 11 | 11 (of 44) | all | 11 of 11 unguarded password routes, one per web app with a password sign-in: nine with no limit, two with a hand-rolled counter the vendored module replaces. Run alone, 0.3 to 1.2 s per repo |
 | `must-use` `requests.<verb>` outside `src/pooled_http.py`, `paths = ["app/", "src/"]` | 14 (57 with no `paths`) | 8 (13) | all 14 in scope; the 43 outside it are one-shot scripts and were not checked | 7 of 14: 4 per-request API calls, a link fetch, a pagination loop and a health probe. 7 are a kind a marker covers: 3 tray one-shots posting once to the app's own port, 3 calls in a benchmark script, 1 repo's own loopback wrapper that is its helper |
-| `must-use` `StaticFiles` outside the app's static-versioning module | 2 | 2 | all | 2 of 2: a PWA server mounting stock static files with no cache-busting |
+| `static-mount` (a `StaticFiles` call or subclass outside `static_mount.py`) | not counted: 17 fleet checkouts name `StaticFiles` in non-test Python (imports and mentions included, so an upper bound), among them two earlier hand-checked mounts of stock static files with no cache-busting | 17 | none: the count is an upper bound until each repo's stage records its baseline | not established: each adopter's first run after re-vendoring reports the real count, and a repo that already routes through a private subclass reports the subclass line |
 | `must-use` `sqlite3.connect` outside the repo's `get_db` home, no `paths`, every `[vendored]` copy and test module skipped | 45 (1 to 7 per repo, 7 each in two repos) | 21 (of 30 active) | none: the home differs per repo, so each hit counts until the repo names it | not established: the counts are an upper bound until each repo's `helper` is declared, which removes the home's own calls |
 | `no-pwsh-stub` | 28 | 5 (of 44) | all | 24 of 28 are the stub run as a command in a gate or restart line: the gate command in `CLAUDE.md` and the README, `docs/` pages, and `scripts/*.ps1` usage banners. 4 are a kind a marker covers: 3 `run: pwsh -File` steps in CI workflows, where a hosted runner has a real `pwsh`, and 1 `Get-Command pwsh` lookup. 8 more sit under `tests/` folders, which the rule skips. |
 | `subprocess-timeout` | 128 (24 are in scaffold scripts: 18 in adopters' copies of `gen_tailscale_cert.py`, 5 in `classify_e2e.py` (the scaffold's own 2 since fixed) and 1 in a `gen_ssl_cert.py`) | 21 (of 44) | 14 of the 104 hits outside the scaffold-script copies, every 7th, source read | 12 of 14: a `git`, `ffmpeg`, `ffprobe`, `clip`, `systemctl`, `launchctl` or Ghostscript call that waits on a child with no bound. 2 are a kind a marker covers: foreground runners that block for the child's life. The issue's own hand sample found 8 of 10 real, 2 deliberate. Vendored destinations and test modules are not read. |
@@ -708,6 +725,8 @@ The false-positive kinds that remain:
 `tests/ratchets/conventions/test_conventions_env_ignored.py` covers `env-ignored`: the scaffold's own `.gitignore` ignoring `.env` and its variants while the samples stay visible, every way the gate fails (no file, no line, only the variants, a negation, a subfolder-only line, a machine-local exclude, a committed `.env`), the spellings that pass, and exit 3 when `git check-ignore` cannot answer.
 
 `tests/ratchets/conventions/test_conventions_launcher_tmp_ignored.py` covers `launcher-tmp-ignored`: the scaffold's own `.gitignore` passing, every way the gate fails (no file, no line, a negation, a subfolder-only line, a global ignore, a clone-local exclude), the spellings that pass, a global ignore not hiding the repo's own line, both `.gitignore` rules reporting on the one file, and exit 3 when `git check-ignore` cannot answer.
+
+`tests/ratchets/conventions/test_conventions_static_mount.py` covers `static-mount`: the rule on with no `rules` entry and no `must_use` table, every import spelling of a bare mount failing, a subclass of either stock class failing, the vendored class, a class the module defines itself and a relative import passing, the vendored module wherever it is copied, test modules, `exclude_by_rule` and a reasoned marker (no reason exempts nothing), and a throwaway repo with a bare mount and no `must_use` entry failing the gate by rule, file and line, an existing mount recorded and a second one failing, and a migrated mount shrinking the baseline to zero.
 
 `tests/ratchets/test_conventions_path_sep.py` covers `path-sep`: the `.bat` wrapper-script scan that joined a regex match onto its folder failing, and the same function with the separator normalised passing; every text source and join spelling; a whole-file pointer read and a `posixpath.join` passing; names followed through unpacking, loops, comprehensions, `:=` and `/=`; the `replace`, `split` and `PureWindowsPath` fixes, literals, `Path` objects, parsed numbers and parameters passing; a clean reassignment, a nested function and test modules; and the reasoned marker.
 

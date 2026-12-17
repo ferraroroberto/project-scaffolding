@@ -608,7 +608,7 @@ allow   = [
 # or `.launcher-tmp/` unignored), beyond the committed baseline. Opt-in per
 # repo and per rule through this table, like [dead_code_ratchet]. The scaffold has
 # no secret-compare helper or git wrapper, so it enforces the four rules that need
-# none, plus two must_use entries.
+# none, plus two must_use entries; `static-mount` is on for every repo that enables the stage.
 # Mechanism + limits: docs/conventions-ratchet.md.
 [conventions_ratchet]
 enabled = true
@@ -1286,3 +1286,7 @@ shell_etag      = { src = "src/shell_etag.py" }
 # The entry's ES-module graph bundled by a pinned esbuild at start, and the shell's modulepreload markers
 # expanded to its chunks, so a deep import graph costs one round trip (docs/webapp-pwa-conventions.md).
 js_bundle       = { src = "src/js_bundle.py" }
+# The one static-file mount: script, stylesheet and import URLs stamped with the build, an ETag over the bytes
+# sent and an immutable or no-cache policy the app picks; the conventions ratchet's static-mount rule holds an
+# app to it. Uses shell_etag's tag and comparison; needs starlette.
+static_mount    = { src = "src/static_mount.py", requires = ["shell_etag"] }

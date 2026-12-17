@@ -178,67 +178,27 @@ The webapp installs to the phone home screen as a full-screen app. **If you prov
 
 Once the app boots over HTTPS (§1–§3), two webapp-shape conventions decide whether it behaves under load, and a third whether its native controls match its theme. Both have been re-derived (or forgotten) per app and are now canonical — the scaffold `CLAUDE.md` records the rule; this section carries the reference snippets so a new app copies one thing.
 
-### 4a. Cache-bust the static module graph (`CachingStaticFiles` + fleet hash)
+### 4a. Cache-bust the static module graph (`StampedStaticFiles`)
 
-A bare `StaticFiles` mount sends only `ETag`/`Last-Modified`, so an installed iOS PWA heuristic-caches the JS/CSS and keeps running the **old build** after a deploy + tray restart — while `/api/version` reports the new SHA. The fix is a single content/build hash used as the asset cache key, plus an explicit per-suffix `Cache-Control` and a shell that always revalidates. The nominated canonical implementation is the reference app's `src/static_versioning.py` (the `BuildInfo` + fleet-hash + rewriters) and the `CachingStaticFiles` subclass in its `app/webapp/server.py`. Copy those; adapt only the static dir.
-
-**Why a *fleet* hash, not a per-file hash.** The webapp is an ES-module graph — `index.html` loads `main.js`, which imports the other modules. A naive per-file hash goes stale on a transitive edit: if `state.js` changes but `main.js`'s own bytes don't, `main.js`'s hash is unchanged, yet the graph it pulls in is now different — so the device re-fetches `main.js` (unchanged) and keeps the stale `state.js`. A single **fleet hash** — one SHA-256 over the concatenation of every hashable file's per-file hash — rotates *every* `?v=` stamp on any edit to any module, so the whole (tiny) graph is re-fetched together:
+A bare `StaticFiles` mount sends only `ETag`/`Last-Modified`. A browser then reuses a cached module next to a newer one, the module graph fails at import and nothing on the page can be clicked; an installed iOS PWA also keeps running the **old build** after a deploy and restart while `/api/version` reports the new SHA. This holds for every web page an app serves its own static files for. The fix is one vendored module: copy `src/static_mount.py` (manifest key `static_mount`) and `src/shell_etag.py` byte-for-byte into the app's `src/`, declare both under `[vendored]`, and mount nothing else. The conventions ratchet's default-on `static-mount` rule fails a `StaticFiles` call or subclass anywhere but that file.
 
 ```python
-# static_versioning.py — the fleet hash (one value stamped onto every asset)
-def compute_asset_hashes(static_dir: Path) -> Dict[str, str]:
-    """Return {filename: fleet_hash} for every hashable static file.
-
-    Every value is the SAME fleet hash, so any edit to any module rotates
-    every ?v= stamp. Keyed by filename only so a rewriter can confirm a
-    referenced file exists before stamping. Empty dict on a partial deploy
-    → unstamped URLs rather than a crashed page.
-    """
-    if not static_dir.exists():
-        return {}
-    per_file = {p.name: _short_hash(p.read_bytes()) for p in _iter_hashable_files(static_dir)}
-    if not per_file:
-        return {}
-    fleet_input = "\n".join(f"{n}:{per_file[n]}" for n in sorted(per_file)).encode("utf-8")
-    fleet_hash = _short_hash(fleet_input)
-    return {name: fleet_hash for name in per_file}
-```
-
-The rewriters stamp `?v=<fleet_hash>` onto each `href`/`src` in `index.html` (`rewrite_index_html`, wrapped by `BuildInfo.stamp_html`) and onto each relative `import` in a served `.js` (`rewrite_js_imports`, wrapped by `BuildInfo.stamp_js`). **Canonical names are `stamp_html` / `stamp_js`** — this resolves an old `stamp_js` vs `rewrite_js_imports` split between two apps: apps copy one API. The matching regexes also capture an existing `?v=…` so re-stamping an already-served body is idempotent.
-
-**Per-suffix `Cache-Control`, and a shell that always revalidates.** The mount subclass keys the policy on the file suffix; the root route serves the shell `no-cache` so the entry document re-validates every load (a cached shell pointing at the old entry module would defeat the hashing):
-
-```python
-# server.py — CachingStaticFiles: hash-stamped assets cache hard, shell revalidates
-_LONG_CACHE = "public, max-age=31536000, immutable"   # .js / .css — fleet hash is the cache key
-_DAY_CACHE = "public, max-age=86400"                  # manifest / icons — rarely change
-
-class CachingStaticFiles(StaticFiles):
-    def file_response(self, full_path, stat_result, scope, status_code=200) -> Response:
-        path = Path(full_path); suffix = path.suffix.lower()
-        if suffix == ".js":
-            try:
-                body = path.read_text(encoding="utf-8")
-            except OSError:
-                return super().file_response(full_path, stat_result, scope, status_code)
-            return Response(BUILD_INFO.stamp_js(body), status_code=status_code,
-                            media_type="text/javascript", headers={"Cache-Control": _LONG_CACHE})
-        response = super().file_response(full_path, stat_result, scope, status_code)
-        if suffix in {".js", ".css"}:
-            response.headers["Cache-Control"] = _LONG_CACHE
-        elif suffix in {".webmanifest", ".png", ".ico"}:
-            response.headers["Cache-Control"] = _DAY_CACHE
-        return response
-
-# The shell (index.html root route) — stamp asset URLs, force revalidation,
-# answer a matching If-None-Match with a bodiless 304 (vendored src/shell_etag.py):
 from src.shell_etag import shell_response
+from src.static_mount import StampedStaticFiles, fleet_hash, stamp_page
+
+BUILD = fleet_hash(STATIC_DIR)   # one value for the whole module graph; any edit rotates it
+
+app.mount("/static", StampedStaticFiles(directory=STATIC_DIR, build=BUILD, policy="immutable"), name="static")
 
 @router.get("/")
 async def index(request: Request) -> Response:
-    html = BUILD_INFO.stamp_html((STATIC_DIR / "index.html").read_text(encoding="utf-8"))
+    html = stamp_page((STATIC_DIR / "index.html").read_text(encoding="utf-8"), BUILD)
     return shell_response(request, html)
 ```
+
+**Why one build value for the whole graph, not a per-file hash.** The webapp is an ES-module graph — `index.html` loads `main.js`, which imports the other modules. A per-file hash goes stale on a transitive edit: if `state.js` changes but `main.js`'s own bytes don't, `main.js` keeps its stamp and the device keeps the stale `state.js`. `fleet_hash` is one SHA-256 over every script, stylesheet and icon, so any edit rotates every `?v=` stamp and the whole (small) graph is re-fetched together. An app that already has a build identity passes that as `build` instead.
+
+**What the mount does.** `stamp_page` puts `?v=<build>` on the shell's script and stylesheet URLs; the mount sends every module with `?v=<build>` on each import it makes (`from`, side-effect `import`, `import()`, relative or `/static/`) and every stylesheet with its `@import`s stamped, and answers every file with a weak `ETag` over the bytes sent and a `Cache-Control`. `policy` is yours: `"immutable"` when the assets are frozen at startup (a script or stylesheet at a stamped URL is cached for a year; at a bare URL it is `no-cache`, so an unstamped import is never pinned), `"no-cache"` when they are served live from the checkout and may change under the same build (every answer revalidates). `no-cache` alone does not rescue a browser that already holds a copy cached without the header, so the stamp stays under both. The shell is served `no-cache, must-revalidate` so a cached shell never points at the old entry module (the `/` route above).
 
 `shell_response` sets `Cache-Control: no-cache, must-revalidate` and a **weak** `ETag` over the stamped HTML on both the `200` and the `304`. It is weak because the gzip middleware (`src/compression.py`) re-encodes the body, so a strong tag would misdescribe the bytes on the wire; the build change that rotates the fleet hash also rotates the tag, so a stale shell is never pinned. Copy `src/shell_etag.py` byte-for-byte; never write a private tag or `If-None-Match` comparison.
 
@@ -292,4 +252,4 @@ Either way, stamp `data-theme` on `<html>` before first paint with the `text-siz
 - An adopter's `README.md` (the cert + "Phone install (PWA)" sections) — the worked example this playbook is lifted from.
 - `scripts/gen_tailscale_cert.py` (this scaffold) — the preferred-path generator: provision a real Let's Encrypt leaf via `tailscale cert` plus the `--check` auto-renew leg. **Copy-to-adapt, not vendor-verbatim** — every real adopter's copy differs (its own `NO_WINDOW` import, one app's different `CERT_DIR`), so it is not in the scaffold's `[components]` catalog. Reference wire-up into a webapp launcher: an adopter's `scripts/webapp.bat`.
 - `scripts/gen_ssl_cert.py` in either worked-example repo — the **fallback** self-signed CA + leaf generator (auto-trust on Windows, `/install-ca` mobileconfig output) for LAN-only apps.
-- The reference app's `src/static_versioning.py` + the `CachingStaticFiles` subclass in its `app/webapp/server.py` — the nominated **canonical** cache-busting reference (§4a): the fleet-hash `BuildInfo` with `stamp_html`/`stamp_js`, copied verbatim into a new PWA app.
+- `src/static_mount.py` + `src/shell_etag.py` (this scaffold, manifest keys `static_mount` and `shell_etag`) — the vendored static mount and shell answer (§4a): build-stamped URLs, an `ETag` over the bytes sent and the cache policy the app picks, copied verbatim into a new web app.
