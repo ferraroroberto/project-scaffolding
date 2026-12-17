@@ -345,7 +345,7 @@ def test_the_script_runs_standalone(repo: Path) -> None:
 # ------------------------------------------------------- self-adoption
 
 FLEET_TERMS = ("Lane", "Gate", "Chief", "Board", "Owner check", "Session host", "Tray", "Worktree", "Ratchet",
-               "Primary checkout", "Satellite", "Adopter", "Vendored component", "Owner", "Hub")
+               "Primary checkout", "Satellite", "Adopter", "Vendored component", "Owner", "Hub", "Skill source")
 
 
 def test_the_fleet_glossary_holds_the_approved_terms_and_is_well_formed() -> None:
