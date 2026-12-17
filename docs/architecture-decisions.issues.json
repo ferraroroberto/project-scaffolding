@@ -13,8 +13,8 @@
     },
     {
         "number": 1206,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: hub callers identify themselves and never assume a model"
     },
     {
