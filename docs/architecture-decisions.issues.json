@@ -1,8 +1,8 @@
 [
     {
         "number": 1265,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "adr: a signed-in public connector may type into sessions"
     },
     {
