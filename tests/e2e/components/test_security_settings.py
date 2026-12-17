@@ -99,6 +99,22 @@ def _check_the_row_and_sheet_render_two_new_password_fields(gallery: Page) -> No
     expect(gallery.locator(_SAVE)).to_be_enabled()
 
 
+def _check_the_two_fields_share_one_label_column_and_one_width(gallery: Page, theme: str, width: int) -> None:
+    set_theme(gallery, theme)
+    gallery.set_viewport_size({"width": width, "height": 844})
+    _open(gallery)
+    boxes = {}
+    for name, field in (("new", _NEW), ("confirm", _CONFIRM)):
+        label = gallery.locator(f"{field} >> xpath=../span")
+        # One line: the label is no taller than its own line box.
+        assert label.evaluate(
+            "el => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1")
+        boxes[name] = gallery.locator(field).bounding_box()
+    assert boxes["new"] and boxes["confirm"]
+    assert abs(boxes["new"]["width"] - boxes["confirm"]["width"]) < 0.5
+    assert abs(boxes["new"]["x"] - boxes["confirm"]["x"]) < 0.5
+
+
 def _check_entries_that_differ_are_refused_before_any_request(gallery: Page, theme: str) -> None:
     set_theme(gallery, theme)
     bodies = _open(gallery)
@@ -222,6 +238,10 @@ def test_security_settings_contract(new_gallery: Callable[[], AbstractContextMan
         with c.case("the_row_and_sheet_render_two_new_password_fields"), new_gallery() as gallery:
             _check_the_row_and_sheet_render_two_new_password_fields(gallery=gallery)
         for theme in ["light", "dark"]:
+            for width in (320, 340, 360, 390, 1280):
+                with c.case(f"the_two_fields_share_one_label_column_and_width[{theme}-{width}]"), \
+                        new_gallery() as gallery:
+                    _check_the_two_fields_share_one_label_column_and_one_width(gallery, theme, width)
             with c.case(f"entries_that_differ_are_refused_before_any_request[{theme}]"), new_gallery() as gallery:
                 _check_entries_that_differ_are_refused_before_any_request(gallery=gallery, theme=theme)
             with c.case(f"the_minimum_is_shown_and_enforced[{theme}]"), new_gallery() as gallery:
