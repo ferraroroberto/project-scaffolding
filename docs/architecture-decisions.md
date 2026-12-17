@@ -168,7 +168,7 @@ An app's runtime never requires a file that only a `fleet-config` install provid
 
 Why: a computer with a fleet app but no `fleet-config` install could not restart the app, because its `tray.bat` needed a helper only that install provides.
 
-Enforcement: `tests/test_tray_lifecycle.py` holds the scaffold copy equal to the `fleet-config` master and proves the shared-then-vendored lookup; the drift scan reports an adopter's copy behind once the scaffold copy moves. Other runtime dependencies are tracked as checklist rows on the instance issue until each has its fallback.
+Enforcement: `tests/test_tray_lifecycle.py` holds the scaffold copy equal to the `fleet-config` master and proves the shared-then-vendored lookup; the drift scan reports an adopter's copy behind once the scaffold copy moves. The component, the template lookup and that test are in the scaffold. Every other runtime dependency on `~/.claude/` the survey found (tray helper paths and hook-state readers, notifier fallbacks, `mac_results`, the master's header, the lite launcher's own copy) has its fix, or a stated fleet-only unknown, in its own repo.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1189
 
