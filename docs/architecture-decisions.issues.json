@@ -19,8 +19,8 @@
     },
     {
         "number": 1202,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: every web app binds through one rule, remote access on by default"
     },
     {
