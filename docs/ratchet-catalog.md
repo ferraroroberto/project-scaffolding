@@ -631,7 +631,7 @@ A curated set of ruff `B` (bugbear) and `S` (bandit) codes, plus `I001`, run in 
 
 ### Conventions ratchet
 
-[conventions-ratchet.md](conventions-ratchet.md). Fleet conventions that one syntax-tree or markup rule can check, each opted into per repository. **No rule is on by default:** `rules` is required and names the ones the repository enforces, and an unknown name is a configuration error, so a typo never runs with less than asked for. Test modules (and any file under `tests/` or `test/`) are held to `no-window` and `browser-per-iteration`, plus the two rules that read only them, `sleep-poll` and `host-identity`. Counts are per file and rule.
+[conventions-ratchet.md](conventions-ratchet.md). Fleet conventions that one syntax-tree or markup rule can check, each opted into per repository. **No rule is on by default:** `rules` is required and names the ones the repository enforces, and an unknown name is a configuration error, so a typo never runs with less than asked for. Test modules (and any file under `tests/` or `test/`) are held to `no-window` and `browser-per-iteration`, plus the three rules that read only them, `sleep-poll`, `host-identity` and `state-monkeypatch`. Counts are per file and rule.
 
 ```toml
 [conventions_ratchet]
@@ -864,6 +864,23 @@ def test_config_path():
 # fixed: the synthetic_host fixture (tests/host/_synthetic_host.py)
 def test_config_path(synthetic_host):
     assert config_path() == synthetic_host.home / ".config" / "app.toml"
+```
+
+#### `state-monkeypatch`
+
+A test's `<patcher>.setattr(<x>.state, "name", value)` (or `setattr("pkg.app.state.name", value)`). pytest 9.2 undoes a `setattr` from the target's `__dict__`; Starlette's `State` keeps its values in a private dict, so the undo deletes the attribute and every later test in the process fails with `AttributeError`. Patching an object held in state (`app.state.config, "key"`) is not a hit. Test modules only. Marker: `# state-monkeypatch-exempt: <reason>`.
+
+```python
+# bad
+monkeypatch.setattr(app.state, "flag", True)
+
+# fixed: assign in a fixture and restore after the yield
+@pytest.fixture
+def flag_on(app):
+    old = app.state.flag
+    app.state.flag = True
+    yield
+    app.state.flag = old
 ```
 
 #### `hub-client-id`

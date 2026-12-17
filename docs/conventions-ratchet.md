@@ -10,7 +10,7 @@ It reuses the shape of the [dead code ratchet](https://github.com/ferraroroberto
 
 Each rule is opted into by name in `rules`. A rule that needs the repo's own helper refuses to run until the helper is declared, so a repo without one is never flagged for not using it.
 
-**Test modules** (any file under a `tests/` or `test/` folder, `test_*.py`, `*_test.py`, `conftest.py`) are held to `no-window` and `browser-per-iteration` only. Fixtures legitimately spell drive paths, raw compares and raw git calls; a capture walk is as likely to live in a test as in a script. `sleep-poll` and `host-identity` are the other way round: they read test modules only.
+**Test modules** (any file under a `tests/` or `test/` folder, `test_*.py`, `*_test.py`, `conftest.py`) are held to `no-window` and `browser-per-iteration` only. Fixtures legitimately spell drive paths, raw compares and raw git calls; a capture walk is as likely to live in a test as in a script. `sleep-poll`, `host-identity` and `state-monkeypatch` are the other way round: they read test modules only.
 
 ### `no-window`
 
@@ -297,6 +297,37 @@ Two kinds of read are legitimate and take `# host-identity-exempt: <reason>`: a 
 **The e2e half.** The harness starts the app under test with `synthetic_host_env(os.environ, root)`, a copy of the environment pointing at the same synthetic home, and the screenshot privacy check fails a page that shows `SYNTHETIC_ACCOUNT` as well as one that shows the real home. An app that renders the account name in any form therefore fails on the developer's own machine before merge. The synthetic home applies only to fixture users and that app process, never to the whole gate: git, pip and Playwright read their own settings from the real home.
 
 **Enabling it in a repo that has hits today.** Vendor `tests/host/_synthetic_host.py`, register the fixture in `tests/conftest.py`, add `"host-identity"` to `rules` and record today's hits with `--update-baseline --allow-additions` (or `--init` when there is no baseline yet). Then move each test onto the fixture, or mark the deliberate live-host and privacy checks, so the baseline reaches zero.
+
+### `state-monkeypatch`
+
+> **A test never patches an attribute of an application `State` with `setattr`.**
+
+pytest 9.2 changed how `monkeypatch` undoes a `setattr` on a plain instance: it reads the old value from `target.__dict__`. Starlette's `State` (`app.state`) keeps its values in a private `_state` dict, so no old value is found and the undo **deletes** the attribute instead of restoring it. Every later test in the same process that reads it fails with `AttributeError: 'State' object has no attribute ...`. A venv built fresh gets the new pytest, an older one restores correctly, so a repo is green on one machine and red on the other (a nightly on a fresh runner). A scan of the source catches it on every pytest version; a behaviour test fails only on 9.2 or later.
+
+A hit, in a test module only, is a `.setattr(...)` call, on any receiver (`monkeypatch`, a `MonkeyPatch()` instance), whose target is:
+
+- an object spelled `<x>.state` (`app.state`, `client.app.state`, `main.app.state`), with the attribute name next;
+- or the dotted string form, `setattr("pkg.main.app.state.thing", value)`, whose last-but-one part is `state`.
+
+Not hits: an object held in state (`monkeypatch.setattr(app.state.config, "key", value)`), replacing the `state` attribute itself (`setattr(app, "state", fake)`), the builtin `setattr(...)` (nothing undoes it), a plain assignment, and `mock.patch.object(app.state, ...)`, whose undo restores correctly. A target reached through a variable (`state = app.state`) is missed, never invented.
+
+```python
+# bad
+def test_reads_the_flag(monkeypatch, app):
+    monkeypatch.setattr(app.state, "flag", True)
+
+# fixed: assign in a fixture and restore after the yield
+@pytest.fixture
+def flag_on(app):
+    old = app.state.flag
+    app.state.flag = True
+    yield
+    app.state.flag = old
+```
+
+A call that is right as written (a `State` subclass that restores itself) takes `# state-monkeypatch-exempt: <reason>`. A marker with no reason exempts nothing.
+
+**Enabling it in a repo that has hits today.** Add `"state-monkeypatch"` to `rules` and record today's hits with `--update-baseline --allow-additions` (or `--init` when there is no baseline yet), then move each patch into a fixture so the baseline reaches zero.
 
 ### `hub-client-id`
 
@@ -634,6 +665,7 @@ A read-only dry run with **every rule on** over every fleet checkout (42 repos),
 | `sleep-poll` | 246 (14 in the scaffold) | 26 (of 48) | 15 sampled at random, source read | 15 of 15 are a loop waiting by looking again: about half for work the test's own process runs (a scan, a job, a refresh), which the helper joins, and half for another process, a browser or a file, which take a marker. Counting every sleep inside any loop reported 289, and 4 of a 16-hit sample of those were pacing or idle loops, so a loop must be able to end on a condition. Run over each repo's tracked test modules with the rule forced on, read-only, `[vendored]` copies skipped. |
 | `path-sep` | 16 | 10 (of 46) | all, source read | 6 of 16 are the defect: a path parsed out of a `.bat` file (a wrapper's target, a venv reference) joined or wrapped in `Path` as written, in two repos that share the code. 10 are a kind a marker covers: 5 `@include` partial names parsed from the repo's own HTML, 3 a skill folder parsed from the agent's prompt, 1 a file name the same host listed, 1 a script reference parsed from Markdown. Before whole-file reads and `posixpath.join` were dropped, the same run reported 28: the 12 extra were `gitdir:` pointers, a run-id file and URL-path joins, none real. Run over each repo's tracked Python files with the rule forced on, read-only, test modules skipped. |
 | `host-identity` | 31 outside the scaffold (the scaffold's own 2 moved to the fixture or marked) | 8 (of 47) | all 31, source read | 12 of 31 belong on the fixture: 8 compare a default path the code builds against `Path.home()`, 2 fixture apps read the real `~/.claude.json`, 1 uses the home as an arbitrary working directory, 1 passes a real home path as a test argument. 19 are a kind a marker covers: 14 guard the live install on this machine (a tray helper, hook files, a design spec under the real home), and 5 are privacy checks comparing output with the real home or account. Run over each repo's tracked Python files with the rule forced on, read-only, `[vendored]` copies excluded. |
+| `state-monkeypatch` | 3 (none in the scaffold) | 2 (of 48) | all 3, source read | 3 of 3 patch an attribute of an app's `State` with `monkeypatch.setattr` and are the cases the rule was written for. Run over each repo's tracked Python files with the rule forced on, read-only, test modules only. |
 | `hub-client-id` | 52 | 19 (of 48) | all 52, source read | 52 of 52 call a hub endpoint, or build a hub client, with no header: 17 SDK clients given a hub `base_url` and 35 requests or `urllib` calls to a hub path or a hub-named url (`/v1/messages`, `/v1/chat/completions`, `/v1/models`, `/v1/audio/...`, a hub's `/health` and `/admin/api/...`). 39 belong to a feature and need the header. 13 are a kind a marker covers: 6 are a hub probing its own or a peer hub's liveness, 7 are benchmark or canary scripts. 17 of the 52 are in the two hub repos. Before the rule was scope-aware and stopped treating a port alone as a hub, the same run reported 67: the 15 extra were dict `.get` lookups reached through a hub-named value, a name assigned in another function, an app's own API on `localhost:8000`, and an `urlopen` of a `Request` counted twice. Run over each repo's tracked Python files with the rule forced on, read-only, test modules and `[vendored]` copies skipped. |
 | `no-constant-getter` | 0 | 0 (of 50) | the detector, against the one case known before the rule: it reports that getter on the pre-fix tree | not applicable: the only known case was fixed in the repo that wrote the local check. Run over each repo's tracked Python files with the rule forced on, read-only, test modules and `[vendored]` copies skipped. |
 | `state-literal` | repo-a 55, repo-b 9, repo-c 15, repo-d 21 (100) | 4 of 4 | 42 sampled at random (10 to 12 per repo), source read | 38 of 42 are a lifecycle status compared or stored outside any declared machine (a job record's `"running"`, a run's `"failed"`, a container's `"running"`, a transcription's `"done"`). 4 are a remote API's vocabulary translated at the boundary (a GitHub run's `in_progress`, a vehicle's `online`), the spot a derive function belongs: declare it or mark it. A wider probe that did not require a state-named holder counted 74 / 44 / 30 in the first three repos |

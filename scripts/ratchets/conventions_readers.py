@@ -359,6 +359,38 @@ def host_identity_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[as
     return walker.hits
 
 
+STATE_MONKEYPATCH_RULE = "state-monkeypatch"
+_STATE_MONKEYPATCH_FIX = ("assign it in a fixture and restore it after the `yield`: pytest 9.2 undoes a "
+                          "`setattr` from `__dict__`, and `State` keeps its values elsewhere, so it deletes the attribute")
+
+
+def _on_state(node: ast.expr) -> bool:
+    """`<x>.state`: the object itself, not an attribute of something held in it (`<x>.state.config`)."""
+    return isinstance(node, ast.Attribute) and node.attr == "state"
+
+
+def state_monkeypatch_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[ast.AST, str, str]]:
+    """`(node, rule, message)` for every `<patcher>.setattr` whose target is a `<x>.state` object, when the rule is on.
+
+    Both spellings are read: `setattr(app.state, "name", v)` and `setattr("pkg.app.state.name", v)`. A
+    target reached through a variable (`state = app.state`) is missed, never invented.
+    """
+    if STATE_MONKEYPATCH_RULE not in rules:
+        return []
+    found: list[tuple[ast.AST, str, str]] = []
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "setattr"
+                and node.args):
+            continue
+        target = node.args[0]
+        by_name = isinstance(target, ast.Constant) and isinstance(target.value, str) \
+            and target.value.split(".")[-2:-1] == ["state"]
+        if _on_state(target) or by_name:
+            found.append((node, STATE_MONKEYPATCH_RULE,
+                          f"`{_dotted(node.func) or 'setattr'}(...)` on a `.state` object; {_STATE_MONKEYPATCH_FIX}"))
+    return found
+
+
 PATH_SEP_RULE = "path-sep"
 #: Calls whose result is text a regex parsed out of another format: a `.bat` writes `scripts\run.py`. A
 #: whole-file read is not one, because the files read that way are pointers the host writes (`gitdir:`).
@@ -539,7 +571,7 @@ def constant_getter_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[
 def tree_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[ast.AST, str, str]]:
     """The hits of every rule here that reads a whole module's syntax tree."""
     return [*browser_loop_hits(tree, rules), *sleep_poll_hits(tree, rules), *host_identity_hits(tree, rules),
-            *path_sep_hits(tree, rules), *constant_getter_hits(tree, rules)]
+            *state_monkeypatch_hits(tree, rules), *path_sep_hits(tree, rules), *constant_getter_hits(tree, rules)]
 
 
 #: The vendored lock-out module's name, wherever the app copied it.
