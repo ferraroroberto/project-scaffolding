@@ -7,8 +7,8 @@
     },
     {
         "number": 1215,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: ratchets enforce conventions, and each rule doc travels with its script"
     },
     {
