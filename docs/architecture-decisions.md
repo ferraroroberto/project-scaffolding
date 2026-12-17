@@ -260,7 +260,7 @@ Every fleet web app decides where it listens through the vendored `src/remote_bi
 
 Why: apps that bound loopback whenever no tailnet certificate was present could not be opened from a phone on a computer reached over a VPN by IP, whatever their setting said; the launcher already proved the self-signed path with the browser's Proceed.
 
-Enforcement: the component's tests pin each state; adoption is tracked per app through its own issue, and an app that has not adopted keeps its own rule until then.
+Enforcement: the component's tests pin each state, and an app that vendors it is reachable from a phone by IP on a computer with no tailnet, the browser warning once about the certificate. What an untrusted certificate blocks (installing as an app, a service worker) still needs the tailnet certificate, which stays preferred. Each app adopts through its own issue, and an app that has not adopted keeps its own rule until then.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1202
 
