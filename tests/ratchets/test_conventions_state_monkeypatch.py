@@ -17,17 +17,20 @@ TEST_PATH = "tests/test_state.py"
 
 
 def hits(src: str, path: str = TEST_PATH) -> list[str]:
-    return [f"{h.rule}:{h.line}" for h in cr.scan_source(src, path, cr.rules_for(path, CFG))]
+    found = cr.scan_source(src, path, cr.rules_for(path, CFG))
+    return [f"{h.rule}:{h.line}" for h in found]
 
 
-def test_the_rule_is_known_opt_in_and_test_only() -> None:
+def test_the_rule_is_known_and_opt_in() -> None:
     assert RULE in cr.RULES
     cfg = cr.parse_config(f'[conventions_ratchet]\nenabled = true\nrules = ["{RULE}"]\n')
     assert cfg is not None and cfg.rules == (RULE,)
-    assert cr.rules_for(TEST_PATH, CFG) == {RULE}
-    assert cr.rules_for("tests/conftest.py", CFG) == {RULE}
-    assert cr.rules_for("src/app.py", CFG) == frozenset()
     assert cr.rules_for(TEST_PATH, cr.Config(cr.DEFAULT_BASELINE, ("no-window",))) == {"no-window"}
+
+
+def test_the_rule_reads_test_modules_only() -> None:
+    assert cr.rules_for(TEST_PATH, CFG) == cr.rules_for("tests/conftest.py", CFG) == {RULE}
+    assert cr.rules_for("src/app.py", CFG) == frozenset()
 
 
 @pytest.mark.parametrize(
