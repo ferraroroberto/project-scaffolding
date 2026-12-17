@@ -18,8 +18,7 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     (`E:\\data`, `C:/x`); the system folders `?:\\Windows`, `?:\\Program Files`,
     `?:\\Program Files (x86)` and `?:\\ProgramData` are never reported, because the
     instructions mandate absolute system binaries;
-  * `secret-compare` -- a `hmac.compare_digest` / `secrets.compare_digest` call
-    outside the repo's declared helper (`secret_helpers`);
+  * `secret-compare` -- a `hmac.compare_digest` / `secrets.compare_digest` call outside the repo's declared helper (`secret_helpers`);
   * `git-wrapper` -- a spawn whose program is literally `git` outside the repo's declared wrapper (`git_wrappers`);
   * `password-input-vendored` -- a password input (`type="password"` or a JS spelling of it)
     in a web file (`WEB_SUFFIXES` bar `.css`, never `.py`) outside a `_vendored/sign-in/` or
@@ -55,8 +54,7 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     `os.getlogin()`, `pwd.getpw*`, `Path.home()`, `expanduser` on a `~` path, or `USERNAME`/`HOME`/...
     through `os.environ[...]`, `os.environ.get` or `os.getenv`); checked in test modules only, because
     there the real value is the expected one on the developer's machine and wrong on every other host;
-  * `state-monkeypatch` -- a test's `<patcher>.setattr(<x>.state, "name", v)`: pytest 9.2 undoes it by deleting the
-    attribute, because Starlette's `State` keeps its values outside `__dict__`; assign in a fixture and restore after the `yield`;
+  * `state-monkeypatch` -- a test's `<patcher>.setattr(<x>.state, ...)`, which pytest 9.2 undoes by deleting the attribute: use a fixture;
   * `hub-client-id` -- a local LLM hub call or client that sets no `X-Client-Id` header (`conventions_hub.py`);
   * `state-literal`, `state-set-repeat`, `state-write` -- implicit-state-machine suspects in Python and
     JS/TS, read by `conventions_state.py`; a module `[[state_machines]]` declares is never reported;
