@@ -280,7 +280,7 @@ Every fleet app that calls a local LLM hub (the main hub or its lite sibling) se
 
 Why: a hub logged repeated `400` errors for a model it does not serve, and nobody could trace them because the hard-coded caller sent no identity; the main hub already reads the header for attribution, but no app sent it and no rule said to.
 
-Enforcement: a ratchet enforces the header, filed separately after this record; existing callers are fixed per repo as it reports them. The hub usage guide in `fleet-config` points here.
+Enforcement: the [conventions ratchet](conventions-ratchet.md)'s opt-in `hub-client-id` rule flags an SDK client given a hub `base_url`, or a request to a hub path, that sends no `X-Client-Id` (a hub probing a hub's liveness and a benchmark carry `# hub-client-id-exempt: <reason>`). Each caller repo adopts it through its own issue and adds the header until its baseline reaches zero. Which model a hub serves stays a review matter, since a static scan cannot know it. The hub usage guide in `fleet-config` points here.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1206
 
