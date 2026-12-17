@@ -18,8 +18,7 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     (`E:\\data`, `C:/x`); the system folders `?:\\Windows`, `?:\\Program Files`,
     `?:\\Program Files (x86)` and `?:\\ProgramData` are never reported, because the
     instructions mandate absolute system binaries;
-  * `secret-compare` -- a `hmac.compare_digest` / `secrets.compare_digest` call
-    outside the repo's declared helper (`secret_helpers`);
+  * `secret-compare` -- a `hmac.compare_digest` / `secrets.compare_digest` call outside the repo's declared helper (`secret_helpers`);
   * `git-wrapper` -- a spawn whose program is literally `git` outside the repo's declared wrapper (`git_wrappers`);
   * `password-input-vendored` -- a password input (`type="password"` or a JS spelling of it)
     in a web file (`WEB_SUFFIXES` bar `.css`, never `.py`) outside a `_vendored/sign-in/` or
@@ -55,6 +54,7 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     `os.getlogin()`, `pwd.getpw*`, `Path.home()`, `expanduser` on a `~` path, or `USERNAME`/`HOME`/...
     through `os.environ[...]`, `os.environ.get` or `os.getenv`); checked in test modules only, because
     there the real value is the expected one on the developer's machine and wrong on every other host;
+  * `state-monkeypatch` -- a test's `<patcher>.setattr(<x>.state, ...)`, which pytest 9.2 undoes by deleting the attribute: use a fixture;
   * `hub-client-id` -- a local LLM hub call or client that sets no `X-Client-Id` header (`conventions_hub.py`);
   * `state-literal`, `state-set-repeat`, `state-write` -- implicit-state-machine suspects in Python and
     JS/TS, read by `conventions_state.py`; a module `[[state_machines]]` declares is never reported;
@@ -64,7 +64,7 @@ The rules (each one quotes its global-instruction line in docs/conventions-ratch
     images and uploads) unignored; about the repo too, so no exempt marker.
 
 Test modules (and every file under a `tests/` or `test/` folder) are skipped by every rule except
-`no-window` and `browser-per-iteration`; `sleep-poll` and `host-identity` read only them. A single call keeps its exception
+`no-window` and `browser-per-iteration`; `sleep-poll`, `host-identity` and `state-monkeypatch` read only them. A single call keeps its exception
 with a `# <rule>-exempt: <reason>` comment on its own lines or in the comment block right above it (in a
 web file `<!-- ... -->`, `// ...` or `/* ... */`); a marker with no reason exempts nothing.
 
@@ -176,12 +176,12 @@ GIT_TIMEOUT_S = 120
 
 RULES = ("no-window", "logging-not-print", "no-drive-path", "secret-compare", "git-wrapper",
          "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout", "no-pwsh-stub",
-         "must-use", "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-literal", "state-set-repeat", "state-write",
+         "must-use", "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-monkeypatch", "state-literal", "state-set-repeat", "state-write",
          "env-ignored", "launcher-tmp-ignored", "hub-client-id", "no-constant-getter")
 #: The rules a test module is held to; fixtures legitimately spell drive paths, raw compares and raw git.
 TEST_RULES = frozenset({"no-window", "browser-per-iteration"})
 #: The rules only a test module is held to: app code reads the real host, and paces its loops, on purpose.
-TEST_ONLY_RULES = frozenset({"host-identity", "sleep-poll"})
+TEST_ONLY_RULES = frozenset({"host-identity", "sleep-poll", "state-monkeypatch"})
 #: The rules read from web files rather than Python source.
 WEB_RULES = frozenset({"password-input-vendored", "nav-standalone-head", "chip-class"})
 WEB_SUFFIXES = (".html", ".htm", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".vue", ".svelte",
