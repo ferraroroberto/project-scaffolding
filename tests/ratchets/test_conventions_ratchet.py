@@ -644,7 +644,7 @@ def test_init_records_real_counts_and_never_overwrites(repo: Path) -> None:
 def test_unchanged_tree_passes(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     run_mode(repo, init=True)
     assert run_mode(repo) == cr.EXIT_PASS
-    assert "PASS (1 baselined hit(s) in 1 file(s), none new; rules: no-window, no-drive-path)" in capsys.readouterr().out
+    assert "PASS (1 baselined hit(s) in 1 file(s), none new; rules: no-window, no-drive-path, static-mount)" in capsys.readouterr().out
 
 
 def test_a_new_violation_fails_by_rule_file_and_line(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

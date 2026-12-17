@@ -40,6 +40,7 @@ Clone this directory, rename it, and start building.
 - `app/webapp/serve.py` — vendor-verbatim HTTP/2 launch module (manifest key `webapp_serve`): `python -m app.webapp.serve` serves the app with hypercorn (`h2` + `http/1.1` by ALPN over the TLS cert) and keeps `--server uvicorn` as the HTTP/1.1 fallback. See [`docs/webapp-pwa-conventions.md`](docs/webapp-pwa-conventions.md) ("Webapp PWA HTTP/2 launch").
 - `src/compression.py` — vendor-verbatim stream-safe gzip middleware (manifest key `compression`). See [`docs/webapp-pwa-conventions.md`](docs/webapp-pwa-conventions.md).
 - `src/shell_etag.py` — vendor-verbatim shell revalidation (manifest key `shell_etag`): `shell_response(request, stamped_html)` answers a matching `If-None-Match` with a bodiless `304`, under a weak `ETag` over the stamped HTML. See [`docs/webapp-pwa-conventions.md`](docs/webapp-pwa-conventions.md).
+- `src/static_mount.py` — vendor-verbatim static-file mount (manifest key `static_mount`, with `shell_etag`): `StampedStaticFiles(directory=…, build=…, policy="immutable"|"no-cache")` stamps `?v=<build>` on the shell's asset URLs and every module import, answers each file with an `ETag` over the bytes sent and a `Cache-Control`; the conventions ratchet's default-on `static-mount` rule fails a bare `StaticFiles`. See [`docs/webapp-pwa-conventions.md`](docs/webapp-pwa-conventions.md).
 - `src/login_lockout.py` — vendor-verbatim per-client login lock-out: `429` + `Retry-After` after repeated wrong passwords, one owner alert per guessing streak (manifest key `login_lockout`). See the sign-in sheet's [README](app/webapp/static/_vendored/sign-in/README.md) ("Server side").
 - `src/password.py` — vendor-verbatim app sign-in password (manifest key `password`): one salted hash, its check and `python -m src.password set`. See the sign-in sheet's [README](app/webapp/static/_vendored/sign-in/README.md) ("The password").
 - `src/subject_text.py` — vendor-verbatim reply/forward subject-prefix stripper (manifest key `subject_text`, colon required).
@@ -137,6 +138,7 @@ src/
   usage_log_starlette.py    vendor-verbatim Starlette route for the usage log
   compression.py            vendor-verbatim stream-safe gzip middleware
   shell_etag.py             vendor-verbatim shell ETag + bodiless 304 (`shell_response`, weak tag)
+  static_mount.py           vendor-verbatim static mount (`StampedStaticFiles`: stamped URLs, ETag, cache policy)
   login_lockout.py          vendor-verbatim per-client login lock-out + guessing alert
   password.py               vendor-verbatim app password: PBKDF2 hash store, check, `python -m src.password set`
   security_routes.py        Settings password route

@@ -101,6 +101,12 @@ clone to <app>, then its -MigrateFrom the live copy"]
 shell_response(request, stamped_html): 200 or bodiless 304
 vendor-verbatim; weak ETag over the stamped HTML, If-None-Match
 list / * / weak comparison, Cache-Control kept on both"]
+    STATICMOUNT["static_mount.py
+StampedStaticFiles: ?v=build on page URLs and every module import,
+ETag over the bytes sent, immutable or no-cache by policy
+vendor-verbatim; the conventions ratchet's static-mount rule
+fails a StaticFiles mount or subclass anywhere else"]
+    STATICMOUNT -->|tag and If-None-Match| SHELLETAG
     JSBUNDLE["js_bundle.py
 JsBundleHost: pinned esbuild bundle built on a thread,
 cached under the fleet hash, chunk imports stamped ?v=;
