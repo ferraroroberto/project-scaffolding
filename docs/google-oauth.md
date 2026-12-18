@@ -1,6 +1,6 @@
 # Google: one shared OAuth client, one token per app
 
-`src/google_oauth/` (manifest key `google_oauth`, vendored together with `src/fleet_root.py`) is the one code path from a fleet app to Gmail and Google Calendar. The fleet has one Google Cloud project and one OAuth client; every app uses that client and holds its own token with the narrowest scopes it needs.
+`src/google_oauth/` (manifest key `google_oauth`, vendored together with `src/fleet_root.py`, which brings `src/fleet_paths.py`) is the one code path from a fleet app to Gmail and Google Calendar. The fleet has one Google Cloud project and one OAuth client; every app uses that client and holds its own token with the narrowest scopes it needs.
 
 The package and what it is vendored with import and run on Python 3.9; the `py39 (vendored)` gate stage holds that ([components](components.md#python-39-floor)).
 

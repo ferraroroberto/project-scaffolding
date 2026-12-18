@@ -27,6 +27,8 @@ import pytest
 
 from scripts.ratchets import docs_ratchet
 from scripts.ratchets import instruction_ratchet as ir
+from src.fleet_paths import config_home
+from src.fleet_paths import repo as sibling_repo
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
     assert_unreadable_file_not_confirmed,
@@ -488,13 +490,18 @@ def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> Non
 # ------------------------------------------------- drift against prompt-audit
 
 def _prompt_audit() -> ModuleType:
-    """The prompt audit's package from a fleet-config checkout: `FLEET_CONFIG_DIR`, else a sibling of this repo.
+    """The prompt audit's package from a fleet-config checkout: `FLEET_CONFIG_DIR`, else the resolved config home.
 
     Its absence is reported as a skip with the reason (the comparison was not
     made), never as a pass; a set but wrong `FLEET_CONFIG_DIR` fails.
     """
     env = os.environ.get("FLEET_CONFIG_DIR")
-    base = Path(env) if env else REPO_ROOT.parent / "fleet-config"
+    resolved = config_home()
+    if resolved.path is None:  # a machine with no `~/.fleet` yet: the config repo beside this one
+        resolved = sibling_repo("fleet-config")
+    base = Path(env) if env else resolved.path
+    if base is None:
+        pytest.skip(f"drift NOT CHECKED: no fleet-config checkout resolved ({resolved.reason}; set FLEET_CONFIG_DIR)")
     skill_dir = base / ".claude" / "skills" / "prompt-audit"
     if not (skill_dir / "prompt_audit").is_dir():
         if env:

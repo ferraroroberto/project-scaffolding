@@ -67,7 +67,7 @@ save_text / append_text / make_dirs / copy_file
 refuses a path under a code folder at run time
 (caller-named paths of adopt_ratchets, nightly_matrix,
 routing_audit, gen_verify_skill, ios_sim_smoke)"]
-    FLEETROOT["fleet_root.py\nfleet_root(): the dir holding the fleet repos\nvendor-verbatim; FLEET_ROOT -> ~/.config/fleet/fleet.toml\n-> checkout parent, else FleetRootError\n(replaces drive-letter literals)"]
+    FLEETROOT["fleet_root.py\nfleet_root(): the dir holding the fleet repos\nvendor-verbatim; delegates to fleet_paths, then\n~/.config/fleet/fleet.toml -> checkout parent,\nelse FleetRootError\n(replaces drive-letter literals)"]
     FLEETPATHS["fleet_paths.py
 config_home() / fleet_root() / repo() / config_python()
 vendor-verbatim; env -> ~/.fleet/fleet.toml (FLEET_HOME redirects)

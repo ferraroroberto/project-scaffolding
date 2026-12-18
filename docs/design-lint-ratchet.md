@@ -12,7 +12,7 @@ Only where `fleet-config`'s `ux_surface.py applies` says the design spec applies
 
 It lints every file git tracks or does not ignore, staged or not. `design_lint` itself picks its files with `git ls-files`, so the stage runs it against a temporary copy of the index that also names the new files; the repo's own index is not written. Without this a freshly vendored component is read without the tokens it declares, and `--init` baselines a finding that is not there.
 
-It needs a fleet machine. `fleet-config` and `project-scaffolding` are found under `$FLEET_ROOT`, else beside the checkout that `~/.claude/skills/_lib` points at. A machine without them gets exit 3, never a pass.
+It needs a fleet machine. The config repo and `project-scaffolding` are found through the app's vendored `src/fleet_paths.py` ([fleet paths](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/fleet-paths.md)); an app without it, or a machine with no answer there, falls back to `$FLEET_ROOT`, else the checkout that `~/.claude/skills/_lib` points at. A machine without them gets exit 3, never a pass.
 
 ## The rules
 

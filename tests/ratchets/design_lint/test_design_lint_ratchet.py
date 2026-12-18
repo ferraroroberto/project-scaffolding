@@ -316,6 +316,39 @@ def test_a_fleet_root_without_fleet_config_is_exit_3(fx: Fixture, monkeypatch: p
     assert dlr.run(fx.app) == 3
 
 
+def _fleet_home(base: Path, monkeypatch: pytest.MonkeyPatch, config: Path, root: Path) -> None:
+    """A scratch `~/.fleet` naming `config` and `root`, so no real answer leaks in."""
+    home = base / "fleet-home"
+    home.mkdir()
+    (home / "fleet.toml").write_text(
+        f"version = 1\nconfig_home = '{config.as_posix()}'\nfleet_root = '{root.as_posix()}'\n", encoding="utf-8")
+    monkeypatch.setenv("FLEET_HOME", str(home))
+    monkeypatch.delenv("FLEET_ROOT", raising=False)
+    monkeypatch.delenv("FLEET_CONFIG_HOME", raising=False)
+
+
+def test_the_tools_come_from_the_vendored_resolver(fx: Fixture, monkeypatch: pytest.MonkeyPatch,
+                                                   tmp_path: Path) -> None:
+    config = tmp_path / "any-config-name"
+    shutil.copytree(fx.lib, config / "skills" / "_lib")
+    root = tmp_path / "root"
+    (root / "project-scaffolding").mkdir(parents=True)
+    _fleet_home(tmp_path, monkeypatch, config, root)
+    (fx.app / "src").mkdir()
+    shutil.copy(REPO_ROOT / "src" / "fleet_paths.py", fx.app / "src" / "fleet_paths.py")
+    assert dlr.find_tools(fx.app) == dlr.Tools(config / "skills" / "_lib", root / "project-scaffolding")
+
+
+def test_an_app_without_the_resolver_keeps_the_fleet_root_fallback(fx: Fixture, monkeypatch: pytest.MonkeyPatch,
+                                                                   tmp_path: Path) -> None:
+    config = tmp_path / "any-config-name"
+    shutil.copytree(fx.lib, config / "skills" / "_lib")
+    _fleet_home(tmp_path, monkeypatch, config, tmp_path)
+    monkeypatch.setenv("FLEET_ROOT", str(tmp_path / "empty"))
+    with pytest.raises(dlr.NotConfirmed, match="not found"):
+        dlr.find_tools(fx.app)
+
+
 # --------------------------------------------------- the real design lint
 
 @needs_real_lint
