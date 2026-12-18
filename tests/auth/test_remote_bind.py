@@ -123,6 +123,16 @@ def test_only_this_pc_skips_sign_in(host: object, must_sign_in: bool) -> None:
     assert remote_bind.requires_sign_in(host) is must_sign_in  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize(
+    ("host", "headers", "must_sign_in"),
+    [("127.0.0.1", {}, False), ("::1", {}, False),
+     ("127.0.0.1", {"x-forwarded-for": "203.0.113.9"}, True), ("127.0.0.1", {"tailscale-funnel-request": "?1"}, True),
+     ("192.168.1.20", {}, True), (None, {}, True)],
+)
+def test_a_proxied_loopback_request_signs_in(host: str | None, headers: dict[str, str], must_sign_in: bool) -> None:
+    assert remote_bind.requires_sign_in(host, headers) is must_sign_in
+
+
 def test_serve_args_command_reads_the_password_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
