@@ -44,6 +44,8 @@ prints every path with its source and reason, and exits 0 when all resolve, 3 wh
 
 ## Relation to `fleet_root.py`
 
-`src/fleet_root.py` is the older fleet-root resolver that the [conventions ratchet](conventions-ratchet.md)'s `no-drive-path` fix points at. It reads `~/.config/fleet/fleet.toml` and raises `FleetRootError` instead of returning `unknown`. Both ship side by side while the fleet-paths rollout runs, so nothing that imports `fleet_root` changes in this stage. How the two converge is decided in the rollout's later stages.
+`src/fleet_root.py` is the older fleet-root resolver that the [conventions ratchet](conventions-ratchet.md)'s `no-drive-path` fix points at, and `google_oauth` needs it. It keeps its public API (`fleet_root()` returning a `Path`, `FleetRootError`, `fleet_config_path()`) and delegates to `fleet_paths`, so every adopter that imports it keeps working; its manifest key `requires` `fleet_paths`.
 
-Tests: `tests/locations/test_fleet_paths.py`.
+The order is `FLEET_ROOT`, then `~/.fleet/fleet.toml`, both through `fleet_paths`; then the older `~/.config/fleet/fleet.toml` key `root`; then `fleet_paths`' marker walk; then the nearest `.git` above the module. Where `fleet_paths` reports `unknown`, `fleet_root` raises `FleetRootError` with its reason, but only when a variable or a `fleet.toml` was there to read, so a set-but-wrong value never falls through to a later step. A new caller uses `fleet_paths` directly.
+
+Tests: `tests/locations/test_fleet_paths.py`, `tests/locations/test_fleet_root.py`.

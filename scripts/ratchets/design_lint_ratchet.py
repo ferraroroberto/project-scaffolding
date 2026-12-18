@@ -28,7 +28,8 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     enabled  = true
     baseline = ".ratchets/design-lint.json"  # default
 
-`fleet-config` and `project-scaffolding` are found under `$FLEET_ROOT`, else
+The config repo and `project-scaffolding` are found through the app's vendored
+`src/fleet_paths.py`; without it or without an answer, under `$FLEET_ROOT`, else
 beside the checkout `~/.claude/skills/_lib` points at.
 
 Exit codes: 0 pass, not enabled or not applicable; 1 a rise, or the baseline is
@@ -160,20 +161,46 @@ def read_toml(root: Path) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ tools
 
-def find_tools() -> Tools:
-    """The two sibling repos; NotConfirmed when either cannot be found."""
-    named = os.environ.get("FLEET_ROOT", "").strip()
-    if named:
-        lib = Path(named) / "fleet-config" / "skills" / "_lib"
-        fleet = Path(named)
-    else:
-        lib = (Path.home() / ".claude" / "skills" / "_lib").resolve()
-        fleet = lib.parents[2]
-    tools = Tools(lib, fleet / "project-scaffolding")
-    for needed in (lib / "design_lint" / "__main__.py", lib / "ux_surface.py"):
+def _resolved_tools(root: Path) -> Tools | None:
+    """The tools through the app's own vendored `src/fleet_paths.py`; None when it or an answer is missing."""
+    path = root / "src" / "fleet_paths.py"
+    if not path.is_file():
+        return None
+    name = "_design_lint_fleet_paths"
+    try:
+        spec = importlib.util.spec_from_file_location(name, path)
+        assert spec is not None and spec.loader is not None
+        paths = sys.modules[name] = importlib.util.module_from_spec(spec)  # a dataclass resolves its module here
+        spec.loader.exec_module(paths)
+        home, scaffold = paths.config_home(), paths.repo("project-scaffolding")
+    except (ImportError, OSError, SyntaxError, AttributeError):
+        return None
+    if home.path is None or scaffold.path is None:
+        return None
+    return Tools(home.path / "skills" / "_lib", scaffold.path)
+
+
+def find_tools(root: Path = REPO_ROOT) -> Tools:
+    """The two sibling repos; NotConfirmed when either cannot be found.
+
+    The resolver answers first; a machine with no `~/.fleet` answer, or an app that has not
+    vendored `fleet_paths` yet, falls back to `$FLEET_ROOT`, then the checkout `~/.claude/skills/_lib`
+    points at.
+    """
+    tools = _resolved_tools(root)
+    if tools is None:
+        named = os.environ.get("FLEET_ROOT", "").strip()
+        if named:
+            lib = Path(named) / "fleet-config" / "skills" / "_lib"
+            fleet = Path(named)
+        else:
+            lib = (Path.home() / ".claude" / "skills" / "_lib").resolve()
+            fleet = lib.parents[2]
+        tools = Tools(lib, fleet / "project-scaffolding")
+    for needed in (tools.lib / "design_lint" / "__main__.py", tools.lib / "ux_surface.py"):
         if not needed.is_file():
             raise NotConfirmed(f"fleet-config's {needed.name} not found at {needed.parent} -- "
-                               "set FLEET_ROOT or run fleet-config's install.ps1")
+                               "set FLEET_CONFIG_HOME or FLEET_ROOT, or run the config repo's install.ps1")
     return tools
 
 
@@ -469,7 +496,7 @@ def run(root: Path, *, init: bool = False, update: bool = False, allow_additions
         print(f"{LABEL}: not enabled (no [design_lint_ratchet] enabled = true in .fleet.toml)")
         return EXIT_PASS
     try:
-        tools = tools or find_tools()
+        tools = tools or find_tools(root)
         surface = ux_surface(tools, root)
         if surface is None:
             print(f"{LABEL}: not applicable (the `## UX surface` block says no design spec applies)")

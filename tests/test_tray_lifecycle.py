@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from src.fleet_paths import config_home, repo
 from src.no_window import NO_WINDOW
 from tests.e2e._tray_harness import VENDORED_TRAY_LIFECYCLE, make_stub_venv, resolve_tray_lifecycle_path
 
@@ -282,10 +283,11 @@ def test_tray_template_restart_with_neither_helper_names_both_paths(tmp_path: Pa
 
 
 def _fleet_config_master() -> Path | None:
-    """fleet-config's master `tray_lifecycle.ps1`: the installed junction, else the checkout beside this one."""
+    """fleet-config's master `tray_lifecycle.ps1`: the installed junction, else the resolved config repo."""
     shared = Path(os.path.expandvars("%USERPROFILE%")) / ".claude" / "tray" / "tray_lifecycle.ps1"
-    beside = ROOT.parent / "fleet-config" / "scripts" / "tray" / "tray_lifecycle.ps1"
-    return next((path for path in (shared, beside) if path.is_file()), None)
+    home = config_home().path or repo("fleet-config").path
+    candidates = [shared] if home is None else [shared, home / "scripts" / "tray" / "tray_lifecycle.ps1"]
+    return next((path for path in candidates if path.is_file()), None)
 
 
 def test_vendored_tray_lifecycle_matches_the_fleet_config_master() -> None:

@@ -8,11 +8,13 @@ checkout parent, or a typo silently points fleet code at the wrong tree.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 
 import src.fleet_root
+from src.fleet_paths import FLEET_HOME_ENV
 from src.fleet_root import (
     FLEET_ROOT_ENV,
     FleetRootError,
@@ -27,6 +29,22 @@ def _clean_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """No ambient override or real config leaks in from the developer's machine."""
     monkeypatch.delenv(FLEET_ROOT_ENV, raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config-home"))
+    monkeypatch.setenv(FLEET_HOME_ENV, str(tmp_path / "fleet-home"))
+
+
+def _write_fleet_file(text: str) -> Path:
+    """The ``~/.fleet/fleet.toml`` that ``fleet_paths`` reads, under the scratch ``FLEET_HOME``."""
+    fleet_file = Path(os.environ[FLEET_HOME_ENV]) / "fleet.toml"
+    fleet_file.parent.mkdir(parents=True, exist_ok=True)
+    fleet_file.write_text(text, encoding="utf-8")
+    return fleet_file
+
+
+def _marked_checkout(tmp_path: Path) -> Path:
+    """A fake ``<root>/repo`` checkout whose repo carries a ``.fleet.toml``; returns a module file inside it."""
+    module = _checkout(tmp_path)
+    (module.parents[1] / ".fleet.toml").write_text("layer = 'enabling'\n", encoding="utf-8")
+    return module
 
 
 def _write_config(text: str) -> Path:
@@ -120,7 +138,53 @@ def test_malformed_config_raises(tmp_path: Path) -> None:
         fleet_root(anchor=_checkout(tmp_path))
 
 
-# --------------------------------------------------- step 3: checkout parent
+# ------------------------------------------- step 1b: ~/.fleet/fleet.toml
+
+def test_fleet_file_answers_before_the_legacy_config(tmp_path: Path) -> None:
+    new_root, old_root = tmp_path / "new-root", tmp_path / "old-root"
+    new_root.mkdir()
+    old_root.mkdir()
+    _write_fleet_file(f"version = 1\nfleet_root = '{new_root.as_posix()}'\n")
+    _write_config(f"root = '{old_root.as_posix()}'\n")
+    assert fleet_root(anchor=_marked_checkout(tmp_path)) == new_root
+
+
+def test_env_var_still_beats_the_fleet_file(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    env_root, file_root = tmp_path / "env-root", tmp_path / "file-root"
+    env_root.mkdir()
+    file_root.mkdir()
+    _write_fleet_file(f"version = 1\nfleet_root = '{file_root.as_posix()}'\n")
+    monkeypatch.setenv(FLEET_ROOT_ENV, str(env_root))
+    assert fleet_root(anchor=_checkout(tmp_path)) == env_root
+
+
+def test_unusable_fleet_file_raises_instead_of_falling_through(tmp_path: Path) -> None:
+    _write_fleet_file(f"version = 1\nfleet_root = '{(tmp_path / 'absent').as_posix()}'\n")
+    _write_config(f"root = '{(tmp_path / 'root').as_posix()}'\n")
+    with pytest.raises(FleetRootError, match="not an existing directory"):
+        fleet_root(anchor=_checkout(tmp_path))
+
+
+def test_fleet_file_with_an_unknown_version_raises(tmp_path: Path) -> None:
+    _write_fleet_file("version = 2\n")
+    with pytest.raises(FleetRootError, match="version 2"):
+        fleet_root(anchor=_checkout(tmp_path))
+
+
+# ----------------------------------------------- step 3: the marker walk
+
+def test_legacy_config_beats_the_marker_walk(tmp_path: Path) -> None:
+    root = tmp_path / "config-root"
+    root.mkdir()
+    _write_config(f"root = '{root.as_posix()}'\n")
+    assert fleet_root(anchor=_marked_checkout(tmp_path)) == root
+
+
+def test_marker_walk_answers_when_nothing_is_configured(tmp_path: Path) -> None:
+    assert fleet_root(anchor=_marked_checkout(tmp_path)) == tmp_path / "root"
+
+
+# --------------------------------------------------- step 4: checkout parent
 
 def test_checkout_parent_when_nothing_configured(tmp_path: Path) -> None:
     assert fleet_root(anchor=_checkout(tmp_path)) == tmp_path / "root"
