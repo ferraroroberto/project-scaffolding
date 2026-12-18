@@ -119,7 +119,8 @@ vendor-verbatim; one alert text in every app,
 send on a thread, outcome sent / failed / unconfigured"]
     PASSWORD["password.py\ncheck_password / is_configured / set_password\nvendor-verbatim, stdlib; PBKDF2-SHA256 hash in\nconfig/app_password.json (APP_PASSWORD_FILE overrides)\nold plaintext value checked until the setter runs\npython -m src.password set | status"]
     SECURITYROUTES["security_routes.py\nsecurity_router(guard, restart_needed, legacy, access-token pair)\nvendor-verbatim; GET/POST /api/security/password\nwrites through password.set_password, never logs it\nmakes the access token when none exists\n(server half of _vendored/security-settings/)"]
-    REMOTEBIND["remote_bind.py\nresolve_bind / requires_sign_in / hint\nvendor-verbatim; remote_access on by default:\ntailnet or self-signed HTTPS on every interface,\nloopback until a password is set; loopback skips sign-in\npython -m src.remote_bind serve-args --port P"]
+    REMOTEBIND["remote_bind.py\nresolve_bind / requires_sign_in / hint\nvendor-verbatim; remote_access on by default:\ntailnet or self-signed HTTPS on every interface,\nloopback until a password is set; this PC skips sign-in\npython -m src.remote_bind serve-args --port P"]
+    LOCALCALLER["local_caller.py\nis_local_caller(peer, headers) / is_loopback\nvendor-verbatim, stdlib; this PC = a loopback peer\nwith no reverse-proxy or tunnel forwarding header"]
     SUBJECTTEXT["subject_text.py
 clean_subject / RE_REPLY_PREFIX
 vendor-verbatim, stdlib; strips Re:/Rv:/Fw:/Fwd: chains,
@@ -397,6 +398,8 @@ and keep every live file; no baseline; replay not run = exit 3"]
   PSSCRIPT -.->|runs| FLEETCFGTRAY
   PSSCRIPT -->|runs| TRAYPS
   HEALTHROUTES -->|imports build_identity| BUILDINFO
+  HEALTHROUTES -->|imports is_local_caller| LOCALCALLER
+  REMOTEBIND -->|imports is_local_caller| LOCALCALLER
   RESTARTCHECK -.->|runs by absolute path, verifies a new pid serves HEAD| TRAYTMPL
   TRAYBEHAVIOR -->|resolves (shared path, falls back to\nfleet-config primary checkout), drives real lifecycle| FLEETCFGTRAY
 
