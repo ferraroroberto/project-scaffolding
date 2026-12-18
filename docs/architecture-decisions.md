@@ -303,3 +303,17 @@ Why: every hosted voice mode calls a custom connector from the vendor's cloud, s
 Enforcement: code and tests in app-launcher, built with the connector's steps. No ratchet: the conditions are the run-time behaviour of one app's listener, which a fleet-wide static scan cannot check.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1265
+
+### Apps publish a capability manifest and the voice connector only routes
+
+An app that voice may drive publishes `GET /api/capabilities` on its own loopback port: `{"contract": 1, "domain": ..., "capabilities": [...]}`. Each entry has an `id` (`^[a-z0-9_.-]{1,64}$`), a one-line voice-ready `description` of at most 200 characters, `kind` (`read` is a `GET` with query arguments, `write` is a `POST` with a JSON body), a `path` under `/api/` and `args` as a JSON Schema object. A `[capabilities]` table in the app's `.fleet.toml` (`domain`, `summary`) opts it in, on the card's `port`.
+
+- **The connector only routes:** it calls `127.0.0.1` on that port, never a host named by a manifest. It validates arguments against the schema and sends `X-Automation-Source: voice`. Writes stay behind its armed window and read-back.
+- **Fixed tools, bounded data:** one tool pair per domain switched on (`<domain>_list_actions`, `<domain>_run_action`). Lists are paged at 25, and a manifest is capped at 200 capabilities, truncated with a logged warning past that.
+- **The app owns its domain:** its auth, audit, business logic and result wording stay in the app. The connector holds no per-app code, and each domain has a switch that is off by default.
+
+Why: per-app adapters would put every app's domain knowledge in the connector and grow its tool list with every action. Voice apps that cache or cap tool lists make that growth costly, so a new voice action is one change in the owning app instead.
+
+Enforcement: tests in app-launcher's connector (contract validation, caps, armed window, read-back) and a test in each adopting app that every capability it publishes meets the contract. No ratchet: the contract is runtime JSON, which a static scan cannot read.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1296

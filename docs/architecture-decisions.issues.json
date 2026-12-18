@@ -1,5 +1,11 @@
 [
     {
+        "number": 1296,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: apps publish a capability manifest and the voice connector only routes"
+    },
+    {
         "number": 1265,
         "state": "CLOSED",
         "stateReason": "COMPLETED",
@@ -25,8 +31,8 @@
     },
     {
         "number": 1189,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: an app's runtime never requires a fleet-config-only file without a vendored fallback"
     },
     {
