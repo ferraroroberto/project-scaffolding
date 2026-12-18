@@ -59,6 +59,7 @@ from tests.e2e._settings_group_checks import (
     check_settings_group_long_select_value_keeps_its_row_in_webkit,
     run_settings_group_cases,
 )
+from tests.e2e.components._note_field_checks import run_note_field_cases
 from tests.e2e.components._settings_row_cases import run_settings_row_cases
 from tests.e2e.components._toast_checks import (
     check_sheet_toast_contract,
@@ -803,6 +804,7 @@ def test_gallery_component_contracts(new_gallery: Callable[[], AbstractContextMa
             _day_checks.check_day_row_and_day_marks_contract(gallery=gallery)
         run_settings_group_cases(c, new_gallery)
         run_chip_cases(c, new_gallery, static_server)
+        run_note_field_cases(c, new_gallery)
         run_settings_row_cases(c, new_gallery, new_page, static_server)
         with c.case("select_native_boundary_renders_in_webkit"):
             check_select_native_boundary_renders_in_webkit(playwright, static_server)

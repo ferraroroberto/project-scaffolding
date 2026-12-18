@@ -46,3 +46,5 @@ body {
    Finish and Fail controls are 44px wide, the fleet's minimum target. */
 #demoBusyStatic [aria-busy="true"]::after { animation: none; }
 #demoBusyFinish, #demoBusyFail { min-width: 44px; }
+/* The note-field demo card: the reference input and the fields stacked. */
+.demo-note-stack { display: flex; flex-direction: column; gap: var(--space-sm); }

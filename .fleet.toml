@@ -329,6 +329,7 @@ prefixes = [
     "app/webapp/static/_vendored/icon-tile/",
     "app/webapp/static/_vendored/mic-notice/",
     "app/webapp/static/_vendored/modal/",
+    "app/webapp/static/_vendored/note-field/",
     "app/webapp/static/_vendored/page-foot/",
     "app/webapp/static/_vendored/range-tab/",
     "app/webapp/static/_vendored/rec-wave/",
@@ -352,6 +353,7 @@ paths          = [
     "tests/e2e/components/_toast_checks.py",
     "tests/e2e/components/test_page_foot.py",
     "tests/e2e/_mic_notice_checks.py",
+    "tests/e2e/components/_note_field_checks.py",
     "tests/e2e/_settings_group_checks.py",
     "tests/e2e/test_vendored_base.py",
     "tests/e2e/test_vendored_components.py",
@@ -695,6 +697,7 @@ exclude = [
   "app/webapp/static/_vendored/home-head/home-head.html",
   "app/webapp/static/_vendored/icon-button/icon-button.html",
   "app/webapp/static/_vendored/modal/modal.html",
+  "app/webapp/static/_vendored/note-field/note-field.html",
   "app/webapp/static/_vendored/range-tab/range-tab.html",
   "app/webapp/static/_vendored/row-menu/row-menu.html",
   "app/webapp/static/_vendored/row-menu/row-menu.js",
@@ -1014,6 +1017,8 @@ modal           = { src = "app/webapp/static/_vendored/modal" }
 disclosure      = { src = "app/webapp/static/_vendored/disclosure" }
 empty-state     = { src = "app/webapp/static/_vendored/empty-state" }
 select-native   = { src = "app/webapp/static/_vendored/select-native" }
+# The multi-line note box that is one line tall at rest, text centred, growing with its content up to a cap.
+note-field      = { src = "app/webapp/static/_vendored/note-field" }
 switch          = { src = "app/webapp/static/_vendored/switch" }
 # The full Settings page: page shell, inset groups, sentence-case labels, four row variants, sheet fit.
 settings-group  = { src = "app/webapp/static/_vendored/settings-group" }
