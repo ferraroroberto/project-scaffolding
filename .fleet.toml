@@ -1224,6 +1224,8 @@ no_window       = { src = "src/no_window.py" }
 ps_script       = { src = "src/ps_script.py" }
 runtime_data    = { src = "src/runtime_data.py" }
 fleet_root      = { src = "src/fleet_root.py" }
+# The config repo, its Python, the fleet root and sibling repos: environment, then ~/.fleet/fleet.toml, else unknown (docs/fleet-paths.md).
+fleet_paths     = { src = "src/fleet_paths.py" }
 # Where the local LLM hub is: saved setting, FLEET_<NAME>_URL, ~/.fleet/endpoints.toml, detection, default (docs/hub-endpoint.md).
 hub_endpoint    = { src = "src/hub_endpoint.py" }
 # One shared Google OAuth client, one token per app: consent, Gmail and Calendar clients, guarded delete, status
