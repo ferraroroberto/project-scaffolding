@@ -32,10 +32,13 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 
 | Finding type | CWE | Caught by |
 |---|---|---|
-| Auth exposure: fail-open auth, binding all interfaces | 306 | `S104` for the bind; `auth-fail-open` |
+| Auth exposure: fail-open auth, binding all interfaces | 306 | `S104` for the bind; `auth-fail-open`, `fail-closed-auth-on-wide-bind` |
+| Web app access: socket routes, step-up for execution and credentials, paths named by a caller | 306, 288, 620, 73 | `ws-route-gate`, `bearer-tier-exec-route`, `credential-mgmt-step-up`, `path-route-local-only` |
+| Cross-site requests and framing | 352, 1021, 693 | `loopback-csrf`, `security-headers`, `public-listener-headers` |
+| Signatures and secret compares | 347, 208 | `hmac-empty-key`; the conventions ratchet's `secret-compare` |
 | Secrets and personal data in code, logs or shared temp files | 256, 798 | gitleaks, `S108`, the [personal data ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/personal-data-ratchet.md) |
 | Injection (SQL, shell) | 89, 78 | Semgrep registry, `sql-built-from-values`; shell (`S602`) stays in the static ratchet |
-| Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html` |
+| Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped` |
 | Path traversal | 22 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | TLS verification disabled | 295 | `S501`, `S323`, Semgrep registry |
 | SSRF | 918 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
@@ -60,7 +63,7 @@ The static ratchet leaves `S104` and `S608` out because of false hits: deliberat
 
 ### The custom rules
 
-`scripts/security_rules.yaml`, beside the script, holds the rules no scanner ships. Each has a positive and a negative sample in the scaffold's tests, and every positive must match and every negative must not.
+`scripts/security_rules.yaml`, beside the script, holds the rules no scanner ships. Each has a positive and a negative sample in the scaffold's tests, and every positive must match and every negative must not. The rules match code shapes, not data flow: each one names what it reads, and a hit it cannot see past is a reviewed `security-exempt:` reason.
 
 | Rule | CWE | Catches | Severity |
 |---|---|---|---|
@@ -70,6 +73,25 @@ The static ratchet leaves `S104` and `S608` out because of false hits: deliberat
 | `joblib-load-without-digest` | 502 | `joblib.load` in a function that never calls `hashlib` | medium |
 | `ai-safety-filter-off` | 1327 | `HarmBlockThreshold.BLOCK_NONE` or `.OFF`, a `threshold` of `"BLOCK_NONE"` or `"OFF"`, `disable_safety_checker=True` | medium |
 | `unbounded-image-decode` | 400 | `Image.MAX_IMAGE_PIXELS = None` or `0`, or the decompression-bomb warning silenced | medium |
+
+#### Web app rules
+
+These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(...)`, `FastAPI(...)`) and, for `html-sink-escaped`, JavaScript and TypeScript. A rule that looks for a guard accepts it by name, so it reads the same in every app. All are Medium: a new hit fails in a file the change touches and is listed elsewhere.
+
+| Rule | CWE | Catches | Fix | A justified hit |
+|---|---|---|---|---|
+| `fail-closed-auth-on-wide-bind` | 306 | `if not <token or password>:` (or `== ""`) that returns `True` or `await call_next(...)` with no narrower check inside: an empty credential admits everyone | admit only this PC while the credential is empty, or mint one at startup | the app never binds beyond loopback |
+| `path-route-local-only` | 73 | a route that passes a request value to `Path`, `open`, `os.startfile`, `os.listdir`, `os.scandir` or `shutil`, with no `require_local` in its decorator or before the call | call `require_local` first, so only this PC names a path | the value is checked against a fixed folder or table before it reaches the call |
+| `public-listener-headers` | 693 | a file that sets `X-Frame-Options` or a CSP `frame-ancestors` and does not also name `X-Content-Type-Options` and `Referrer-Policy` | send all three from the one header layer | the other two are set by a layer in another file |
+| `html-sink-escaped` | 79 | a template literal or `+` concatenation assigned to `innerHTML` or `outerHTML`, or passed to `insertAdjacentHTML`, holding a value that is not `esc(...)`, `escapeHtml(...)`, `icon(...)`, a number or a literal | wrap the value in `esc(...)`, or set `textContent` | the value is markup the code built from constants |
+| `bearer-tier-exec-route` | 288 | a `post`, `put` or `patch` route that reads a field that later runs: `script_body`, `script_path`, `command`, `cmd`, `argv`, `executable`, a `*permission_mode`, `*skip_permissions`, `*scan_root` or `*_roots`, with no step-up named before it (a name holding `passkey`, `step_up` or `reauth`, or `require_local`) | require the step-up on the route | the route is step-up gated by a central guard table: name the table |
+| `credential-mgmt-step-up` | 620 | a `post`, `put`, `patch` or `delete` route whose path names a password, tokens, a delegate, an API key or credentials, with no step-up (`current_password`, `verify_password`, a `passkey` or `step_up` name, `require_local`) in the decorator or handler | check the current password or a passkey first | the route only signs in, or is gated centrally |
+| `hmac-empty-key` | 347 | `hmac.new(key, ...)` or `hmac.digest(key, ...)` with no `if not key:` (or `if not secret:` before `secret.encode()`) guard around it | refuse an empty key before signing or checking | the key is a constant the module defines |
+| `ws-route-gate` | 306 | `await ws.accept()` in a `@router.websocket` handler with no call whose name holds `gate`, `auth`, `credential`, `verify`, `authorize` or `require`, either before it or after it and before the first send or receive (accepting first lets the browser read the close reason) | call the app's socket gate before `accept()` | a pure-ASGI middleware gates every socket before the route runs |
+| `loopback-csrf` | 352 | a branch that admits by this PC's address (`loopback`, `is_local`, `client.host`, `127.0.0.1`...) with `return True` or `call_next`, and no origin check (`Origin`, `Sec-Fetch-Site`, a `cross_site` or `another_site` name) earlier in the function; an `is_*` address test itself is not reported | refuse unsafe methods and socket handshakes from another site before admitting by address | the branch admits reads only |
+| `security-headers` | 1021 | `FastAPI(...)` or `Starlette(...)` in a file that never sets `X-Frame-Options` or `frame-ancestors` and adds no layer whose name says security headers | add a header layer that sets the frame policy, `nosniff` and a `Referrer-Policy` | the app is a sub-app mounted inside a host app that has the layer |
+
+`secret-compare` is the [conventions ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/conventions-ratchet.md)'s rule, not this stage's: every `hmac.compare_digest` goes through the one helper the repo names in `secret_helpers`, which compares bytes. Turn it on there.
 
 A Semgrep severity of `ERROR` is High, `WARNING` Medium and `INFO` Low. A dependency advisory is High: pip-audit carries no severity, and an advisory is treated as High until a person judges it. osv-scanner reports a CVSS score (7 and up High, 4 and up Medium), npm audit a level (`critical` and `high` are High). `severity = { "<rule>" = "low" }` overrides one rule.
 
@@ -158,4 +180,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails), an unknown touched set and a missing tool as exit 3, and the configuration errors.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails), an unknown touched set and a missing tool as exit 3, and the configuration errors.

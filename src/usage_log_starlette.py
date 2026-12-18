@@ -93,6 +93,7 @@ def owner_reads(request: Request) -> None:
 
 def usage_route(db_path: Path) -> Route:
     """The route that serves ``/api/usage/...`` from the usage log at ``db_path``."""
+    # security-exempt: a JSON sub-app mounted inside the host app, whose own header layer covers its responses
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(usage_router(db_path, dependencies=[Depends(owner_reads)]))
     return Route("/api/usage/{rest:path}", app)
