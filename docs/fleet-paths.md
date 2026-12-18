@@ -37,13 +37,13 @@ Each call returns a `Resolved` (`name`, `path`, `source`, `reason`, `known`) and
 From a shell:
 
 ```
-python -m src.fleet_paths --json [--repo <name> ...]
+.venv/Scripts/python.exe -m src.fleet_paths --json [--repo <name> ...]
 ```
 
 prints every path with its source and reason, and exits 0 when all resolve, 3 when any is `unknown`.
 
 ## Relation to `fleet_root.py`
 
-`src/fleet_root.py` is the older fleet-root resolver that the conventions ratchet's `no-drive-path` fix points at. It reads `~/.config/fleet/fleet.toml` and raises `FleetRootError` instead of returning `unknown`. Both ship side by side while the fleet-paths rollout runs, so nothing that imports `fleet_root` changes in this stage. How the two converge is decided in the rollout's later stages.
+`src/fleet_root.py` is the older fleet-root resolver that the [conventions ratchet](conventions-ratchet.md)'s `no-drive-path` fix points at. It reads `~/.config/fleet/fleet.toml` and raises `FleetRootError` instead of returning `unknown`. Both ship side by side while the fleet-paths rollout runs, so nothing that imports `fleet_root` changes in this stage. How the two converge is decided in the rollout's later stages.
 
 Tests: `tests/locations/test_fleet_paths.py`.
