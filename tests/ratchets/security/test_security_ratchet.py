@@ -17,6 +17,7 @@ import pytest
 
 from scripts.ratchets import security_ratchet as sr
 from src.no_window import NO_WINDOW
+from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
 
 POSITIVE = '''\
 import warnings
@@ -132,11 +133,12 @@ warnings.simplefilter("ignore", DeprecationWarning)
 def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path: Path) -> None:
     exe = sr.find_exe("semgrep")
     assert exe, "semgrep is in requirements.txt; install it into this .venv"
-    (tmp_path / "positive.py").write_text(POSITIVE, encoding="utf-8")
-    (tmp_path / "negative.py").write_text(NEGATIVE, encoding="utf-8")
+    samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES}
+    for name, text in samples.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
     proc = subprocess.run(
         [exe, "scan", "--config", str(sr.RULES_FILE), "--json", "--metrics=off", "--disable-version-check", "--quiet",
-         "positive.py", "negative.py"],
+         *samples],
         cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
         creationflags=NO_WINDOW, check=False, env={**os.environ, "PYTHONUTF8": "1"},
     )
@@ -144,8 +146,8 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     assert not report["errors"], report["errors"]
     custom = sr.rule_ids(sr.RULES_FILE.read_text(encoding="utf-8"))
     got = {(r["path"], r["start"]["line"], r["check_id"].rsplit(".", 1)[-1]) for r in report["results"]}
-    expected = {("positive.py", n, m.group(1)) for n, line in enumerate(POSITIVE.splitlines(), 1)
-                if (m := re.search(r"# expect: (\S+)", line))}
+    expected = {(name, n, m.group(1)) for name, text in samples.items() if name.startswith("positive")
+                for n, line in enumerate(text.splitlines(), 1) if (m := re.search(r"(?:#|//) expect: (\S+)", line))}
     assert got == expected
     assert {rule for _, _, rule in expected} == custom, "every rule in security_rules.yaml has a positive sample"
 

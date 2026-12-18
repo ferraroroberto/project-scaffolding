@@ -2059,6 +2059,157 @@ Image.MAX_IMAGE_PIXELS = None
 Image.MAX_IMAGE_PIXELS = 50_000_000
 ```
 
+#### `fail-closed-auth-on-wide-bind`
+
+An empty token or password admits every request: `if not token:` returning `True` or `call_next`. On an app that binds beyond loopback, a fresh install is open to the network. Medium.
+
+```python
+# bad
+if not self.token:
+    return await call_next(request)
+
+# fixed
+if not self.token:
+    if is_loopback(request) and not cross_site(request):
+        return await call_next(request)
+    return refuse()
+```
+
+#### `path-route-local-only`
+
+A route opens, lists or creates a path the request names, with no `require_local` first. Medium.
+
+```python
+# bad
+@router.post("/api/sessions")
+async def create_session(body: NewSession):
+    root = Path(body.root)
+
+# fixed
+@router.post("/api/sessions", dependencies=[Depends(require_local)])
+async def create_session(body: NewSession):
+    root = Path(body.root)
+```
+
+#### `public-listener-headers`
+
+A header layer sets a frame policy (`X-Frame-Options` or `frame-ancestors`) but not `X-Content-Type-Options` and `Referrer-Policy` in the same file. Medium.
+
+```python
+# bad
+HEADERS = {"X-Frame-Options": "DENY"}
+
+# fixed
+HEADERS = {"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+```
+
+#### `html-sink-escaped`
+
+JavaScript puts a value into `innerHTML`, `outerHTML` or `insertAdjacentHTML` without `esc(...)`. Medium.
+
+```javascript
+// bad
+el.innerHTML = `<b>${name}</b>`;
+
+// fixed
+el.innerHTML = `<b>${esc(name)}</b>`;
+```
+
+#### `bearer-tier-exec-route`
+
+A write route stores something that later runs (a command, a script, a scan root, an agent permission mode) with no step-up. Medium.
+
+```python
+# bad
+@router.post("/api/jobs")
+async def create_job(body: JobIn):
+    return store.add(body.name, body.script_body)
+
+# fixed
+@router.post("/api/jobs", dependencies=[Depends(require_passkey)])
+async def create_job(body: JobIn):
+    return store.add(body.name, body.script_body)
+```
+
+#### `credential-mgmt-step-up`
+
+A route changes a password or mints a token on the bearer alone. Medium.
+
+```python
+# bad
+@router.post("/api/security/password")
+async def set_password(body: PasswordIn):
+    save(body.new_password)
+
+# fixed
+@router.post("/api/security/password")
+async def set_password(body: PasswordIn):
+    if not verify_password(body.current_password):
+        raise HTTPException(403)
+    save(body.new_password)
+```
+
+#### `hmac-empty-key`
+
+An HMAC is computed with a key never checked for being empty; under an empty key anyone can sign. Medium.
+
+```python
+# bad
+return hmac.new(secret.encode(), body, "sha256").hexdigest()
+
+# fixed
+if not secret:
+    return None
+return hmac.new(secret.encode(), body, "sha256").hexdigest()
+```
+
+#### `ws-route-gate`
+
+A WebSocket route accepts and talks with no gate before the first send or receive; HTTP middleware never sees the handshake. Medium.
+
+```python
+# bad
+@router.websocket("/ws")
+async def screen_socket(websocket):
+    await websocket.accept()
+
+# fixed
+@router.websocket("/ws")
+async def screen_socket(websocket):
+    if not await ws_terminal_gate(websocket):
+        return
+    await websocket.accept()
+```
+
+#### `loopback-csrf`
+
+A request from this PC's address is admitted with no origin check, so another site's page in this PC's browser can write as this PC. Medium.
+
+```python
+# bad
+if request.client.host in LOOPBACK:
+    return True
+
+# fixed
+if request.client.host in LOOPBACK:
+    if request.method not in SAFE and from_another_site(request):
+        return False
+    return True
+```
+
+#### `security-headers`
+
+A module builds a FastAPI or Starlette app and adds no security-header layer. Medium.
+
+```python
+# bad
+app = FastAPI(title="demo")
+
+# fixed
+app = FastAPI(title="demo")
+app.add_middleware(SecurityHeadersMiddleware)
+```
+
 ## Untracking a file
 
 ### Untrack pull ratchet

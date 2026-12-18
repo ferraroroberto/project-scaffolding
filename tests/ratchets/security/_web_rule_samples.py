@@ -1,0 +1,248 @@
+"""Positive and negative samples for the security ratchet's web app rules (routes, sockets, headers, HTML sinks).
+
+Each positive line carries `expect: <rule>` in the file's comment syntax; every other line, and every line of a
+negative sample, must not match. The rule test writes these beside its own samples and scans them in one run.
+"""
+
+from __future__ import annotations
+
+POSITIVE_WEB_PY = '''\
+import hmac
+
+from fastapi import FastAPI
+
+
+class Gate:
+    async def dispatch(self, request, call_next):
+        if not self.token:  # expect: fail-closed-auth-on-wide-bind
+            return await call_next(request)
+        if is_local(request):
+            return await call_next(request)  # expect: loopback-csrf
+        return await self.check(request, call_next)
+
+
+def admits(request, auth_token):
+    if auth_token == "":  # expect: fail-closed-auth-on-wide-bind
+        return True
+    return request.headers.get("authorization") == auth_token
+
+
+def admit(request, token):
+    if request.client.host in LOOPBACK:
+        return True  # expect: loopback-csrf
+    return bearer_ok(request, token)
+
+
+@router.post("/api/sessions")
+async def create_session(body: NewSession):
+    root = Path(body.root)  # expect: path-route-local-only
+    return make(root)
+
+
+@router.post("/api/sessions/{sid}/roster")
+def import_roster(sid: str, path: str):
+    with open(path) as fh:  # expect: path-route-local-only
+        return fh.read()
+
+
+@app.post("/api/open")
+def open_folder(body: OpenBody):
+    os.startfile(str(body.folder))  # expect: path-route-local-only
+
+
+@router.post("/api/jobs")
+async def create_job(body: JobIn):
+    return store.add(body.name, body.script_body)  # expect: bearer-tier-exec-route
+
+
+@router.put("/api/config")
+def patch_config(patch: dict):
+    cfg.update(apps_scan_root=patch.get("apps_scan_root"))  # expect: bearer-tier-exec-route
+
+
+@router.post("/api/security/password")  # expect: credential-mgmt-step-up
+async def set_password(body: PasswordIn):
+    save(body.new_password)
+
+
+@router.post("/api/tokens")  # expect: credential-mgmt-step-up
+def mint_token():
+    return {"token": new_token()}
+
+
+def sign(secret, body):
+    return hmac.new(secret.encode(), body, "sha256").hexdigest()  # expect: hmac-empty-key
+
+
+def sign_raw(key, body):
+    return hmac.digest(key, body, "sha256")  # expect: hmac-empty-key
+
+
+@router.websocket("/ws")
+async def screen_socket(websocket):
+    await websocket.accept()  # expect: ws-route-gate
+    await websocket.send_text("hello")
+
+
+@router.websocket("/ws/auth")
+async def stream_auth(websocket):
+    await websocket.accept()  # expect: ws-route-gate
+    await websocket.send_text("hello")
+    check_auth(websocket)
+
+
+HEADERS = {"X-Frame-Options": "DENY"}  # expect: public-listener-headers
+CSP = "frame-ancestors 'none'"  # expect: public-listener-headers
+app = FastAPI(title="demo")  # expect: security-headers
+'''
+
+NEGATIVE_WEB_PY = '''\
+import hmac
+
+from fastapi import FastAPI
+
+
+class Gate:
+    async def dispatch(self, request, call_next):
+        if not self.token:
+            if is_loopback(request) and not cross_site(request):
+                return await call_next(request)
+            return refuse()
+        return await self.check(request, call_next)
+
+
+def parse(flag):
+    if not flag:
+        return True
+    return False
+
+
+def admit(request, token):
+    if request.client.host in LOOPBACK:
+        if request.method not in SAFE and from_another_site(request):
+            return False
+        return True
+    return bearer_ok(request, token)
+
+
+def admit_checked(request):
+    if is_cross_origin_write(request):
+        return False
+    if is_local(request):
+        return True
+    return False
+
+
+@router.post("/api/sessions")
+async def create_session(request: Request, body: NewSession):
+    require_local(request)
+    root = Path(body.root)
+    return make(root)
+
+
+@router.post("/api/sessions/{sid}/roster", dependencies=[Depends(require_local)])
+def import_roster(sid: str, path: str):
+    with open(path) as fh:
+        return fh.read()
+
+
+@router.get("/api/files")
+def listing():
+    return [p.name for p in Path(DATA_DIR).iterdir()]
+
+
+@router.post("/api/jobs", dependencies=[Depends(require_passkey)])
+async def create_job(body: JobIn):
+    return store.add(body.name, body.script_body)
+
+
+@router.post("/api/jobs/{jid}/rename")
+async def rename_job(body: RenameIn):
+    return store.rename(body.name)
+
+
+@router.get("/api/jobs")
+def list_jobs(q: Query):
+    return q.command
+
+
+@router.post("/api/security/password")
+async def set_password(body: PasswordIn):
+    if not verify_password(body.current_password):
+        raise HTTPException(403)
+    save(body.new_password)
+
+
+@router.get("/api/tokens")
+def list_tokens():
+    return []
+
+
+def sign(secret, body):
+    if not secret:
+        return None
+    return hmac.new(secret.encode(), body, "sha256").hexdigest()
+
+
+def sign_raw(key, body):
+    if not key:
+        raise ValueError("empty key")
+    return hmac.digest(key, body, "sha256")
+
+
+def verify_caller(websocket):
+    return True
+
+
+@router.websocket("/ws")
+async def screen_socket(websocket):
+    if not await ws_terminal_gate(websocket):
+        return
+    await websocket.accept()
+
+
+@router.websocket("/ws/screen")
+async def screen_stream(websocket):
+    await websocket.accept()
+    if ws_terminal_gate(websocket, label="screen"):
+        return
+    await websocket.send_text("frame")
+
+
+PDF_HEADERS = {"Content-Security-Policy": "sandbox; default-src 'none'"}
+HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+RAW = [(b"x-frame-options", b"DENY"), (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin")]
+app = FastAPI(title="demo")
+app.add_middleware(SecurityHeadersMiddleware)
+'''
+
+POSITIVE_WEB_JS = '''\
+function render(el, name, row) {
+  el.innerHTML = `<b>${name}</b>`; // expect: html-sink-escaped
+  el.insertAdjacentHTML("beforeend", `<li>${esc(name)} ${row.label}</li>`); // expect: html-sink-escaped
+  el.innerHTML = "<p>" + name; // expect: html-sink-escaped
+  el.outerHTML = `<div>${row.html}</div>`; // expect: html-sink-escaped
+}
+'''
+
+NEGATIVE_WEB_JS = '''\
+function render(el, name, n) {
+  el.innerHTML = `<b>${esc(name)}</b> <i>${icon("x")}</i> ${n.toFixed(1)}`;
+  el.insertAdjacentHTML("beforeend", `<li>${escapeHtml(name)}</li>`);
+  el.innerHTML = "<p>" + esc(name);
+  el.textContent = name;
+  el.innerHTML = "";
+}
+'''
+
+# File name -> text. Names starting `positive` carry the `expect:` markers.
+SAMPLES = {
+    "positive_web.py": POSITIVE_WEB_PY,
+    "negative_web.py": NEGATIVE_WEB_PY,
+    "positive_web.js": POSITIVE_WEB_JS,
+    "negative_web.js": NEGATIVE_WEB_JS,
+}
