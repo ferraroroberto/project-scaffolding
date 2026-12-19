@@ -583,10 +583,10 @@ EXPECTED_SHAPES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "webapp-tray": (("app", "src", "tests", "docs"), ("scripts", "data", "brand", "assets", "config", "webapp")),
     "streamlit": (("app", "src", "tests"), ("scripts", "data", "brand", "assets", "config")),
     "pipeline-cli": (("tests",), ("src", "common", "tools", "scripts", "config", "data")),
-    "skills-governance": (("skills", "tests"), ("hooks", "scripts", "architecture")),
-    "node": (("src",), ("test", "scripts", "patches")),
-    "static-site": ((), ("css", "js", "assets", "games", "content", "site", "scripts", "tests")),
-    "agent-workspace": ((), ("scripts",)),
+    "skills-governance": (("skills", "tests"), ("src", "hooks", "scripts", "architecture")),
+    "node": (("src",), ("tests", "test", "scripts", "patches")),
+    "static-site": ((), ("src", "tests", "css", "js", "assets", "games", "content", "site", "scripts")),
+    "agent-workspace": ((), ("src", "tests", "scripts")),
     "service": (("src", "tests", "app_web", "tray"), ("scripts", "config", "launchers", "assets")),
 }
 SHAPE_IDS = list(EXPECTED_SHAPES)
