@@ -385,6 +385,65 @@ def check_settings_group_sheet_body_clears_header_and_footer(gallery: Page) -> N
         assert_clearances(body, **edges)
 
 
+def _corner_radii(page: Page, selector: str) -> tuple[str, str, str, str]:
+    """A row's (top-left, top-right, bottom-right, bottom-left) corner radii."""
+    r = page.evaluate(
+        "(s) => { const c = getComputedStyle(document.querySelector(s));"
+        " return [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomRightRadius, c.borderBottomLeftRadius]; }",
+        selector,
+    )
+    return r[0], r[1], r[2], r[3]
+
+
+_ONE_ROW_GROUP = (
+    '<section class="card settings-group" id="probeSingleGroup">'
+    '<button type="button" class="settings-row" id="probeSingleRow">'
+    '<span class="settings-row-label">Only row</span></button></section>'
+)
+
+
+def check_settings_group_edge_rows_follow_the_card_corners(gallery: Page) -> None:
+    """settings-group: a focused first, last or only row takes the card's 20px corners on its outer edge, so its ring is not cut; middle rows stay square."""
+    square, round_ = "0px", "20px"
+    for theme in ("light", "dark"):
+        for viewport in (_PHONE, {"width": 1440, "height": 900}):
+            _set_theme(gallery, theme)
+            _open_page(gallery, viewport)
+            gallery.evaluate(
+                "(h) => { document.querySelector('#probeSingleGroup')?.remove();"
+                " document.querySelector('#demoSettings').insertAdjacentHTML('beforeend', h); }",
+                _ONE_ROW_GROUP,
+            )
+            where = (theme, viewport["width"])
+            assert _corner_radii(gallery, "#demoSettingsLink") == (round_, round_, square, square), where
+            assert _corner_radii(gallery, "#demoSettingsLong") == (square,) * 4, where
+            assert _corner_radii(gallery, "#demoSettingsTone") == (square, square, round_, round_), where
+            assert _corner_radii(gallery, "#probeSingleRow") == (round_,) * 4, where
+            # The ring the row draws is the one a keyboard user sees, on the edge rows too.
+            for sel in ("#demoSettingsLink", "#demoSettingsTone", "#probeSingleRow"):
+                gallery.locator(sel).focus()
+                gallery.keyboard.press("Shift+Tab")
+                gallery.keyboard.press("Tab")
+                assert gallery.evaluate("(s) => document.querySelector(s).matches(':focus-visible')", sel), (sel, where)
+                assert _style(gallery, sel, "outlineStyle") == "solid", (sel, where)
+                assert _style(gallery, sel, "outlineOffset") == "-2px", (sel, where)
+            gallery.locator("#demoSettingsClose").click()
+
+
+def check_settings_group_hidden_edge_row_hands_the_corners_on(gallery: Page) -> None:
+    """settings-group: a `hidden` first or last row is skipped, so the visible edge row takes the corners."""
+    _open_page(gallery)
+    square, round_ = "0px", "20px"
+    gallery.evaluate("() => { document.querySelector('#demoSettingsTone').hidden = true; }")
+    assert _corner_radii(gallery, "#demoSettingsNumberRow") == (square, square, round_, round_)
+    gallery.evaluate(
+        "() => { document.querySelector('#demoSettingsTone').hidden = false;"
+        " document.querySelector('#demoSettingsLink').hidden = true; }"
+    )
+    assert _corner_radii(gallery, "#demoSettingsLong") == (round_, round_, square, square)
+    assert _corner_radii(gallery, "#demoSettingsTone") == (square, square, round_, round_)
+
+
 def check_settings_group_dark(gallery: Page) -> None:
     """settings-group: the dark theme re-skins label, value, separator, canvas and field from the tokens."""
     _set_theme(gallery, "dark")
@@ -413,6 +472,8 @@ _CHECKS = (
     check_settings_group_number_field_meets_the_hit_floor,
     check_settings_group_sheet_fits_both_phone_heights,
     check_settings_group_sheet_body_clears_header_and_footer,
+    check_settings_group_edge_rows_follow_the_card_corners,
+    check_settings_group_hidden_edge_row_hands_the_corners_on,
     check_select_native_meets_the_hit_floor,
     check_settings_group_dark,
 )
