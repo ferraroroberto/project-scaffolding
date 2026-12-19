@@ -266,6 +266,28 @@ def legacy_view():
     return request.args["access_token"]  # expect: credential-from-url-query
 
 
+def caller_is_trusted(headers, query_params):
+    presented = headers.get("authorization", "")
+    if not presented:
+        presented = query_params.get("token", "").strip()  # expect: credential-from-url-query
+    return presented
+
+
+def from_request(request):
+    params = request.query_params
+    return params["api_key"]  # expect: credential-from-url-query
+
+
+def from_url(url):
+    qs = parse_qs(urlsplit(url).query)
+    return qs.get("signature", [""])[0]  # expect: credential-from-url-query
+
+
+def from_dict(request):
+    args = dict(request.query_params)
+    return args.get("password")  # expect: credential-from-url-query
+
+
 def check(url, base, body):
     requests.get(url, timeout=5)  # expect: outbound-http-without-safe-helper
     httpx.post(f"{base}/hook", json={})  # expect: outbound-http-without-safe-helper
@@ -286,6 +308,12 @@ HUB = "http://127.0.0.1:8000/healthz"
 def download(request: Request):
     page = request.query_params.get("page")
     return page, request.headers.get("authorization")
+
+
+def paged(request, query_params, settings, config):
+    page = query_params.get("page", "1")
+    params = request.query_params
+    return page, params["cursor"], settings.get("token"), config["api_key"]
 
 
 @router.websocket("/ws/term")
