@@ -2212,7 +2212,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 #### `credential-from-url-query`
 
-A credential (a token, password, secret, API key or signature) is read from the URL's query string: `query_params`, Flask's `args`, `parse_qs`, a FastAPI `Query(...)` parameter, or a plain parameter of a socket route, which FastAPI fills from the query string. The URL leaks into logs, history and `Referer` and the credential stays reusable. A `ticket` is not reported: a short-lived single-use ticket is the fix. Medium. **Except** `security-exempt: <reason>`.
+A credential (a token, password, secret, API key or signature) is read from the URL's query string: `query_params`, Flask's `args`, `parse_qs`, a name bound to one of those in the same function, a name that says it holds the query mapping (`query_params`, `qs`, `query` and the like, often a parameter the request's query was passed in as), a FastAPI `Query(...)` parameter, or a plain parameter of a socket route, which FastAPI fills from the query string. The URL leaks into logs, history and `Referer` and the credential stays reusable. A `ticket` is not reported: a short-lived single-use ticket is the fix. Medium. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad
