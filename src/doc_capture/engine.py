@@ -163,6 +163,7 @@ def _preflight(base_url: str, start_hint: str | None = None) -> None:
 
     hint = f" ({start_hint})" if start_hint else ""
     try:
+        # security-exempt: the app's own base URL, named by the operator who runs the capture
         with urllib.request.urlopen(base_url, timeout=5):
             pass
     except urllib.error.HTTPError:

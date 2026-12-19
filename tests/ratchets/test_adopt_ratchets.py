@@ -117,6 +117,31 @@ def test_a_sibling_in_its_own_folder_is_copied_and_declared_by_its_stem(tmp_path
     assert vendored["doc_refs_trees"]["dest"] == rel
 
 
+def test_security_brings_its_helpers_and_contract_tests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                         capsys: pytest.CaptureFixture[str]) -> None:
+    target = git_repo(tmp_path / "t")
+    monkeypatch.setattr(ar, "init_ratchet", lambda root, r: (0, "stubbed"))  # the scanners are not under test
+    assert ar.main([str(target), "--ratchets", "security"]) == ar.EXIT_OK
+    vendored = tomllib.loads((target / ".fleet.toml").read_text(encoding="utf-8"))["vendored"]
+    for key, rel in ar.BY_NAME["security"].extras:
+        assert (target / rel).read_bytes() == (REPO_ROOT / rel).read_bytes(), rel
+        assert vendored[key]["dest"] == rel
+    assert (target / "scripts" / "security_rules.yaml").is_file()
+    assert "not automatic" in capsys.readouterr().out
+    helper = target / "src" / "safe_outbound.py"
+    helper.write_text("# mine\n", encoding="utf-8")
+    assert ar.main([str(target), "--ratchets", "security"]) == ar.EXIT_FAILED
+    assert helper.read_text(encoding="utf-8") == "# mine\n"
+    assert "security: REFUSED" in capsys.readouterr().out
+
+
+def test_every_extra_is_in_the_scaffold_catalog_under_its_key() -> None:
+    components = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
+    for r in ar.RATCHETS:
+        for key, rel in r.extras:
+            assert components[key]["src"] == rel, key
+
+
 def test_a_modified_copy_is_refused_not_overwritten(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     target = git_repo(tmp_path / "t")
     (target / "scripts").mkdir()

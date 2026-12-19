@@ -334,6 +334,7 @@ def expand(argv: tuple[str, ...], port: int, data_dir: str) -> list[str]:
 
 def _ready(url: str) -> bool:
     try:
+        # security-exempt: the loopback URL of the disposable instance this stage started
         with urllib.request.urlopen(url, timeout=2) as resp:  # noqa: S310 -- loopback URL this stage built
             return int(resp.status) == 200
     except (urllib.error.URLError, OSError, ValueError):

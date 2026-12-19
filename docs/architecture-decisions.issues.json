@@ -1,8 +1,14 @@
 [
     {
-        "number": 1296,
+        "number": 1309,
         "state": "OPEN",
         "stateReason": "",
+        "title": "ADR: remote-control apps keep six security controls, enforced in three layers"
+    },
+    {
+        "number": 1296,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: apps publish a capability manifest and the voice connector only routes"
     },
     {

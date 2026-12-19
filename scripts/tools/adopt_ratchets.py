@@ -3,7 +3,8 @@
     python scripts/tools/adopt_ratchets.py <target-repo> [--ratchets comment,structure,...]
 
 For every chosen ratchet it copies the script and its sibling modules into
-`<target>/scripts/` and its rule doc to the same `docs/<name>-ratchet.md` path,
+`<target>/scripts/`, and its rule doc and the components its rules point code
+at (the security ratchet's helpers and contract tests) to the same path,
 byte for byte, records each copy in the target's
 `.fleet.toml` `[vendored]` table (so the ratchets skip their own vendored
 copies), appends a minimal `[<name>_ratchet]` table, copies the cross-platform
@@ -49,6 +50,8 @@ class Ratchet:
     needs: str  # prerequisites beyond Python 3.11 and git
     starter: str = ""  # extra lines the table needs before `--init` can run
     data: tuple[str, ...] = ()  # non-module files the script reads from beside itself, copied with it
+    # (manifest key, path) of the components the ratchet's rules send code to, copied to the same path
+    extras: tuple[tuple[str, str], ...] = ()
 
     @property
     def table(self) -> str:
@@ -105,7 +108,10 @@ RATCHETS: tuple[Ratchet, ...] = (
             "the scanners listed in `tools`: ruff (pip install), semgrep and pip-audit (uv tool install, isolated on PATH), "
             "gitleaks (a release binary on PATH); a listed tool that is missing is exit 3 (docs/security-ratchet.md)",
             'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/security-ratchet.md\n',
-            data=("security_rules.yaml",)),
+            data=("security_rules.yaml",),
+            extras=(("safe_outbound", "src/safe_outbound.py"), ("webhook_replay", "src/webhook_replay.py"),
+                    ("security_contract", "tests/security/_security_contract.py"),
+                    ("security_contract_template", "tests/security/test_security_contract.py.template"))),
     Ratchet("untrack_pull", (),
             "an in-app Pull vendored as src/self_update.py or src/self_restart.py (else it passes); the target "
             "branch fetched as origin/<default> (docs/untrack-pull-ratchet.md)"),
@@ -182,6 +188,11 @@ def doc_vendored_line(r: Ratchet, sha: str | None) -> str:
     return f'{r.table}_doc = {{ src = "{r.doc}"{pin}, dest = "{r.doc}" }}\n'
 
 
+def extra_vendored_line(key: str, path: str, sha: str | None) -> str:
+    pin = f', sha = "{sha}"' if sha else ""
+    return f'{key} = {{ src = "{path}"{pin}, dest = "{path}" }}\n'
+
+
 def merge_toml(text: str, tables: list[str], vendored: list[str]) -> str:
     """Append ratchet tables and insert `[vendored]` entries, keeping everything already there.
 
@@ -223,6 +234,7 @@ def plan_toml(target: Path, chosen: list[Ratchet], files: list[str], sha: str | 
             notes.append(f"{r.name}: [{r.table}] exists but is not enabled -- left as is; set enabled = true")
     vendored = [vendored_line(f, sha) for f in files if vendored_key(f) not in vendored_table]
     vendored += [doc_vendored_line(r, sha) for r in chosen if f"{r.table}_doc" not in vendored_table]
+    vendored += [extra_vendored_line(key, path, sha) for r in chosen for key, path in r.extras if key not in vendored_table]
     new = merge_toml(text, tables, vendored)
     try:
         tomllib.loads(new)
@@ -313,11 +325,12 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
                 refused_files.add(name)
             else:
                 files.append(name)
-        doc_state = copy_file(SCAFFOLD_ROOT / r.doc, target / r.doc)
-        print(f"  {r.doc}: {doc_state}")
-        if doc_state == "refused":
-            print(f"    differs from this scaffold's copy -- not overwritten; compare, then delete it or keep {r.name} out")
-            refused.add(r.name)
+        for rel in (r.doc, *(path for _, path in r.extras)):
+            state = copy_file(SCAFFOLD_ROOT / rel, target / rel)
+            print(f"  {rel}: {state}")
+            if state == "refused":
+                print(f"    differs from this scaffold's copy -- not overwritten; compare, then delete it or keep {r.name} out")
+                refused.add(r.name)
     runner_state = copy_file(SCRIPTS / RUNNER, target / "scripts" / RUNNER)
     print(f"  scripts/{RUNNER}: {runner_state}")
     if runner_state == "refused":
@@ -348,6 +361,10 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
         code, last = init_ratchet(target, r)
         print(f"  {r.name}: exit {code} ({EXIT_MEANING.get(code, 'unexpected')}) -- {last}")
         failed |= code != 0
+    if any(r.name == "security" for r in usable):
+        print("  security: not automatic -- route the outbound fetches, URL credentials, webhooks and socket tickets its "
+              "rules flag through the copied helpers, then rename and fill tests/security/test_security_contract.py.template "
+              "(docs/security-ratchet.md, \"Safe remote control\")")
     print("next: review and commit scripts/, the docs/*-ratchet.md copies, .fleet.toml and the .ratchets/ baseline files; "
           f"then wire `python scripts/{RUNNER}` into the gate (docs/adopting-ratchets.md)")
     return EXIT_FAILED if failed else EXIT_OK

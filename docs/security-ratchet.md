@@ -41,7 +41,9 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped` |
 | Path traversal | 22 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | TLS verification disabled | 295 | `S501`, `S323`, Semgrep registry |
-| SSRF | 918 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
+| SSRF | 918 | `outbound-http-without-safe-helper`, the vendored `safe_outbound`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
+| Reusable credentials in URLs (sockets, downloads, links) | 598 | `credential-from-url-query` |
+| Webhook replay, socket ticket reuse | 294 | the vendored `webhook_replay`; the [contract tests](#safe-remote-control) (behaviour, not a pattern) |
 | Unsafe deserialization | 502 | `S301`, `S403`, `joblib-load-without-digest` |
 | Supply chain: vulnerable dependencies, remote scripts without SRI | 829, 1395 | pip-audit, osv-scanner, npm audit, the registry's `missing-integrity` HTML rule |
 | AI model safety filters switched off | 1327 | `ai-safety-filter-off` |
@@ -89,11 +91,32 @@ These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(.
 | `hmac-empty-key` | 347 | `hmac.new(key, ...)` or `hmac.digest(key, ...)` with no `if not key:` (or `if not secret:` before `secret.encode()`) guard around it | refuse an empty key before signing or checking | the key is a constant the module defines |
 | `ws-route-gate` | 306 | `await ws.accept()` in a `@router.websocket` handler with no call whose name holds `gate`, `auth`, `credential`, `verify`, `authorize` or `require`, either before it or after it and before the first send or receive (accepting first lets the browser read the close reason) | call the app's socket gate before `accept()` | a pure-ASGI middleware gates every socket before the route runs |
 | `loopback-csrf` | 352 | a branch that admits by this PC's address (`loopback`, `is_local`, `client.host`, `127.0.0.1`...) with `return True` or `call_next`, and no origin check (`Origin`, `Sec-Fetch-Site`, a `cross_site` or `another_site` name) earlier in the function; an `is_*` address test itself is not reported | refuse unsafe methods and socket handshakes from another site before admitting by address | the branch admits reads only |
+| `credential-from-url-query` | 598 | a credential (`*token`, `*password`, `*secret`, `api_key`, `key`, `auth*`, `bearer`, `credential(s)`, `sig`, `signature`) read from `query_params`, Flask's `args` or `parse_qs`, a FastAPI parameter declared with `Query(...)`, or a plain parameter of a `@router.websocket` route, which FastAPI fills from the query string; reported once, on the parameter | send it in a header or a cookie; a socket presents a single-use ticket (`ticket` is not reported) | the value is not a credential, or the link is single-use and short-lived |
+| `outbound-http-without-safe-helper` | 918 | `requests.get/post/put/patch/delete/head/options`, the same on `httpx`, `requests.request`, `httpx.request`, `httpx.stream`, `urllib.request.urlopen` or `urlopen` on a URL that is not a string literal or an UPPER_CASE module constant; a call on a session or client object is not read | `safe_outbound.fetch(url)`, with `allow_loopback=True` only for a sibling service on this PC | a destination the owner configured (a loopback sibling, a LAN device, a fixed API host), never one a request or a payload names |
 | `security-headers` | 1021 | `FastAPI(...)` or `Starlette(...)` in a file that never sets `X-Frame-Options` or `frame-ancestors` and adds no layer whose name says security headers | add a header layer that sets the frame policy, `nosniff` and a `Referrer-Policy` | the app is a sub-app mounted inside a host app that has the layer |
 
 `secret-compare` is the [conventions ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/conventions-ratchet.md)'s rule, not this stage's: every `hmac.compare_digest` goes through the one helper the repo names in `secret_helpers`, which compares bytes. Turn it on there.
 
 A Semgrep severity of `ERROR` is High, `WARNING` Medium and `INFO` Low. A dependency advisory is High: pip-audit carries no severity, and an advisory is treated as High until a person judges it. osv-scanner reports a CVSS score (7 and up High, 4 and up Medium), npm audit a level (`critical` and `high` are High). `severity = { "<rule>" = "low" }` overrides one rule.
+
+## Safe remote control
+
+An app that is reached from other devices, or that fetches on someone's behalf, keeps six controls. Four are code shapes or shared code, so they come with this ratchet; the rest are behaviour each app proves with its own tests, or the owner's decision.
+
+| Control | What it means | Held by |
+|---|---|---|
+| SSRF-safe outbound | A URL a request, a payload or a stored setting names is fetched only through `safe_outbound.fetch`: public addresses only (private, loopback, link-local, shared, reserved, multicast and cloud-metadata refused, IPv4-in-IPv6 included), every redirect hop resolved and re-checked, redirects capped, the connection pinned to the checked address so DNS rebinding cannot swap it, credentials dropped when a redirect leaves the origin, the body capped. Loopback only when the call passes `allow_loopback=True`; nothing opens the LAN. | `outbound-http-without-safe-helper`, `src/safe_outbound.py`, the redirect contract test |
+| No reusable credentials in URLs | A token, password or key never travels in a query string: not on a WebSocket URL, a download link or a config URL. It goes in a header or a cookie. | `credential-from-url-query` |
+| Socket tickets | A WebSocket that cannot send a header presents a ticket the page minted over an authenticated request: random, short-lived, bound to the caller, redeemed once. | the ticket contract test; `ws-route-gate` for the gate itself |
+| Replay-resistant webhooks | After the signature, a `ReplayGuard` refuses a delivery id seen inside the freshness window and a signed timestamp outside it, each with its own reason; a full store refuses rather than forgets. The timestamp must be one the signature covers. | `src/webhook_replay.py`, the replay contract test; `hmac-empty-key` for the signature |
+| Approved immutable data roots | Where the app keeps its data and which folders it scans come from the runtime-data resolver and the owner's own configuration, never from a write route a bearer token reaches. | `bearer-tier-exec-route` (`*scan_root`, `*_roots`), the [runtime write ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/runtime-write-ratchet.md) |
+| Permission-bypass launch flags | An agent launched with `--allow-all`, `--dangerously-skip-permissions` or an equivalent is an **owner-controlled exception**: allowed when the owner's own setting turns it on, documented in the app, and never flagged, gated or refused by any rule here. | the owner's decision; no rule |
+
+The bypass exception covers the flag. Who may change the owner's setting is a separate question: a write route that stores a permission mode is held by `bearer-tier-exec-route`, like any other setting that later runs.
+
+**What is not automatic.** Adoption copies the rules, the helpers and the contract tests. It does not change the adopter's own code: routing its fetches through `safe_outbound`, moving credentials out of URLs, minting and redeeming socket tickets, and wiring a `ReplayGuard` into each webhook route are fixes the adopter makes. The new rules list each spot when they first run, and each is fixed (or carries a reviewed `security-exempt:` reason) before the rule is relied on. They are never added to the baseline: a baseline here holds debt that is reviewed and burned down, not vulnerable code waved through.
+
+**Contract tests.** A rule sees the shape, not the behaviour: whether a redirect is refused, a replay refused, a ticket refused the second time. `tests/security/_security_contract.py` holds the three checks (`assert_redirect_to_metadata_refused`, `assert_replayed_delivery_refused`, `assert_ticket_single_use`); `tests/security/test_security_contract.py.template` calls them. Rename it to `test_security_contract.py`, fill each `FILL:` line with the app's own code path, and delete a test only for a control the app does not have, saying so in its place. The redirect check refuses a refusal error as broad as `OSError` or `Exception`, so a timeout cannot pass as a refusal.
 
 ## What blocks
 
@@ -151,7 +174,7 @@ server = make_server("0.0.0.0", port, app)
 
 ## Adopting it (opt-in per repo)
 
-1. Copy `scripts/security_ratchet.py`, `scripts/security_rules.yaml` and `scripts/ratchet_baseline.py` into the repo's `scripts/` (or run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`), and this page to `docs/security-ratchet.md`.
+1. Run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`, or copy by hand: `scripts/security_ratchet.py`, `scripts/security_rules.yaml` and `scripts/ratchet_baseline.py` into the repo's `scripts/`, this page to `docs/security-ratchet.md`, and the [safe remote control](#safe-remote-control) files to the same paths: `src/safe_outbound.py`, `src/webhook_replay.py`, `tests/security/_security_contract.py` and `tests/security/test_security_contract.py.template`, each with its `[vendored]` line.
 2. Install the tools you will list: `pip install ruff` into the repo's environment, `uv tool install semgrep` and `uv tool install pip-audit` (or `pipx`) on `PATH`, and gitleaks on `PATH`.
 3. Add the table to `.fleet.toml`:
 
@@ -168,6 +191,7 @@ server = make_server("0.0.0.0", port, app)
    ```
 
 4. Run `python scripts/security_ratchet.py --init`, review `.ratchets/security.json`, commit it with the scripts and the table, and wire the script into the gate (`scripts/run_ratchets.py` runs it with the other stages).
+5. Fix what `credential-from-url-query` and `outbound-http-without-safe-helper` report rather than baselining it, and fill the contract test template: neither is automatic (see [safe remote control](#safe-remote-control)).
 
 Every `dest` in the repo's `[vendored]` table is excluded, so vendored code is checked once, where it is owned.
 
@@ -180,4 +204,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails), an unknown touched set and a missing tool as exit 3, and the configuration errors.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails), an unknown touched set and a missing tool as exit 3, and the configuration errors. `tests/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.

@@ -1,4 +1,4 @@
-"""Positive and negative samples for the security ratchet's web app rules (routes, sockets, headers, HTML sinks).
+"""Positive and negative samples for the security ratchet's web app rules (routes, sockets, headers, HTML sinks, URL credentials, outbound fetches).
 
 Each positive line carries `expect: <rule>` in the file's comment syntax; every other line, and every line of a
 negative sample, must not match. The rule test writes these beside its own samples and scans them in one run.
@@ -239,10 +239,79 @@ function render(el, name, n) {
 }
 '''
 
+POSITIVE_REMOTE_PY = '''import urllib.request
+from urllib.request import urlopen
+
+import httpx
+import requests
+
+
+@router.get("/api/download")
+def download(request: Request):
+    token = request.query_params.get("token")  # expect: credential-from-url-query
+    return token
+
+
+@router.websocket("/ws/term")
+async def term(websocket: WebSocket, auth_token: str | None = None):  # expect: credential-from-url-query
+    return auth_token
+
+
+@router.get("/api/export")
+async def export(api_key: str = Query(None)):  # expect: credential-from-url-query
+    return api_key
+
+
+def legacy_view():
+    return request.args["access_token"]  # expect: credential-from-url-query
+
+
+def check(url, base, body):
+    requests.get(url, timeout=5)  # expect: outbound-http-without-safe-helper
+    httpx.post(f"{base}/hook", json={})  # expect: outbound-http-without-safe-helper
+    requests.request("GET", url, timeout=5)  # expect: outbound-http-without-safe-helper
+    urllib.request.urlopen(url, timeout=5)  # expect: outbound-http-without-safe-helper
+    urlopen(body.callback_url, timeout=5)  # expect: outbound-http-without-safe-helper
+'''
+
+NEGATIVE_REMOTE_PY = '''from urllib.request import urlopen
+
+import httpx
+import requests
+
+HUB = "http://127.0.0.1:8000/healthz"
+
+
+@router.get("/api/download")
+def download(request: Request):
+    page = request.query_params.get("page")
+    return page, request.headers.get("authorization")
+
+
+@router.websocket("/ws/term")
+async def term(websocket: WebSocket, ticket: str = ""):
+    return redeem(ticket)
+
+
+@router.get("/api/export")
+async def export(q: str = Query(None), token: str = Header(None)):
+    return q, token
+
+
+def check(session, url):
+    requests.get("https://example.invalid/status", timeout=5)
+    httpx.get(HUB, timeout=5)
+    requests.request("GET", "https://example.invalid", timeout=5)
+    urlopen(HUB, timeout=5)
+    return safe_outbound.fetch(url), session
+'''
+
 # File name -> text. Names starting `positive` carry the `expect:` markers.
 SAMPLES = {
     "positive_web.py": POSITIVE_WEB_PY,
     "negative_web.py": NEGATIVE_WEB_PY,
     "positive_web.js": POSITIVE_WEB_JS,
     "negative_web.js": NEGATIVE_WEB_JS,
+    "positive_remote.py": POSITIVE_REMOTE_PY,
+    "negative_remote.py": NEGATIVE_REMOTE_PY,
 }

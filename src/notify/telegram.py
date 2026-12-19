@@ -76,6 +76,7 @@ class TelegramNotifier:
             method="POST",
         )
         try:
+            # security-exempt: the fixed Telegram API host; only the owner's bot token is filled in
             with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
                 body = json.loads(response.read().decode("utf-8"))
         except OSError as exc:

@@ -86,6 +86,7 @@ def fetch_version(port: int, path: str = DEFAULT_VERSION_PATH) -> Identity | Non
     for scheme in ("https", "http"):
         url = f"{scheme}://127.0.0.1:{port}{path}"
         try:
+            # security-exempt: a fixed loopback address; only the scheme and this app's port vary
             with urllib.request.urlopen(url, timeout=_PROBE_TIMEOUT_S, context=insecure) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
         except (OSError, ValueError, urllib.error.URLError) as exc:
