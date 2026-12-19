@@ -28,6 +28,8 @@ These rules hold in every shape. The structure ratchet enforces all but the test
 
 *Enforced, shrink-only.* A root folder the shape's tree does not list goes in `extra_roots` in `.fleet.toml`, with its reason in `docs/layout.md`. The ratchet records every such folder in the baseline (`root_extras`) and fails on one that is not recorded, so the list can only go down. Before declaring one, check the three outcomes: the folder holds code that belongs under `src/` or `app/`, so move it; more than one repo of the shape needs it, so it joins the shape's allowed set (as `webapp/` did for `webapp-tray`); or it is required where it is (a framework loads it by name), so it is declared with its reason and recorded with `--update-baseline --allow-additions`.
 
+**Every shape lists `src/` and `tests/`**, as required or allowed folders. The fleet vendors its shared helpers into `src/` and its contract checks into `tests/` (the [security convention](security-ratchet.md)'s `src/safe_outbound.py` and `tests/security/`), so a component lands at one path in every repo and no repo declares either folder in `extra_roots`. A `node` repo keeps its own tests in `test/`; `tests/` holds only what the fleet vendors there.
+
 Every exception is a to-do, not a permission. **An `extra_roots` or `extra_root_files` entry the preset already allows fails as redundant**: delete it from `.fleet.toml`. A folder or file several repos of one shape share is promoted into that shape's preset; one repo's quirk stays a recorded exception until it moves.
 
 ### Root files
@@ -221,7 +223,7 @@ Agent skills, hooks and the fleet's governance tooling.
 
 | Contract | |
 |---|---|
-| Root folders | required `skills`, `tests`; also `hooks`, `scripts`, `architecture` |
+| Root folders | required `skills`, `tests`; also `src`, `hooks`, `scripts`, `architecture` |
 | Root files | the common set, plus `install.ps1` |
 | Folder types | the common set, plus `skills/` `tooling`, `hooks/` `tooling` |
 | Homes | `skills/*/` |
@@ -250,7 +252,7 @@ A Node.js project.
 
 | Contract | |
 |---|---|
-| Root folders | required `src`; also `test`, `scripts`, `patches` |
+| Root folders | required `src`; also `tests`, `test`, `scripts`, `patches` |
 | Root files | the common set |
 | Folder types | the common set, plus `test/` `code`, `patches/` `patch` |
 | Homes | none: the one adopter keeps a flat src/, unlike the src/<area>/ tree below, so nothing is shared yet |
@@ -274,7 +276,7 @@ Hand-written HTML, CSS and JS with no build step.
 
 | Contract | |
 |---|---|
-| Root folders | required none; also `css`, `js`, `assets`, `games`, `content`, `site`, `scripts`, `tests` |
+| Root folders | required none; also `src`, `tests`, `css`, `js`, `assets`, `games`, `content`, `site`, `scripts` |
 | Root files | the common set, plus `*.html` |
 | Folder types | the common set, plus `css/` `css`, `js/` `js` |
 | Homes | none: one adopter is hand-written at the root and the other is built from content/, so they share no second level |
@@ -313,11 +315,11 @@ Allowed extra roots: none beyond the tree; `content`, `site` and `scripts` need 
 
 ## agent-workspace
 
-A repo an agent works in rather than code it ships: instructions, and skills under the agent's hidden folder, plus the gate's scripts. Tests live beside the code they test.
+A repo an agent works in rather than code it ships: instructions, and skills under the agent's hidden folder, plus the gate's scripts. A skill's tests live beside the skill; `src/` and `tests/` hold what the fleet vendors (see [extra roots](#extra-roots)).
 
 | Contract | |
 |---|---|
-| Root folders | required none; also `scripts` |
+| Root folders | required none; also `src`, `tests`, `scripts` |
 | Root files | the common set |
 | Folder types | the common set |
 | Homes | none: its code lives under .claude/, a hidden folder the layout never checks |
@@ -379,7 +381,7 @@ Exceptions
 custom_components/   required at the root by Home Assistant
 ```
 
-A justified exception (a root a framework requires, a vendored tool) is declared once, in `docs/layout.md` and in `.fleet.toml` `extra_roots`, never improvised. `docs/`, `.github/` and hidden folders are allowed in every shape; any other root not in the shape's tree, its allowed extra roots or `extra_roots` fails the structure ratchet's root-layout check. A declared exception is recorded in the ratchet's baseline and can only leave it.
+A justified exception (a root a framework requires, a vendored tool) is declared once, in `docs/layout.md` and in `.fleet.toml` `extra_roots`, never improvised. `docs/`, `.github/` and hidden folders are allowed in every shape, and every shape lists `src/` and `tests/`; any other root not in the shape's tree, its allowed extra roots or `extra_roots` fails the structure ratchet's root-layout check. A declared exception is recorded in the ratchet's baseline and can only leave it.
 
 ## Migration
 
