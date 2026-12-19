@@ -388,3 +388,78 @@ rules:
       # A header layer named after the app is built: an X-Frame-Options or frame-ancestors header, or a
       # middleware or wrapper whose name says security headers.
       - pattern-not-regex: (?si)\w+\s*=\s*(FastAPI|Starlette)\(.*(x-frame-options|frame-ancestors|security_?headers)
+
+  - id: credential-from-url-query
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A credential is read from the URL's query string. A URL lands in logs, browser history, proxy records
+      and Referer headers, so the credential leaks and stays reusable. Send it in a header or a cookie; a
+      WebSocket presents a short-lived single-use ticket instead.
+    metadata: {cwe: "CWE-598"}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.query_params.get($K, ...)
+              - pattern: $R.query_params[$K]
+              - pattern: $R.args.get($K, ...)
+              - pattern: $R.args[$K]
+              - pattern: parse_qs(...)[$K]
+              - pattern: parse_qs(...).get($K, ...)
+          - metavariable-regex:
+              metavariable: $K
+              regex: (?i)^["'](\w*token|\w*password|passwd|\w*secret|api_?key|key|auth\w*|bearer|credentials?|sig|signature)["']$
+      # A FastAPI query parameter: declared with `Query(...)`, or any plain parameter of a socket route,
+      # which FastAPI fills from the query string. Reported on the parameter, once per route.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$R.$M(...)
+                  def $H(..., $P: $T = Query(...), ...):
+                    ...
+              - pattern: |
+                  @$R.$M(...)
+                  async def $H(..., $P: $T = Query(...), ...):
+                    ...
+              - pattern: |
+                  @$R.websocket(...)
+                  async def $H(..., $P: $T, ...):
+                    ...
+              - pattern: |
+                  @$R.websocket(...)
+                  async def $H(..., $P: $T = $D, ...):
+                    ...
+          - focus-metavariable: $P
+          - metavariable-regex:
+              metavariable: $P
+              regex: (?i)^(\w*token|\w*password|passwd|\w*secret|api_?key|key|auth\w*|bearer|credentials?)$
+
+  - id: outbound-http-without-safe-helper
+    languages: [python]
+    severity: WARNING
+    message: >-
+      An HTTP call fetches a URL that is not a constant, so a caller or a stored setting can point it at
+      this PC, the LAN or a cloud metadata address, directly or through a redirect. Fetch it through the
+      vendored `safe_outbound.fetch`, which checks every hop and pins the checked address.
+    metadata: {cwe: "CWE-918"}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: requests.$M($URL, ...)
+                  - pattern: httpx.$M($URL, ...)
+              - metavariable-regex:
+                  metavariable: $M
+                  regex: ^(get|post|put|patch|delete|head|options)$
+          - pattern: requests.request($METHOD, $URL, ...)
+          - pattern: httpx.request($METHOD, $URL, ...)
+          - pattern: httpx.stream($METHOD, $URL, ...)
+          - pattern: urllib.request.urlopen($URL, ...)
+          - pattern: urlopen($URL, ...)
+      # A string literal or an UPPER_CASE module constant is a fixed destination.
+      - metavariable-pattern:
+          metavariable: $URL
+          patterns:
+            - pattern-not: |
+                "..."
+            - pattern-not-regex: ^[A-Z][A-Z0-9_]*$

@@ -1115,6 +1115,9 @@ request_budget_probe = { src = "tests/e2e/budget/_request_budget.py" }
 resource_soak   = { src = "tests/soak/_resource_soak.py" }
 # Joins a thread, future, pool or asyncio task before a test asserts on it (docs/join-not-poll.md in the scaffold).
 join_background = { src = "tests/background/_join_background.py" }
+# Redirect, replay and ticket checks an adopter runs against its own code, and the test it fills in (docs/security-ratchet.md).
+security_contract = { src = "tests/security/_security_contract.py", requires = ["safe_outbound", "webhook_replay"] }
+security_contract_template = { src = "tests/security/test_security_contract.py.template", requires = ["security_contract"] }
 
 # Scripts + library modules copied byte-for-byte into adopters.
 classify_e2e    = { src = "scripts/classify_e2e.py" }
@@ -1193,8 +1196,9 @@ unknown_state_ratchet = { src = "scripts/ratchets/unknown_state_ratchet.py", des
 unknown_state_ratchet_doc = { src = "docs/unknown-state-ratchet.md" }
 start_here_ratchet = { src = "scripts/ratchets/start_here_ratchet.py", dest = "scripts/start_here_ratchet.py", requires = ["ratchet_baseline", "start_here_ratchet_doc"] }
 start_here_ratchet_doc = { src = "docs/start-here-ratchet.md" }
-security_ratchet = { src = "scripts/ratchets/security_ratchet.py", dest = "scripts/security_ratchet.py", requires = ["ratchet_baseline", "security_rules", "security_ratchet_doc"] }
-# security_ratchet passes this file to Semgrep as its own rules; `requires` makes /propagate-vendored carry both.
+security_ratchet = { src = "scripts/ratchets/security_ratchet.py", dest = "scripts/security_ratchet.py", requires = ["ratchet_baseline", "security_rules", "security_ratchet_doc", "security_contract_template"] }
+# security_ratchet passes this file to Semgrep as its own rules; `requires` makes /propagate-vendored carry both,
+# and the contract template's chain carries the helpers its rules send code to (safe_outbound, webhook_replay).
 security_rules = { src = "scripts/ratchets/security_rules.yaml", dest = "scripts/security_rules.yaml" }
 security_ratchet_doc = { src = "docs/security-ratchet.md" }
 untrack_pull_ratchet = { src = "scripts/ratchets/untrack_pull_ratchet.py", dest = "scripts/untrack_pull_ratchet.py", requires = ["untrack_pull_ratchet_doc"] }
@@ -1219,6 +1223,10 @@ shot_baseline   = { src = "scripts/shot_baseline.py" }
 # Dot-sourced at the top of a gate script; holds the shared box load lock for the run.
 box_lock_gate   = { src = "scripts/box_lock_gate.ps1" }
 pooled_http     = { src = "src/pooled_http.py" }
+# A URL a caller or a setting named: public addresses only, every redirect hop re-checked, the address pinned (docs/security-ratchet.md).
+safe_outbound   = { src = "src/safe_outbound.py" }
+# One acceptance per webhook delivery id inside a freshness window, refusals with their own reasons (docs/security-ratchet.md).
+webhook_replay  = { src = "src/webhook_replay.py" }
 # Who listens on a TCP port; a refused, timed-out or partial scan is unknown, never an empty list (docs/listener-scan.md).
 ports_scan      = { src = "src/ports_scan.py" }
 no_window       = { src = "src/no_window.py" }

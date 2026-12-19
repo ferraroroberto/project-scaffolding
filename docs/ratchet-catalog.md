@@ -2210,6 +2210,35 @@ app = FastAPI(title="demo")
 app.add_middleware(SecurityHeadersMiddleware)
 ```
 
+#### `credential-from-url-query`
+
+A credential (a token, password, secret, API key or signature) is read from the URL's query string: `query_params`, Flask's `args`, `parse_qs`, a FastAPI `Query(...)` parameter, or a plain parameter of a socket route, which FastAPI fills from the query string. The URL leaks into logs, history and `Referer` and the credential stays reusable. A `ticket` is not reported: a short-lived single-use ticket is the fix. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+@router.websocket("/ws")
+async def term(websocket: WebSocket, token: str = ""):
+    ...
+
+# fixed: the page mints a single-use ticket over an authenticated request first
+@router.websocket("/ws")
+async def term(websocket: WebSocket, ticket: str = ""):
+    if not tickets.redeem(ticket):
+        return
+```
+
+#### `outbound-http-without-safe-helper`
+
+A direct `requests`, `httpx` or `urllib` call fetches a URL that is not a string literal or an UPPER_CASE module constant, outside the vendored `safe_outbound` helper. A caller or a stored setting can then point it at this PC, the LAN or a cloud metadata address, directly or through a redirect. Calls on a session object are not read. Medium. **Except** `security-exempt: <reason>` for a destination the owner configured (a loopback sibling, a LAN device, a fixed API host).
+
+```python
+# bad
+requests.get(body.callback_url, timeout=5)
+
+# fixed
+safe_outbound.fetch(body.callback_url)
+```
+
 ## Untracking a file
 
 ### Untrack pull ratchet

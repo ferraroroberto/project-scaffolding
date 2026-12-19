@@ -322,3 +322,13 @@ Why: per-app adapters would put every app's domain knowledge in the connector an
 Enforcement: tests in app-launcher's connector (contract validation, caps, armed window, read-back) and a test in each adopting app that every capability it publishes meets the contract. No ratchet: the contract is runtime JSON, which a static scan cannot read.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1296
+
+### Remote-control apps keep six security controls, enforced in three layers
+
+An app reached from other devices, or that fetches on someone's behalf, keeps six controls: outbound fetches of a URL it was given go through the vendored `safe_outbound` (public addresses only, every redirect hop re-checked, the address pinned); no credential travels in a query string; a WebSocket presents a short-lived single-use ticket; a webhook route refuses a replayed or stale delivery through the vendored `webhook_replay`; data and scan roots come from the resolver and the owner's configuration, never a bearer-reachable write; and a permission-bypass launch flag (`--allow-all` and equivalents) is an owner-controlled exception, allowed when the owner's setting turns it on and never flagged or gated.
+
+Why: a static scan cannot prove redirect, replay or ticket behaviour, and six apps each inventing a fix would give six partial versions. So the controls sit in three layers: scanner rules for the shapes, vendored helpers for the shared code, and contract tests each adopter runs against its own code path.
+
+Enforcement: the security ratchet's `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](security-ratchet.md) ("Safe remote control").
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1309

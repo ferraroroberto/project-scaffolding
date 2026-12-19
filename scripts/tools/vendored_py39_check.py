@@ -49,7 +49,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGET = (3, 9)
 # The modules whose newer standard-library use is checked too: `google_oauth` and what it is vendored with.
 # Elsewhere in the catalog (the ratchets) 3.11 is required by design, so the rule would only report intent.
-STDLIB_FLOOR = ("src/google_oauth/", "src/google_connection_routes.py", "src/fleet_root.py", "src/fleet_paths.py")
+STDLIB_FLOOR = (
+    "src/google_oauth/", "src/google_connection_routes.py", "src/fleet_root.py", "src/fleet_paths.py",
+    "src/safe_outbound.py", "src/webhook_replay.py",
+)
 # Builtin classes that appear in a runtime union; a bare `int | str` is a type union.
 BUILTIN_TYPES = frozenset({
     "int", "str", "float", "bool", "bytes", "bytearray", "complex", "list", "dict",

@@ -133,6 +133,7 @@ def configured(name: str = LOCAL_LLM_HUB, saved: str = "") -> HubEndpoint | None
 def _urllib_fetch(url: str, timeout: float) -> tuple[int, object]:
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
+        # security-exempt: the hub URL the owner saved or set, never one a request names
         with urllib.request.urlopen(request, timeout=timeout) as resp:  # noqa: S310 -- http(s) checked by the caller
             status, raw = resp.status, resp.read()
     except urllib.error.HTTPError as exc:
