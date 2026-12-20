@@ -76,7 +76,7 @@ The gate takes a snapshot before the unit tests and probes after the last test s
 & $py scripts/runtime_write_ratchet.py --probe $runtimeSnapshot      # after e2e + shot baseline
 ```
 
-Both list the untracked **and ignored** files under the code folders (`git status --porcelain --ignored --untracked-files=all -- <folders>`). Ignored files count because a log is usually gitignored, and still sits in the wrong place. The probe fails (exit 1) on any file the run added, leaving out `__pycache__`, `*.pyc`, `*.pyo`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `node_modules` and the `exclude` globs. A passing probe deletes its snapshot. A snapshot that is missing or unreadable, or a `git` that cannot list the tree, is exit 3. The probe only sees files the run added, so a file left by an earlier run is the static check's job.
+Both list the untracked **and ignored** files under the code folders (`git status --porcelain --ignored --untracked-files=all -- <folders>`). Ignored files count because a log is usually gitignored, and still sits in the wrong place. The probe fails (exit 1) on any file the run added, leaving out `__pycache__`, `*.pyc`, `*.pyo`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `node_modules` and the `exclude` globs. The probe deletes its snapshot whatever it finds, and a gate that stops at an earlier red stage deletes it too, so a failing run leaves no snapshot file in the temp folder. A snapshot that is missing or unreadable, or a `git` that cannot list the tree, is exit 3. The probe only sees files the run added, so a file left by an earlier run is the static check's job.
 
 ## Configuration
 

@@ -48,6 +48,7 @@ SLOW_FACTOR = 5
 RUN_FLOOR_S = 10.0
 GIT_TIMEOUT_S = 60.0
 KILL_WAIT_S = 10.0
+REMOVE_ATTEMPTS = 4  # a folder a just-exited process held is free a moment later
 ONLY_ENV = "FLEET_GATE_ONLY"
 UNIT_REPORT_ENV = "FLEET_GATE_UNIT_REPORT"
 #: The outer run's reports: a nested run must not write into them.
@@ -399,19 +400,25 @@ def run_units(req: Request, copy: Path, units: Iterable[str], limit: float) -> t
     return statuses, code
 
 
-def _remove(work: Path) -> None:
-    """Drop the copy; git marks objects read-only, which Windows refuses to delete."""
-    for folder, _dirs, files in os.walk(work):
-        for name in files:
-            path = os.path.join(folder, name)
-            try:
-                if not os.path.islink(path):
-                    os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
-            except OSError:
-                continue  # the rmtree below decides, and what it leaves is reported
-    shutil.rmtree(work, ignore_errors=True)
-    if work.exists():
-        print(f"test_value_mutants: the temporary copy {work} could not be removed")
+def remove_tree(work: Path) -> bool:
+    """Drop a temporary copy and say whether it is gone.
+
+    Git marks objects read-only, which Windows refuses to delete, and a process that just exited can hold a
+    folder for a moment, so the read-only bits are cleared and the removal retried a few times."""
+    for attempt in range(REMOVE_ATTEMPTS):
+        for folder, _dirs, files in os.walk(work):
+            for name in files:
+                path = os.path.join(folder, name)
+                try:
+                    if not os.path.islink(path):
+                        os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+                except OSError:
+                    continue  # the rmtree below decides, and what it leaves is reported
+        shutil.rmtree(work, ignore_errors=True)
+        if not work.exists():
+            return True
+        time.sleep(0.25 * (attempt + 1))  # sleep-poll-exempt: the OS releases a folder on its own clock; nothing to join
+    return False
 
 
 # ---------------------------------------------------------------- the verdict
@@ -529,6 +536,6 @@ def judge(req: Request) -> dict[str, Outcome]:
     except OSError as exc:
         judged.doubt(concerned, f"the mutant step could not run: {type(exc).__name__}: {exc}")
     finally:
-        if work is not None:
-            _remove(work)
+        if work is not None and not remove_tree(work):
+            print(f"test_value_mutants: the temporary copy {work} could not be removed")
     return {u: judged.outcome(u) for u in req.pending}

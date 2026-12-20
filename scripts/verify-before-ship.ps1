@@ -208,12 +208,17 @@
                          standard-library use in the google_oauth modules;
                          an unestablished result is "not confirmed", a failure,
                          never a pass (docs/components.md "Python 3.9 floor")
-     14. pytest (non-e2e) — unit suite, tests/e2e excluded
+     14. pytest (non-e2e) — unit suite, tests/e2e excluded; run through
+                         scripts/ratchets/temp_leak_guard.py, which gives the stage a private
+                         temp folder and lists every folder the tests leave in it
+                         (.fleet.toml [temp_leak_guard]; report-only unless mode =
+                         "enforce"; exit 3 = "not confirmed", a failure;
+                         docs/temp-leak-guard.md)
      15. pytest (e2e)  — diff-proportionate: the browser slice is routed by
                          scripts/classify_e2e.py against the .fleet.toml [e2e]
                          rules (skip / static / full), fail-safe to full
                          (docs/e2e-routing.md). Auto-boots Streamlit per
-                         its fixture. A full-tier run writes the JUnit XML
+                         its fixture, through the same temp leak guard. A full-tier run writes the JUnit XML
                          .fleet.toml [e2e] junit_xml names, and a green one is
                          copied to the primary checkout.
      15b. request budget on webkit — scripts/tools/webkit_budget_check.py: runs the
@@ -321,6 +326,8 @@ function Publish-E2eJunit([string]$Report) {
 Set-Location (Join-Path $PSScriptRoot "..")
 
 $py = ".\.venv\Scripts\python.exe"
+# Runs a test command under a private temp folder and names what it leaves (docs/temp-leak-guard.md).
+$tempGuard = "scripts/ratchets/temp_leak_guard.py"
 if (-not (Test-Path $py)) {
     Write-Host "[FAIL] .venv not found at $py" -ForegroundColor Red
     Write-Host "       Create it and run: $py -m pip install -r requirements.txt" -ForegroundColor Red
@@ -381,103 +388,109 @@ Invoke-Stage "py39 (vendored)"                    { & $py "scripts/tools/vendore
 # Runtime write probe, first half: what already sits untracked or ignored under
 # the code folders, so the probe after the tests names only what they wrote.
 $runtimeSnapshot = Join-Path ([IO.Path]::GetTempPath()) "runtime-write-snapshot-$PID.json"
-Invoke-Stage "runtime write probe (snapshot)"     { & $py "scripts/ratchets/runtime_write_ratchet.py" --snapshot $runtimeSnapshot }
-Invoke-Stage "pytest (unit, non-e2e)"             { & $py -m pytest --ignore=tests/e2e }
+# The gate exits on its first red stage, and `finally` still runs on that exit: a red run must not
+# leave the snapshot behind in the host temp folder.
+try {
+    Invoke-Stage "runtime write probe (snapshot)"     { & $py "scripts/ratchets/runtime_write_ratchet.py" --snapshot $runtimeSnapshot }
+    Invoke-Stage "pytest (unit, non-e2e)"             { & $py $tempGuard -- $py -m pytest --ignore=tests/e2e }
 
-# ---------------------------------------------------------------- e2e routing
-# Diff-proportionate e2e routing (docs/e2e-routing.md). Instead of always
-# running the whole tests/e2e suite, classify the branch's changed files vs
-# main and run a browser slice proportionate to the diff: backend/docs-only ->
-# skip the browser suite, static assets -> the narrow smoke target, real
-# UI/behaviour -> the full suite, or only its declared surface's targets when
-# every full-tier path sits in one [[e2e.surface]]. Fail-safe: a
-# mixed/ambiguous/unrecognized diff (or no [e2e] table declared) runs the full
-# suite. The path->tier rules
-# live in .fleet.toml [e2e] (one auditable place); scripts/classify_e2e.py is
-# the mechanism. On CI the full suite always runs -- the local gate is where
-# routing is proven first.
-$tier = "full"; $e2eTarget = "tests/e2e"; $e2eBrowsers = ""; $routeReason = ""
-if ($env:CI -eq "true") {
-    $routeReason = "CI always runs the full e2e suite"
-} else {
-    $classifyOut = & $py "scripts/classify_e2e.py"
-    $kv = @{}
-    foreach ($line in $classifyOut) {
-        if ($line -match '^(E2E_[A-Z_]+)=(.*)$') { $kv[$matches[1]] = $matches[2] }
-    }
-    if ($kv.ContainsKey("E2E_TIER") -and $kv["E2E_TIER"]) {
-        $tier = $kv["E2E_TIER"]
-        $e2eTarget = $kv["E2E_PYTEST_TARGET"]
-        $e2eBrowsers = $kv["E2E_BROWSERS"]
-        $routeReason = $kv["E2E_REASON"]
+    # ---------------------------------------------------------------- e2e routing
+    # Diff-proportionate e2e routing (docs/e2e-routing.md). Instead of always
+    # running the whole tests/e2e suite, classify the branch's changed files vs
+    # main and run a browser slice proportionate to the diff: backend/docs-only ->
+    # skip the browser suite, static assets -> the narrow smoke target, real
+    # UI/behaviour -> the full suite, or only its declared surface's targets when
+    # every full-tier path sits in one [[e2e.surface]]. Fail-safe: a
+    # mixed/ambiguous/unrecognized diff (or no [e2e] table declared) runs the full
+    # suite. The path->tier rules
+    # live in .fleet.toml [e2e] (one auditable place); scripts/classify_e2e.py is
+    # the mechanism. On CI the full suite always runs -- the local gate is where
+    # routing is proven first.
+    $tier = "full"; $e2eTarget = "tests/e2e"; $e2eBrowsers = ""; $routeReason = ""
+    if ($env:CI -eq "true") {
+        $routeReason = "CI always runs the full e2e suite"
     } else {
-        $routeReason = "classifier gave no verdict -- defaulting to full (fail-safe)"
-    }
-}
-
-if ($tier -eq "skip") {
-    Write-Host ""
-    Write-Host ">> e2e routing: SKIP browser suite (no e2e surface touched)" -ForegroundColor Cyan
-    Write-Host "   reason: $routeReason" -ForegroundColor DarkGray
-    Write-Host "[PASS] pytest (e2e) - skipped, diff touches no e2e surface" -ForegroundColor Green
-} else {
-    Write-Host ""
-    Write-Host ">> e2e routing: $tier" -ForegroundColor Cyan
-    Write-Host "   reason: $routeReason" -ForegroundColor DarkGray
-    # A `surface` tier names several targets, space-separated -- split
-    # them into separate pytest args (one arg "a.py b.py" is a missing path).
-    $e2eArgs = @($e2eTarget -split '\s+' | Where-Object { $_ })
-    foreach ($b in ($e2eBrowsers -split ',' | Where-Object { $_ })) {
-        $e2eArgs += @("--browser", $b)
-    }
-    $label = if ($e2eBrowsers) { $e2eBrowsers } else { "suite-default" }
-    # Taken before the run: a shot written after it was recaptured by it.
-    $shotSince = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0
-    # A slice would overwrite the whole suite's timing with a few modules'.
-    if ($tier -eq "full") { $e2eArgs += "--junitxml=$e2eJunit" }
-    Invoke-Stage "pytest e2e (${tier}: $e2eTarget, $label)" { & $py -m pytest @e2eArgs }
-    # Reached only when the stage passed: a red run's durations stay local.
-    if ($tier -eq "full") { Publish-E2eJunit $e2eJunit }
-
-    if ($tier -eq "static") {
-        Write-Host "[SKIP] request budget on webkit - an inert-asset diff runs only the smoke target" -ForegroundColor DarkGray
-    } else {
-        # The Mac nightly runs the request-budget tests on WebKit, which the Chromium
-        # slice above never does. 0 passed; 4 (WebKit not installed), 5 (the repo
-        # has no budget test) and 6 (no pytest --browser option) are "not run", printed as such and never as a pass;
-        # anything else, 3 (not confirmed) and 7 (no test passed) included, fails the gate.
-        Write-Host ""
-        Write-Host ">> request budget on webkit" -ForegroundColor Cyan
-        & $py "scripts/tools/webkit_budget_check.py"
-        $webkitBudget = $LASTEXITCODE
-        if ($webkitBudget -eq 0) {
-            Write-Host "[PASS] request budget on webkit" -ForegroundColor Green
-        } elseif ($webkitBudget -eq 4) {
-            Write-Host "[NOT RUN] request budget on webkit - WebKit is not installed here, so the nightly's engine was not checked" -ForegroundColor Yellow
-        } elseif ($webkitBudget -eq 5) {
-            Write-Host "[NOT RUN] request budget on webkit - no request-budget test in this repo" -ForegroundColor Yellow
-        } elseif ($webkitBudget -eq 6) {
-            Write-Host "[NOT RUN] request budget on webkit - this repo's pytest has no --browser option, so the nightly's engine was not checked" -ForegroundColor Yellow
+        $classifyOut = & $py "scripts/classify_e2e.py"
+        $kv = @{}
+        foreach ($line in $classifyOut) {
+            if ($line -match '^(E2E_[A-Z_]+)=(.*)$') { $kv[$matches[1]] = $matches[2] }
+        }
+        if ($kv.ContainsKey("E2E_TIER") -and $kv["E2E_TIER"]) {
+            $tier = $kv["E2E_TIER"]
+            $e2eTarget = $kv["E2E_PYTEST_TARGET"]
+            $e2eBrowsers = $kv["E2E_BROWSERS"]
+            $routeReason = $kv["E2E_REASON"]
         } else {
-            Write-Host "[FAIL] request budget on webkit (exit $webkitBudget)" -ForegroundColor Red
-            Complete-Gate 1
+            $routeReason = "classifier gave no verdict -- defaulting to full (fail-safe)"
         }
     }
 
-    # Screenshot baseline: when the slice just ran the capture, compare what it
-    # wrote; otherwise run the capture itself. Either way the tree is restored.
-    $sliceCaptured = ($e2eArgs -contains "tests/e2e") -or (@($e2eArgs | Where-Object { $_ -like "tests/e2e/test_shot_capture.py*" }).Count -gt 0)
-    if ($sliceCaptured) {
-        $since = $shotSince.ToString([Globalization.CultureInfo]::InvariantCulture)
-        Invoke-Stage "shot baseline (compare)" { & $py "scripts/shot_baseline.py" --check-tree --since $since }
+    if ($tier -eq "skip") {
+        Write-Host ""
+        Write-Host ">> e2e routing: SKIP browser suite (no e2e surface touched)" -ForegroundColor Cyan
+        Write-Host "   reason: $routeReason" -ForegroundColor DarkGray
+        Write-Host "[PASS] pytest (e2e) - skipped, diff touches no e2e surface" -ForegroundColor Green
     } else {
-        Invoke-Stage "shot baseline (capture + compare)" { & $py "scripts/shot_baseline.py" --baseline }
+        Write-Host ""
+        Write-Host ">> e2e routing: $tier" -ForegroundColor Cyan
+        Write-Host "   reason: $routeReason" -ForegroundColor DarkGray
+        # A `surface` tier names several targets, space-separated -- split
+        # them into separate pytest args (one arg "a.py b.py" is a missing path).
+        $e2eArgs = @($e2eTarget -split '\s+' | Where-Object { $_ })
+        foreach ($b in ($e2eBrowsers -split ',' | Where-Object { $_ })) {
+            $e2eArgs += @("--browser", $b)
+        }
+        $label = if ($e2eBrowsers) { $e2eBrowsers } else { "suite-default" }
+        # Taken before the run: a shot written after it was recaptured by it.
+        $shotSince = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0
+        # A slice would overwrite the whole suite's timing with a few modules'.
+        if ($tier -eq "full") { $e2eArgs += "--junitxml=$e2eJunit" }
+        Invoke-Stage "pytest e2e (${tier}: $e2eTarget, $label)" { & $py $tempGuard -- $py -m pytest @e2eArgs }
+        # Reached only when the stage passed: a red run's durations stay local.
+        if ($tier -eq "full") { Publish-E2eJunit $e2eJunit }
+
+        if ($tier -eq "static") {
+            Write-Host "[SKIP] request budget on webkit - an inert-asset diff runs only the smoke target" -ForegroundColor DarkGray
+        } else {
+            # The Mac nightly runs the request-budget tests on WebKit, which the Chromium
+            # slice above never does. 0 passed; 4 (WebKit not installed), 5 (the repo
+            # has no budget test) and 6 (no pytest --browser option) are "not run", printed as such and never as a pass;
+            # anything else, 3 (not confirmed) and 7 (no test passed) included, fails the gate.
+            Write-Host ""
+            Write-Host ">> request budget on webkit" -ForegroundColor Cyan
+            & $py "scripts/tools/webkit_budget_check.py"
+            $webkitBudget = $LASTEXITCODE
+            if ($webkitBudget -eq 0) {
+                Write-Host "[PASS] request budget on webkit" -ForegroundColor Green
+            } elseif ($webkitBudget -eq 4) {
+                Write-Host "[NOT RUN] request budget on webkit - WebKit is not installed here, so the nightly's engine was not checked" -ForegroundColor Yellow
+            } elseif ($webkitBudget -eq 5) {
+                Write-Host "[NOT RUN] request budget on webkit - no request-budget test in this repo" -ForegroundColor Yellow
+            } elseif ($webkitBudget -eq 6) {
+                Write-Host "[NOT RUN] request budget on webkit - this repo's pytest has no --browser option, so the nightly's engine was not checked" -ForegroundColor Yellow
+            } else {
+                Write-Host "[FAIL] request budget on webkit (exit $webkitBudget)" -ForegroundColor Red
+                Complete-Gate 1
+            }
+        }
+
+        # Screenshot baseline: when the slice just ran the capture, compare what it
+        # wrote; otherwise run the capture itself. Either way the tree is restored.
+        $sliceCaptured = ($e2eArgs -contains "tests/e2e") -or (@($e2eArgs | Where-Object { $_ -like "tests/e2e/test_shot_capture.py*" }).Count -gt 0)
+        if ($sliceCaptured) {
+            $since = $shotSince.ToString([Globalization.CultureInfo]::InvariantCulture)
+            Invoke-Stage "shot baseline (compare)" { & $py "scripts/shot_baseline.py" --check-tree --since $since }
+        } else {
+            Invoke-Stage "shot baseline (capture + compare)" { & $py "scripts/shot_baseline.py" --baseline }
+        }
     }
+    if ($tier -eq "skip") {
+        Write-Host "[SKIP] shot baseline - no e2e surface touched, so no screen was recaptured or compared" -ForegroundColor DarkGray
+    }
+    Invoke-Stage "runtime write probe"                { & $py "scripts/ratchets/runtime_write_ratchet.py" --probe $runtimeSnapshot }
+} finally {
+    Remove-Item -LiteralPath $runtimeSnapshot -Force -ErrorAction SilentlyContinue
 }
-if ($tier -eq "skip") {
-    Write-Host "[SKIP] shot baseline - no e2e surface touched, so no screen was recaptured or compared" -ForegroundColor DarkGray
-}
-Invoke-Stage "runtime write probe"                { & $py "scripts/ratchets/runtime_write_ratchet.py" --probe $runtimeSnapshot }
 
 Write-Host ""
 Write-Host "[PASS] all checks green - safe to ship." -ForegroundColor Green
