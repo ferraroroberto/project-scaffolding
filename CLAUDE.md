@@ -137,7 +137,7 @@ Diff-keyed gate at finish: checks the touched web UI still conforms to the desig
 - `[doc_refs_ratchet]`: `docs/doc-refs-ratchet.md`
 - `[dead_code_ratchet]`: `docs/dead-code-ratchet.md`
 - `[conventions_ratchet]`: `docs/conventions-ratchet.md`
-- `[runtime_write_ratchet]`: `docs/runtime-write-ratchet.md`
+- `[runtime_write_ratchet]`: `docs/runtime-write-ratchet.md`; the test stages also run through `[temp_leak_guard]` (`docs/temp-leak-guard.md`, reports by default)
 - `[usage_track_ratchet]`: `docs/usage-track-ratchet.md`
 - `[ux_surface_ratchet]`: `docs/ux-surface-ratchet.md` (the map it holds the code to: `docs/ux-surface-map.md`)
 - `[design_lint_ratchet]`: `docs/design-lint-ratchet.md`

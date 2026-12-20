@@ -565,6 +565,7 @@ allow_refs = [
     "scripts/launcher.py",
     "scripts/webapp.bat",
     "scripts/*_ratchet.py",
+    "scripts/temp_leak_guard.py",
     "scripts/run_ratchets.py",
     "scripts/ratchet_baseline.py",
     "scripts/structure_*.py",
@@ -947,6 +948,20 @@ fail_on_listed   = true
 enabled = true
 
 # ---------------------------------------------------------------------------
+# Temp leak guard. scripts/verify-before-ship.ps1 runs each pytest stage through
+# scripts/ratchets/temp_leak_guard.py, which points TEMP, TMP and TMPDIR at one private folder for
+# the stage and names every folder the tests leave in it, so a leak is found by the run that made
+# it and the host's temp folder stays clean. `mode` defaults to "report" (lists leftovers and
+# passes); this repo is clean, so it enforces: a leftover folder fails the stage. `allow` lists
+# folder-name patterns that may stay. Opt-in per repo through this table.
+# Mechanism + limits: docs/temp-leak-guard.md.
+[temp_leak_guard]
+enabled = true
+mode    = "enforce"
+# One fixed folder every Streamlit boot reuses (tests/_streamlit_lifecycle.py), so it never piles up.
+allow   = ["e2e-synthetic-host"]
+
+# ---------------------------------------------------------------------------
 # Test value ratchet and weekly burst. scripts/ratchets/test_value_ratchet.py checks a
 # gate run recorded by scripts/ledger/unit_ledger.py: a new test unit shows its value
 # (red before the fix, a covered line no other unit covers, a sole mutant kill
@@ -1208,6 +1223,9 @@ security_rules = { src = "scripts/ratchets/security_rules.yaml", dest = "scripts
 security_ratchet_doc = { src = "docs/security-ratchet.md" }
 untrack_pull_ratchet = { src = "scripts/ratchets/untrack_pull_ratchet.py", dest = "scripts/untrack_pull_ratchet.py", requires = ["untrack_pull_ratchet_doc"] }
 untrack_pull_ratchet_doc = { src = "docs/untrack-pull-ratchet.md" }
+# Brackets a test command in a private temp folder and names what it leaves; not a stage, so adopt_ratchets.py does not copy it.
+temp_leak_guard = { src = "scripts/ratchets/temp_leak_guard.py", dest = "scripts/temp_leak_guard.py", requires = ["temp_leak_guard_doc"] }
+temp_leak_guard_doc = { src = "docs/temp-leak-guard.md" }
 runtime_write_ratchet = { src = "scripts/ratchets/runtime_write_ratchet.py", dest = "scripts/runtime_write_ratchet.py", requires = ["runtime_write_resolve", "ratchet_baseline", "runtime_write_ratchet_doc"] }
 runtime_write_ratchet_doc = { src = "docs/runtime-write-ratchet.md" }
 # runtime_write_ratchet loads this sibling (the static path resolver); `requires` makes /propagate-vendored carry both.

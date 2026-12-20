@@ -79,7 +79,6 @@ import importlib.util
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -402,7 +401,8 @@ def run_coverage(root: Path, cfg: Config, units: list[str],
     except OSError as exc:
         return None, f"the coverage run could not start or report: {exc}"
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        if not _mutants.remove_tree(work):
+            print(f"test_value_ratchet: the temporary folder {work} could not be removed")
     if not rows:
         return None, f"the coverage run recorded no lines (exit {proc.returncode}); is the probe on PYTHONPATH?"
     return rows, ""

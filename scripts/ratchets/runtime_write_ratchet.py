@@ -550,6 +550,13 @@ def probe(root: Path, before_file: Path) -> int:
         print("runtime write probe: not enabled (no [runtime_write_ratchet] enabled = true in .fleet.toml)")
         return EXIT_PASS
     try:
+        return _compare_snapshot(root, cfg, before_file)
+    finally:
+        before_file.unlink(missing_ok=True)  # one snapshot per run: whatever the verdict, it is spent
+
+
+def _compare_snapshot(root: Path, cfg: Config, before_file: Path) -> int:
+    try:
         before = _read_snapshot(before_file)
         after = runtime_files(root, cfg)
     except (ConfigError, NotConfirmed) as exc:
@@ -563,7 +570,6 @@ def probe(root: Path, before_file: Path) -> int:
             print(f"  {path}")
         print("  Runtime output belongs under data/ or the runtime root (src/runtime_data.py).")
         return EXIT_RISE
-    before_file.unlink(missing_ok=True)
     print(f"runtime write probe: PASS (no new untracked or ignored file under {', '.join(cfg.code_folders)})")
     return EXIT_PASS
 

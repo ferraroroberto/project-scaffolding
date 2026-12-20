@@ -283,10 +283,19 @@ def test_probe_fails_on_a_file_the_run_added_under_a_code_folder(
     assert rw.probe(repo, snap) == rw.EXIT_RISE
     out = capsys.readouterr().out
     assert "app/run.log" in out and "scripts/out.json" in out and "src/before.log" not in out
+    assert not snap.exists(), "a failing probe consumes its snapshot too, so a red run leaves no file in the temp folder"
 
 
 def test_probe_without_a_readable_snapshot_is_not_confirmed(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert rw.probe(repo, repo / "missing.json") == rw.EXIT_NOT_CONFIRMED
+    assert "NOT CONFIRMED" in capsys.readouterr().out
+
+
+def test_probe_spends_an_unreadable_snapshot(repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    snap = tmp_path / "s.json"
+    snap.write_text("not json", encoding="utf-8")
+    assert rw.probe(repo, snap) == rw.EXIT_NOT_CONFIRMED
+    assert not snap.exists()
     assert "NOT CONFIRMED" in capsys.readouterr().out
 
 

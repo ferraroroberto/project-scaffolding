@@ -10,6 +10,8 @@ everything after it is the test command: the runtime write ratchet's
 `--snapshot` is taken before it and `--probe` after it, so a file the tests
 leave under a code folder fails the run (the same bracket the scaffold's own
 gate draws). Without `--tests` the probe is reported as OFF, never as clean.
+With `[temp_leak_guard]` on, the test command also runs under the temp leak
+guard, which lists every folder the tests leave in a private temp root.
 
 With `--files`, only the enabled per-file stages (static's ruff part, comment,
 structure, conventions, glossary) run, in this process, on the named files: a
@@ -108,6 +110,21 @@ def stage(root: Path, name: str, *extra: str) -> int:
     return run_step(label, [sys.executable, str(script), *extra], root, STAGE_TIMEOUT_S)
 
 
+def guarded_tests(root: Path, tests: list[str]) -> list[str] | None:
+    """`tests` behind the temp leak guard when `[temp_leak_guard]` is on; None when it is on and its script is missing."""
+    try:
+        table = tomllib.loads((root / ".fleet.toml").read_text(encoding="utf-8")).get("temp_leak_guard")
+    except (OSError, tomllib.TOMLDecodeError):
+        return tests  # `enabled_stages` has already reported an unusable file
+    if not (isinstance(table, dict) and table.get("enabled") is True):
+        return tests
+    script = next((root / f / "temp_leak_guard.py" for f in SCRIPT_FOLDERS if (root / f / "temp_leak_guard.py").is_file()), None)
+    if script is None:
+        print("\n>> tests\ntests: scripts/temp_leak_guard.py is missing though [temp_leak_guard] is enabled")
+        return None
+    return [sys.executable, str(script), "--root", str(root), "--", *tests]
+
+
 def worst(codes: list[int]) -> int:
     """A new hit outranks a config error, which outranks an unknown; anything else is a failure."""
     for code in (EXIT_FAIL, EXIT_CONFIG, EXIT_NOT_CONFIRMED):
@@ -127,20 +144,24 @@ def run(root: Path, tests: list[str] | None, tests_timeout: float) -> int:
         return EXIT_CONFIG
     results: list[tuple[str, int]] = [(s, stage(root, s)) for s in stages]
     probe = "runtime_write" in stages
-    if tests:
+    command = guarded_tests(root, tests) if tests else None
+    if not tests:
         if probe:
-            fd, snap = tempfile.mkstemp(prefix="runtime-write-snapshot-", suffix=".json")
-            os.close(fd)
-            try:
-                results.append(("runtime write snapshot", stage(root, "runtime_write", "--snapshot", snap)))
-                results.append(("tests", run_step("tests: " + " ".join(tests), tests, root, tests_timeout)))
-                results.append(("runtime write probe", stage(root, "runtime_write", "--probe", snap)))
-            finally:
-                Path(snap).unlink(missing_ok=True)
-        else:
-            results.append(("tests", run_step("tests: " + " ".join(tests), tests, root, tests_timeout)))
+            print("\n[OFF] runtime write probe -- no --tests command given, so the test run was not checked")
+    elif command is None:
+        print("[NOT CONFIRMED] tests")
+        results.append(("tests", EXIT_NOT_CONFIRMED))
     elif probe:
-        print("\n[OFF] runtime write probe -- no --tests command given, so the test run was not checked")
+        fd, snap = tempfile.mkstemp(prefix="runtime-write-snapshot-", suffix=".json")
+        os.close(fd)
+        try:
+            results.append(("runtime write snapshot", stage(root, "runtime_write", "--snapshot", snap)))
+            results.append(("tests", run_step("tests: " + " ".join(tests), command, root, tests_timeout)))
+            results.append(("runtime write probe", stage(root, "runtime_write", "--probe", snap)))
+        finally:
+            Path(snap).unlink(missing_ok=True)
+    else:
+        results.append(("tests", run_step("tests: " + " ".join(tests), command, root, tests_timeout)))
     print("\nsummary:")
     for name, code in results:
         print(f"  {STATE.get(code, f'exit {code}'):<13} {name}")

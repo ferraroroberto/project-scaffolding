@@ -309,7 +309,7 @@ ux-surface-ratchet.md, design-lint-ratchet.md, request-budget-ratchet.md,
 windows-only-ratchet.md, probe-fake-ratchet.md, port-host-ratchet.md,
 install-standard-ratchet.md, clean-tree-ratchet.md, personal-data-ratchet.md,
 glossary-ratchet.md, unknown-state-ratchet.md, start-here-ratchet.md,
-security-ratchet.md, untrack-pull-ratchet.md,
+security-ratchet.md, untrack-pull-ratchet.md, temp-leak-guard.md,
 test-value-ratchet.md"]
   ADOPTKIT -->|copies with each ratchet script, which names it on failure| RATCHETDOCS
   ADOPTKIT -->|copies into an outside repo + runs there| GLRATCHET
@@ -342,6 +342,13 @@ and keep every live file; no baseline; replay not run = exit 3"]
   UPRATCHET -.->|reads [untrack_pull_ratchet] from| FLEETTOML
   UPRATCHET -.->|loads the target's copy of| SELFUPDATE
   ADOPTKIT -->|copies into an outside repo + runs there| UPRATCHET
+  TLGUARD["temp_leak_guard.py (vendor-verbatim, stdlib)
+runs a test command under a private TEMP/TMP/TMPDIR folder, lists the
+folders it left, removes the folder; report-only unless mode = enforce
+opt-in via .fleet.toml [temp_leak_guard]; folder not listable = exit 3"]
+  VERIFY -->|runs the unit and browser pytest stages through| TLGUARD
+  ADOPTKIT -->|run_ratchets.py runs --tests through, when enabled| TLGUARD
+  TLGUARD -.->|reads [temp_leak_guard] from| FLEETTOML
   ADOPTKIT -->|writes the adopter's files through| RUNTIMEFILES
   VERIFY -->|runs after the e2e stage| SHOTBASE
   SHOTBASE -.->|reads [shot_baseline] from| FLEETTOML

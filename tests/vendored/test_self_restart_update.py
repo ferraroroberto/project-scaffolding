@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -265,7 +266,7 @@ def test_a_failed_put_back_is_its_own_state_and_keeps_the_copy(
     assert not live.exists()
     copy = Path(result["stash"]) / "docs" / "map.md"
     assert copy.read_bytes() == _LIVE
-    copy.unlink()
+    shutil.rmtree(result["stash"])  # the kept-aside copy is the product's to leave; the test removes its folder
 
 
 def test_a_failed_copy_refuses_and_changes_nothing(pair: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:

@@ -860,16 +860,38 @@ An app that persists state through `runtime_db_path(app, filename)` (`src/runtim
 **The rule: any harness that spawns the app sets `<APP>_DATA_DIR` to a per-run temp folder, on every spawn.**
 
 - Build the variable name with `app_dir_env_var(<app>)` from `src.runtime_data`, never a literal — the slug-to-name mapping (`-` → `_`, upper-cased) stays in one place.
-- Create the folder fresh per run (`tempfile.mkdtemp`, `tmp_path_factory`) and pass it in the child's `env`; the same goes for the unit-test process (set it in the root `conftest.py` before the app module is imported, because a router built at import time resolves its path then).
+- Create the folder fresh per run (`tmp_path_factory`, `tempfile.TemporaryDirectory`, or `mkdtemp` with an exit hook) and pass it in the child's `env`; the same goes for the unit-test process (set it in the root `conftest.py` before the app module is imported, because a router built at import time resolves its path then).
+- **Remove it when the run ends.** A bare `tempfile.mkdtemp(...)` leaves one folder per run in the host's temp folder, and git writes object files read-only, which Windows refuses to delete, so the removal clears the read-only bit first. A run that leaks a folder or two per gate run leaves hundreds of thousands in a month; the temp leak guard ([temp-leak-guard.md](temp-leak-guard.md)) names them.
 - **A legacy full-path override alone is not enough.** `TELEMETRY_DB_PATH`-style variables name one file; a database added later through `runtime_db_path(app, filename)` without `env_var=` is not covered, and nobody notices because the suite stays green. `<APP>_DATA_DIR` catches every file of the app at once, so keep setting the legacy overrides if the tests read them, and add the directory variable on top.
 - Never clean or rewrite the real folder to undo a past leak — existing test rows stay; this rule only stops new ones.
 
 ```python
+import atexit
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
 from src.runtime_data import app_dir_env_var
 
-env = {**os.environ, app_dir_env_var("my-app"): tempfile.mkdtemp(prefix="my-app-e2e-data-")}
+
+def remove_tree(path: str) -> None:
+    """Delete a temp folder; clear the read-only bit first, which git sets and Windows will not delete."""
+    for folder, dirs, files in os.walk(path):
+        for name in (*dirs, *files):
+            os.chmod(os.path.join(folder, name), stat.S_IRWXU)
+    shutil.rmtree(path, ignore_errors=True)
+
+
+data_dir = tempfile.mkdtemp(prefix="my-app-e2e-data-")
+atexit.register(remove_tree, data_dir)  # removed when the harness exits, a failed run included
+env = {**os.environ, app_dir_env_var("my-app"): data_dir}
 proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.webapp.server:app", ...], env=env)
 ```
+
+Inside a fixture, `tmp_path_factory.mktemp("data")` needs no hook: pytest owns that folder. The exit hook is for a folder made at import time, such as the root `conftest.py` redirect above.
 
 **This scaffold's own harness complies by spawning nothing that resolves runtime data.** `tests/e2e/test_vendored_usage_log.py` serves the vendored router in-process over an explicit temp path (`usage_router(tmp_path / "usage.sqlite3")`, never `runtime_db_path`), and the Streamlit example app that `ensure_fresh_streamlit` boots persists nothing through `runtime_data`. The day a scaffold harness boots something that calls `runtime_db_path`, it sets `<APP>_DATA_DIR` as above.
 
