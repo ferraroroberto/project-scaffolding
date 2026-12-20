@@ -8,7 +8,10 @@ overflowing a phone sheet, a clipped chip label, an overlapping button);
 covers phone and desktop in light and dark, so the matrix costs one case per
 page, not four. `fixtures/layout/intended.html` carries layouts that are not
 defects (a closed disclosure, an absolutely positioned avatar badge) and must
-lint clean until the disclosure is opened. A Streamlit case proves the same
+lint clean until the disclosure is opened. `fixtures/layout/reach.html` pins
+the `offscreen` rule: a control a scroll can reach is clean (below the fold of
+a page or of a fixed scrolling dialog), one no scroll can reach is reported (past
+the page width, clipped by an `overflow: hidden` box). A Streamlit case proves the same
 helper runs against a real `streamlit run` with no per-engine code. A gallery
 case holds the vendored component gallery to the lint with no `allow` entries:
 every adopter copies those components, so a defect there ships fleet-wide.
@@ -117,6 +120,35 @@ def _check_fixed_sheet_passes_and_allow_needs_a_reason(layout_server: str, brows
         capture_states(browser, {"fixture.sheet-fixed": sheet}, out_dir=_FIXTURES)
 
 
+def _check_offscreen_is_a_control_no_scroll_can_reach(layout_server: str, browser: Browser, out_dir: Path) -> None:
+    def state(case: str) -> Callable[[Page], None]:
+        return lambda page: page.goto(f"{layout_server}/reach.html?case={case}")
+
+    manifest = capture_states(
+        browser,
+        {
+            "fixture.reach-page": state("page"),
+            "fixture.reach-dialog": state("dialog"),
+            "fixture.reach-placed": state("placed"),
+            "fixture.reach-wide": state("wide"),
+            "fixture.reach-clipped": state("clipped"),
+        },
+        out_dir=out_dir,
+        check=False,
+    )
+    assert len(manifest.entries) == 20
+    for entry in manifest.entries:
+        failing = {f.kind for f in entry.findings if f.fails}
+        where = f"{entry.state} {entry.viewport}-{entry.theme}: {[f.line() for f in entry.findings]}"
+        if entry.state in {"fixture.reach-page", "fixture.reach-dialog", "fixture.reach-placed"}:
+            assert failing == set(), where
+        elif entry.state == "fixture.reach-wide":
+            assert {"page-overflow", "offscreen"} <= failing, where
+        else:
+            assert failing == {"offscreen"}, where
+            assert "cut off by" in next(f.detail for f in entry.findings if f.kind == "offscreen"), where
+
+
 def _check_closed_disclosure_and_corner_badge_are_not_findings(layout_server: str, page: Page) -> None:
     page.goto(f"{layout_server}/intended.html")
     assert [f.line() for f in lint_layout(page)] == []
@@ -166,7 +198,7 @@ def test_harness_helpers(
     static_server: str,
     streamlit_app: str,
 ) -> None:
-    """The layout lint fails the broken sheet by name and passes the fixed twin, the gallery and Streamlit; the surface hook captures both themes; no Playwright process is rooted in this checkout; static GETs open no socket."""
+    """The layout lint fails the broken sheet by name and passes the fixed twin, reports a control no scroll reaches and not one below the fold, passes the gallery and Streamlit; the surface hook captures both themes; no Playwright process is rooted in this checkout; static GETs open no socket."""
     with cases() as c:
         with c.case("static_gets_are_served_from_disk_and_the_rest_fall_through"), new_page() as page:
             _check_static_gets_are_served_from_disk_and_the_rest_fall_through(page=page, surface_server=surface_server)
@@ -176,6 +208,8 @@ def test_harness_helpers(
             _check_fixed_sheet_passes_and_allow_needs_a_reason(layout_server=layout_server, browser=browser, out_dir=out_dir)
         with c.case("closed_disclosure_and_corner_badge_are_not_findings"), new_page(viewport={"width": 390, "height": 844}) as page:
             _check_closed_disclosure_and_corner_badge_are_not_findings(layout_server=layout_server, page=page)
+        with c.case("offscreen_is_a_control_no_scroll_can_reach"), nullcontext(tmp_path_factory.mktemp("ui-proof")) as out_dir:
+            _check_offscreen_is_a_control_no_scroll_can_reach(layout_server=layout_server, browser=browser, out_dir=out_dir)
         with c.case("component_gallery_lints_clean"), nullcontext(tmp_path_factory.mktemp("ui-proof")) as out_dir:
             _check_component_gallery_lints_clean(static_server=static_server, browser=browser, out_dir=out_dir)
         with c.case("streamlit_welcome_view_lints_clean"), nullcontext(tmp_path_factory.mktemp("ui-proof")) as out_dir:

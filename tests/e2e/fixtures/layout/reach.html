@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>layout lint fixture: reachable or not</title>
+<!--
+  Hermetic fixture for the `offscreen` rule of tests/e2e/_layout_lint.py: a
+  control counts only when no scroll can bring it into view. `?case=` picks
+  the layout:
+
+    page    rows far below the first screenful of a scrolling page. Reachable.
+    dialog  rows below the fold of a `position: fixed; overflow-y: auto`
+            Settings-style dialog (the settings-group shape). Reachable.
+    wide    a button pushed past the page width, outside any horizontal
+            scroller. Not reachable: page-overflow + offscreen.
+    clipped a button sitting past the bottom of a fixed-height
+            `overflow: hidden` box, inside the viewport. Not reachable: offscreen.
+    placed  an absolutely positioned popover whose containing block is outside
+            an `overflow: hidden` box it is nested in. Not clipped by it.
+-->
+<style>
+  :root {
+    --bg: #ffffff; --card: #f6f8fa; --ink: #1f2328; --line: #d1d9e0;
+    --accent: #0969da; --on-accent: #ffffff;
+    color-scheme: light dark;
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --card: #161b22; --ink: #e6edf3; --line: #30363d;
+      --accent: #1f6feb; --on-accent: #ffffff;
+    }
+  }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  main { padding: 16px; }
+  button {
+    display: block; box-sizing: border-box; min-height: 44px; min-width: 44px; margin: 0 0 8px; padding: 0 16px;
+    border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); font: inherit;
+  }
+  dialog.settings-page {
+    position: fixed; inset: 0; width: auto; height: 100dvh; max-width: none; max-height: none;
+    margin: 0; padding: 16px; border: 0; box-sizing: border-box; overflow-y: auto;
+    background: var(--bg); color: var(--ink);
+  }
+  .wide button { margin-left: 130vw; }
+  .box { height: 60px; overflow: hidden; border: 1px solid var(--line); }
+  .box button { margin-top: 56px; }
+  .anchor { position: relative; height: 60px; }
+  .anchor .box { height: 20px; }
+  .popover { position: absolute; left: 0; top: 24px; margin: 0; }
+</style>
+</head>
+<body>
+<script>
+  const kind = new URLSearchParams(location.search).get("case");
+  const rows = n => Array.from({ length: n }, (_, i) => `<button type="button">Row ${i + 1}</button>`).join("");
+  const markup = {
+    page: `<main>${rows(40)}</main>`,
+    dialog: `<main><dialog class="settings-page" open>${rows(40)}</dialog></main>`,
+    wide: `<main class="wide">${rows(1)}</main>`,
+    clipped: `<main><div class="box"><span>Header</span>${rows(1)}</div></main>`,
+    placed: `<main><div class="anchor"><div class="box"><button class="popover" type="button">Menu</button></div></div></main>`,
+  };
+  document.body.innerHTML = markup[kind] ?? "";
+</script>
+</body>
+</html>
