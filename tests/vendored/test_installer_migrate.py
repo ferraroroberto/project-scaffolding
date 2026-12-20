@@ -689,6 +689,36 @@ def test_replace_swaps_the_clone_in_and_keeps_uncommitted_edits_in_the_backup(tm
     assert report.migration == {"ok": True}
 
 
+def _guard_detail(folder: Path, runner: Any) -> str:
+    """What the renamed-folder guard reports about ``folder``."""
+    report = m.MigrationReport(mode="replace", what_if=False)
+    assert installer_inplace._guard_renamed([folder], report, runner)
+    return report.rows["guard"][-1][2]
+
+
+def test_the_branch_in_the_report_is_read_without_a_flag_older_git_lacks(tmp_path: Path) -> None:
+    _, folder, _ = _pair(tmp_path)
+    branch = _git(folder, "symbolic-ref", "--short", "HEAD")
+
+    def git_before_2_22(command: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if "--show-current" in command:
+            return subprocess.CompletedProcess(command, 129, stdout="", stderr="unknown option")
+        return _runner(command, **kwargs)
+
+    assert _guard_detail(folder, git_before_2_22).startswith(f"on {branch};")
+    _git(folder, "checkout", "-q", "--detach")
+    assert _guard_detail(folder, git_before_2_22).startswith("on a detached HEAD;")
+
+
+def test_a_branch_git_could_not_read_is_not_reported_as_a_detached_head(tmp_path: Path) -> None:
+    _, folder, _ = _pair(tmp_path)
+
+    def git_fails(command: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(command, 128, stdout="")
+
+    assert _guard_detail(folder, git_fails).startswith("on a HEAD git could not read;")
+
+
 @pytest.mark.parametrize("case", ["untracked file", "venv", "running"])
 def test_replace_refuses_a_clone_that_is_not_fresh(tmp_path: Path, case: str) -> None:
     _, folder, incoming = _pair(tmp_path)
