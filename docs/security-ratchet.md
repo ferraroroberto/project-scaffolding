@@ -131,6 +131,8 @@ A finding not in the baseline:
 - **fails when its file is touched** by the change: the diff from the merge base of `HEAD` and `base_ref` (default `origin/main`), plus files not yet added;
 - **is listed and passes** when it is Medium or Low in a file the change does not touch. A scanner, registry or advisory update found it, not this change. Fix it, or add it with `--update-baseline --allow-additions`.
 
+**A listed finding does not fail the gate, and it is not in the baseline.** The stage passes with Medium or Low findings in untouched files still present, so a repo can print `PASS (0 baselined finding(s), ...)` while the `listed, not blocking` section above it names findings. The number that says a repo is clean is the count under `listed, not blocking`, not the baseline size: read both. A repo is at zero only when the baseline is empty and nothing is listed.
+
 When git cannot name the touched files (no `base_ref`, a shallow clone without the merge base), a new Medium or Low finding cannot be judged and the stage exits 3, never a pass. A finding that is in the baseline passes wherever it is. A baselined finding that is gone passes with a hint to shrink the baseline.
 
 ## Keys
