@@ -402,8 +402,19 @@ _ONE_ROW_GROUP = (
 )
 
 
+def _separator_fills(page: Page, selector: str) -> tuple[str, str, str]:
+    """The ::before separator fill of a row, of the row after it and of the row after that ("" = no row)."""
+    r = page.evaluate(
+        "(s) => { let e = document.querySelector(s); const out = [];"
+        " for (let i = 0; i < 3; i++) { out.push(e ? getComputedStyle(e, '::before').backgroundColor : ''); e = e && e.nextElementSibling; }"
+        " return out; }",
+        selector,
+    )
+    return r[0], r[1], r[2]
+
+
 def check_settings_group_edge_rows_follow_the_card_corners(gallery: Page) -> None:
-    """settings-group: a focused first, last or only row takes the card's 20px corners on its outer edge, so its ring is not cut; middle rows stay square."""
+    """settings-group: a focused first, last or only row takes the card's 20px corners on its outer edge, so its ring is not cut; middle rows stay square. A focused row's ring is also never crossed by a separator, its own or the next row's."""
     square, round_ = "0px", "20px"
     for theme in ("light", "dark"):
         for viewport in (_PHONE, {"width": 1440, "height": 900}):
@@ -420,13 +431,23 @@ def check_settings_group_edge_rows_follow_the_card_corners(gallery: Page) -> Non
             assert _corner_radii(gallery, "#demoSettingsTone") == (square, square, round_, round_), where
             assert _corner_radii(gallery, "#probeSingleRow") == (round_,) * 4, where
             # The ring the row draws is the one a keyboard user sees, on the edge rows too.
-            for sel in ("#demoSettingsLink", "#demoSettingsTone", "#probeSingleRow"):
+            clear = "rgba(0, 0, 0, 0)"
+            for sel in ("#demoSettingsLink", "#demoSettingsLong", "#demoSettingsTone", "#probeSingleRow"):
+                gallery.evaluate("() => document.activeElement.blur()")
+                resting = _separator_fills(gallery, sel)
                 gallery.locator(sel).focus()
                 gallery.keyboard.press("Shift+Tab")
                 gallery.keyboard.press("Tab")
                 assert gallery.evaluate("(s) => document.querySelector(s).matches(':focus-visible')", sel), (sel, where)
                 assert _style(gallery, sel, "outlineStyle") == "solid", (sel, where)
                 assert _style(gallery, sel, "outlineOffset") == "-2px", (sel, where)
+                # The 1px separator paints over the ring's 2px band, so the row's own and the next row's are hidden while it shows.
+                own, nxt, after = _separator_fills(gallery, sel)
+                assert own in ("", clear) and nxt in ("", clear), (sel, where, own, nxt)
+                # Every separator not touching the ring is unchanged from its unfocused look.
+                assert after == resting[2], (sel, where, after, resting[2])
+                if sel == "#demoSettingsLong":
+                    assert resting[0] != clear and resting[1] != clear, (sel, where, resting)
             gallery.locator("#demoSettingsClose").click()
 
 
