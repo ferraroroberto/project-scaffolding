@@ -80,10 +80,12 @@ def pooled_request(
     unreachable, and a second attempt only doubles the wait.
     """
     try:
+        # security-exempt: the transport for pooled_request, whose callers the rule reads instead
         return session.request(method, url, timeout=timeout, **kwargs)
     except requests.exceptions.ConnectTimeout:
         raise
     except requests.exceptions.ConnectionError:
         if method.upper() not in _IDEMPOTENT_METHODS:
             raise
+        # security-exempt: the transport for pooled_request, whose callers the rule reads instead
         return session.request(method, url, timeout=timeout, **kwargs)

@@ -2229,7 +2229,7 @@ async def term(websocket: WebSocket, ticket: str = ""):
 
 #### `outbound-http-without-safe-helper`
 
-A direct `requests`, `httpx` or `urllib` call fetches a URL that is not a string literal or an UPPER_CASE module constant, outside the vendored `safe_outbound` helper. A caller or a stored setting can then point it at this PC, the LAN or a cloud metadata address, directly or through a redirect. Calls on a session object are not read. Medium. **Except** `security-exempt: <reason>` for a destination the owner configured (a loopback sibling, a LAN device, a fixed API host).
+A `requests`, `httpx` or `urllib` call, a call on a `requests.Session` or `httpx.Client` / `AsyncClient`, or the vendored `pooled_request` fetches a URL that is not a string literal or an UPPER_CASE module constant, outside the vendored `safe_outbound` helper. A caller, a stored setting or a parsed message can then point it at this PC, the LAN or a cloud metadata address, directly or through a redirect. A session or client counts when it is made in the same scope or a `with` block, is a parameter typed as one, or has a name ending in `session` or `http_client` (`self._session`); one with any other name is not read. Medium. **Except** `security-exempt: <reason>` for a destination the owner configured (a loopback sibling, a LAN device, a fixed API host).
 
 ```python
 # bad
