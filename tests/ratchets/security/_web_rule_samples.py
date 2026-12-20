@@ -294,6 +294,28 @@ def check(url, base, body):
     requests.request("GET", url, timeout=5)  # expect: outbound-http-without-safe-helper
     urllib.request.urlopen(url, timeout=5)  # expect: outbound-http-without-safe-helper
     urlopen(body.callback_url, timeout=5)  # expect: outbound-http-without-safe-helper
+    pooled_request("GET", url, timeout=5)  # expect: outbound-http-without-safe-helper
+
+
+def follow(session: requests.Session, method, href):
+    return session.request(method, href, allow_redirects=False)  # expect: outbound-http-without-safe-helper
+
+
+def via_clients(url):
+    s = requests.Session()
+    s.get(url, timeout=5)  # expect: outbound-http-without-safe-helper
+    with httpx.Client(follow_redirects=True) as client:
+        client.head(url)  # expect: outbound-http-without-safe-helper
+
+
+async def via_async(url):
+    async with httpx.AsyncClient() as http:
+        return await http.post(url)  # expect: outbound-http-without-safe-helper
+
+
+class Resolver:
+    def resolve(self, url):
+        return self._session.get(url, timeout=5)  # expect: outbound-http-without-safe-helper
 '''
 
 NEGATIVE_REMOTE_PY = '''from urllib.request import urlopen
@@ -332,6 +354,15 @@ def check(session, url):
     requests.request("GET", "https://example.invalid", timeout=5)
     urlopen(HUB, timeout=5)
     return safe_outbound.fetch(url), session
+
+
+def fixed(session: requests.Session, client, cache, url):
+    session.get("https://example.invalid/status", timeout=5)
+    session.request("GET", HUB, timeout=5)
+    s = requests.Session()
+    s.get(HUB, timeout=5)
+    pooled_request("GET", HUB, timeout=5)
+    return client.get(url), cache.get(url), self.settings.get(url)
 '''
 
 # File name -> text. Names starting `positive` carry the `expect:` markers.
