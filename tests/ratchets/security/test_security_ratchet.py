@@ -324,3 +324,82 @@ def test_pip_audit_reads_a_requirements_file_else_this_interpreters_packages(
     paths = [calls[0][i + 1] for i, arg in enumerate(calls[0]) if arg == "--path"]
     assert paths and paths[0] == sr.sysconfig.get_paths()["purelib"] and "-r" not in calls[0]
     assert calls[1][1:3] == ["-r", "requirements.txt"] and "--path" not in calls[1]
+
+
+# ----------------------------------------------------------- contract test
+
+FILLED_CONTRACT = '''\
+from tests.security._security_contract import assert_redirect_to_metadata_refused, assert_ticket_single_use
+
+
+def test_redirect() -> None:
+    assert_redirect_to_metadata_refused(fetch, refused=Refused)
+
+
+def test_ticket() -> None:
+    assert_ticket_single_use(mint, redeem)
+
+
+# security-contract-exempt: replay: the app serves no webhook route
+'''
+
+
+def contract_repo(tmp_path: Path, capsys: pytest.CaptureFixture[str], *, required: bool) -> Path:
+    root = repo(tmp_path, '"S104"')
+    if required:
+        toml = root / ".fleet.toml"
+        toml.write_text(toml.read_text(encoding="utf-8") + "require_contract = true\n", encoding="utf-8")
+    check(root, capsys, init=True)
+    (root / "tests" / "security").mkdir(parents=True)
+    template = Path(sr.__file__).resolve().parents[2] / sr.CONTRACT_TEMPLATE
+    (root / sr.CONTRACT_TEMPLATE).write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+    return root
+
+
+def write_contract(root: Path, text: str) -> None:
+    (root / sr.CONTRACT_FILE).write_text(text, encoding="utf-8")
+
+
+def test_an_unfilled_contract_is_reported_and_passes_until_required(tmp_path: Path,
+                                                                    capsys: pytest.CaptureFixture[str]) -> None:
+    root = contract_repo(tmp_path, capsys, required=False)
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_PASS and "contract test NOT FILLED (reported, not blocking" in out
+    assert f"{sr.CONTRACT_FILE} is missing: rename {sr.CONTRACT_TEMPLATE}" in out and "security-contract-exempt:" in out
+    toml = root / ".fleet.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + "require_contract = true\n", encoding="utf-8")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NEW and "contract test NOT FILLED (BLOCKING)" in out and "PASS" not in out
+
+
+def test_a_renamed_template_left_unfilled_blocks_once_required(tmp_path: Path,
+                                                               capsys: pytest.CaptureFixture[str]) -> None:
+    root = contract_repo(tmp_path, capsys, required=True)
+    write_contract(root, (root / sr.CONTRACT_TEMPLATE).read_text(encoding="utf-8"))
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NEW and "still holds a FILL: line" in out
+
+
+def test_a_filled_or_exempted_contract_passes_and_gaps_are_named(tmp_path: Path,
+                                                                 capsys: pytest.CaptureFixture[str]) -> None:
+    root = contract_repo(tmp_path, capsys, required=True)
+    write_contract(root, FILLED_CONTRACT)
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_PASS and "contract test filled" in out
+    write_contract(root, "".join(f"# security-contract-exempt: {c}: the app has no such path\n" for c in sr.CONTRACT_CHECKS))
+    assert sr.contract_gaps(root) == []
+    write_contract(root, FILLED_CONTRACT.replace("replay: the app serves no webhook route", "replay:"))
+    assert sr.contract_gaps(root) == [f"{sr.CONTRACT_FILE}:12 exempts replay with no reason",
+                                      f"{sr.CONTRACT_FILE} neither calls assert_replayed_delivery_refused nor carries "
+                                      "`security-contract-exempt: replay: <reason>`"]
+    write_contract(root, FILLED_CONTRACT.replace("replay:", "webhooks:"))
+    assert any("unknown control 'webhooks'" in gap for gap in sr.contract_gaps(root))
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NEW and "BLOCKING" in out
+
+
+def test_require_contract_must_be_a_bool() -> None:
+    with pytest.raises(sr.ConfigError):
+        sr.parse_config('[security_ratchet]\nenabled = true\nrequire_contract = "yes"\n')
+    cfg = sr.parse_config("[security_ratchet]\nenabled = true\n")
+    assert cfg is not None and cfg.require_contract is False

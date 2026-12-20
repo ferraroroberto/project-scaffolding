@@ -925,10 +925,13 @@ enabled = true
 # A listed tool that is not installed is exit 3 (not run), never a pass. gitleaks
 # joins `tools` once its binary is installed on the machines that run this gate.
 # The custom rules' own fixtures live inside the rule tests, never in the tree.
+# require_contract: tests/security/test_security_contract.py is filled here, so an
+# unfilled one fails the stage instead of being reported.
 # Mechanism + limits: docs/security-ratchet.md.
 [security_ratchet]
-enabled = true
-tools   = ["ruff", "semgrep", "pip-audit"]
+enabled          = true
+tools            = ["ruff", "semgrep", "pip-audit"]
+require_contract = true
 
 # ---------------------------------------------------------------------------
 # Untrack pull ratchet. scripts/verify-before-ship.ps1 runs
