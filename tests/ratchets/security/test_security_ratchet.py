@@ -403,3 +403,55 @@ def test_require_contract_must_be_a_bool() -> None:
         sr.parse_config('[security_ratchet]\nenabled = true\nrequire_contract = "yes"\n')
     cfg = sr.parse_config("[security_ratchet]\nenabled = true\n")
     assert cfg is not None and cfg.require_contract is False
+
+
+def strict_repo(tmp_path: Path, capsys: pytest.CaptureFixture[str], *, strict: bool, exempt: bool = False) -> Path:
+    """A baselined repo whose feature branch turns on S108, so old.py:5 is a new Medium in an untouched file."""
+    root = repo(tmp_path, '"S104"')
+    if exempt:
+        old = root / "old.py"
+        old.write_text(old.read_text(encoding="utf-8").replace(
+            "LOG = '/tmp/app.log'", "LOG = '/tmp/app.log'  # security-exempt: a throwaway log on a dev box"),
+            encoding="utf-8")
+    check(root, capsys, init=True)
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "baseline")
+    git(root, "checkout", "-q", "-b", "feature")
+    toml = root / ".fleet.toml"
+    text = toml.read_text(encoding="utf-8").replace('"S104"', '"S104", "S108"')
+    toml.write_text(text + ("fail_on_listed = true\n" if strict else ""), encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_a_listed_finding_passes_by_default_and_fails_under_fail_on_listed(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], strict: bool) -> None:
+    code, out = check(strict_repo(tmp_path, capsys, strict=strict), capsys)
+    assert "old.py:5 ruff S108" in out
+    if strict:
+        assert code == sr.EXIT_NEW and "BLOCKING (fail_on_listed)" in out and "PASS" not in out
+    else:
+        assert code == sr.EXIT_PASS and "listed, not blocking" in out and "fail_on_listed" not in out
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_an_exempt_hit_passes_with_or_without_fail_on_listed(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], strict: bool) -> None:
+    code, out = check(strict_repo(tmp_path, capsys, strict=strict, exempt=True), capsys)
+    assert code == sr.EXIT_PASS and "1 exempted" in out and "S108" not in out
+
+
+def test_fail_on_listed_blocks_a_finding_whose_touch_is_unknown(tmp_path: Path,
+                                                                capsys: pytest.CaptureFixture[str]) -> None:
+    root = strict_repo(tmp_path, capsys, strict=True)
+    toml = root / ".fleet.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace('"main"', '"no-such-ref"'), encoding="utf-8")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NEW and "BLOCKING (fail_on_listed)" in out and "NOT JUDGED" not in out
+
+
+def test_fail_on_listed_must_be_a_bool() -> None:
+    with pytest.raises(sr.ConfigError):
+        sr.parse_config('[security_ratchet]\nenabled = true\nfail_on_listed = "yes"\n')
+    cfg = sr.parse_config("[security_ratchet]\nenabled = true\n")
+    assert cfg is not None and cfg.fail_on_listed is False

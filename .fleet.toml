@@ -926,12 +926,14 @@ enabled = true
 # joins `tools` once its binary is installed on the machines that run this gate.
 # The custom rules' own fixtures live inside the rule tests, never in the tree.
 # require_contract: tests/security/test_security_contract.py is filled here, so an
-# unfilled one fails the stage instead of being reported.
+# unfilled one fails the stage instead of being reported. fail_on_listed: the
+# scaffold is at zero, so a listed (untouched-file) finding fails too.
 # Mechanism + limits: docs/security-ratchet.md.
 [security_ratchet]
 enabled          = true
 tools            = ["ruff", "semgrep", "pip-audit"]
 require_contract = true
+fail_on_listed   = true
 
 # ---------------------------------------------------------------------------
 # Untrack pull ratchet. scripts/verify-before-ship.ps1 runs

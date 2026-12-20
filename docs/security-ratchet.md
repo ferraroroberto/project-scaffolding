@@ -133,7 +133,16 @@ A finding not in the baseline:
 
 **A listed finding does not fail the gate, and it is not in the baseline.** The stage passes with Medium or Low findings in untouched files still present, so a repo can print `PASS (0 baselined finding(s), ...)` while the `listed, not blocking` section above it names findings. The number that says a repo is clean is the count under `listed, not blocking`, not the baseline size: read both. A repo is at zero only when the baseline is empty and nothing is listed.
 
-When git cannot name the touched files (no `base_ref`, a shallow clone without the merge base), a new Medium or Low finding cannot be judged and the stage exits 3, never a pass. A finding that is in the baseline passes wherever it is. A baselined finding that is gone passes with a hint to shrink the baseline.
+### Strict mode: `fail_on_listed`
+
+A repo at zero can drift back above zero through listed findings without any gate going red. `fail_on_listed = true` closes that gap: every new finding fails the stage with exit 1, touched file or not, and the report names the ones that would otherwise be listed under `BLOCKING (fail_on_listed)`. A finding that carries `security-exempt: <reason>` is not reported, so it passes either way.
+
+- **`fail_on_listed = false`** (the default): listed findings pass, as above. Every adopter starts here, so the key changes no gate until a repo sets it.
+- **`fail_on_listed = true`**: set it once the repo is at zero (empty baseline, nothing listed). The scaffold sets it.
+
+The trade-off: a strict repo can turn red on an unrelated change. A registry pack update, an advisory published overnight or a new custom rule in a re-vendored `security_rules.yaml` lands a finding in a file nobody touched, and every change fails until that finding is fixed, carries `security-exempt: <reason>`, or (reviewed) is baselined with `--update-baseline --allow-additions`. Turn it on only where someone fixes such a finding the day it appears; a repo that cannot keeps the default and reads the `listed, not blocking` section instead.
+
+When git cannot name the touched files (no `base_ref`, a shallow clone without the merge base), a new Medium or Low finding cannot be judged and the stage exits 3, never a pass; under `fail_on_listed` it fails with exit 1 instead, since touching no longer decides. A finding that is in the baseline passes wherever it is. A baselined finding that is gone passes with a hint to shrink the baseline.
 
 ## Keys
 
@@ -164,9 +173,9 @@ server = make_server("0.0.0.0", port, app)
 | Code | Meaning | Gate |
 |---|---|---|
 | `0` | Pass, or the stage is not enabled | passes |
-| `1` | A blocking new finding, an unfilled contract test under `require_contract = true`, the baseline file is missing, or `--update-baseline` refused new findings | fails |
+| `1` | A blocking new finding, any new finding under `fail_on_listed = true` (`BLOCKING (fail_on_listed)`), an unfilled contract test under `require_contract = true`, the baseline file is missing, or `--update-baseline` refused new findings | fails |
 | `2` | A configuration, baseline or argument error | fails |
-| `3` | Not confirmed: a listed tool was not run, or a new finding could not be judged | fails |
+| `3` | Not confirmed: a listed tool was not run, or a new finding could not be judged (never under `fail_on_listed`, where it is exit 1) | fails |
 
 ## The baseline file
 
@@ -196,6 +205,7 @@ server = make_server("0.0.0.0", port, app)
    # exclude       = ["legacy/**"]
    # base_ref      = "origin/main"           # the default
    # require_contract = true                 # once the contract test is filled: an unfilled one fails
+   # fail_on_listed = true                   # once the repo is at zero: a listed finding fails too
    ```
 
 4. Run `python scripts/security_ratchet.py --init`, review `.ratchets/security.json`, commit it with the scripts and the table, and wire the script into the gate (`scripts/run_ratchets.py` runs it with the other stages).
@@ -213,4 +223,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails), an unknown touched set and a missing tool as exit 3, the configuration errors, and the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.

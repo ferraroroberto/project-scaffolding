@@ -24,10 +24,10 @@ text of the line, a dependency advisory by `<tool>:<id>:<package>`. Repeats
 of one key get an ordinal (2, 3...). A line carrying `security-exempt:
 <reason>`, on itself or in the comment block right above it, is not reported.
 
-Blocking: a finding not in the baseline fails when its severity is High (always)
-or when its file is touched by the change (the diff from the merge base with
-`base_ref`, plus files not yet added). A new Medium or Low finding in an
-untouched file (a scanner or advisory update found it) is listed and passes.
+Blocking: a finding not in the baseline fails when its severity is High (always) or when its file is
+touched by the change (the diff from the merge base with `base_ref`, plus files not yet added). A new
+Medium or Low finding in an untouched file (a scanner or advisory update found it) is listed and passes,
+unless `fail_on_listed = true`: then every new finding fails, touched or not.
 
 Opt-in, per repo, in `.fleet.toml`:
 
@@ -42,6 +42,7 @@ Opt-in, per repo, in `.fleet.toml`:
     exclude         = ["legacy/**"]              # added to the built-in set
     base_ref        = "origin/main"              # default
     require_contract = false                     # true: an unfilled contract test fails the stage
+    fail_on_listed  = false                      # true: a listed (untouched-file) finding fails too
 
 Contract test: `tests/security/test_security_contract.py` must exist, hold no `FILL:` line, and for
 each control (`redirect`, `replay`, `ticket`) call its check or carry
@@ -51,16 +52,15 @@ contract is reported and passes; from then on it fails.
 Exit codes (a state is never folded into a pass):
 
   0  pass, or the stage is not enabled
-  1  a blocking new finding, an unfilled contract test under `require_contract`, or the
-     baseline file is missing / a mode was refused
+  1  a blocking new finding (any new finding under `fail_on_listed`), an unfilled contract
+     test under `require_contract`, or the baseline file is missing / a mode was refused
   2  bad configuration, baseline or arguments
   3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`),
      or a new finding could not be judged because git could not name the touched files
 
-Modes: `check` (default), `--init`, `--update-baseline`, `--update-baseline
---allow-additions` -- as in every ratchet. Vendor-verbatim (manifest key
-`security_ratchet`, with `security_rules` and `ratchet_baseline`), stdlib-only.
-Full procedure and limits: docs/security-ratchet.md in project-scaffolding.
+Modes: `check` (default), `--init`, `--update-baseline`, `--update-baseline --allow-additions` -- as in
+every ratchet. Vendor-verbatim (manifest key `security_ratchet`, with `security_rules` and
+`ratchet_baseline`), stdlib-only. Full procedure and limits: docs/security-ratchet.md in project-scaffolding.
 """
 
 from __future__ import annotations
@@ -146,7 +146,7 @@ EXIT_PASS, EXIT_NEW, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _KEYS = {"enabled", "baseline", "tools", "semgrep_configs", "ruff_rules", "requirements", "severity", "exclude", "base_ref",
-         "require_contract"}
+         "require_contract", "fail_on_listed"}
 #: A template line left unfilled: a `# FILL:` comment or a `"FILL: ..."` placeholder string.
 _FILL_LINE = re.compile(r"#\s*FILL:|[\"']FILL:")
 _CONTRACT_EXEMPT = re.compile(r"security-contract-exempt:\s*([a-z]+)\s*:\s*(\S.*)?")
@@ -172,6 +172,7 @@ class Config:
     exclude: tuple[str, ...] = ()
     base_ref: str = "origin/main"
     require_contract: bool = False
+    fail_on_listed: bool = False
 
 
 @dataclass(frozen=True)
@@ -204,10 +205,10 @@ def parse_config(toml_text: str, has_package_json: bool = False) -> Config | Non
     unknown = sorted(set(table) - _KEYS)
     if unknown:
         raise ConfigError(f"[security_ratchet]: unknown key(s) {', '.join(unknown)}")
-    enabled = table.get("enabled", False)
-    if not isinstance(enabled, bool):
-        raise ConfigError("[security_ratchet] enabled must be true or false")
-    if not enabled:
+    flags = {k: table.get(k, False) for k in ("enabled", "require_contract", "fail_on_listed")}
+    if bad := [k for k, v in flags.items() if not isinstance(v, bool)]:
+        raise ConfigError(f"[security_ratchet] {bad[0]} must be true or false")
+    if not flags["enabled"]:
         return None
     baseline = _baseline.configured(table.get("baseline", DEFAULT_BASELINE), DEFAULT_BASELINE)
     if not isinstance(baseline, str) or not baseline:
@@ -226,12 +227,9 @@ def parse_config(toml_text: str, has_package_json: bool = False) -> Config | Non
     base_ref = table.get("base_ref", "origin/main")
     if not isinstance(base_ref, str) or not base_ref:
         raise ConfigError("[security_ratchet] base_ref must be a non-empty string")
-    require_contract = table.get("require_contract", False)
-    if not isinstance(require_contract, bool):
-        raise ConfigError("[security_ratchet] require_contract must be true or false")
     return Config(baseline, tools, _str_list(table, "semgrep_configs", DEFAULT_SEMGREP_CONFIGS), rules,
                   _str_list(table, "requirements", ()) if "requirements" in table else None, dict(severity), _str_list(table, "exclude", ()), base_ref,
-                  require_contract)
+                  flags["require_contract"], flags["fail_on_listed"])
 
 
 def vendored_globs(toml_text: str) -> tuple[str, ...]:
@@ -738,11 +736,12 @@ def touched_files(root: Path, base_ref: str) -> set[str] | None:
     return {ln.strip() for ln in (changed + new).splitlines() if ln.strip()}
 
 
-def classify(new: list[Finding], touched: set[str] | None) -> tuple[list[Finding], list[Finding], list[Finding]]:
-    """(blocking, listed only, unjudged): High always blocks, so does a touched file; unknown touch is unjudged."""
+def classify(new: list[Finding], touched: set[str] | None,
+             strict: bool = False) -> tuple[list[Finding], list[Finding], list[Finding]]:
+    """(blocking, listed, unjudged): High or a touched file blocks, under `strict` every one; unknown touch is unjudged."""
     blocking, listed, unjudged = [], [], []
     for f in new:
-        if f.severity == "high" or (touched is not None and f.file in touched):
+        if strict or f.severity == "high" or (touched is not None and f.file in touched):
             blocking.append(f)
         elif touched is None:
             unjudged.append(f)
@@ -854,14 +853,15 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         print(f"security ratchet: {cfg.baseline} updated ({len(gone)} dropped, {len(new)} added)")
         return EXIT_PASS
 
-    touched = touched_files(root, cfg.base_ref) if new else set()
-    blocking, listed, unjudged = classify(new, touched)
+    touched = touched_files(root, cfg.base_ref) if new and not cfg.fail_on_listed else set()
+    blocking, listed, unjudged = classify(new, touched, cfg.fail_on_listed)
     contract_blocks = report_contract(root, cfg)
     if listed:
         _print("new finding(s) in untouched files (a scanner or advisory update): listed, not blocking", listed)
         print("  baseline them with `--update-baseline --allow-additions`, or fix them")
     if blocking:
-        _print("BLOCKING new finding(s): High, or in a file this change touches", blocking)
+        _print("BLOCKING (fail_on_listed) new finding(s), touched or not" if cfg.fail_on_listed
+               else "BLOCKING new finding(s): High, or in a file this change touches", blocking)
         print("  Fix it, mark a reviewed false hit `security-exempt: <reason>`, or (reviewed) re-baseline with "
               "`--update-baseline --allow-additions` (docs/security-ratchet.md).")
     if blocking or contract_blocks:
