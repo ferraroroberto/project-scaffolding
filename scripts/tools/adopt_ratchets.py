@@ -363,8 +363,12 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
         failed |= code != 0
     if any(r.name == "security" for r in usable):
         print("  security: not automatic -- route the outbound fetches, URL credentials, webhooks and socket tickets its "
-              "rules flag through the copied helpers, then rename and fill tests/security/test_security_contract.py.template "
-              "(docs/security-ratchet.md, \"Safe remote control\")")
+              "rules flag through the copied helpers")
+        print("  security: fill the contract test -- rename tests/security/test_security_contract.py.template to "
+              "test_security_contract.py, fill each FILL: line, mark a control the app lacks "
+              "`security-contract-exempt: <redirect|replay|ticket>: <reason>`, then set require_contract = true in "
+              "[security_ratchet]; until then each run lists it as not filled (docs/security-ratchet.md, "
+              "\"Safe remote control\")")
     print("next: review and commit scripts/, the docs/*-ratchet.md copies, .fleet.toml and the .ratchets/ baseline files; "
           f"then wire `python scripts/{RUNNER}` into the gate (docs/adopting-ratchets.md)")
     return EXIT_FAILED if failed else EXIT_OK
