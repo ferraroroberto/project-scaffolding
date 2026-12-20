@@ -1291,7 +1291,7 @@ already driving, without capturing.
 | `overflow` | an element's content range runs past its own box and the element does not scroll by design (`overflow-x: auto \| scroll`); only the innermost spilling element is named |
 | `clipped` | an ellipsis, a hidden overflow or a line clamp cuts text and nothing offers the full text (`title` on it or an ancestor, or `aria-label`) |
 | `overlap` | two interactive elements' boxes intersect by more than 1px |
-| `offscreen` | an interactive element sits partly outside the viewport horizontally, or, in a fixed layer, vertically |
+| `offscreen` | an interactive element no scroll can bring into view: partly outside the viewport horizontally (outside a horizontal scroller), outside it vertically in a fixed or sticky layer with no vertical scroller between it and the layer, or cut off by an ancestor that clips without scrolling (`overflow: hidden \| clip`) |
 | `tap-target` | on a phone, an interactive element's effective box (visual box plus `::before`/`::after` hit-area expansion, `_geometry.EFFECTIVE_RECT_JS`) is under 44x44px |
 
 `contrast` (text under WCAG AA, 4.5:1 or 3:1 for large text, against its
@@ -1306,7 +1306,10 @@ badge, that reaches past its box (the in-flow content, not `scrollWidth`,
 decides `overflow`); a 1px screen-reader-only box; nested controls; a control
 scrolling beneath a fixed or sticky layer (the floating nav pill); a
 focusable region that wraps controls (a scroll pane, Streamlit's main
-section); an element inside a horizontal scroller; an inline link inside
+section); an element inside a horizontal scroller; a control below the fold of a page
+or of a fixed layer that scrolls vertically (a long Settings dialog), since a
+scroll reaches it; an absolutely positioned control whose containing block lies
+outside the `overflow: hidden` box it is nested in; an inline link inside
 running text (WCAG 2.5.8); form controls' own internal scrolling.
 
 **Allowing a finding.** `allow={css selector: reason}` per call. An
