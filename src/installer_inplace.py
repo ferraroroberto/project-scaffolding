@@ -443,7 +443,7 @@ def _branch_of(folder: Path, runner: Runner) -> str:
     ``symbolic-ref`` exists on every Git (``branch --show-current`` needs 2.22) and exits 1 on a detached
     HEAD, so a second read of HEAD tells that case from a git that did not run.
     """
-    branch = m.git(["symbolic-ref", "--quiet", "--short", "HEAD"], folder, runner)
+    branch: str | None = m.git(["symbolic-ref", "--quiet", "--short", "HEAD"], folder, runner)
     if branch:
         return branch
     if m.git(["rev-parse", "--verify", "--quiet", "HEAD"], folder, runner):
