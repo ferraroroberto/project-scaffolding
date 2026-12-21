@@ -55,7 +55,6 @@ def _installed(*names):
 '''
 
 
-
 def lookup(marker: str = "") -> str:
     """The reference test, with `marker` (a decorator line) above its `def`."""
     return INSTALL_LOOKUP.replace("{marker}", marker)
@@ -304,12 +303,6 @@ def test_gate_runs_the_stage_after_the_request_budget_ratchet_and_before_mypy() 
     before, stage, mypy = (text.index(s) for s in (
         'Invoke-Stage "request budget ratchet"', 'Invoke-Stage "windows only ratchet"', 'Invoke-Stage "mypy'))
     assert before < stage < mypy
-
-
-def test_the_script_is_catalogued() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["windows_only_ratchet"]["src"] == "scripts/ratchets/windows_only_ratchet.py"
 
 
 def test_every_rule_is_documented() -> None:

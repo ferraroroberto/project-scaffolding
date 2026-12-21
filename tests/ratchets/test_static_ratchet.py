@@ -692,12 +692,6 @@ def test_gate_runs_the_stage_between_ruff_and_mypy() -> None:
     assert "scripts/ratchets/static_ratchet.py" in text
 
 
-def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["static_ratchet"] == {"src": "scripts/ratchets/static_ratchet.py"}
-
-
 # ------------------------------------------- bug and security rules, real ruff
 
 def test_a_new_request_without_a_timeout_fails_by_name(tree: Path) -> None:

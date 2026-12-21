@@ -39,11 +39,10 @@ def test_every_ratchet_lists_exactly_the_siblings_its_script_loads() -> None:
         assert loaded == set(r.siblings), r.name
 
 
-def test_every_ratchet_script_is_in_the_scaffold_catalog() -> None:
-    components = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
-    sources = {v.get("dest", v["src"]) for v in components.values()}  # where an adopter keeps it
+def test_every_ratchet_file_is_in_the_package_folder() -> None:
     for r in ar.RATCHETS:
-        assert {f"scripts/{f}" for f in r.files} <= sources, r.name
+        for name in r.files:
+            assert (REPO_ROOT / "scripts" / "ratchets" / name).is_file(), r.name
     on_disk = {p.stem.removesuffix("_ratchet") for p in (REPO_ROOT / "scripts" / "ratchets").glob("*_ratchet.py")}
     assert on_disk == set(ar.BY_NAME) | set(ar.POST_RUN)
     assert not set(ar.BY_NAME) & set(ar.POST_RUN), "a post-run ratchet is never a pre-test stage"
@@ -135,11 +134,15 @@ def test_security_brings_its_helpers_and_contract_tests(tmp_path: Path, monkeypa
     assert "security: REFUSED" in capsys.readouterr().out
 
 
-def test_every_extra_is_in_the_scaffold_catalog_under_its_key() -> None:
+def test_every_extra_is_published_under_its_key() -> None:
+    """A helper stays a catalogued component; the contract helper and its template ship in the package."""
     components = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
     for r in ar.RATCHETS:
         for key, rel in r.extras:
-            assert components[key]["src"] == rel, key
+            if key.startswith("security_contract"):
+                assert (REPO_ROOT / rel).is_file(), key
+            else:
+                assert components[key]["src"] == rel, key
 
 
 def test_a_modified_copy_is_refused_not_overwritten(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

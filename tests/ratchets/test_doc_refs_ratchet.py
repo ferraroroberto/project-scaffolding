@@ -514,12 +514,6 @@ def test_gate_runs_the_stage_after_the_instruction_ratchet_and_before_mypy() -> 
     assert "scripts/ratchets/doc_refs_ratchet.py" in text
 
 
-def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["doc_refs_ratchet"] == {"src": "scripts/ratchets/doc_refs_ratchet.py"}
-
-
 def test_an_untracked_file_with_a_violation_fails(repo: Path) -> None:
     run_mode(repo, init=True)
     write(repo, "docs/guide.md", 'Then run `scripts/missing.py`.\n', track=False)

@@ -666,12 +666,6 @@ def test_gate_runs_the_stage_after_the_runtime_write_ratchet_and_before_mypy() -
     assert "scripts/ratchets/usage_track_ratchet.py" in text
 
 
-def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["usage_track_ratchet"] == {"src": "scripts/ratchets/usage_track_ratchet.py"}
-
-
 def test_every_rule_is_documented() -> None:
     doc = (REPO_ROOT / "docs" / "usage-track-ratchet.md").read_text(encoding="utf-8")
     spec = " ".join((ut.__doc__ or "").split())

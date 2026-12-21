@@ -332,14 +332,6 @@ def test_gate_runs_the_stage_and_brackets_the_tests_with_the_probe() -> None:
     assert snap < unit < e2e < probe
 
 
-def test_both_files_are_catalogued_so_they_are_mypy_gated_and_drift_checked() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    catalog = load_catalog(REPO_ROOT)
-    assert catalog["runtime_write_ratchet"] == {"src": "scripts/ratchets/runtime_write_ratchet.py"}
-    assert catalog["runtime_write_resolve"] == {"src": "scripts/ratchets/runtime_write_resolve.py"}
-
-
 def test_the_script_runs_standalone_beside_its_sibling_and_exits_three_without_it(tmp_path: Path) -> None:
     """The gate runs `python scripts/runtime_write_ratchet.py`; an adopter that vendored one file must not pass."""
     scripts = tmp_path / "scripts"

@@ -274,10 +274,8 @@ def test_a_missing_frontmatter_sibling_is_not_confirmed_never_a_pass(tmp_path: P
     assert "instruction_frontmatter.py" in proc.stdout
 
 
-def test_the_frontmatter_sibling_is_catalogued_and_the_script_stays_within_the_structure_cap() -> None:
-    from scripts.vendored_catalog import load_catalog
+def test_the_scripts_stay_within_the_structure_cap() -> None:
 
-    assert load_catalog(REPO_ROOT)["instruction_frontmatter"] == {"src": "scripts/ratchets/instruction_frontmatter.py"}
     lines = (REPO_ROOT / "scripts" / "ratchets" / "instruction_ratchet.py").read_text(encoding="utf-8").count("\n")
     assert lines <= 1000
 

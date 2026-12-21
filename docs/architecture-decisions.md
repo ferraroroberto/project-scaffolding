@@ -27,10 +27,10 @@ A convention that can be checked mechanically is enforced by a baseline-and-ratc
 - a committed `.ratchets/<name>.json`: `--update-baseline` only shrinks it, `--allow-additions` adds and shows in review;
 - exit 0 pass, 1 a measure rose, 2 bad config, 3 not confirmed (fails the gate, never a skip);
 - its own stage in `verify-before-ship`, never path-routed;
-- one `docs/<name>-ratchet.md` explaining the rule and how to fix a hit, vendored with the script: its own `[components]` entry that the script's entry `requires`, kept at the same path in an adopter, and named in the script's failure output;
+- one `docs/<name>-ratchet.md` explaining the rule and how to fix a hit, shipped with the package and published as its own `[components]` entry, kept at the same path in an adopter, and named in the script's failure output;
 - a legitimate single exception carries `<rule>-exempt: <reason>`.
 
-A new convention arrives as a ratchet PR here, then `/propagate-vendored`; adopters go in green on an `--init` baseline and burn it down. A one-off lint, hook or checklist item needs a stated reason it cannot be a ratchet. A rule that cannot be checked mechanically stays prose and says why. A repo's `CLAUDE.md` does not restate a ratchet's rule: it points at the vendored doc, with only what is local to the repo.
+A new convention arrives as a ratchet PR here, then a `fleet-ratchets` release that the update bot brings to each repo, warn-first until it switches the rule on; adopters go in green on an `--init` baseline and burn it down. A one-off lint, hook or checklist item needs a stated reason it cannot be a ratchet. A rule that cannot be checked mechanically stays prose and says why. A repo's `CLAUDE.md` does not restate a ratchet's rule: it points at the vendored doc, with only what is local to the repo.
 
 Why: prose rules and review steps drift, while a ratchet is deterministic, baselines existing debt instead of blocking on it, and fails the ship the moment a measure rises. Shipping the one explanation with the script keeps the two from drifting apart in an adopter, and stops each repo re-telling the rule in its own words.
 

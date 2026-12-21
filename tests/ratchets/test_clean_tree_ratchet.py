@@ -330,12 +330,6 @@ def test_gate_runs_the_stage_after_the_port_host_ratchet_and_before_mypy() -> No
     assert before < stage < mypy
 
 
-def test_the_script_is_catalogued() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["clean_tree_ratchet"]["src"] == "scripts/ratchets/clean_tree_ratchet.py"
-
-
 def test_every_rule_is_documented() -> None:
     doc = (REPO_ROOT / "docs" / "clean-tree-ratchet.md").read_text(encoding="utf-8")
     for rule in ct.RULES:
