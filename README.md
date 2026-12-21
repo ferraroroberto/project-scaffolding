@@ -195,6 +195,7 @@ scripts/
     structure_ratchet.py        gate stage: oversized files/functions, flat folders, src->app imports and misplaced files may not rise
     structure_layout.py         the structure ratchet's sibling: the repo-shape contract
     structure_band.py           the structure ratchet's sibling: the near-limit band's warnings
+    update_bot/bump.py          package only: the update bot that opens a bump pull request for a newer release
   box_lock_gate.ps1           vendor-verbatim wrapper: dot-sourced by verify-before-ship.ps1 to hold fleet-config's shared box load lock for the run
   classify_e2e.py             routes the e2e browser phase to skip/static/full from `.fleet.toml`'s [e2e] table
   gen_tailscale_cert.py       copy-to-adapt HTTPS cert generator via `tailscale cert`
