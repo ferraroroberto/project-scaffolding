@@ -224,7 +224,7 @@ def main(argv: list[str] | None = None) -> int:
     verdict = decide(results, stated[0] if stated else None)
     record = args.record or Path(tempfile.gettempdir()) / f"ratchets-release-{ver}.md"
     text = record_text(ver, commit, clean, stated, results, verdict)
-    record.parent.mkdir(parents=True, exist_ok=True)
+    record.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: the folder of the record the operator names
     record.write_text(text, encoding="utf-8", newline="\n")  # runtime-write-exempt: the release record the operator names
     print(text, flush=True)
     print(f"RECORD={record}", flush=True)
