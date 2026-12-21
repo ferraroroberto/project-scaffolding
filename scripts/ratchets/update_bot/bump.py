@@ -156,12 +156,16 @@ def changelog_entry(text: str, ver: str) -> tuple[str, str] | None:
 
 
 def changelog_link(source: str, ver: str, kind: str) -> str:
-    """Where a reviewer reads the entry: a GitHub anchor when the source is on GitHub, else the file at the tag."""
+    """Where a reviewer reads the entry: a GitHub anchor when the source is on GitHub, else the file at the tag.
+
+    A source that is not a URL is a folder on this machine, and a pull request is public text: it is never named.
+    """
     tag = f"{TAG_PREFIX}{ver}"
     if source.startswith("https://github.com/"):
         anchor = re.sub(r"[^a-z0-9 -]", "", f"{ver} ({kind})".lower()).replace(" ", "-")
         return f"{source.removesuffix('.git')}/blob/{tag}/{CHANGELOG}#{anchor}"
-    return f"{CHANGELOG} at tag {tag} of {source}"
+    where = source if re.match(r"^https?://", source) else "a local release source"
+    return f"{CHANGELOG} at tag {tag} of {where}"
 
 
 def decide(cfg: Config, kind: str, has_entry: bool, gate: str) -> tuple[bool, str]:
@@ -288,7 +292,7 @@ def body_text(cfg: Config, old: str, new: str, kind: str, entry: tuple[str, str]
             f"**Merge:** {merge}: {decision[1]}.\n\nOpened by the fleet-ratchets update bot.")
 
 
-def bump(root: Path, cfg: Config, old: str, new: str, work: Path) -> Outcome:
+def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> Outcome:
     """Do one bump in `work` (a scratch folder the caller removes); the outcome for the `BUMP=` line."""
     kind = bump_kind(old, new)
     tag, branch = f"{TAG_PREFIX}{new}", f"{BRANCH_PREFIX}{new}"
@@ -302,13 +306,12 @@ def bump(root: Path, cfg: Config, old: str, new: str, work: Path) -> Outcome:
     if entry:
         kind = stricter(kind, entry[0])
 
-    run(["git", "fetch", "-q", cfg.remote, cfg.base], root, step="fetch base branch")
-    head = run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
     tree = work / "tree"
     run(["git", "worktree", "add", "-q", "-b", branch, str(tree), head], root, step="add worktree")
     try:
         req = tree / cfg.requirements
-        req.write_text(repin(req.read_text(encoding="utf-8"), old, new), encoding="utf-8", newline="\n")
+        moved = repin(req.read_text(encoding="utf-8"), old, new)
+        req.write_text(moved, encoding="utf-8", newline="\n")  # runtime-write-exempt: the pin, in the bot's temp worktree
         run(["git", "add", cfg.requirements], tree, step="stage pin")
         run(["git", "commit", "-q", "-m", f"chore: bump fleet-ratchets to {new}", "-m",
              f"A {kind} release; its changelog entry gives the reason."], tree, step="commit pin")
@@ -333,10 +336,11 @@ def bump(root: Path, cfg: Config, old: str, new: str, work: Path) -> Outcome:
             return Outcome("merged", 0, f"{summary} merged=yes url={url}")
         return Outcome("opened", 3, f"{summary} merged=unknown reason=the forge did not report it merged url={url}")
     finally:
-        subprocess.run(["git", "worktree", "remove", "--force", str(tree)], cwd=root, capture_output=True,
-                       creationflags=_NO_WINDOW, check=False)
-        subprocess.run(["git", "branch", "-D", branch], cwd=root, capture_output=True, creationflags=_NO_WINDOW,
-                       check=False)
+        for cleanup in (["git", "worktree", "remove", "--force", str(tree)], ["git", "branch", "-D", branch]):
+            try:
+                run(cleanup, root, step="clean up")
+            except StepError as exc:
+                print(f"  cleanup| {exc}", flush=True)
 
 
 def _gate_exit(gate: str) -> int:
@@ -352,10 +356,14 @@ def check_repo(root: Path, source: str | None) -> Outcome:
     if not cfg.enabled:
         return Outcome("disabled", 0, f"[{TABLE}] enabled is not true")
     try:
-        old = pinned((root / cfg.requirements).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        return Outcome("error", 2, f"{cfg.requirements}: {exc}")
-    try:
+        # The pin the pull request changes is the remote base's, which a local checkout may lag.
+        run(["git", "fetch", "-q", cfg.remote, cfg.base], root, step="fetch base branch")
+        head = run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
+        text = run(["git", "show", f"{head}:{cfg.requirements}"], root, step=f"read {cfg.requirements} on {cfg.base}")
+        try:
+            old = pinned(text)
+        except ValueError as exc:
+            return Outcome("error", 2, f"{cfg.requirements}: {exc}")
         newest = (released(cfg.source) or [old])[-1]
         if version(newest) <= version(old):
             return Outcome("none", 0, f"pinned={old} newest={newest}")
@@ -364,7 +372,7 @@ def check_repo(root: Path, source: str | None) -> Outcome:
             return Outcome("exists", 0, f"version={newest} branch={branch} is already on {cfg.remote}")
         work = Path(tempfile.mkdtemp(prefix="ratchets-bump-"))
         try:
-            return bump(root, cfg, old, newest, work)
+            return bump(root, cfg, head, old, newest, work)
         finally:
             shutil.rmtree(work, ignore_errors=True)
     except StepError as exc:

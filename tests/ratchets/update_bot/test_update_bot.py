@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ratchets.update_bot import bump as bot
+from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
 PIN = "fleet-ratchets @ https://github.com/o/r/releases/download/ratchets-v{v}/fleet_ratchets-{v}-py3-none-any.whl\n"
@@ -82,6 +83,11 @@ def test_the_changelog_entry_is_read_by_version() -> None:
 def test_the_changelog_link_anchors_the_entry_on_github() -> None:
     link = bot.changelog_link("https://github.com/o/r", "1.1.0", "minor")
     assert link == "https://github.com/o/r/blob/ratchets-v1.1.0/docs/ratchets-changelog.md#110-minor"
+
+
+def test_a_local_release_source_is_never_named_in_the_public_body() -> None:
+    link = bot.changelog_link("C:/Users/someone/sandbox", "1.0.1", "patch")
+    assert "someone" not in link and "a local release source" in link
 
 
 @pytest.mark.parametrize(("auto", "kind", "entry", "gate", "merges"), [
@@ -160,10 +166,13 @@ def _set(repo: Path, table: str, pin: str = "1.0.0") -> None:
     git(repo, "push", "-q", "origin", "main")
 
 
+def _git_out(root: Path, *args: str) -> str:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, check=True,
+                          creationflags=NO_WINDOW).stdout
+
+
 def _branches(remote: Path) -> list[str]:
-    out = subprocess.run(["git", "branch", "--format=%(refname:short)"], cwd=remote, capture_output=True, text=True,
-                         check=True).stdout
-    return out.split()
+    return _git_out(remote, "branch", "--format=%(refname:short)").split()
 
 
 def test_with_auto_merge_off_a_bump_is_opened_and_left_open(fleet: dict, capsys: pytest.CaptureFixture[str]) -> None:
@@ -175,11 +184,19 @@ def test_with_auto_merge_off_a_bump_is_opened_and_left_open(fleet: dict, capsys:
     assert calls["merge"] == []
     assert "ratchets-bump/v2.0.0" in _branches(fleet["remote"])
     assert "Drops a stage." in calls["open"][0]
-    pinned = subprocess.run(["git", "show", "ratchets-bump/v2.0.0:requirements.txt"], cwd=fleet["remote"],
-                            capture_output=True, text=True, check=True).stdout
-    assert bot.pinned(pinned) == "2.0.0"
-    assert "ratchets-bump/v2.0.0" not in subprocess.run(  # the bot's local branch and worktree are gone
-        ["git", "branch"], cwd=repo, capture_output=True, text=True, check=True).stdout
+    assert str(fleet["src"]) not in calls["open"][0]
+    assert bot.pinned(_git_out(fleet["remote"], "show", "ratchets-bump/v2.0.0:requirements.txt")) == "2.0.0"
+    assert "ratchets-bump/v2.0.0" not in _git_out(repo, "branch")  # the bot's local branch is gone
+    assert len(_git_out(repo, "worktree", "list").splitlines()) == 1  # and so is its worktree
+
+
+def test_the_pin_is_read_from_the_remote_base_not_the_local_checkout(fleet: dict,
+                                                                   capsys: pytest.CaptureFixture[str]) -> None:
+    _set(fleet["repo"], 'gate = ["{python}", "-c", "pass"]\n', pin="1.1.0")
+    git(fleet["repo"], "reset", "-q", "--hard", "HEAD~1")  # the checkout lags the remote, which pins 1.1.0
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
+    assert "kind=major" in capsys.readouterr().out
+    assert bot.pinned(_git_out(fleet["remote"], "show", "ratchets-bump/v2.0.0:requirements.txt")) == "2.0.0"
 
 
 def test_a_second_run_finds_the_branch_and_opens_nothing(fleet: dict, capsys: pytest.CaptureFixture[str]) -> None:
