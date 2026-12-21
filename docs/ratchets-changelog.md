@@ -5,6 +5,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 ## Unreleased (minor)
 
 - The update bot, `fleet_ratchets.update_bot`: opens a bump pull request in a pinning repo when a newer release is tagged and merges a passing patch or minor only where the repo switched `auto_merge` on ([ratchets-package.md](ratchets-package.md#update-bot)). New capability; nothing existing changes.
+- The package docs describe the release step: before a version is tagged, the consumer sample's gates run against it and the label comes from their results ([ratchets-package.md](ratchets-package.md#release-step)). The step itself runs from this repo and is not in the wheel.
 
 ## 1.0.0 (major)
 
