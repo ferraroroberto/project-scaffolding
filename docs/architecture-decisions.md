@@ -332,3 +332,83 @@ Why: a static scan cannot prove redirect, replay or ticket behaviour, and six ap
 Enforcement: the security ratchet's `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](security-ratchet.md) ("Safe remote control").
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1309
+
+### A branch folder keeps at most 7 loose files and shows at most 20 entries
+
+A folder with subfolders holds its package marker and entry files plus at most 7 loose files. Any folder shows at most 20 entries, counted as a person sees them (vendored files included); a split aims for 12. Asset folders are exempt from both rules.
+
+Why: judges classed about 15% of loose files as belonging to the folder as a whole, about seven a folder. Five leaves no room for an entry file and its wiring, ten lets the half-split return, and 20 entries fit one screen and one unfiltered listing.
+
+Enforcement: both rules are mechanical, so a ratchet checks them and a folder that fails today is fixed by a folder pull request. The structure ratchet's current rules in [structure-ratchet.md](structure-ratchet.md) stay in force until that ratchet ships.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1351
+
+### The 40-module limit is retired
+
+The 20-entry rule is the only folder-size rule; asset folders stay exempt. There is no module-count limit and no second size number.
+
+Why: a numeric limit is met one file at a time (42 folders hold exactly 40 modules), and the 26 folders that show more than 40 modules pass only because vendored files are not counted.
+
+Enforcement: the structure ratchet's module count and its documentation are removed when the folder rules ship; until then [structure-ratchet.md](structure-ratchet.md) still describes the limit.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1352
+
+### Tests use one axis, `tests/<level>/<domain>/`, with levels unit, api and e2e
+
+Tests sit in `tests/<level>/<domain>/` with a closed list of three levels: `unit`, `api` and `e2e`. Integration is not a level and no other level may be created; a folder under another level name (js, acceptance) moves into one of the three.
+
+Why: one axis is the one a reader guesses first, and a closed list written in one place is checkable where an open convention drifts.
+
+Enforcement: a ratchet rule checks the level list, shipped as a warning first.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1353
+
+### Shared code ships as packages pinned by version, not copied
+
+The ratchet scripts and the `src/` helpers are each published as a versioned package from project-scaffolding, and every other repo pins a version instead of copying the files. Semantic Versioning from 1.0.0, with a changelog entry on every release stating its kind and why. An update bot in each repo's CI opens the pin change, and a repo with no CI uses a self-hosted runner or a local job. A passing patch or minor bump merges itself only in repos the owner switched on; a major is always manual.
+
+Why: a pinned package removes the copies from every folder at once (1,553 loose files are vendored copies) and makes an update a one-line change.
+
+Enforcement: the vendored manifest and the hand-run propagation waves are retired for packaged components as each package ships.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1354
+
+### The release step runs consuming repos' checks before tagging
+
+Before a version is tagged, the checks of app-launcher, app-launcher-lite, fleet-config, task-os, local-llm-hub and home-automation run against it. Any failure makes the release a major and it waits for the owner; all passing makes it a minor or patch as the changelog states. The label comes only from pass or fail, never from an LLM; an LLM may draft the changelog text.
+
+Why: a check of removed or renamed public functions would have caught none of the 20 changes that broke consumers in 90 days; what breaks them is stricter rules, new required files, moved paths and changed outputs, which only real consumers' checks reveal.
+
+Enforcement: the release step itself, with the update bot's green-only auto-merge as the second net.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1355
+
+### Security scanners and rules stay unpinned; failures are labelled as the security baseline
+
+Scanners and their rules are fully unpinned. A new security rule fails the ratchet on purpose and forces a fix; security is the one exception to warn-first. Every such failure states that it comes from the security baseline.
+
+Why: security is the current priority, so a new finding surfaces at once rather than waiting for a release, and the label tells a security failure from any other at a glance.
+
+Enforcement: the security ratchet inside the ratchets package. A repo can go red with no change of its own when a scanner or rule updates, and the release step's pass or fail covers package changes, not scanner drift.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1356
+
+### New ratchet rules ship as warnings first
+
+A new ratchet rule reports and does not fail. Each repo switches the rule on itself, and at that moment its baseline absorbs what already exists, so only new violations fail. Security rules are the one exception.
+
+Why: most breaks in 90 days of scaffold changes came from stricter rules and new required fields landing as hard failures across many repos at once; a per-repo opt-in is taken when the repo is ready, not as a fleet-wide red.
+
+Enforcement: the ratchets package ships each new rule at warning level, and the per-repo switch is tracked.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1357
+
+### The ratchets package is built first and proven on the pilots
+
+The ratchets package is built first and the whole package flow (release step, pin, bump, gate, merge) is proven on the pilots app-launcher, app-launcher-lite and fleet-config; then the release step is added, then the folder pull requests. The pilots are the three repos with the lowest sum of ranks by source lines and by commits in 90 days.
+
+Why: the layout sort's waves move files that the ratchets check and would otherwise re-vendor copies the packages then replace; the biggest, busiest repos make the test real, and app-launcher-lite also exercises the GitLab-only sync path.
+
+Enforcement: the order of the epic's child issues; the folder pull requests wait until the package flow is proven.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1358
