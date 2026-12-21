@@ -81,6 +81,8 @@ Every run prints one `BUMP=<disabled|none|exists|opened|pushed|merged|error>` li
 
 Where a repo has no CI, a local scheduled job runs it (the fleet runs one daily launcher job over the pinning repos): `python -m fleet_ratchets.update_bot --repo <repo> [--repo <repo> ...]`, or `scripts/ratchets/update_bot/bump.py` from a project-scaffolding checkout, which needs nothing installed. A repo on GitLab sets `forge = "gitlab"` and its GitLab remote and goes through `glab`; `forge = "none"` pushes the branch for a forge the bot does not drive. `--source <repo or URL>` points a run at another release repo, which is how a sandbox release is tried without tagging this one.
 
+The gate builds the new release from its tag, but the security stage also audits the pinned wheel URL, so the wheel has to be attached to the release before the bot's next run: until that URL resolves the gate reads unknown (exit 3) and the pull request stays open. A release whose wheel is attached, and whose changelog entry names its kind, gives a bump pull request with a verdict: a passing patch or minor merges itself where `auto_merge` is on, a passing major stays open, and a failing gate stays open whatever the kind.
+
 ## New rules ship warn-first, except security
 
 A rule a ratchet adds after 1.0.0 is listed in `WARN_FIRST` in `ratchet_baseline.py`. Until a repo switches it on, the ratchet prints its hits as `WARN (warn-first rule, not failing)`, keeps them out of the baseline, and does not fail; so a release that adds a rule is a minor, not a major. To switch one on, add its name to `switch_on` in the ratchet's table, then run that ratchet once with `--update-baseline --allow-additions`: the baseline absorbs what exists, and from then on a new hit fails like any other.
