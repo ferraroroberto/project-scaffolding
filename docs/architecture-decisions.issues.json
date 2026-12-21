@@ -1,5 +1,53 @@
 [
     {
+        "number": 1358,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: the ratchets package is built first and proven on the pilots"
+    },
+    {
+        "number": 1357,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: new ratchet rules ship as warnings first"
+    },
+    {
+        "number": 1356,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: security scanners and rules stay unpinned and failures are labelled as the security baseline"
+    },
+    {
+        "number": 1355,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: the release step runs consuming repos' checks before tagging"
+    },
+    {
+        "number": 1354,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: shared code ships as packages pinned by version, not copied"
+    },
+    {
+        "number": 1353,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: tests use one axis, tests/<level>/<domain>/, with levels unit, api and e2e"
+    },
+    {
+        "number": 1352,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: the 40-module limit is retired"
+    },
+    {
+        "number": 1351,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: a branch folder keeps at most 7 loose files and shows at most 20 entries"
+    },
+    {
         "number": 1309,
         "state": "OPEN",
         "stateReason": "",
