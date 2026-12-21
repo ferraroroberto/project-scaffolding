@@ -1,9 +1,66 @@
-# Tooling config for the scaffold's own verification gate (ruff + mypy).
-# This is NOT a packaging manifest — the scaffold runs in place, it is not
-# pip-installed. The only reason this file exists is to hold the lint/type
-# strictness that scripts/verify-before-ship.ps1 enforces, so a vendor-verbatim
-# primitive (app/tray/single_instance.py) passes what every consumer enforces
-# BEFORE it ships. See project-scaffolding#50. Pytest config stays in pytest.ini.
+# Two jobs. It is the manifest of the `fleet-ratchets` package: the gate ratchets in
+# scripts/ratchets/, published from this repo as a versioned wheel and pinned by
+# other repos (docs/ratchets-package.md: channel, pin line, versioning rule). And
+# it holds the lint/type strictness scripts/verify-before-ship.ps1 enforces, so a
+# vendor-verbatim primitive passes what every consumer enforces before it ships.
+# The rest of the scaffold runs in place and is not part of the package. Pytest
+# config stays in pytest.ini.
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fleet-ratchets"
+# Bumped only by a release: a changelog entry in docs/ratchets-changelog.md names its kind and why.
+version = "1.0.0"
+description = "Baseline-and-ratchet gate stages: each measure may only go down, and a new security finding fails."
+readme = "docs/ratchets-package.md"
+requires-python = ">=3.11"
+license = "MIT"
+# Standard library only; the security ratchet runs scanners found on PATH, never pinned here.
+dependencies = []
+
+[project.scripts]
+fleet-ratchets = "fleet_ratchets.run_ratchets:main"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["scripts/ratchets", "docs"]
+include = [
+  "scripts/ratchets/**",
+  "docs/*-ratchet.md",
+  "docs/ratchet-catalog.md",
+  "docs/adopting-ratchets.md",
+  "docs/temp-leak-guard.md",
+  "docs/ratchets-package.md",
+  "docs/ratchets-changelog.md",
+]
+exclude = ["**/__pycache__"]
+
+[tool.hatch.build.targets.wheel.sources]
+"scripts/ratchets" = "fleet_ratchets"
+"docs" = "fleet_ratchets/docs"
+
+[tool.hatch.build.targets.wheel.force-include]
+# The contract helper an adopter's security test imports, and the test it fills in.
+"tests/security/_security_contract.py" = "fleet_ratchets/security_contract.py"
+"tests/security/test_security_contract.py.template" = "fleet_ratchets/test_security_contract.py.template"
+
+[tool.hatch.build.targets.sdist]
+include = [
+  "pyproject.toml",
+  "LICENSE",
+  "scripts/ratchets/**",
+  "docs/*-ratchet.md",
+  "docs/ratchet-catalog.md",
+  "docs/adopting-ratchets.md",
+  "docs/temp-leak-guard.md",
+  "docs/ratchets-package.md",
+  "docs/ratchets-changelog.md",
+  "tests/security/_security_contract.py",
+  "tests/security/test_security_contract.py.template",
+]
+exclude = ["**/__pycache__"]
 
 [tool.ruff]
 # Match the documented CI floor (CLAUDE.md → "GitHub Actions CI conventions").

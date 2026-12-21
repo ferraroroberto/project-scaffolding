@@ -34,6 +34,8 @@ A ratchet **measures** one kind of debt, **records** today's count in a committe
 
 Each ratchet is off until the repository's `.fleet.toml` has a table for it with `enabled = true`. An absent table, or `enabled = false`, prints "not enabled" and exits 0: a declared skip, never an inferred one.
 
+A rule added after the package's 1.0.0 ships warn-first: it prints `WARN (warn-first rule, not failing)` until the repo lists it in the table's `switch_on`, then one `--update-baseline --allow-additions` absorbs what exists. Security rules are the exception and fail at once ([ratchets-package.md](ratchets-package.md)).
+
 ```toml
 [comment_ratchet]
 enabled  = true

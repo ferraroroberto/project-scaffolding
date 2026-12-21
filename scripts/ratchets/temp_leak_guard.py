@@ -39,7 +39,11 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-REPO_ROOT = next((p for p in Path(__file__).resolve().parents if (p / ".fleet.toml").is_file()), Path(__file__).resolve().parent.parent)
+_HERE = Path(__file__).resolve()
+#: Run from the installed package the repo is the working folder (or above it), not where the package sits.
+INSTALLED = "site-packages" in _HERE.parts
+_SEARCH = (Path.cwd().resolve(), *Path.cwd().resolve().parents) if INSTALLED else tuple(_HERE.parents)
+REPO_ROOT = next((p for p in _SEARCH if (p / ".fleet.toml").is_file()), _SEARCH[0] if INSTALLED else _HERE.parent.parent)
 TABLE = "temp_leak_guard"
 MODES = ("report", "enforce")
 #: Singleton caches an external runtime creates once per temp root; they are bounded, not leaks.

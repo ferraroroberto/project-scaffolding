@@ -161,7 +161,12 @@ an installer fix reaches every app with a git pull"]
     WEBKITBUDGET["webkit_budget_check.py (vendor-verbatim)\nruns the tests that call measure_request_budget( on WebKit\nas the Mac nightly does; WebKit not installed = not run, never a pass\noptional [webkit_budget] targets"]
     RBASE["ratchet_baseline.py (vendor-verbatim, stdlib)
 every ratchet's sibling: its baseline lives in .ratchets/<name>.json;
-an old root .<name>-ratchet-baseline.json moves there once"]
+an old root .<name>-ratchet-baseline.json moves there once;
+WARN_FIRST + switch_on: a rule added after 1.0.0 warns until switched on"]
+    PKG["pyproject.toml -> fleet-ratchets wheel (hatchling)
+scripts/ratchets/ as fleet_ratchets, security_rules.yaml,
+the security contract helper, the ratchet docs;
+released as tag ratchets-v<version> (docs/ratchets-package.md)"]
     RATCHET["static_ratchet.py (vendor-verbatim, #410)\nfails only on NEW duplicates (jscpd) / unused code\n(ruff F401,F841) / bug + security patterns (ruff B,S) vs .ratchets/static.json\nopt-in via .fleet.toml [static_ratchet]; exit 3 = not confirmed"]
     CRATCHET["comment_ratchet.py (vendor-verbatim, #411)\nfails when a file's count of #NNN refs inside comments\n(py/js/css/ps1) rises vs .ratchets/comment.json\nopt-in via .fleet.toml [comment_ratchet]; exit 3 = not confirmed"]
     DRATCHET["docs_ratchet.py (vendor-verbatim)\nfails when the root README passes its byte budget or a file's\ncount of history markers (#NNN refs, dated/changelog headings)\nin README.md + docs/ rises vs .ratchets/docs.json\nopt-in via .fleet.toml [docs_ratchet]; exit 3 = not confirmed"]

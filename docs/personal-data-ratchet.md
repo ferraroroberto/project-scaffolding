@@ -151,7 +151,10 @@ enabled  = true
 baseline = ".ratchets/personal-data.json"  # default
 rules    = ["user-path", "personal-email", "handle-default", "term-name", "term-handle", "term-email", "term-domain", "term-app", "bare-exempt"]  # default: all
 exclude  = ["third_party/**"]              # globs; never scanned
+switch_on = []                             # warn-first rules made to fail; none exists yet
 ```
+
+A rule added after the ratchets package's 1.0.0 is warn-first: its hits print as a warning and stay out of the baseline until it is listed in `switch_on` ([ratchets-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets-package.md)).
 
 Then `scripts/tools/adopt_ratchets.py <target> --ratchets personal_data` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md)).
 

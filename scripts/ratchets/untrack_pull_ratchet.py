@@ -98,8 +98,14 @@ class NotConfirmed(Exception):
 
 
 def repo_root(script: Path) -> Path:
-    """The nearest folder above the script holding `.fleet.toml`, else two levels up."""
+    """The nearest folder above the script holding `.fleet.toml`, else two levels up.
+
+    Run from the installed package, the working folder or the nearest one above it holding `.fleet.toml`.
+    """
     here = script.resolve()
+    if "site-packages" in here.parts:
+        cwd = Path.cwd().resolve()
+        return next((p for p in (cwd, *cwd.parents) if (p / ".fleet.toml").is_file()), cwd)
     return next((p for p in here.parents if (p / ".fleet.toml").is_file()), here.parent.parent)
 
 
