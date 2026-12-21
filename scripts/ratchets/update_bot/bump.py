@@ -52,6 +52,7 @@ KINDS = ("patch", "minor", "major")
 FORGES = ("github", "gitlab", "none")
 EXIT_RANK = {0: 0, 3: 1, 1: 2, 2: 3}
 
+# no-window-exempt: ships in the fleet-ratchets wheel, which cannot import this repo's src/
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 _PIN = re.compile(r"^\s*fleet[-_]ratchets\s*@\s*\S*" + re.escape(TAG_PREFIX) + r"(\d+\.\d+\.\d+)", re.MULTILINE)
