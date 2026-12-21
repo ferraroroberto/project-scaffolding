@@ -168,7 +168,9 @@ scripts/ratchets/ as fleet_ratchets, security_rules.yaml,
 the security contract helper, the ratchet docs;
 released as tag ratchets-v<version> (docs/ratchets-package.md);
 update_bot/: opens the bump pull request in a pinning repo,
-merges a passing patch/minor only where [ratchets_update] auto_merge is on"]
+merges a passing patch/minor only where [ratchets_update] auto_merge is on;
+scripts/tools/ratchets_release.py: before the tag, the [ratchets_release]
+consumer sample's gates run against the candidate (fail = major, unknown = hold)"]
     RATCHET["static_ratchet.py (vendor-verbatim, #410)\nfails only on NEW duplicates (jscpd) / unused code\n(ruff F401,F841) / bug + security patterns (ruff B,S) vs .ratchets/static.json\nopt-in via .fleet.toml [static_ratchet]; exit 3 = not confirmed"]
     CRATCHET["comment_ratchet.py (vendor-verbatim, #411)\nfails when a file's count of #NNN refs inside comments\n(py/js/css/ps1) rises vs .ratchets/comment.json\nopt-in via .fleet.toml [comment_ratchet]; exit 3 = not confirmed"]
     DRATCHET["docs_ratchet.py (vendor-verbatim)\nfails when the root README passes its byte budget or a file's\ncount of history markers (#NNN refs, dated/changelog headings)\nin README.md + docs/ rises vs .ratchets/docs.json\nopt-in via .fleet.toml [docs_ratchet]; exit 3 = not confirmed"]

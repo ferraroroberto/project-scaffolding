@@ -83,6 +83,29 @@ Where a repo has no CI, a local scheduled job runs it (the fleet runs one daily 
 
 The gate builds the new release from its tag, but the security stage also audits the pinned wheel URL, so the wheel has to be attached to the release before the bot's next run: until that URL resolves the gate reads unknown (exit 3) and the pull request stays open. A release whose wheel is attached, and whose changelog entry names its kind, gives a bump pull request with a verdict: a passing patch or minor merges itself where `auto_merge` is on, a passing major stays open, and a failing gate stays open whatever the kind.
 
+## Release step
+
+Before `ratchets-v<version>` is tagged, the checks of a sample of consuming repos run against the candidate, because what breaks a consumer (a stricter rule, a new required file, a moved path, a changed output) shows only in that consumer's own checks. The sample is the `[ratchets_release] consumers` list in this repo's `.fleet.toml`, the one place it is kept: app-launcher, app-launcher-lite, fleet-config, task-os, local-llm-hub and home-automation.
+
+<!-- bare-command-exempt: the maintainer's own environment, from a project-scaffolding checkout -->
+```
+python scripts/tools/ratchets_release.py                    # gate the sample against this checkout, write the release record
+python scripts/tools/ratchets_release.py --tag              # and create the annotated tag when the release is ready
+python scripts/tools/ratchets_release.py --exclude <repo>   # a consumer not to run now; it is reported unknown
+```
+
+For each consumer it reads the repo's `[ratchets_update]` gate and timeout (a repo without the table runs `{python} -m fleet_ratchets.run_ratchets`), the same gate the update bot runs on the bump; adds a detached worktree of the repo's remote base in a temporary folder, so the consumer's checkout and running services are never touched; and runs the gate there with the repo's own `.venv`, the candidate installed into a temporary folder first on `PYTHONPATH`. Consumers live under the fleet root (`--fleet-root` overrides it).
+
+The label comes from the results alone, never from reading the change:
+
+| Consumer results | Label | Tag |
+|---|---|---|
+| any gate failed | major | held: a release that breaks a consumer waits for the owner |
+| none failed, any unknown (not run, timed out, missing, unreachable, no `.venv`) | unknown | held for the owner; never a pass |
+| all passed | the kind the changelog states (`## <version> (<kind>)`, else `## Unreleased (<kind>)`) | made for a patch or minor; a major, or no stated kind, waits for the owner |
+
+An LLM may draft the changelog text; it never sets the label. When consumers fail, the changelog entry is rewritten as a major before the release goes ahead. The release record is a Markdown file holding the candidate commit, the stated kind, the label with its reason and a per-repo table of result and time; with `--tag` it becomes the tag's message, and the tag is made only when the release is ready and the candidate tree is clean. Pushing the tag and attaching the wheel stay the maintainer's. It prints one `RELEASE=<ready|hold> label=<kind|unknown>` line and exits 0 when every gate passed, 1 when one failed, 2 on bad configuration and 3 when a result could not be established. After the tag, the update bot's green-only auto-merge in each repo is the second net.
+
 ## New rules ship warn-first, except security
 
 A rule a ratchet adds after 1.0.0 is listed in `WARN_FIRST` in `ratchet_baseline.py`. Until a repo switches it on, the ratchet prints its hits as `WARN (warn-first rule, not failing)`, keeps them out of the baseline, and does not fail; so a release that adds a rule is a minor, not a major. To switch one on, add its name to `switch_on` in the ratchet's table, then run that ratchet once with `--update-baseline --allow-additions`: the baseline absorbs what exists, and from then on a new hit fails like any other.
