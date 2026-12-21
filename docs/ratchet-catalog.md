@@ -893,7 +893,7 @@ client = Anthropic(api_key="local-dummy", base_url=hub_url)
 
 # fixed: the caller names itself on every request
 client = Anthropic(api_key="local-dummy", base_url=hub_url,
-                   default_headers={"X-Client-Id": "photo-ocr/ocr"})
+                   default_headers={"X-Client-Id": "example-app/ocr"})
 ```
 
 #### `static-mount`

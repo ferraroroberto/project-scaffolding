@@ -26,11 +26,11 @@ from src.google_oauth.token_store import read_last_use
 
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 PLAIN: dict[str, Any] = {"id": "ev1", "summary": "Swimming", "start": {"date": "2026-01-03"}, "end": {"date": "2026-01-04"}}
-MARKED = with_marker(PLAIN, app="life-os")
+MARKED = with_marker(PLAIN, app="demo-app")
 
 
 def _client(service: FakeService, root: Path) -> CalendarClient:
-    return CalendarClient(service, app="life-os", backup_root=root, now=lambda: NOW)
+    return CalendarClient(service, app="demo-app", backup_root=root, now=lambda: NOW)
 
 
 def test_unmarked_event_is_refused_before_any_api_call(tmp_path: Path) -> None:
@@ -45,7 +45,7 @@ def test_unmarked_event_is_refused_before_any_api_call(tmp_path: Path) -> None:
     "private",
     [
         pytest.param({"fleet_event": "0"}, id="wrong-value"),
-        pytest.param({"fleet_app": "life-os"}, id="app-without-marker"),
+        pytest.param({"fleet_app": "demo-app"}, id="app-without-marker"),
         pytest.param("fleet_event=1", id="malformed"),
     ],
 )
@@ -140,7 +140,7 @@ def test_insert_always_marks_and_keeps_other_properties(tmp_path: Path) -> None:
     event = {"summary": "x", "extendedProperties": {"private": {"source": "a"}, "shared": {"b": "c"}}}
     created = _client(service, tmp_path).insert_event(calendar_id="primary", event=event)
     assert created["extendedProperties"] == {
-        "private": {"source": "a", "fleet_event": "1", "fleet_app": "life-os"},
+        "private": {"source": "a", "fleet_event": "1", "fleet_app": "demo-app"},
         "shared": {"b": "c"},
     }
     assert event["extendedProperties"] == {"private": {"source": "a"}, "shared": {"b": "c"}}
@@ -180,7 +180,7 @@ def test_a_built_client_records_its_last_use(tmp_path: Path) -> None:
     service = FakeService({"calendarList.get": {"accessRole": "owner"}})
     client = build_calendar_client(
         token,
-        app="life-os",
+        app="demo-app",
         scopes=[CALENDAR_EVENTS],
         backup_root=tmp_path / "backups",
         credential_loader=lambda data, scopes: FakeCredentials(),
@@ -197,7 +197,7 @@ def test_normalize_event_carries_the_private_properties() -> None:
         {**MARKED, "hangoutLink": "https://meet.google.com/x", "start": {"dateTime": "2026-01-03T10:00:00Z"}},
         calendar_id="primary",
     )
-    assert event.extended_private == {"fleet_event": "1", "fleet_app": "life-os"}
+    assert event.extended_private == {"fleet_event": "1", "fleet_app": "demo-app"}
     assert event.start == datetime(2026, 1, 3, 10, tzinfo=UTC)
     assert event.end.tzinfo is not None and event.all_day
     assert event.video_link == "https://meet.google.com/x"
