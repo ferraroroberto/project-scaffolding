@@ -1,6 +1,6 @@
 """Tests for the fleet-ratchets release step: the label rule, the changelog kind, and a run end to end.
 
-The end-to-end cases build a candidate checkout and consumer repos with bare remotes under a temporary
+The end-to-end cases build a candidate checkout and adopter repos with bare remotes under a temporary
 fleet root, so they run offline; the package install is stood in for by a marker module the consumer
 gates import, which proves the gate ran against the candidate, and each gate is a real subprocess.
 """
