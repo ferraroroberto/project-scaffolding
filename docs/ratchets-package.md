@@ -53,6 +53,34 @@ Semantic Versioning, starting at 1.0.0: under 0.x every release may break, so a 
 
 Every release has an entry in [ratchets-changelog.md](ratchets-changelog.md) stating its kind and why. The version lives once, in `pyproject.toml` at the repo root.
 
+## Update bot
+
+`fleet_ratchets.update_bot` moves the pin when a newer release is tagged, so a bump costs a review, not an edit. A repo switches it on with a committed table in `.fleet.toml`; the merge switch sits there too, so turning it on is itself a reviewed change:
+
+```toml
+[ratchets_update]
+enabled    = true
+auto_merge = false        # true: a passing patch or minor merges itself; a major never does
+forge      = "github"     # github (gh) | gitlab (glab) | none (push the branch only)
+remote     = "origin"     # where the bump branch goes and the forge project is read from
+base       = "main"
+gate       = ["{python}", "-m", "fleet_ratchets.run_ratchets"]   # {python} is the repo's .venv interpreter
+# requirements = "requirements.txt"; gate_timeout = 1800 (seconds); source = the release repo
+```
+
+Each run, for each repo named with `--repo` (default: the working folder):
+
+1. It reads the pinned version and lists the source's `ratchets-v<X.Y.Z>` tags over plain git, so reading needs no forge account and works from any host. Nothing newer: `BUMP=none`.
+2. A `ratchets-bump/v<X.Y.Z>` branch already on the remote means the bump is open or was handled: `BUMP=exists`, and nothing more, so a daily job never opens a second one.
+3. It reads the release's changelog entry from the tag. The kind is the version's (major, minor or patch), or the entry's when that is stricter.
+4. It cuts the branch in a temporary worktree off the remote's base, moves the pin, and runs the gate there against the new release: the tagged package is installed into a temporary folder put first on `PYTHONPATH`, so the repo's own `.venv` is never changed. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail.
+5. It pushes the branch and opens the pull request (merge request on GitLab), whose body links the changelog entry, quotes its reason, and states the gate result and the merge decision. The gate's output goes to the bot's own log, never into the pull request.
+6. It merges only when `auto_merge` is on, the bump is a patch or a minor, the release has its changelog entry and the gate passed, and it reports `merged` only once the forge says the request is merged. Everything else stays open for a person.
+
+Every run prints one `BUMP=<disabled|none|exists|opened|pushed|merged|error>` line per repo. Exit 0: nothing to do, or a request left as the rules say. Exit 1: the gate failed, or a step did. Exit 2: bad configuration. Exit 3: a result could not be established (gate unknown, merge not confirmed), never a pass.
+
+Where a repo has no CI, a local scheduled job runs it (the fleet runs one daily launcher job over the pinning repos): `python -m fleet_ratchets.update_bot --repo <repo> [--repo <repo> ...]`, or `scripts/ratchets/update_bot/bump.py` from a project-scaffolding checkout, which needs nothing installed. A repo on GitLab sets `forge = "gitlab"` and its GitLab remote and goes through `glab`; `forge = "none"` pushes the branch for a forge the bot does not drive. `--source <repo or URL>` points a run at another release repo, which is how a sandbox release is tried without tagging this one.
+
 ## New rules ship warn-first, except security
 
 A rule a ratchet adds after 1.0.0 is listed in `WARN_FIRST` in `ratchet_baseline.py`. Until a repo switches it on, the ratchet prints its hits as `WARN (warn-first rule, not failing)`, keeps them out of the baseline, and does not fail; so a release that adds a rule is a minor, not a major. To switch one on, add its name to `switch_on` in the ratchet's table, then run that ratchet once with `--update-baseline --allow-additions`: the baseline absorbs what exists, and from then on a new hit fails like any other.

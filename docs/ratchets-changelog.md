@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (minor)
+
+- The update bot, `fleet_ratchets.update_bot`: opens a bump pull request in a pinning repo when a newer release is tagged and merges a passing patch or minor only where the repo switched `auto_merge` on ([ratchets-package.md](ratchets-package.md#update-bot)). New capability; nothing existing changes.
+
 ## 1.0.0 (major)
 
 The first release: the ratchets that repos copied into `scripts/` become one installable package, so the shape is settled and semantic versioning applies from here.
