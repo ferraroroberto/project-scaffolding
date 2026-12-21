@@ -199,6 +199,14 @@ def test_the_pin_is_read_from_the_remote_base_not_the_local_checkout(fleet: dict
     assert bot.pinned(_git_out(fleet["remote"], "show", "ratchets-bump/v2.0.0:requirements.txt")) == "2.0.0"
 
 
+def test_a_run_leaves_no_scratch_folder_behind(fleet: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(bot.tempfile, "tempdir", str(scratch))
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
+    assert list(scratch.iterdir()) == []
+
+
 def test_a_second_run_finds_the_branch_and_opens_nothing(fleet: dict, capsys: pytest.CaptureFixture[str]) -> None:
     args = ["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]
     assert bot.main(args) == 0

@@ -29,6 +29,7 @@ import argparse
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -344,6 +345,17 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
                 print(f"  cleanup| {exc}", flush=True)
 
 
+def remove_tree(path: Path) -> None:
+    """Delete the scratch folder; git writes its objects read-only, which a plain rmtree leaves behind on Windows."""
+    try:
+        for item in path.rglob("*"):
+            if item.is_file() and not item.is_symlink():
+                os.chmod(item, stat.S_IWRITE | stat.S_IREAD)
+        shutil.rmtree(path)
+    except OSError as exc:
+        print(f"  cleanup| could not remove the scratch folder: {exc}", flush=True)
+
+
 def _gate_exit(gate: str) -> int:
     return {"pass": 0, "fail": 1}.get(gate, 3)
 
@@ -375,7 +387,7 @@ def check_repo(root: Path, source: str | None) -> Outcome:
         try:
             return bump(root, cfg, head, old, newest, work)
         finally:
-            shutil.rmtree(work, ignore_errors=True)
+            remove_tree(work)
     except StepError as exc:
         return Outcome("error", 1, str(exc))
 
