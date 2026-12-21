@@ -51,7 +51,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-REPO_ROOT = next((p for p in Path(__file__).resolve().parents if (p / ".fleet.toml").is_file()), Path(__file__).resolve().parent.parent)
+_HERE = Path(__file__).resolve()
+#: Run from the installed package the repo is the working folder (or above it), not where the package sits.
+INSTALLED = "site-packages" in _HERE.parts
+_SEARCH = (Path.cwd().resolve(), *Path.cwd().resolve().parents) if INSTALLED else tuple(_HERE.parents)
+REPO_ROOT = next((p for p in _SEARCH if (p / ".fleet.toml").is_file()), _SEARCH[0] if INSTALLED else _HERE.parent.parent)
 DEFAULT_MAP = "docs/ux-surfaces.yaml"
 DEFAULT_PAGE = "docs/ux-surface-map.md"
 #: The e2e capture hook's name form; ids outside it are the ratchet's `invalid-surface-id` hits, not errors here.

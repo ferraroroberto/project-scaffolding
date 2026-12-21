@@ -9,6 +9,10 @@ Adopters wrote the old default out in `.fleet.toml` (`baseline = ".<name>-ratche
 `configured` reads that value as the new default, so an existing table needs no edit. Any other
 `baseline` value is a deliberate choice and is used as written, with no move.
 
+It also holds the warn-first switch: a rule a ratchet ships after the package's 1.0.0 is listed in
+`WARN_FIRST` and reports as a warning, never a failure, until the repo names it in the table's
+`switch_on` list. The security ratchet never uses it: a new security rule fails at once.
+
 Vendor-verbatim (manifest key `ratchet_baseline`), stdlib-only, no import of any ratchet.
 Mechanism: docs/ratchet-catalog.md in project-scaffolding.
 """
@@ -18,6 +22,16 @@ from __future__ import annotations
 from pathlib import Path, PurePosixPath
 
 FOLDER = ".ratchets"
+#: The `[<name>_ratchet]` key a repo lists a warn-first rule under to make it fail like any other.
+SWITCH_ON = "switch_on"
+#: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
+#: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.
+WARN_FIRST: dict[str, tuple[str, ...]] = {}
+
+
+def installed(script: Path) -> bool:
+    """True when the script runs from an installed package rather than a copy inside a repo."""
+    return "site-packages" in script.resolve().parts
 
 
 def repo_root(script: Path) -> Path:
@@ -25,9 +39,35 @@ def repo_root(script: Path) -> Path:
 
     The scaffold keeps the scripts one folder deeper (`scripts/ratchets/`) than an adopter's flat
     `scripts/`, so the bytes cannot say how far up the root is. Two levels up when no folder has one.
+    Run from the installed package, the repo is the working folder or the nearest one above it holding
+    `.fleet.toml`: an environment can be shared by several checkouts, so its own location says nothing.
     """
     here = script.resolve()
+    if installed(here):
+        cwd = Path.cwd().resolve()
+        return next((p for p in (cwd, *cwd.parents) if (p / ".fleet.toml").is_file()), cwd)
     return next((p for p in here.parents if (p / ".fleet.toml").is_file()), here.parent.parent)
+
+
+def warned_rules(table_name: str, table: dict[str, object]) -> frozenset[str]:
+    """The warn-first rules of `table_name` this repo has not switched on; ValueError on a malformed `switch_on`."""
+    new = WARN_FIRST.get(table_name, ())
+    value = table.get(SWITCH_ON, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError(f"[{table_name}] {SWITCH_ON} must be a list of rule names")
+    unknown = sorted(set(value) - set(new))
+    if unknown:
+        raise ValueError(f"[{table_name}] {SWITCH_ON} names a rule that is not warn-first: {', '.join(unknown)}"
+                         f" (warn-first here: {', '.join(new) or 'none'})")
+    return frozenset(new) - frozenset(value)
+
+
+def report_warned(label: str, table_name: str, counts: dict[str, int]) -> None:
+    """One warning line per warn-first rule with hits; nothing when none has any."""
+    for rule in sorted(r for r, n in counts.items() if n):
+        print(f"{label}: WARN (warn-first rule, not failing): {counts[rule]} hit(s) of `{rule}` -- to make it "
+              f"fail, add \"{rule}\" to {SWITCH_ON} in [{table_name}] and run --update-baseline "
+              "--allow-additions once, so the baseline absorbs what exists")
 
 
 def legacy_of(default: str) -> str:

@@ -231,6 +231,10 @@ The row carries the three rules' counts split Python / JavaScript, the duplicate
 3. Run `python scripts/conventions_ratchet.py --update-baseline` and commit the smaller file with the fix. `--allow-additions` is never part of a burn-down.
 4. Stop at 0 findings and 0 machines without proof, then keep the three rules in `rules`: from there a new lifecycle comparison fails the gate.
 
+## As a pinned package
+
+The same ratchets ship as the versioned `fleet-ratchets` package: one requirements line pins a release, the gate calls `python -m fleet_ratchets.run_ratchets`, and an update is a one-line version change instead of a re-vendor. Every ratchet keeps its `.fleet.toml` table, baseline and exit codes. The pin line, the release channel (it installs from GitLab or offline too), the versioning rule and warn-first for new rules: [ratchets-package.md](ratchets-package.md); what each release changed: [ratchets-changelog.md](ratchets-changelog.md).
+
 ## Updating later
 
 Re-run `adopt_ratchets.py` from a newer scaffold checkout. Unchanged copies are skipped. A ratchet from before the `.ratchets/` folder kept its baseline at the root as `.<name>-ratchet-baseline.json`; the newer copy moves it into `.ratchets/` on its first run, so commit that move with the update. A copy the scaffold has since changed reads as "differs" and is refused, so delete the old copy first, re-run, and review the diff. The `sha` in each `[vendored]` line records which scaffold commit it came from.

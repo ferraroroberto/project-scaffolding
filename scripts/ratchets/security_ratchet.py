@@ -18,10 +18,9 @@ Tools, each listed in `tools` (default: the first four):
   * `osv-scanner` dependency advisories from any lockfile (optional)
   * `npm-audit`   `npm audit` (default on when the root holds a `package.json`)
 
-A finding's key is `<tool>:<rule>:<file>:<hash of its normalised source line>`,
-so a line moving does not churn the baseline. A secret is keyed without any
-text of the line, a dependency advisory by `<tool>:<id>:<package>`. Repeats
-of one key get an ordinal (2, 3...). A line carrying `security-exempt:
+A finding's key is `<tool>:<rule>:<file>:<hash of its normalised source line>`, so a line moving does not
+churn the baseline. A secret is keyed without any text of the line, a dependency advisory by
+`<tool>:<id>:<package>`. Repeats of one key get an ordinal (2, 3...). A line carrying `security-exempt:
 <reason>`, on itself or in the comment block right above it, is not reported.
 
 Blocking: a finding not in the baseline fails when its severity is High (always) or when its file is
@@ -52,15 +51,15 @@ contract is reported and passes; from then on it fails.
 Exit codes (a state is never folded into a pass):
 
   0  pass, or the stage is not enabled
-  1  a blocking new finding (any new finding under `fail_on_listed`), an unfilled contract
-     test under `require_contract`, or the baseline file is missing / a mode was refused
+  1  FAIL (security baseline): a blocking new finding (any under `fail_on_listed`; a new rule is never
+     a warning), an unfilled contract test under `require_contract`, a missing baseline, a refused mode
   2  bad configuration, baseline or arguments
   3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`),
      or a new finding could not be judged because git could not name the touched files
 
-Modes: `check` (default), `--init`, `--update-baseline`, `--update-baseline --allow-additions` -- as in
-every ratchet. Vendor-verbatim (manifest key `security_ratchet`, with `security_rules` and
-`ratchet_baseline`), stdlib-only. Full procedure and limits: docs/security-ratchet.md in project-scaffolding.
+Modes: `check` (default), `--init`, `--update-baseline`, `--update-baseline --allow-additions`. Vendor-verbatim
+(manifest key `security_ratchet`, with `security_rules` and `ratchet_baseline`), stdlib-only. Full procedure
+and limits: docs/security-ratchet.md in project-scaffolding.
 """
 
 from __future__ import annotations
@@ -128,6 +127,7 @@ BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**", "**/.git/
 CODE_TEST_GLOBS = ("**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py")
 EXEMPT_MARK = "security-exempt:"
 CONTRACT_FILE = "tests/security/test_security_contract.py"
+FAIL_LABEL = "security ratchet: FAIL (security baseline)"  # in every exit 1: tells it apart from other stages
 CONTRACT_TEMPLATE = CONTRACT_FILE + ".template"
 #: Each remote-control control and the check in tests/security/_security_contract.py that proves it.
 CONTRACT_CHECKS = {
@@ -818,8 +818,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         return EXIT_CONFIG
     if not init:
         if not path.is_file():
-            print(f"security ratchet: FAIL: baseline {cfg.baseline} is missing -- run "
-                  "`python scripts/security_ratchet.py --init`")
+            print(f"{FAIL_LABEL}: baseline {cfg.baseline} is missing -- run `python scripts/security_ratchet.py --init`")
             return EXIT_NEW
         try:
             baseline = read_baseline(path)
@@ -846,7 +845,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if update:
         if new and not allow_additions:
             _print("NEW finding(s) not in the baseline", new)
-            print("security ratchet: nothing written -- fix them, or add them with --allow-additions")
+            print(f"{FAIL_LABEL}: nothing written -- fix them, or add them with --allow-additions")
             return EXIT_NEW
         kept = {k: v for k, v in baseline.items() if tool_of(k) not in cfg.tools}
         _write(path, {**kept, **{k: f.file for k, f in current.items()}})
@@ -865,6 +864,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         print("  Fix it, mark a reviewed false hit `security-exempt: <reason>`, or (reviewed) re-baseline with "
               "`--update-baseline --allow-additions` (docs/security-ratchet.md).")
     if blocking or contract_blocks:
+        print(f"{FAIL_LABEL}: {len(blocking)} blocking new finding(s), contract test filled: {not contract_blocks}")
         return EXIT_NEW
     if unjudged:
         _print(f"new finding(s) NOT JUDGED: git could not name the files touched since {cfg.base_ref}", unjudged)

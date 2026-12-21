@@ -40,6 +40,7 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     baseline = ".ratchets/personal-data.json"  # default
     rules    = [...]                           # default: all
     exclude  = ["vendor/**"]                   # globs; never scanned
+    switch_on = [...]                          # warn-first rules made to fail (none yet)
 
 Exit codes: 0 pass or not enabled; 1 a count rose, or the baseline is missing /
 a mode was refused; 2 bad configuration, term list, baseline or arguments;
@@ -120,7 +121,7 @@ LABEL = "personal data ratchet"
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude"}
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude", _baseline.SWITCH_ON}
 
 _PLACEHOLDERS = frozenset({"<root>", "<you>", "me", "you", "sample"})
 _PROJECT_ROOTS = r"(?:projects?|automation|code|dev|repos?|git|github|src|work|workspace)"
@@ -185,6 +186,7 @@ class Config:
     baseline: str
     rules: tuple[str, ...]
     exclude: tuple[str, ...] = ()
+    warned: frozenset[str] = frozenset()  # warn-first rules not switched on: reported, never failing
 
 
 @dataclass(frozen=True)
@@ -242,7 +244,11 @@ def parse_config(toml_text: str) -> Config | None:
     if not rules or bad:
         raise ConfigError(f"[personal_data_ratchet] rules must name rules from: {', '.join(RULES)}"
                           + (f" (unknown: {', '.join(bad)})" if bad else ""))
-    return Config(baseline, tuple(r for r in RULES if r in rules), _str_list(table, "exclude", ()))
+    try:
+        warned = _baseline.warned_rules("personal_data_ratchet", table)
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from exc
+    return Config(baseline, tuple(r for r in RULES if r in rules), _str_list(table, "exclude", ()), warned)
 
 
 def vendored_dests(toml_text: str) -> tuple[str, ...]:
@@ -620,7 +626,14 @@ class Run:
 
     @property
     def current(self) -> Counts:
-        return {path: Counter(rule for _, rule in hits) for path, hits in self.tree.found.items()}
+        """Hits per file and rule; a warn-first rule's hits are never counted, only warned about."""
+        counts = {path: Counter(rule for _, rule in hits if rule not in self.cfg.warned)
+                  for path, hits in self.tree.found.items()}
+        return {path: found for path, found in counts.items() if found}
+
+    @property
+    def warned(self) -> dict[str, int]:
+        return dict(Counter(rule for hits in self.tree.found.values() for _, rule in hits if rule in self.cfg.warned))
 
     def diff(self) -> tuple[Counts, int]:
         """(per file, the counts beyond the baseline; how many baselined hits are gone)."""
@@ -664,6 +677,7 @@ class Run:
                         print(f"    {shown}:{line}: [{rule}] {MESSAGES.get(rule, 'a marker with no reason')}")
 
     def report_context(self) -> None:
+        _baseline.report_warned(LABEL, "personal_data_ratchet", self.warned)
         for rule, why in self.unknown.items():
             print(f"  {rule}: unknown -- {why}")
         for rule, why in self.partial.items():

@@ -142,6 +142,8 @@ A repo at zero can drift back above zero through listed findings without any gat
 
 The trade-off: a strict repo can turn red on an unrelated change. A registry pack update, an advisory published overnight or a new custom rule in a re-vendored `security_rules.yaml` lands a finding in a file nobody touched, and every change fails until that finding is fixed, carries `security-exempt: <reason>`, or (reviewed) is baselined with `--update-baseline --allow-additions`. Turn it on only where someone fixes such a finding the day it appears; a repo that cannot keeps the default and reads the `listed, not blocking` section instead.
 
+Every exit 1 prints a `security ratchet: FAIL (security baseline)` line naming why, so a gate log tells a security failure apart from any other stage's. The scanners and their rules are never pinned, and a rule a scanner, the registry or `security_rules.yaml` adds is never warn-first: unlike the other ratchets' new rules ([ratchets-package.md](ratchets-package.md)), it is judged like any new finding at once.
+
 When git cannot name the touched files (no `base_ref`, a shallow clone without the merge base), a new Medium or Low finding cannot be judged and the stage exits 3, never a pass; under `fail_on_listed` it fails with exit 1 instead, since touching no longer decides. A finding that is in the baseline passes wherever it is. A baselined finding that is gone passes with a hint to shrink the baseline.
 
 ## Keys
@@ -173,7 +175,7 @@ server = make_server("0.0.0.0", port, app)
 | Code | Meaning | Gate |
 |---|---|---|
 | `0` | Pass, or the stage is not enabled | passes |
-| `1` | A blocking new finding, any new finding under `fail_on_listed = true` (`BLOCKING (fail_on_listed)`), an unfilled contract test under `require_contract = true`, the baseline file is missing, or `--update-baseline` refused new findings | fails |
+| `1` | `FAIL (security baseline)`: a blocking new finding, any new finding under `fail_on_listed = true` (`BLOCKING (fail_on_listed)`), an unfilled contract test under `require_contract = true`, the baseline file is missing, or `--update-baseline` refused new findings | fails |
 | `2` | A configuration, baseline or argument error | fails |
 | `3` | Not confirmed: a listed tool was not run, or a new finding could not be judged (never under `fail_on_listed`, where it is exit 1) | fails |
 
