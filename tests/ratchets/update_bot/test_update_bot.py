@@ -86,8 +86,8 @@ def test_the_changelog_link_anchors_the_entry_on_github() -> None:
 
 
 def test_a_local_release_source_is_never_named_in_the_public_body() -> None:
-    link = bot.changelog_link("C:/Users/someone/sandbox", "1.0.1", "patch")
-    assert "someone" not in link and "a local release source" in link
+    link = bot.changelog_link("C:/Users/you/sandbox", "1.0.1", "patch")
+    assert "sandbox" not in link and "a local release source" in link
 
 
 @pytest.mark.parametrize(("auto", "kind", "entry", "gate", "merges"), [
