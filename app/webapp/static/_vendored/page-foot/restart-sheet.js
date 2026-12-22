@@ -356,8 +356,9 @@ export function pullText(answer) {
 // The check and the pull. `isRestarting()` holds them while a restart runs;
 // the returned `state.updating` holds the restart while they run, and
 // `state.expectedSha` is the commit last pulled here, until a check or a
-// restart says where the checkout stands.
-function wireUpdate(u, deps, isRestarting) {
+// restart says where the checkout stands; `onShaChange()` runs when a check or
+// a pull moves it.
+function wireUpdate(u, deps, isRestarting, onShaChange) {
   const state = { updating: false, expectedSha: null };
   const say = (text, tone) => { u.status.textContent = text; setTone(u.status, tone); };
   const showCommits = (subjects) => {
@@ -388,6 +389,7 @@ function wireUpdate(u, deps, isRestarting) {
     const shown = updateText(answer.body);
     // An answered check supersedes the earlier pull; an unknown one says nothing.
     if (shown.tone !== 'error') state.expectedSha = null;
+    onShaChange();
     say(shown.text, shown.tone);
     showCommits(shown.offerPull ? answer.body.subjects : []);
     u.pull.hidden = !shown.offerPull;
@@ -405,6 +407,7 @@ function wireUpdate(u, deps, isRestarting) {
       return;
     }
     state.expectedSha = answer.body.sha || null;
+    onShaChange();
     const kept = keptText(answer.body);
     say('Pulled ' + commits(Number(answer.body.pulled) || 0) + ' · now at ' +
       (answer.body.sha || 'an unknown commit') + '.' + (kept ? ' ' + kept : '') + ' Restart to run it.');
@@ -425,15 +428,23 @@ function wireSheet(sheet, targets, deps, reload, offerUpdate) {
   let busy = false;
   let refreshing = false;
   sheet.update.block.hidden = !offerUpdate;
-  const upd = wireUpdate(sheet.update, deps, () => busy);
+  // True while the note holds the idle line, which a pull or a check rewrites.
+  let idle = false;
+  const upd = wireUpdate(sheet.update, deps, () => busy, () => { if (idle) sayIdle(); });
   const chosen = () => {
     const id = sheet.picker ? sheet.picker.value : targets[0].id;
     return targets.find((t) => t.id === id) || targets[0];
   };
   const say = (text, tone) => {
+    idle = false;
     sheet.note.textContent = text;
     if (tone) sheet.note.dataset.tone = tone;
     else delete sheet.note.dataset.tone;
+  };
+  const sayIdle = () => {
+    say('The app stops for a few seconds and comes back on ' +
+      (upd.expectedSha ? 'the pulled version, ' + upd.expectedSha : 'its current code') + '.');
+    idle = true;
   };
   const showLog = (lines) => {
     sheet.log.textContent = (lines || []).join('\n');
@@ -449,7 +460,7 @@ function wireSheet(sheet, targets, deps, reload, offerUpdate) {
   const reset = () => {
     armed = false;
     setLocked(false, chosen().label);
-    say('The app stops for a few seconds and comes back on its current code.');
+    sayIdle();
     showLog([]);
   };
   const ui = {
