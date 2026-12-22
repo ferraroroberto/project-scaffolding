@@ -422,29 +422,35 @@ function wireUpdate(u, deps, isRestarting, onShaChange) {
   return state;
 }
 
+// The sheet's note line. Its idle text names the pulled commit, if any;
+// `refreshIdle` rewrites it only while nothing else has replaced it.
+function noteWriter(el, pulledSha) {
+  let idle = false;
+  const say = (text, tone) => {
+    idle = false;
+    el.textContent = text;
+    setTone(el, tone);
+  };
+  const sayIdle = () => {
+    const sha = pulledSha();
+    say('The app stops for a few seconds and comes back on ' +
+      (sha ? 'the pulled version, ' + sha : 'its current code') + '.');
+    idle = true;
+  };
+  return { say, sayIdle, refreshIdle: () => { if (idle) sayIdle(); } };
+}
+
 // The sheet's state and handlers; returns the function that opens it.
 function wireSheet(sheet, targets, deps, reload, offerUpdate) {
   let armed = false;
   let busy = false;
   let refreshing = false;
   sheet.update.block.hidden = !offerUpdate;
-  // True while the note holds the idle line, which a pull or a check rewrites.
-  let idle = false;
-  const upd = wireUpdate(sheet.update, deps, () => busy, () => { if (idle) sayIdle(); });
+  const { say, sayIdle, refreshIdle } = noteWriter(sheet.note, () => upd.expectedSha);
+  const upd = wireUpdate(sheet.update, deps, () => busy, refreshIdle);
   const chosen = () => {
     const id = sheet.picker ? sheet.picker.value : targets[0].id;
     return targets.find((t) => t.id === id) || targets[0];
-  };
-  const say = (text, tone) => {
-    idle = false;
-    sheet.note.textContent = text;
-    if (tone) sheet.note.dataset.tone = tone;
-    else delete sheet.note.dataset.tone;
-  };
-  const sayIdle = () => {
-    say('The app stops for a few seconds and comes back on ' +
-      (upd.expectedSha ? 'the pulled version, ' + upd.expectedSha : 'its current code') + '.');
-    idle = true;
   };
   const showLog = (lines) => {
     sheet.log.textContent = (lines || []).join('\n');
