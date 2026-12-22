@@ -110,6 +110,39 @@ prefix = "docs/"
 
 The `none` rules are safe only while the gate's stale-build check runs before the browser phase; a site without that check routes `content/` to `full` instead. `tests/e2e/`, the gate script and `.fleet.toml` match no rule, so they fall to `full`. `tests/test_classify_e2e.py` loads this block and pins its routing.
 
+### Tests at `tests/<level>/<domain>/`
+
+A repo on the [test layout](repo-layout.md#test-layout) keeps the same table and moves only the paths that name a test. `tests/e2e/` stays the suite (`full_pytest_target`) and takes a `full` rule ahead of the `tests/` `none` rule; `unit` and `api` tests route `none`. The smoke target and each surface's targets name their domain folder:
+
+```toml
+[e2e]
+static_pytest_target = "tests/e2e/smoke/test_smoke.py"
+static_browsers      = ["chromium"]
+full_pytest_target   = "tests/e2e"
+
+[[e2e.rule]]
+tier       = "static"
+prefix     = "app/webapp/static/"
+extensions = ["svg", "png", "ico"]
+
+[[e2e.rule]]
+tier   = "full"
+prefix = "app/webapp/"
+
+[[e2e.rule]]
+tier   = "full"
+prefix = "tests/e2e/"
+
+[[e2e.rule]]
+tier   = "none"
+prefix = "tests/"
+
+[[e2e.surface]]
+name           = "board"
+prefixes       = ["tests/e2e/board/"]
+pytest_targets = ["tests/e2e/board"]
+```
+
 ## Surfaces — narrowing `full` to one slice of the suite
 
 A repo whose suite has grown past a handful of tests pays for the whole of it on every `full` diff, even when the change sits squarely inside one view. `[[e2e.surface]]` entries let the repo say which tests cover which paths. They are optional: with none declared, routing is exactly the three tiers above.

@@ -85,9 +85,11 @@ A config template (`*.example.*`, `*.sample.*`, `*.json.example`) is the committ
 
 *Enforced where a shape declares homes, shrink-only.* Under a home root a file lives in one of the shape's homes, so a web app's routers, static assets and domain code cannot scatter. The ratchet counts the files outside every home per folder and fails when a folder is new or holds more than its baseline. Existing outliers are baselined. A shape declares homes only where its repos agree; each shape's contract table lists them, or says why it has none.
 
-### Test mirror
+### Test layout
 
-*Documented.* Tests mirror what they test: `tests/unit/<domain>/` mirrors `src/<domain>/`, an `api/` folder under `tests/` mirrors the routers. A repo still on flat `tests/` names files `test_<module>.py` and mirrors into subfolders once the folder nears 20 entries.
+*Enforced where switched on, a warning elsewhere.* Tests live at `tests/<level>/<domain>/`. The level list is closed: `unit`, `api`, `e2e`. Integration is not a level, and no other level may be created. A test file never sits in `tests/` itself or directly in a level. Asset folders (`tests/fixtures/`) are exempt. How the two rules count: [folder rules](structure-ratchet.md#folder-rules).
+
+The domain mirrors what is tested (*documented*): `tests/unit/<domain>/` mirrors `src/<domain>/`, `tests/api/<domain>/` mirrors the routers, `tests/e2e/<domain>/` names the view or flow. A `node` repo's own tests stay in `test/`.
 
 ## webapp-tray
 
@@ -125,10 +127,9 @@ scripts/                    launcher.py, webapp.bat and other launchers; ops CLI
 assets/                     static files the app reads or ships: logos, icons, fixtures
 config/                     tracked config files and samples, never secrets
 tests/
-  unit/<domain>/            mirrors src/
-  api/                      TestClient, mirrors routers/
-  js/                       JS unit tests
-  e2e/                      Playwright
+  unit/<domain>/            mirrors src/; JS unit tests too
+  api/<domain>/             TestClient, mirrors routers/
+  e2e/<domain>/             Playwright
 docs/layout.md
 ```
 
@@ -178,8 +179,9 @@ src/                        no streamlit import (ruff TID251)
 scripts/
 assets/                     files the app reads or ships
   prompts/                  LLM prompt files
-tests/                      test_<module>.py, mirrors src/
-  e2e/                      Playwright, if any
+tests/
+  unit/<domain>/            mirrors src/
+  e2e/<domain>/             Playwright, if any
 docs/layout.md
 ```
 
@@ -209,7 +211,7 @@ A command-line tool or batch job with no UI. Two variants.
 src/<pkg>/
   __main__.py | cli.py      the one entry point
   <domain>/                 one subpackage per domain
-tests/                      top level, mirrors <pkg>
+tests/unit/<domain>/         mirrors <pkg>
 scripts/                    one-off tools
 config/*.example            real config is gitignored
 main.py                     optional thin wrapper for scheduled jobs
@@ -221,7 +223,7 @@ docs/layout.md
 ```
 tools/<tool>/               one package per tool, any file type: code, launchers, Markdown, HTML, images, samples
 common/                     shared by two or more tools
-tests/<tool>/               never co-located with the tool
+tests/<level>/<tool>/       never co-located with the tool
 scripts/
 docs/layout.md              lists every tool in one line
 ```
@@ -251,7 +253,7 @@ skills/_lib/<entry>.py      CLIs invoked by path: they keep their path
 skills/_lib/<pkg>/          library code shared by two or more skills
 hooks/                      one module per hook + hooks/_lib/
 scripts/
-tests/<area>/               hooks/, skills/, acceptance/
+tests/<level>/<area>/       hooks, skills, ...
 docs/layout.md
 ```
 
@@ -303,11 +305,11 @@ css/
 js/
 assets/
 games/<name>.html           one self-contained page each, where used
-tests/                      where the site has tests: functions, end-to-end flows, link and build checks
+tests/<level>/<domain>/     where the site has tests: functions, end-to-end flows, link and build checks
 docs/layout.md
 ```
 
-Where new code goes: a new page is a root `<page>.html` (or `games/<name>.html` for a self-contained game); its styles and scripts go in `css/` and `js/`, never inline beyond a few lines. A test goes in `tests/`, grouped by what it tests.
+Where new code goes: a new page is a root `<page>.html` (or `games/<name>.html` for a self-contained game); its styles and scripts go in `css/` and `js/`, never inline beyond a few lines. A test goes in `tests/<level>/<domain>/` ([test layout](#test-layout)).
 
 **A built static site** is the same shape with a build step that runs locally, never on the host. The source lives in `content/`, the build writes the publish folder `site/`, which is committed so the host serves it as-is, and `scripts/` holds the build, the preview server and the gate:
 
@@ -375,7 +377,7 @@ launchers/                  per-platform start scripts (.bat and .sh)
 assets/deploy/<platform>/   per-platform deploy trees (docker, linux, mac)
 config/                     checked-in config and *.example files
 scripts/
-tests/                      top level
+tests/<level>/<domain>/
 docs/layout.md
 ```
 
