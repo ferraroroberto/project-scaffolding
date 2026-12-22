@@ -1,4 +1,4 @@
-"""The fleet-ratchets release step: run the consumer sample's gates against a candidate before it is tagged.
+"""The shared-package release step (`--package ratchets`, the default, or `helpers`): run the consumer sample's gates against a candidate before it is tagged.
 
 What breaks a consuming repo is a stricter rule, a new required file, a moved path or a changed output,
 and only that repo's own checks reveal it; so before `ratchets-v<version>` is tagged, each repo of the
@@ -45,7 +45,7 @@ sys.path.insert(0, str(SCAFFOLD_ROOT))  # a script's own dir is sys.path[0], not
 from scripts.ratchets.update_bot import bump as bot  # noqa: E402 -- needs the sys.path line above
 from src.fleet_root import FleetRootError, fleet_root  # noqa: E402 -- needs the sys.path line above
 
-TABLE = "ratchets_release"
+TABLE = "ratchets_release"  # one consumer sample serves both packages
 _UNRELEASED = re.compile(r"^## Unreleased \((major|minor|patch)\)\s*$", re.MULTILINE)
 _PROJECT_VERSION = re.compile(r'^version\s*=\s*"(\d+\.\d+\.\d+)"', re.MULTILINE)
 # A gate detail goes into the release record and the tag, which are public text: only these shapes are kept.
@@ -80,9 +80,9 @@ def load_consumers(root: Path) -> list[str]:
     return consumers
 
 
-def candidate_version(root: Path) -> str:
+def candidate_version(root: Path, package: bot.Package = bot.RATCHETS) -> str:
     """The version the candidate's `pyproject.toml` declares; ValueError when there is none."""
-    m = _PROJECT_VERSION.search((root / "pyproject.toml").read_text(encoding="utf-8"))
+    m = _PROJECT_VERSION.search((root / package.folder / "pyproject.toml").read_text(encoding="utf-8"))
     if not m:
         raise ValueError("pyproject.toml declares no X.Y.Z version")
     return m[1]
@@ -116,7 +116,7 @@ def decide(results: list[Result], stated: str | None) -> Verdict:
     return Verdict(stated, True, f"every consumer gate passed; the changelog states a {stated}", 0)
 
 
-def check_consumer(repo: str, path: Path, overlay: Path, work: Path) -> Result:
+def check_consumer(repo: str, path: Path, overlay: Path, work: Path, package: bot.Package = bot.RATCHETS) -> Result:
     """Run one consumer's gate against the installed candidate in a detached worktree of its remote base."""
     start = time.monotonic()
 
@@ -126,9 +126,11 @@ def check_consumer(repo: str, path: Path, overlay: Path, work: Path) -> Result:
     if not (path / ".git").exists():
         return done("unknown", "no checkout of the repo under the fleet root")
     try:
-        cfg = bot.load_config(path, None)
+        cfg = bot.load_config(path, None, package)
     except (ValueError, OSError, tomllib.TOMLDecodeError) as exc:
-        return done("unknown", f"its [{bot.TABLE}] table is unusable: {type(exc).__name__}")
+        return done("unknown", f"its [{package.table}] table is unusable: {type(exc).__name__}")
+    if package is not bot.RATCHETS and not cfg.enabled:
+        return done("unknown", f"it has no enabled [{package.table}] table, so no gate exercises the candidate")
     tree = work / repo
     try:
         bot.run(["git", "fetch", "-q", cfg.remote, cfg.base], path, step="fetch base branch")
@@ -153,28 +155,29 @@ def duration(seconds: float) -> str:
 
 
 def record_text(ver: str, commit: str, clean: bool, stated: tuple[str, str] | None, results: list[Result],
-                verdict: Verdict) -> str:
+                verdict: Verdict, package: bot.Package = bot.RATCHETS) -> str:
     """The release record: candidate, changelog kind, per-repo table and verdict. Public text: no paths."""
     rows = "\n".join(f"| {r.repo} | {r.state} | {duration(r.seconds)} | {r.detail} |" for r in results)
     said = f"{stated[0]} (`{stated[1]}`)" if stated else "no kind (no entry for this version and no Unreleased entry)"
     tree = "clean" if clean else "with uncommitted changes, so it cannot be tagged"
     tag = "may be created" if verdict.ready else "held for the owner"
-    return (f"# fleet-ratchets {ver} release record\n\n"
+    return (f"# {package.name} {ver} release record\n\n"
             f"- Candidate: commit {commit[:12]}, tree {tree}\n"
             f"- Changelog states: {said}\n"
             f"- Label: **{verdict.label}**\n"
-            f"- Tag `{bot.TAG_PREFIX}{ver}`: {tag}: {verdict.reason}\n\n"
+            f"- Tag `{package.tag_prefix}{ver}`: {tag}: {verdict.reason}\n\n"
             "| Repo | Gate | Time | Detail |\n|---|---|---|---|\n"
             f"{rows}\n")
 
 
-def run_sample(candidate: Path, consumers: list[str], root: Path, excluded: set[str]) -> list[Result]:
+def run_sample(candidate: Path, consumers: list[str], root: Path, excluded: set[str],
+               package: bot.Package = bot.RATCHETS) -> list[Result]:
     """Install the candidate once, then gate every consumer in turn against it."""
-    work = Path(tempfile.mkdtemp(prefix="ratchets-release-"))
+    work = Path(tempfile.mkdtemp(prefix=f"{package.slug}-release-"))
     try:
         overlay = work / "overlay" / "site-packages"
         try:
-            bot.install_release(candidate, overlay)
+            bot.install_release(candidate, overlay, package)
         except bot.StepError:
             return [Result(c, "unknown", 0.0, "the candidate did not install") for c in consumers]
         results = []
@@ -182,19 +185,21 @@ def run_sample(candidate: Path, consumers: list[str], root: Path, excluded: set[
             if repo in excluded:
                 results.append(Result(repo, "unknown", 0.0, "not run: excluded by the operator"))
                 continue
-            results.append(check_consumer(repo, root / repo, overlay, work))
+            results.append(check_consumer(repo, root / repo, overlay, work, package))
         return results
     finally:
         bot.remove_tree(work)
 
 
-def tag(candidate: Path, ver: str, record: Path) -> None:
+def tag(candidate: Path, ver: str, record: Path, package: bot.Package = bot.RATCHETS) -> None:
     """The annotated release tag, its message the record; local only, the maintainer pushes it."""
-    bot.run(["git", "tag", "-a", f"{bot.TAG_PREFIX}{ver}", "-F", str(record)], candidate, step="create tag")
+    bot.run(["git", "tag", "-a", f"{package.tag_prefix}{ver}", "-F", str(record)], candidate, step="create tag")
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--package", choices=[p.slug for p in bot.PACKAGES], default="ratchets",
+                    help="which package to release (default: ratchets)")
     ap.add_argument("--candidate", type=Path, default=SCAFFOLD_ROOT,
                     help="the project-scaffolding checkout to release (default: this one)")
     ap.add_argument("--fleet-root", type=Path, help="the folder holding the consumer checkouts (default: the fleet root)")
@@ -204,11 +209,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tag", action="store_true", help="create the annotated release tag when the release is ready")
     args = ap.parse_args(argv)
     candidate = args.candidate.resolve()
+    package = next(p for p in bot.PACKAGES if p.slug == args.package)
     try:
         consumers = load_consumers(candidate)
-        ver = candidate_version(candidate)
+        ver = candidate_version(candidate, package)
         root = (args.fleet_root or fleet_root()).resolve()
-        log = candidate / bot.CHANGELOG
+        log = candidate / package.changelog
         stated = stated_kind(log.read_text(encoding="utf-8"), ver) if log.is_file() else None
         commit = bot.run(["git", "rev-parse", "HEAD"], candidate, step="read candidate").strip()
         clean = not bot.run(["git", "status", "--porcelain"], candidate, step="read candidate status").strip()
@@ -220,10 +226,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"RELEASE=error --exclude names a repo outside the sample: {', '.join(unknown_names)}", flush=True)
         return 2
 
-    results = run_sample(candidate, consumers, root, set(args.exclude))
+    results = run_sample(candidate, consumers, root, set(args.exclude), package)
     verdict = decide(results, stated[0] if stated else None)
-    record = args.record or Path(tempfile.gettempdir()) / f"ratchets-release-{ver}.md"
-    text = record_text(ver, commit, clean, stated, results, verdict)
+    record = args.record or Path(tempfile.gettempdir()) / f"{package.slug}-release-{ver}.md"
+    text = record_text(ver, commit, clean, stated, results, verdict, package)
     record.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: the folder of the record the operator names
     record.write_text(text, encoding="utf-8", newline="\n")  # runtime-write-exempt: the release record the operator names
     print(text, flush=True)
@@ -237,8 +243,8 @@ def main(argv: list[str] | None = None) -> int:
             exit_code = 1
         else:
             try:
-                tag(candidate, ver, record)
-                print(f"TAG=created {bot.TAG_PREFIX}{ver} (local; push it and attach the wheel)", flush=True)
+                tag(candidate, ver, record, package)
+                print(f"TAG=created {package.tag_prefix}{ver} (local; push it and attach the wheel)", flush=True)
             except bot.StepError as exc:
                 print(f"TAG=error {exc}", flush=True)
                 exit_code = 1

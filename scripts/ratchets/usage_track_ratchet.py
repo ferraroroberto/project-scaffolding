@@ -27,9 +27,11 @@ The rules (docs/usage-track-ratchet.md quotes the convention each one holds):
   * `usage-log-wired` -- repo level and never baselined: `[vendored]` declares
     `usage-log` and `usage_log`, a file in scope calls `initUsageLog(`, and a
     tracked Python file calls `usage_router(` (the vendored `usage_log_starlette`
-    adapter counts when `[vendored]` declares it);
-  * `health-routes-wired` -- repo level and never baselined: `[vendored]`
-    declares `health_routes` and a tracked Python file outside the vendored
+    adapter counts when `[vendored]` declares it). The pinned `fleet-helpers`
+    package declares the server half too, and then a call of its adapter's
+    `usage_route(` counts as well;
+  * `health-routes-wired` -- repo level and never baselined: `[vendored]` or
+    the `fleet-helpers` pin declares `health_routes` and a tracked Python file outside the vendored
     copies calls `health_router(`, so the app answers `GET /healthz` and
     `GET /api/version`.
 
@@ -117,6 +119,7 @@ HEALTH_WIRED = "health-routes-wired"
 _CLIENT_KEY, _SERVER_KEY, _ADAPTER_KEY = "usage-log", "usage_log", "usage_log_starlette"
 _ROUTER_CALL = re.compile(r"(?<!def )\busage_router\(")
 _HEALTH_KEY = "health_routes"
+_ADAPTER_CALL = re.compile(r"(?<!def )\busage_route\(")
 _HEALTH_CALL = re.compile(r"(?<!def )\bhealth_router\(")
 
 EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
@@ -224,14 +227,18 @@ def adapter_dest(toml_text: str) -> str | None:
 
 
 def load_config(root: Path) -> tuple[Config | None, tuple[str, ...], frozenset[str], str | None]:
-    """(config or None when not enabled, `[vendored]` dests, `[vendored]` manifest keys, adapter dest)."""
+    """(config or None when not enabled, `[vendored]` dests, declared manifest keys, adapter dest).
+
+    A key is declared by `[vendored]` or by the pinned `fleet-helpers` package, whose modules carry their manifest names.
+    """
     path = root / ".fleet.toml"
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as exc:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
     try:
-        return parse_config(text), vendored_dests(text), frozenset(_vendored(text)), adapter_dest(text)
+        keys = frozenset(_vendored(text)) | _baseline.packaged_helpers(root)
+        return parse_config(text), vendored_dests(text), keys, adapter_dest(text)
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
 
@@ -335,6 +342,7 @@ class Tree:
     inits: bool
     router: bool
     health: bool = False
+    packaged_adapter: bool = False  # the Starlette adapter comes from the pinned package, so no tracked file is it
 
 
 def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], adapter: str | None = None) -> Tree:
@@ -351,7 +359,7 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], adapter: str |
     for file, name in cfg.builders:
         if file not in known:
             raise ConfigError(f"[usage_track_ratchet] builder `{name}` names {file}, which git does not list")
-    tree = Tree({}, False, False)
+    tree = Tree({}, False, False, packaged_adapter=_ADAPTER_KEY in _baseline.packaged_helpers(root))
     for path in paths:
         if in_scope(path, cfg, vendored):
             text = _read_text(root, path)
@@ -378,12 +386,14 @@ def _read_wiring(root: Path, path: str, cfg: Config, tree: Tree, vendored: tuple
     if text is None:
         return
     tree.router = tree.router or (want_router and _ROUTER_CALL.search(text) is not None)
+    if want_router and not tree.router and tree.packaged_adapter:
+        tree.router = _ADAPTER_CALL.search(text) is not None
     tree.health = tree.health or (want_health and _HEALTH_CALL.search(text) is not None)
 
 
 def health_problems(tree: Tree, vendored_keys: frozenset[str]) -> list[str]:
     """Why the app does not serve the standard health routes; empty when it does."""
-    problems = [] if _HEALTH_KEY in vendored_keys else [f"`[vendored]` does not declare `{_HEALTH_KEY}`"]
+    problems = [] if _HEALTH_KEY in vendored_keys else [f"`[vendored]` does not declare `{_HEALTH_KEY}`, nor does an installed `fleet-helpers` pin"]
     if not tree.health:
         problems.append("no tracked Python file calls `health_router(`, so `/healthz` and `/api/version` "
                         "are not mounted")

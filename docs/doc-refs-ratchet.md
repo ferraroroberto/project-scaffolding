@@ -26,6 +26,7 @@ Before resolving, a path drops its `./` prefix and any line, symbol or test-id s
 
 - **A path or link** resolves when it is a tracked file, a folder holding a tracked file, or something git ignores. A path also resolves as shorthand for the `.py` file of the same name, and as `<module>.<symbol>` when the module is a tracked `.py` file or package (`src/runtime_data.runtime_db_path`).
 - **A module** resolves when `<a>/<b>.py`, `<a>/<b>/__init__.py` or `<a>/<b>/__main__.py` is tracked.
+- **A shared helper** (`src/build_info.py`, `-m src.password`) also resolves when the repo pins `fleet-helpers` and the installed package holds it. A link or a layout-tree entry does not: the file is not in the repo.
 - **A port** resolves when it is the app's own `port` in `.fleet.toml` (`8447` or `":8447"`). With no `port` declared, ports are not checked, and the pass line says so.
 
 The tree of record is `git ls-files --cached --others --exclude-standard` (spawned with `GIT_OPTIONAL_LOCKS=0`), never a directory walk, so a local checkout and CI agree on tracked files and a new untracked file already resolves a reference to it. An ignored path is machine-local by design (`.env`, a build output, a certificate folder), so one batched `git check-ignore --no-index` call asks about every candidate, and about a probe child under it, which catches a folder whose contents are ignored but not the folder itself.

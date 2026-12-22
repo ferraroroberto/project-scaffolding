@@ -29,12 +29,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.build_info import repo_root
+
 logger = logging.getLogger(__name__)
 
-# The package must sit exactly two directories below the repo root
-# (src/doc_capture/ here; config/doc_capture/ in one adopter) — these
-# anchors resolve relative to that.
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = repo_root()
 MANIFEST_PATH = REPO_ROOT / "docs" / "screenshots" / "manifest.json"
 README_PATH = REPO_ROOT / "README.md"
 

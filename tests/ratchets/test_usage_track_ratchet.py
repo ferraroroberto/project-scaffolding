@@ -32,6 +32,7 @@ from tests._ratchet_not_confirmed import (
     assert_unlistable_git_not_confirmed,
     assert_unreadable_file_not_confirmed,
 )
+from tests.helpers._fake_helpers import install_fake_helpers
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL = ut.Config(ut.DEFAULT_BASELINE, ut.RULES)
@@ -672,3 +673,37 @@ def test_every_rule_is_documented() -> None:
     for rule in ut.RULES:
         assert f"### `{rule}`" in doc, f"docs/usage-track-ratchet.md has no section for {rule}"
         assert f"`{rule}`" in spec, f"the module docstring omits {rule}"
+
+
+# ------------------------------------------------ helpers from the pinned package
+
+PIN = "fleet-helpers @ https://example.invalid/fleet_helpers-1.0.0-py3-none-any.whl\n"
+CLIENT_ONLY = '[vendored]\nusage-log = { dest = "app/webapp/static/_vendored/usage-log" }\n'
+
+
+@pytest.mark.parametrize("server", [
+    'app.include_router(usage_router(db))\napp.include_router(health_router(service="demo"))\n',
+    'routes = [usage_route(db)]\napp.include_router(health_router(service="demo"))\n',
+])
+def test_helpers_from_the_pinned_package_count_as_declared(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory, server: str
+) -> None:
+    table = FIXTURE_TABLE.replace('"dynamic-id"]', '"dynamic-id", "usage-log-wired", "health-routes-wired"]')
+    (repo / ".fleet.toml").write_text(table + CLIENT_ONLY, encoding="utf-8")
+    write(repo, "app/webapp/static/app.js", "const usage = initUsageLog();\n")
+    write(repo, "app/webapp/server.py", server)
+    run_mode(repo, init=True)
+    install_fake_helpers(monkeypatch, tmp_path_factory.mktemp("site"),
+                         "usage_log", "usage_log_starlette", "health_routes")
+    assert run_mode(repo) == ut.EXIT_RISE, "an installed package the repo does not pin is not its helper"
+    write(repo, "requirements.txt", PIN)
+    assert run_mode(repo) == ut.EXIT_PASS
+
+
+def test_a_pin_that_is_not_installed_never_passes(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (repo / ".fleet.toml").write_text(HEALTH_TABLE, encoding="utf-8")
+    write(repo, "app/webapp/server.py", 'app.include_router(health_router(service="demo"))\n')
+    write(repo, "requirements.txt", PIN)
+    run_mode(repo, init=True)
+    monkeypatch.setattr("importlib.util.find_spec", lambda name, package=None: None)
+    assert run_mode(repo) == ut.EXIT_RISE

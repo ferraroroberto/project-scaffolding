@@ -35,7 +35,7 @@ Something outside the Python call graph runs these, so they are never reported:
 
 The built-in decorator globs: route verbs and routing on any object (`*.get`, `*.post`, `*.put`, `*.patch`, `*.delete`, `*.head`, `*.options`, `*.trace`, `*.route`, `*.api_route`, `*.websocket`, `*.websocket_route`), FastAPI hooks (`*.on_event`, `*.exception_handler`, `*.middleware`), CLI and plugin registration (`*.command`, `*.group`, `*.callback`, `*.register`, `*.hookimpl`, `*.hookspec`, `*.listens_for`, `*.task`, `*.receiver`), pytest fixtures, pydantic validators, serializers and computed fields, and MCP server tools, resources and prompts (`*.tool`, `*.resource`, `*.prompt`).
 
-Files under an adopter's `[vendored]` destinations are read for references but never reported: dead code in a vendored copy belongs to the repo it came from.
+Files under an adopter's `[vendored]` destinations are read for references but never reported: dead code in a vendored copy belongs to the repo it came from. The shared helpers a repo takes from the pinned `fleet-helpers` package are read the same way, so a test double whose methods only a helper calls is not dead.
 
 ## Confidence
 

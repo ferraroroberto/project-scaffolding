@@ -1,4 +1,8 @@
-"""The fleet-ratchets update bot: open a bump pull request when a newer release is tagged.
+"""The shared-package update bot: open a bump pull request when a newer release is tagged.
+
+It serves both packages of project-scaffolding, `fleet-ratchets` (`[ratchets_update]`, described below) and
+`fleet-helpers` (`[helpers_update]`, the same keys; its `gate` is required, since only the app's own tests
+exercise a helper). A repo with no `[helpers_update]` table is not checked for that package.
 
 Run from a repo that pins the package (or name it with `--repo`, repeatable). For each repo it reads the
 `[ratchets_update]` table of `.fleet.toml`, finds the pin line in the requirements file and lists the
@@ -38,11 +42,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SOURCE = "https://github.com/ferraroroberto/project-scaffolding"
-TAG_PREFIX = "ratchets-v"
-BRANCH_PREFIX = "ratchets-bump/v"
-CHANGELOG = "docs/ratchets-changelog.md"
-TABLE = "ratchets_update"
-DEFAULT_GATE = ("{python}", "-m", "fleet_ratchets.run_ratchets")
 #: A full ratchet run on the largest pilot takes minutes; past half an hour the gate is reported unknown.
 DEFAULT_GATE_TIMEOUT_S = 1800
 #: Network git and forge calls; a hung one is reported as a failed step, never waited on forever.
@@ -56,12 +55,49 @@ EXIT_RANK = {0: 0, 3: 1, 1: 2, 2: 3}
 # no-window-exempt: ships in the fleet-ratchets wheel, which cannot import this repo's src/
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
-_PIN = re.compile(r"^\s*fleet[-_]ratchets\s*@\s*\S*" + re.escape(TAG_PREFIX) + r"(\d+\.\d+\.\d+)", re.MULTILINE)
 _HEADING = re.compile(r"^## (\d+\.\d+\.\d+) \((major|minor|patch)\)\s*$", re.MULTILINE)
 
 
 class StepError(RuntimeError):
     """A git, pip or forge step failed; the message names the step and its exit."""
+
+
+@dataclass(frozen=True)
+class Package:
+    name: str  # the distribution name in the pin line
+    slug: str  # names its tags, bump branches and tables: ratchets | helpers
+    folder: str  # where its pyproject.toml sits in the source repo
+    default_gate: tuple[str, ...]  # empty: the repo must name one
+
+    @property
+    def tag_prefix(self) -> str:
+        return f"{self.slug}-v"
+
+    @property
+    def branch_prefix(self) -> str:
+        return f"{self.slug}-bump/v"
+
+    @property
+    def changelog(self) -> str:
+        return f"docs/{self.slug}-changelog.md"
+
+    @property
+    def table(self) -> str:
+        return f"{self.slug}_update"
+
+    @property
+    def module(self) -> str:
+        return self.name.replace("-", "_")
+
+    @property
+    def pin(self) -> re.Pattern[str]:
+        name = self.name.replace("-", "[-_]")
+        return re.compile(rf"^\s*{name}\s*@\s*\S*{re.escape(self.tag_prefix)}(\d+\.\d+\.\d+)", re.MULTILINE)
+
+
+RATCHETS = Package("fleet-ratchets", "ratchets", ".", ("{python}", "-m", "fleet_ratchets.run_ratchets"))
+HELPERS = Package("fleet-helpers", "helpers", "config/helpers_package", ())
+PACKAGES = (RATCHETS, HELPERS)
 
 
 @dataclass(frozen=True)
@@ -75,6 +111,7 @@ class Config:
     gate: tuple[str, ...]
     gate_timeout: int
     source: str
+    package: Package = RATCHETS
 
 
 @dataclass(frozen=True)
@@ -100,19 +137,21 @@ def stricter(a: str, b: str) -> str:
     return max(a, b, key=KINDS.index)
 
 
-def load_config(root: Path, source: str | None) -> Config:
-    """The repo's `[ratchets_update]` table; ValueError on a bad value. A missing table is disabled."""
+def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> Config:
+    """The repo's update table for the package; ValueError on a bad value. A missing table is disabled."""
     path = root / ".fleet.toml"
-    table = tomllib.loads(path.read_text(encoding="utf-8")).get(TABLE, {}) if path.is_file() else {}
+    table = tomllib.loads(path.read_text(encoding="utf-8")).get(package.table, {}) if path.is_file() else {}
     forge = table.get("forge", "github")
     if forge not in FORGES:
-        raise ValueError(f"[{TABLE}] forge must be one of {', '.join(FORGES)}")
-    gate = table.get("gate", list(DEFAULT_GATE))
+        raise ValueError(f"[{package.table}] forge must be one of {', '.join(FORGES)}")
+    gate = table.get("gate", list(package.default_gate))
+    if not gate and not table.get("enabled", False):
+        gate = ["{python}"]  # a repo not on the bot is reported disabled, not misconfigured
     if not isinstance(gate, list) or not gate or not all(isinstance(g, str) for g in gate):
-        raise ValueError(f"[{TABLE}] gate must be a non-empty list of strings")
+        raise ValueError(f"[{package.table}] gate must be a non-empty list of strings")
     for key in ("enabled", "auto_merge"):
         if not isinstance(table.get(key, False), bool):
-            raise ValueError(f"[{TABLE}] {key} must be true or false")
+            raise ValueError(f"[{package.table}] {key} must be true or false")
     return Config(
         enabled=table.get("enabled", False),
         auto_merge=table.get("auto_merge", False),
@@ -123,27 +162,29 @@ def load_config(root: Path, source: str | None) -> Config:
         gate=tuple(gate),
         gate_timeout=int(table.get("gate_timeout", DEFAULT_GATE_TIMEOUT_S)),
         source=source or str(table.get("source", SOURCE)),
+        package=package,
     )
 
 
-def pinned(requirements: str) -> str:
-    """The version the requirements text pins; ValueError when there is no `fleet-ratchets @ ...ratchets-vX` line."""
-    m = _PIN.search(requirements)
+def pinned(requirements: str, package: Package = RATCHETS) -> str:
+    """The version the requirements text pins; ValueError when the package has no pin line."""
+    m = package.pin.search(requirements)
     if not m:
-        raise ValueError(f"no `fleet-ratchets @ ...{TAG_PREFIX}<version>...` pin line")
+        raise ValueError(f"no `{package.name} @ ...{package.tag_prefix}<version>...` pin line")
     return m[1]
 
 
-def repin(requirements: str, old: str, new: str) -> str:
+def repin(requirements: str, old: str, new: str, package: Package = RATCHETS) -> str:
     """The requirements text with the pin line moved from `old` to `new` (tag and wheel name alike)."""
-    m = _PIN.search(requirements)
+    m = package.pin.search(requirements)
     if not m:
         raise ValueError("no pin line to move")
     start = requirements.rfind("\n", 0, m.start(1)) + 1
     end = requirements.find("\n", m.end(1))
     end = len(requirements) if end == -1 else end
     line = requirements[start:end]
-    moved = line.replace(f"{TAG_PREFIX}{old}", f"{TAG_PREFIX}{new}").replace(f"fleet_ratchets-{old}-", f"fleet_ratchets-{new}-")
+    prefix, wheel = package.tag_prefix, package.module
+    moved = line.replace(f"{prefix}{old}", f"{prefix}{new}").replace(f"{wheel}-{old}-", f"{wheel}-{new}-")
     return requirements[:start] + moved + requirements[end:]
 
 
@@ -157,17 +198,17 @@ def changelog_entry(text: str, ver: str) -> tuple[str, str] | None:
     return None
 
 
-def changelog_link(source: str, ver: str, kind: str) -> str:
+def changelog_link(source: str, ver: str, kind: str, package: Package = RATCHETS) -> str:
     """Where a reviewer reads the entry: a GitHub anchor when the source is on GitHub, else the file at the tag.
 
     A source that is not a URL is a folder on this machine, and a pull request is public text: it is never named.
     """
-    tag = f"{TAG_PREFIX}{ver}"
+    tag = f"{package.tag_prefix}{ver}"
     if source.startswith("https://github.com/"):
         anchor = re.sub(r"[^a-z0-9 -]", "", f"{ver} ({kind})".lower()).replace(" ", "-")
-        return f"{source.removesuffix('.git')}/blob/{tag}/{CHANGELOG}#{anchor}"
+        return f"{source.removesuffix('.git')}/blob/{tag}/{package.changelog}#{anchor}"
     where = source if re.match(r"^https?://", source) else "a local release source"
-    return f"{CHANGELOG} at tag {tag} of {where}"
+    return f"{package.changelog} at tag {tag} of {where}"
 
 
 def decide(cfg: Config, kind: str, has_entry: bool, gate: str) -> tuple[bool, str]:
@@ -199,13 +240,13 @@ def run(cmd: list[str], cwd: Path | None = None, *, timeout: int = CALL_TIMEOUT_
     return res.stdout
 
 
-def released(source: str) -> list[str]:
-    """Every `ratchets-vX.Y.Z` release version on the source, oldest first; other tags are ignored."""
-    out = run(["git", "ls-remote", "--tags", "--refs", source, f"refs/tags/{TAG_PREFIX}*"], step="list release tags")
+def released(source: str, package: Package = RATCHETS) -> list[str]:
+    """Every `<tag prefix>X.Y.Z` release version on the source, oldest first; other tags are ignored."""
+    out = run(["git", "ls-remote", "--tags", "--refs", source, f"refs/tags/{package.tag_prefix}*"], step="list release tags")
     found = []
     for line in out.splitlines():
         tag = line.rpartition("refs/tags/")[2]
-        ver = tag.removeprefix(TAG_PREFIX)
+        ver = tag.removeprefix(package.tag_prefix)
         if tag != ver and _VERSION.fullmatch(ver):
             found.append(ver)
     return sorted(set(found), key=version)
@@ -250,14 +291,14 @@ def venv_python(root: Path) -> Path:
     return root / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
 
-def install_release(src: Path, overlay: Path) -> None:
+def install_release(src: Path, overlay: Path, package: Package = RATCHETS) -> None:
     """Build and install the tagged source into `overlay`, which the gate puts first on `PYTHONPATH`.
 
     The folder is named `site-packages` so the package's `installed()` check treats it as an install,
     not a vendored copy, and resolves the repo from the working folder.
     """
     run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--no-deps",
-         "--target", str(overlay), str(src)], timeout=CALL_TIMEOUT_S, step="install release")
+         "--target", str(overlay), str(src / package.folder)], timeout=CALL_TIMEOUT_S, step="install release")
 
 
 def run_gate(cfg: Config, root: Path, tree: Path, overlay: Path) -> tuple[str, str]:
@@ -285,25 +326,25 @@ def run_gate(cfg: Config, root: Path, tree: Path, overlay: Path) -> tuple[str, s
 
 def body_text(cfg: Config, old: str, new: str, kind: str, entry: tuple[str, str] | None, gate: tuple[str, str],
               decision: tuple[bool, str]) -> str:
-    link = changelog_link(cfg.source, new, entry[0] if entry else kind)
+    link = changelog_link(cfg.source, new, entry[0] if entry else kind, cfg.package)
     reason = entry[1] if entry else "_The release has no changelog entry: read the tag before merging._"
     merge = "merges itself" if decision[0] else "left open for a person"
-    return (f"Moves the `fleet-ratchets` pin from {old} to {new}: a **{kind}** release.\n\n"
+    return (f"Moves the `{cfg.package.name}` pin from {old} to {new}: a **{kind}** release.\n\n"
             f"**Why this release:** {link}\n\n{reason}\n\n"
-            f"**Gate:** {gate[0]} ({gate[1]}), the repo's `[{TABLE}]` gate run against the new release.\n\n"
-            f"**Merge:** {merge}: {decision[1]}.\n\nOpened by the fleet-ratchets update bot.")
+            f"**Gate:** {gate[0]} ({gate[1]}), the repo's `[{cfg.package.table}]` gate run against the new release.\n\n"
+            f"**Merge:** {merge}: {decision[1]}.\n\nOpened by the {cfg.package.name} update bot.")
 
 
 def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> Outcome:
     """Do one bump in `work` (a scratch folder the caller removes); the outcome for the `BUMP=` line."""
-    kind = bump_kind(old, new)
-    tag, branch = f"{TAG_PREFIX}{new}", f"{BRANCH_PREFIX}{new}"
+    kind, package = bump_kind(old, new), cfg.package
+    tag, branch = f"{package.tag_prefix}{new}", f"{package.branch_prefix}{new}"
     src = work / "source"
     run(["git", "init", "-q", str(src)], step="init source")
     run(["git", "fetch", "-q", "--depth", "1", cfg.source, f"refs/tags/{tag}:refs/tags/{tag}"], src,
         step="fetch release tag")
     run(["git", "checkout", "-q", tag], src, step="check out release tag")
-    log = src / CHANGELOG
+    log = src / package.changelog
     entry = changelog_entry(log.read_text(encoding="utf-8"), new) if log.is_file() else None
     if entry:
         kind = stricter(kind, entry[0])
@@ -312,15 +353,15 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
     run(["git", "worktree", "add", "-q", "-b", branch, str(tree), head], root, step="add worktree")
     try:
         req = tree / cfg.requirements
-        moved = repin(req.read_text(encoding="utf-8"), old, new)
+        moved = repin(req.read_text(encoding="utf-8"), old, new, package)
         req.write_text(moved, encoding="utf-8", newline="\n")  # runtime-write-exempt: the pin, in the bot's temp worktree
         run(["git", "add", cfg.requirements], tree, step="stage pin")
-        run(["git", "commit", "-q", "-m", f"chore: bump fleet-ratchets to {new}", "-m",
+        run(["git", "commit", "-q", "-m", f"chore: bump {package.name} to {new}", "-m",
              f"A {kind} release; its changelog entry gives the reason."], tree, step="commit pin")
 
         overlay = work / "overlay" / "site-packages"
         try:
-            install_release(src, overlay)
+            install_release(src, overlay, package)
             gate = run_gate(cfg, root, tree, overlay)
         except StepError as exc:
             gate = ("unknown", f"the release did not install: {exc}")
@@ -330,7 +371,7 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
         summary = f"version={new} kind={kind} gate={gate[0]} ({gate[1]})"
         if cfg.forge == "none":
             return Outcome("pushed", _gate_exit(gate[0]), f"{summary} merged=no reason={decision[1]}")
-        url = forge_open(cfg, root, branch, f"chore: bump fleet-ratchets to {new}",
+        url = forge_open(cfg, root, branch, f"chore: bump {package.name} to {new}",
                          body_text(cfg, old, new, kind, entry, gate, decision))
         if not decision[0]:
             return Outcome("opened", _gate_exit(gate[0]), f"{summary} merged=no reason={decision[1]} url={url}")
@@ -360,30 +401,30 @@ def _gate_exit(gate: str) -> int:
     return {"pass": 0, "fail": 1}.get(gate, 3)
 
 
-def check_repo(root: Path, source: str | None) -> Outcome:
+def check_repo(root: Path, source: str | None, package: Package = RATCHETS) -> Outcome:
     """One repo end to end: config, pin, newest release, then a bump when one is due."""
     try:
-        cfg = load_config(root, source)
+        cfg = load_config(root, source, package)
     except (ValueError, tomllib.TOMLDecodeError) as exc:
         return Outcome("error", 2, str(exc))
     if not cfg.enabled:
-        return Outcome("disabled", 0, f"[{TABLE}] enabled is not true")
+        return Outcome("disabled", 0, f"[{package.table}] enabled is not true")
     try:
         # The pin the pull request changes is the remote base's, which a local checkout may lag.
         run(["git", "fetch", "-q", cfg.remote, cfg.base], root, step="fetch base branch")
         head = run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
         text = run(["git", "show", f"{head}:{cfg.requirements}"], root, step=f"read {cfg.requirements} on {cfg.base}")
         try:
-            old = pinned(text)
+            old = pinned(text, package)
         except ValueError as exc:
             return Outcome("error", 2, f"{cfg.requirements}: {exc}")
-        newest = (released(cfg.source) or [old])[-1]
+        newest = (released(cfg.source, package) or [old])[-1]
         if version(newest) <= version(old):
             return Outcome("none", 0, f"pinned={old} newest={newest}")
-        branch = f"{BRANCH_PREFIX}{newest}"
+        branch = f"{package.branch_prefix}{newest}"
         if run(["git", "ls-remote", "--heads", cfg.remote, branch], root, step="look for bump branch").strip():
             return Outcome("exists", 0, f"version={newest} branch={branch} is already on {cfg.remote}")
-        work = Path(tempfile.mkdtemp(prefix="ratchets-bump-"))
+        work = Path(tempfile.mkdtemp(prefix=f"{package.slug}-bump-"))
         try:
             return bump(root, cfg, head, old, newest, work)
         finally:
@@ -399,9 +440,12 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     worst = 0
     for root in args.repo or [Path.cwd()]:
-        outcome = check_repo(root.resolve(), args.source)
-        print(f"BUMP={outcome.state} repo={root.resolve().name} {outcome.detail}", flush=True)
-        worst = max(worst, outcome.exit, key=EXIT_RANK.__getitem__)
+        for package in PACKAGES:
+            outcome = check_repo(root.resolve(), args.source, package)
+            if package is not RATCHETS and outcome.state == "disabled":
+                continue  # a repo that never adopted the package has nothing to report
+            print(f"BUMP={outcome.state} repo={root.resolve().name} package={package.name} {outcome.detail}", flush=True)
+            worst = max(worst, outcome.exit, key=EXIT_RANK.__getitem__)
     return worst
 
 

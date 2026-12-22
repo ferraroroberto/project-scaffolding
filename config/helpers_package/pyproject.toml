@@ -1,0 +1,57 @@
+# The manifest of the `fleet-helpers` package: the shared helpers in src/, published as a versioned
+# wheel and pinned by other repos (docs/helpers-package.md: shim, pin line, exceptions, versioning rule).
+# Lint and type settings stay in the root pyproject.toml; the modules are read from ../../src at build time.
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fleet-helpers"
+# Bumped only by a release: a changelog entry in docs/helpers-changelog.md names its kind and why.
+version = "1.0.0"
+description = "Shared src/ helpers for fleet apps: build identity, restart, sign-in, binding, usage log and more."
+requires-python = ">=3.9"
+license = "MIT"
+# Each app already pins the web framework or client a helper uses; the package adds none.
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
+
+[tool.hatch.build.targets.wheel.force-include]
+"../../scripts/helpers_package/fleet_helpers_init.py" = "fleet_helpers/__init__.py"
+"../../src/build_info.py" = "fleet_helpers/modules/build_info.py"
+"../../src/compression.py" = "fleet_helpers/modules/compression.py"
+"../../src/doc_capture" = "fleet_helpers/modules/doc_capture"
+"../../src/fleet_paths.py" = "fleet_helpers/modules/fleet_paths.py"
+"../../src/fleet_root.py" = "fleet_helpers/modules/fleet_root.py"
+"../../src/google_connection_routes.py" = "fleet_helpers/modules/google_connection_routes.py"
+"../../src/google_oauth" = "fleet_helpers/modules/google_oauth"
+"../../src/health_routes.py" = "fleet_helpers/modules/health_routes.py"
+"../../src/hub_endpoint.py" = "fleet_helpers/modules/hub_endpoint.py"
+"../../src/js_bundle.py" = "fleet_helpers/modules/js_bundle.py"
+"../../src/local_caller.py" = "fleet_helpers/modules/local_caller.py"
+"../../src/login_alert.py" = "fleet_helpers/modules/login_alert.py"
+"../../src/login_lockout.py" = "fleet_helpers/modules/login_lockout.py"
+"../../src/no_window.py" = "fleet_helpers/modules/no_window.py"
+"../../src/notify" = "fleet_helpers/modules/notify"
+"../../src/password.py" = "fleet_helpers/modules/password.py"
+"../../src/pooled_http.py" = "fleet_helpers/modules/pooled_http.py"
+"../../src/ps_script.py" = "fleet_helpers/modules/ps_script.py"
+"../../src/remote_bind.py" = "fleet_helpers/modules/remote_bind.py"
+"../../src/request_timing.py" = "fleet_helpers/modules/request_timing.py"
+"../../src/resource_probe.py" = "fleet_helpers/modules/resource_probe.py"
+"../../src/restart_check.py" = "fleet_helpers/modules/restart_check.py"
+"../../src/runtime_data.py" = "fleet_helpers/modules/runtime_data.py"
+"../../src/safe_outbound.py" = "fleet_helpers/modules/safe_outbound.py"
+"../../src/schema_routes.py" = "fleet_helpers/modules/schema_routes.py"
+"../../src/security_routes.py" = "fleet_helpers/modules/security_routes.py"
+"../../src/self_restart.py" = "fleet_helpers/modules/self_restart.py"
+"../../src/self_update.py" = "fleet_helpers/modules/self_update.py"
+"../../src/shell_etag.py" = "fleet_helpers/modules/shell_etag.py"
+"../../src/static_mount.py" = "fleet_helpers/modules/static_mount.py"
+"../../src/subject_text.py" = "fleet_helpers/modules/subject_text.py"
+"../../src/usage_log.py" = "fleet_helpers/modules/usage_log.py"
+"../../src/usage_log_starlette.py" = "fleet_helpers/modules/usage_log_starlette.py"
+"../../src/webhook_replay.py" = "fleet_helpers/modules/webhook_replay.py"

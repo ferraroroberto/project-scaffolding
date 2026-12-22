@@ -13,7 +13,7 @@ build-backend = "hatchling.build"
 [project]
 name = "fleet-ratchets"
 # Bumped only by a release: a changelog entry in docs/ratchets-changelog.md names its kind and why.
-version = "1.0.0"
+version = "1.1.0"
 description = "Baseline-and-ratchet gate stages: each measure may only go down, and a new security finding fails."
 readme = "docs/ratchets-package.md"
 requires-python = ">=3.11"
@@ -89,6 +89,8 @@ known-first-party = ["views"]
 [tool.ruff.lint.per-file-ignores]
 # The one place streamlit may be imported. Never widen this to make src/ pass.
 "app/**" = ["TID251"]
+# An adopter pastes it into `src/__init__.py`, the one place `__path__` exists.
+"scripts/helpers_package/helpers_shim.py" = ["F821"]
 # Vendored into apps that still run Python 3.9, where `X | None` annotations and
 # `datetime.UTC` fail at import (tests/usage_log/test_usage_log_py39.py); UP007/UP045/UP017
 # would rewrite them back for this repo's 3.12 target.

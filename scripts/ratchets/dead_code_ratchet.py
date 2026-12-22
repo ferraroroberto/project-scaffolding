@@ -570,6 +570,15 @@ def _mention_words(root: Path, path: str) -> set[str]:
         return set()
 
 
+def _packaged_scans(root: Path) -> list[FileScan]:
+    """The shared helpers the repo pins instead of copying: read for references, never reported."""
+    folder = _baseline.packaged_helpers_dir(root)
+    try:
+        return [scan_source(p.read_bytes(), f"fleet_helpers/{p.name}") for p in sorted(folder.rglob("*.py"))] if folder else []
+    except OSError as exc:
+        raise NotConfirmed(f"the installed fleet-helpers package cannot be read: {exc}") from exc
+
+
 def dead_tree(root: Path, cfg: Config, vendored: tuple[str, ...],
               components: tuple[str, ...]) -> dict[str, list[Finding]]:
     """Dead, non-allowed definitions per in-scope file (only files with at least one)."""
@@ -596,7 +605,7 @@ def dead_tree(root: Path, cfg: Config, vendored: tuple[str, ...],
             mentions |= _mention_words(root, path)
     names: set[str] = set()
     classes: dict[str, tuple[str, ...]] = {}
-    for scan in scans.values():
+    for scan in (*scans.values(), *_packaged_scans(root)):
         names |= scan.names
         mentions |= scan.strings
         classes.update(scan.classes)

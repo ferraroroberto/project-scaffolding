@@ -546,6 +546,8 @@ repeated_text_exclude = ["docs/agents/CLAUDE.master.md"]
 enabled    = true
 trees      = true
 allow_refs = [
+    "config/chrome_profile_lock.py",
+    "config/config.json",
     "docs/layout.md",
     "tests/fixtures",
     "tests/weekly",
@@ -1240,7 +1242,7 @@ google_connection_routes = { src = "src/google_connection_routes.py", requires =
 # GET /api/schema: the structure of the app's SQLite files, read-only, never a row.
 schema_routes   = { src = "src/schema_routes.py" }
 notify          = { src = "src/notify" }
-doc_capture     = { src = "src/doc_capture" }
+doc_capture     = { src = "src/doc_capture", requires = ["build_info"] }
 build_info      = { src = "src/build_info.py" }
 # GET /healthz + GET /api/version for every web app, from build_info; usage_track_ratchet's health-routes-wired holds apps to it.
 health_routes   = { src = "src/health_routes.py", requires = ["build_info", "local_caller"] }
@@ -1262,7 +1264,7 @@ setup_bat       = { src = "scripts/templates/setup.bat", requires = ["installer"
 # One shell-neutral tray restart: runs tray.bat by absolute path, fails unless a new process serves HEAD.
 restart_check   = { src = "src/restart_check.py", requires = ["build_info"] }
 # The page-foot restart sheet's server half: declared targets, detached runner, recorded endings.
-self_restart    = { src = "src/self_restart.py", requires = ["self_update"] }
+self_restart    = { src = "src/self_restart.py", requires = ["self_update", "build_info"] }
 # The update half of the restart: check, pull with live files kept aside, the terminal pull. Stdlib only,
 # so the untrack pull ratchet can load the deployed copy by path.
 self_update     = { src = "src/self_update.py" }
@@ -1279,11 +1281,11 @@ login_lockout   = { src = "src/login_lockout.py" }
 # The three-wrong-passwords Telegram alert login_lockout's on_alert sends; imports login_lockout.
 login_alert     = { src = "src/login_alert.py" }
 # The app password's one hash store, check and setter; every login route verifies through it.
-password        = { src = "src/password.py" }
+password        = { src = "src/password.py", requires = ["build_info"] }
 # GET/POST /api/security/password: the Set password sheet's route, writing through password.
 security_routes = { src = "src/security_routes.py", requires = ["password"] }
 # Where a web app listens: remote access on by default, tailnet or self-signed HTTPS, loopback until a password is set.
-remote_bind     = { src = "src/remote_bind.py", requires = ["local_caller"] }
+remote_bind     = { src = "src/remote_bind.py", requires = ["local_caller", "build_info"] }
 # A built static site's build, preview and gate check; site_serve and site_check import site_routes.
 site_images     = { src = "scripts/site_images.py" }
 site_routes     = { src = "scripts/site_routes.py" }

@@ -13,17 +13,23 @@ It also holds the warn-first switch: a rule a ratchet ships after the package's 
 `WARN_FIRST` and reports as a warning, never a failure, until the repo names it in the table's
 `switch_on` list. The security ratchet never uses it: a new security rule fails at once.
 
+And it answers which shared `src/` helpers the repo takes from the pinned `fleet-helpers` package
+instead of holding a copy, for the ratchets that would otherwise look for the copy.
+
 Vendor-verbatim (manifest key `ratchet_baseline`), stdlib-only, no import of any ratchet.
 Mechanism: docs/ratchet-catalog.md in project-scaffolding.
 """
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path, PurePosixPath
 
 FOLDER = ".ratchets"
 #: The `[<name>_ratchet]` key a repo lists a warn-first rule under to make it fail like any other.
 SWITCH_ON = "switch_on"
+#: The package `src/__init__.py` puts on the app's own `src` path (docs/helpers-package.md in project-scaffolding).
+HELPERS_PACKAGE = "fleet-helpers"
 #: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
 #: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.
 WARN_FIRST: dict[str, tuple[str, ...]] = {}
@@ -47,6 +53,27 @@ def repo_root(script: Path) -> Path:
         cwd = Path.cwd().resolve()
         return next((p for p in (cwd, *cwd.parents) if (p / ".fleet.toml").is_file()), cwd)
     return next((p for p in here.parents if (p / ".fleet.toml").is_file()), here.parent.parent)
+
+
+def packaged_helpers_dir(root: Path) -> Path | None:
+    """The folder of the installed package this repo's `fleet-helpers` pin (`requirements.txt`) puts on `src`.
+
+    None without the pin, and None when the pinned package is not installed here: the caller then
+    judges the repo as if the helpers were missing, so an environment that lacks them never passes.
+    """
+    pins = root / "requirements.txt"
+    if not pins.is_file() or not any(
+            line.startswith(HELPERS_PACKAGE) for line in pins.read_text(encoding="utf-8").splitlines()):
+        return None
+    spec = importlib.util.find_spec(HELPERS_PACKAGE.replace("-", "_"))
+    return Path(spec.origin).parent / "modules" if spec is not None and spec.origin else None
+
+
+def packaged_helpers(root: Path) -> frozenset[str]:
+    """The `src/` modules (`build_info`, `notify`) that come from the pinned package; empty when none do."""
+    modules = packaged_helpers_dir(root)
+    return frozenset() if modules is None else frozenset(
+        p.stem for p in modules.iterdir() if p.suffix == ".py" or (p / "__init__.py").is_file())
 
 
 def warned_rules(table_name: str, table: dict[str, object]) -> frozenset[str]:

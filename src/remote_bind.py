@@ -63,13 +63,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.build_info import repo_root
 from src.local_caller import is_local_caller
 from src.local_caller import is_loopback as is_loopback
 from src.no_window import NO_WINDOW
 
 logger = logging.getLogger(__name__)
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = repo_root()
 CERT_DIR = PROJECT_ROOT / "webapp" / "certificates"
 CERT_NAME = "cert.pem"
 KEY_NAME = "key.pem"
