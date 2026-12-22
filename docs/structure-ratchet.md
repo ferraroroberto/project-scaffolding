@@ -242,7 +242,7 @@ The fix for a failure is to put the code where the layout says. `--allow-additio
 
 Re-vendoring the script never breaks a repo that has not opted in: an absent `[structure_ratchet]` table, or `enabled = false`, prints `structure ratchet: not enabled` and exits 0 (declared, not inferred).
 
-1. Vendor `scripts/structure_ratchet.py` and its siblings `scripts/structure_layout.py`, `scripts/structure_band.py` and `scripts/structure_folders.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets structure` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); inside the fleet, the pinned [package](ratchets-package.md) holds them all) and declare them in the repo's `[vendored]` table. It is stdlib-only and needs Python 3.11+ (`tomllib`).
+1. Vendor `scripts/structure_ratchet.py` and its siblings `scripts/structure_layout.py`, `scripts/structure_band.py` and `scripts/structure_folders.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets structure` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); inside the fleet, the pinned [package](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets-package.md) holds them all) and declare them in the repo's `[vendored]` table. It is stdlib-only and needs Python 3.11+ (`tomllib`).
 2. Add to the repo's own `.fleet.toml`:
 
    ```toml
