@@ -169,6 +169,7 @@ class Tree:
     dirs: frozenset[str]
     top_dirs: frozenset[str]
     port: int | None
+    packaged: frozenset[str] = frozenset()  # `src/` modules served by the pinned fleet-helpers package
 
 
 # ----------------------------------------------------------------- config
@@ -604,9 +605,17 @@ def ignored(root: Path, paths: list[str]) -> set[str]:
     return {p for p in proc.stdout.decode("utf-8", "replace").split("\0") if p}
 
 
-def build_tree(files: list[str], port: int | None) -> Tree:
+def build_tree(files: list[str], port: int | None, packaged: frozenset[str] = frozenset()) -> Tree:
     dirs = {str(parent) for f in files for parent in PurePosixPath(f).parents if str(parent) != "."}
-    return Tree(frozenset(files), frozenset(dirs), frozenset(d for d in dirs if "/" not in d), port)
+    return Tree(frozenset(files), frozenset(dirs), frozenset(d for d in dirs if "/" not in d), port, packaged)
+
+
+def _is_packaged(ref: Ref, tree: Tree) -> bool:
+    """Does a named module or path (never a link or a layout-tree entry) mean a helper the package puts on `src`?"""
+    if ref.kind not in ("module", "path"):
+        return False
+    folder, _, rest = (ref.key[3:].replace(".", "/") if ref.kind == "module" else ref.key).partition("/")
+    return folder == "src" and re.split(r"[/.]", rest)[0] in tree.packaged
 
 
 def resolves(ref: Ref, tree: Tree) -> bool:
@@ -614,6 +623,8 @@ def resolves(ref: Ref, tree: Tree) -> bool:
         return False  # only editing the doc fixes a retired name or an omission
     if ref.kind == "port":
         return tree.port is None or ref.key == f":{tree.port}"
+    if _is_packaged(ref, tree):
+        return True
     if ref.kind == "module":
         base = ref.key[3:].replace(".", "/")
         return f"{base}.py" in tree.files or f"{base}/__init__.py" in tree.files or f"{base}/__main__.py" in tree.files
@@ -675,7 +686,7 @@ def dangling_tree(root: Path, cfg: Config, vendored: tuple[str, ...], port: int 
                   stats: Counter[str] | None = None) -> dict[str, list[Ref]]:
     """Dangling, non-allowed references (and omissions) per in-scope file; `stats` tallies layout trees."""
     files = tracked_files(root)
-    tree = build_tree(files, port)
+    tree = build_tree(files, port, _baseline.packaged_helpers(root))
     root_py = frozenset(f[:-3] for f in files if "/" not in f and f.endswith(".py"))
     retired_only = skill_scope(root, files, cfg, vendored, tree, root_py) if cfg.retired else set()
     candidates: dict[str, list[Ref]] = {}

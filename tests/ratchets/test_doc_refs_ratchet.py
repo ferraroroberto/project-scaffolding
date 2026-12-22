@@ -25,6 +25,7 @@ from tests._ratchet_not_confirmed import (
     assert_unlistable_git_not_confirmed,
     assert_unreadable_file_not_confirmed,
 )
+from tests.helpers._fake_helpers import install_fake_helpers
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOP = frozenset({"scripts", "docs", "src", "tests"})
@@ -669,3 +670,22 @@ def test_an_unclosed_fence_in_a_skill_file_is_not_confirmed(tmp_path: Path) -> N
     root = retired_repo(tmp_path)
     write(root, "skills/demo/SKILL.md", "```sh\nnever closes\n")
     assert run_mode(root, init=True) == dr.EXIT_NOT_CONFIRMED
+
+
+def test_a_helper_from_the_pinned_package_resolves_and_a_link_to_it_does_not(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    write(repo, "src/__init__.py", "")
+    write(repo, "README.md", "`src/build_info.py`, `src/notify`, `python -m src.password set`, `src/gone.py`,"
+                             " [it](src/build_info.py)\n")
+    install_fake_helpers(monkeypatch, tmp_path_factory.mktemp("site"), "build_info", "password", "notify/__init__")
+    named = [("path", "src/build_info.py"), ("path", "src/notify"), ("module", "-m src.password")]
+    always = [("path", "src/gone.py"), ("link", "src/build_info.py")]
+
+    def dangling() -> set[tuple[str, str]]:
+        cfg = dr.Config(dr.DEFAULT_BASELINE, dr.DEFAULT_INCLUDE, (), ())
+        return {(r.kind, r.key) for r in dr.dangling_tree(repo, cfg, (), None).get("README.md", [])}
+
+    assert dangling() == {*named, *always}, "without the pin, an installed package answers for nothing"
+    write(repo, "requirements.txt", "fleet-helpers @ https://example.invalid/fleet_helpers-1.0.0-py3-none-any.whl\n")
+    assert dangling() == set(always)

@@ -13,6 +13,10 @@ fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/d
 2. Paste [`scripts/helpers_package/helpers_shim.py`](../scripts/helpers_package/helpers_shim.py) at the top of the repo's `src/__init__.py`, after the docstring and before any import (create the file if there is none).
 3. Delete the vendored copies and their `[vendored]` lines. Imports stay as they are: `from src.no_window import NO_WINDOW`, `python -m src.restart_check`.
 
+4. Pin `fleet-ratchets` 1.1.0 or newer in the same change: older ratchets look for the copies.
+5. Where the static ratchet checks import order, add `known-first-party = ["src"]` under `[tool.ruff.lint.isort]` in `pyproject.toml`, since ruff otherwise files a helper it cannot find on disk as third-party.
+6. Regenerate the repo's `.ignore` block of vendored copies.
+
 Then search the repo for the deleted file names: a lint exclude, a layout page or a test that reads a copy by path needs its line removed. A guard that lists allowed process spawns needs `src/__init__.py`, for the one install described below. A repo that runs `mypy` over code importing a helper lists those `src.<name>` modules under `ignore_missing_imports`, because a type checker does not follow a path extended at run time.
 
 ## Import layout

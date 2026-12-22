@@ -75,7 +75,7 @@ A parameter, a property (`e.detail.tab`), a concatenation, a table lookup or a l
 
 > every fleet web app initialises `usage-log` and mounts its routes
 
-A repo-level check, never baselined, run in the check mode only: it passes when `[vendored]` declares both `usage-log` (the client) and `usage_log` (the server), a file in `paths` calls `initUsageLog(`, and a tracked Python file (vendored copies and tests aside) calls `usage_router(`. The one vendored file that counts is the Starlette adapter, when `[vendored]` declares `usage_log_starlette` and its file calls `usage_router(`: an app without FastAPI mounts the log through it and has no call of its own. Each missing piece is printed on its own line and fails the gate, whatever the baseline says. Like the structure ratchet's root layout, it cannot be baselined away.
+A repo-level check, never baselined, run in the check mode only: it passes when `[vendored]` declares both `usage-log` (the client) and `usage_log` (the server), a file in `paths` calls `initUsageLog(`, and a tracked Python file (vendored copies and tests aside) calls `usage_router(`. The one vendored file that counts is the Starlette adapter, when `[vendored]` declares `usage_log_starlette` and its file calls `usage_router(`: an app without FastAPI mounts the log through it and has no call of its own. A repo that pins the installed `fleet-helpers` package declares the server half by that pin, and there a call of the adapter's `usage_route(` counts too. Each missing piece is printed on its own line and fails the gate, whatever the baseline says. Like the structure ratchet's root layout, it cannot be baselined away.
 
 A repo declares itself a web app by enabling this table; the table is the declaration. The fleet-wide cross-check that every repo whose `## UX surface` says `design spec applies: yes` has it enabled belongs to `fleet-config`'s drift test, not to this stage.
 
@@ -83,7 +83,7 @@ A repo declares itself a web app by enabling this table; the table is the declar
 
 > every fleet web app answers `GET /healthz` and `GET /api/version` through the vendored health routes
 
-A repo-level check, never baselined, run in the check mode only, beside `usage-log-wired`: it passes when `[vendored]` declares `health_routes` and a tracked Python file outside the vendored copies and tests calls `health_router(`. A hand-wired `@app.get("/healthz")` does not count: the routes drift when each app writes its own, which is why the component exists. It lives in this stage because every fleet web app already runs it. The component and its options (`authorize`, `extra`, `version=False` for an app whose own `/api/version` is richer) are described in `docs/webapp-pwa-conventions.md`, "Webapp PWA required surfaces".
+A repo-level check, never baselined, run in the check mode only, beside `usage-log-wired`: it passes when `[vendored]` or the pinned `fleet-helpers` package declares `health_routes` and a tracked Python file outside the vendored copies and tests calls `health_router(`. A hand-wired `@app.get("/healthz")` does not count: the routes drift when each app writes its own, which is why the component exists. It lives in this stage because every fleet web app already runs it. The component and its options (`authorize`, `extra`, `version=False` for an app whose own `/api/version` is richer) are described in `docs/webapp-pwa-conventions.md`, "Webapp PWA required surfaces".
 
 ### Exempting one hit
 

@@ -2,12 +2,13 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (minor)
+## 1.1.0 (minor)
 
 - The update bot, `fleet_ratchets.update_bot`: opens a bump pull request in a pinning repo when a newer release is tagged and merges a passing patch or minor only where the repo switched `auto_merge` on ([ratchets-package.md](ratchets-package.md#update-bot)). New capability; nothing existing changes.
 - The package docs describe how a repo moves off vendored copies, and that the runtime write probe deletes its snapshot whatever the verdict. Documentation only.
 - The package docs describe the release step: before a version is tagged, the consumer sample's gates run against it and the label comes from their results ([ratchets-package.md](ratchets-package.md#release-step)). The step itself runs from this repo and is not in the wheel.
 - The update bot also moves the `fleet-helpers` pin, in repos with an enabled `[helpers_update]` table, and names the package on each `BUMP=` line. New capability; a repo without the table sees no other change.
+- The usage track and doc refs ratchets accept a shared `src/` helper that comes from the pinned `fleet-helpers` package where they asked for a vendored copy. A repo without that pin sees no change.
 
 ## 1.0.0 (major)
 
