@@ -6,6 +6,8 @@ streamlit>=1.36.0
 # to PNG (prebuilt Windows wheel, no Cairo/GTK system deps); Pillow assembles
 # the multi-size .ico containers and does the PNG resizes.
 resvg-py>=0.3.0
+# security-exempt: CVE-2026-137940 is accepted because ImageMath, the affected module, is not used
+# here. Remove this note and the matching baseline entry once Pillow ships a fixed release.
 Pillow>=10.0.0
 
 # HTTPS provisioning — cert inspection for scripts/gen_tailscale_cert.py --check
