@@ -87,7 +87,7 @@ The gate builds the new release from its tag, but the security stage also audits
 
 ## Release step
 
-Before `ratchets-v<version>` is tagged, the checks of a sample of consuming repos run against the candidate, because what breaks a consumer (a stricter rule, a new required file, a moved path, a changed output) shows only in that consumer's own checks. The sample is the `[ratchets_release] consumers` list in this repo's `.fleet.toml`, the one place it is kept: app-launcher, app-launcher-lite, fleet-config, task-os, local-llm-hub and home-automation.
+Before `ratchets-v<version>` is tagged, the checks of a sample of consuming repos run against the candidate, because what breaks a consumer (a stricter rule, a new required file, a moved path, a changed output) shows only in that consumer's own checks. The sample is the `[ratchets_release] consumers` list in this repo's `.fleet.toml`, the one place it is kept.
 
 <!-- bare-command-exempt: the maintainer's own environment, from a project-scaffolding checkout -->
 ```

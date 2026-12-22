@@ -1000,7 +1000,7 @@ capture   = ["-m", "pytest", "tests/e2e/test_shot_capture.py::test_gallery_shots
 # Names are checkouts under the fleet root. Rule: docs/ratchets-package.md
 # ("Release step").
 [ratchets_release]
-consumers = ["app-launcher", "app-launcher-lite", "fleet-config", "task-os", "local-llm-hub", "home-automation"]
+consumers = ["app-launcher", "app-launcher-lite", "fleet-config", "task-os", "local-llm-hub", "voice-transcriber"]
 
 # ---------------------------------------------------------------------------
 # [components] -- the canonical catalog of this scaffold's vendor-verbatim

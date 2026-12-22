@@ -377,7 +377,7 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1354
 
 ### The release step runs consuming repos' checks before tagging
 
-Before a version is tagged, the checks of app-launcher, app-launcher-lite, fleet-config, task-os, local-llm-hub and home-automation run against it. Any failure makes the release a major and it waits for the owner; all passing makes it a minor or patch as the changelog states. The label comes only from pass or fail, never from an LLM; an LLM may draft the changelog text.
+Before a version is tagged, the checks of the sample of consuming repos listed in `.fleet.toml` `[ratchets_release] consumers` run against it. Any failure makes the release a major and it waits for the owner; all passing makes it a minor or patch as the changelog states. The label comes only from pass or fail, never from an LLM; an LLM may draft the changelog text.
 
 Why: a check of removed or renamed public functions would have caught none of the 20 changes that broke consumers in 90 days; what breaks them is stricter rules, new required files, moved paths and changed outputs, which only real consumers' checks reveal.
 

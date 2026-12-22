@@ -85,7 +85,7 @@ def test_a_missing_or_malformed_sample_is_refused(tmp_path: Path, table: str) ->
 
 def test_this_repo_declares_the_six_repo_sample() -> None:
     assert rel.load_consumers(rel.SCAFFOLD_ROOT) == [
-        "app-launcher", "app-launcher-lite", "fleet-config", "task-os", "local-llm-hub", "home-automation"]
+        "app-launcher", "app-launcher-lite", "fleet-config", "task-os", "local-llm-hub", "voice-transcriber"]
 
 
 # ---------------------------------------------------------------- end to end
