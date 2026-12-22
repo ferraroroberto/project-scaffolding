@@ -1,4 +1,4 @@
-"""Tests for the file-size, function-length, flat-directory and layer ratchet.
+"""Tests for the file-size, function-length and layer ratchet.
 
 Three layers, mirroring `test_docs_ratchet.py`:
 
@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ratchets import docs_ratchet
+from scripts.ratchets import structure_folders as folders
 from scripts.ratchets import structure_ratchet as sr
 from tests._git_repo import git, write
 from tests._ratchet_not_confirmed import (
@@ -63,16 +64,17 @@ def test_absent_or_disabled_table_is_not_enabled() -> None:
 
 def test_enabled_table_gets_the_documented_defaults() -> None:
     assert sr.parse_config("[structure_ratchet]\nenabled = true\n") == sr.Config(
-        ".ratchets/structure.json", 1000, 100, 40, (("src", "app"),), ()
+        ".ratchets/structure.json", 1000, 100, (("src", "app"),), (), warned=frozenset(folders.KINDS)
     )
 
 
 def test_enabled_table_honours_every_key() -> None:
     cfg = sr.parse_config(
         '[structure_ratchet]\nenabled = true\nbaseline = "b.json"\nmax_file_lines = 9\nmax_function_lines = 8\n'
-        'max_dir_modules = 7\nlayers = [["lib/", "ui\\\\web"]]\nexclude = ["gen/**"]\n'
+        'layers = [["lib/", "ui\\\\web"]]\nexclude = ["gen/**"]\n'
+        'asset_folders = ["docs/shots/"]\nswitch_on = ["loose", "entries", "name-claim", "thin", "init-only"]\n'
     )
-    assert cfg == sr.Config("b.json", 9, 8, 7, (("lib", "ui/web"),), ("gen/**",))
+    assert cfg == sr.Config("b.json", 9, 8, (("lib", "ui/web"),), ("gen/**",), asset_folders=("docs/shots",))
 
 
 def test_an_empty_layers_list_turns_the_layer_check_off() -> None:
@@ -88,7 +90,7 @@ def test_an_empty_layers_list_turns_the_layer_check_off() -> None:
         pytest.param("enabled = true\nbaseline = ''\n", id="empty-baseline"),
         pytest.param("enabled = true\nmax_file_lines = 0\n", id="limit-zero"),
         pytest.param("enabled = true\nmax_function_lines = '100'\n", id="limit-not-int"),
-        pytest.param("enabled = true\nmax_dir_modules = true\n", id="limit-bool"),
+        pytest.param("enabled = true\nmax_file_lines = true\n", id="limit-bool"),
         pytest.param("enabled = true\nlayers = ['src', 'app']\n", id="layers-not-pairs"),
         pytest.param("enabled = true\nlayers = [['src']]\n", id="layer-pair-too-short"),
         pytest.param("enabled = true\nlayers = [['src', '/']]\n", id="layer-root-empty"),
@@ -264,16 +266,6 @@ def test_the_layer_check_flags_src_importing_app_and_nothing_else(
     assert {f.key: f.value for f in found} == expected
 
 
-def test_directory_counts_are_direct_children_of_module_types_only() -> None:
-    paths = [f"src/m{i}.py" for i in range(3)] + [
-        "src/__init__.py", "src/notes.md", "src/page.html", "src/deep/x.py", "src/style.css", "root.js",
-    ]
-    found = sr.dir_findings(paths, 3)
-    assert [(f.key, f.value) for f in found] == [("dir:src", 4)]
-    assert "src/<domain>/" in found[0].advice
-    assert sr.dir_findings(["a.py", "b.py"], 1)[0].advice.endswith(", <domain>/")
-
-
 def test_count_lines_matches_an_editor() -> None:
     assert sr.count_lines(b"") == 0
     assert sr.count_lines(b"a\nb\n") == 2
@@ -282,7 +274,7 @@ def test_count_lines_matches_an_editor() -> None:
 
 
 def test_scope_and_generated_markers() -> None:
-    cfg = sr.Config("b", 10, 5, 3, (), ("gen/**",))
+    cfg = sr.Config("b", 10, 5, (), ("gen/**",))
     assert sr.in_scope("a/b.py", cfg, ())
     assert sr.in_scope("s/x.SQL", cfg, ())
     assert not sr.in_scope("a/b.md", cfg, ())
@@ -297,7 +289,7 @@ def test_scope_and_generated_markers() -> None:
 
 # ------------------------------------------------------- ratchet on a git repo
 
-CONFIG = "[structure_ratchet]\nenabled = true\nmax_file_lines = 10\nmax_function_lines = 5\nmax_dir_modules = 3\n"
+CONFIG = "[structure_ratchet]\nenabled = true\nmax_file_lines = 10\nmax_function_lines = 5\n"
 
 
 def remove(root: Path, rel: str) -> None:
@@ -306,7 +298,7 @@ def remove(root: Path, rel: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A throwaway git repo with the stage enabled at tiny limits (10 / 5 / 3) and one clean file."""
+    """A throwaway git repo with the stage enabled at tiny limits (10 / 5) and one clean file."""
     git(tmp_path, "init", "-q")
     (tmp_path / ".fleet.toml").write_text(CONFIG, encoding="utf-8")
     write(tmp_path, "src/ok.py", "x = 1\n")
@@ -327,11 +319,6 @@ Scenario = tuple[Callable[[Path], None], Callable[[Path], None], Callable[[Path]
                  str, int, int]
 
 
-def _modules(root: Path, folder: str, n: int) -> None:
-    for i in range(n):
-        write(root, f"{folder}/m{i}.py", "x = 1\n")
-
-
 SCENARIOS: dict[str, Scenario] = {
     "file-size": (
         lambda r: write(r, "big.ps1", "x\n" * 12),
@@ -346,13 +333,6 @@ SCENARIOS: dict[str, Scenario] = {
         lambda r: write(r, "src/f.py", py_function("work", 7)),
         lambda r: write(r, "web/v.js", js_function("mountView", 6)),
         "fn:src/f.py:work", 8, 7,
-    ),
-    "flat-directory": (
-        lambda r: _modules(r, "pkg", 5),
-        lambda r: write(r, "pkg/extra.css", "a {}\n"),
-        lambda r: remove(r, "pkg/m4.py"),
-        lambda r: _modules(r, "other", 4),
-        "dir:pkg", 5, 4,
     ),
     "layer-contract": (
         lambda r: write(r, "src/m.py", "import app.x\nfrom app.x import y\n"),
@@ -431,8 +411,6 @@ def test_allow_additions_adds_and_then_the_check_passes(repo: Path, scenario: Sc
                      "new module beside it", "file-size", id="file-size"),
         pytest.param(lambda r: write(r, "src/f.py", py_function("work", 6)), "function length", "limit 5",
                      "named helpers", "function-length", id="function-length"),
-        pytest.param(lambda r: _modules(r, "src", 4), "flat directory", "limit 3",
-                     "src/<domain>/", "flat-directory", id="flat-directory"),
         pytest.param(lambda r: write(r, "src/m.py", "import app\n"), "layer contract", "none allowed under src/",
                      "src/ never imports app/", "layer-contract", id="layer-contract"),
         pytest.param(lambda r: write(r, "web/a.js", "function f() {\n"), "function length", "was not found",
@@ -475,7 +453,7 @@ def test_init_writes_a_sorted_baseline_and_never_overwrites(repo: Path) -> None:
     write(repo, "big.css", "a{}\n" * 11)
     assert run_mode(repo, init=True) == sr.EXIT_PASS
     assert (repo / sr.DEFAULT_BASELINE).read_text(encoding="utf-8") == (
-        '{\n  "version": 1,\n  "band": {"files": 0, "functions": 0, "dirs": 0},\n  "entries": [\n'
+        '{\n  "version": 1,\n  "band": {"files": 0, "functions": 0},\n  "entries": [\n'
         '    {"key": "fn:src/f.py:alpha", "lines": 7},\n'
         '    {"key": "fn:src/f.py:zeta", "lines": 6},\n'
         '    {"key": "size:big.css", "lines": 11},\n'
@@ -871,7 +849,8 @@ def test_the_layout_doc_states_the_limits_the_script_enforces() -> None:
     text = (REPO_ROOT / "docs" / "repo-layout.md").read_text(encoding="utf-8")
     assert f"**{sr.DEFAULT_MAX_FILE_LINES:,} lines**" in text
     assert f"**{sr.DEFAULT_MAX_FUNCTION_LINES} lines**" in text
-    assert f"**{sr.DEFAULT_MAX_DIR_MODULES} modules**" in text
+    assert f"**{folders.MAX_LOOSE} loose files**" in text
+    assert f"**{folders.MAX_ENTRIES} entries**" in text
 
 
 def test_the_new_doc_carries_no_history_marker() -> None:

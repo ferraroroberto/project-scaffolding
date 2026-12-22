@@ -1,6 +1,6 @@
 # Structure ratchet
 
-`scripts/structure_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It enforces the [repo layout](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md) with ten checks: **file size**, **function length**, **flat directories**, the **layer contract**, the **root layout**, **extra roots**, **root files**, **folder types**, **second-level placement** and **redundant exceptions**. All but the root layout fail when a new offender appears, or when a baselined one grows; existing offenders never block work, and they cannot grow either. A **near-limit band** holds the files, functions and directories just under their limits to a shrink-only count, so a split that stops at 990 lines fails the same way. A **warning band** lists every member of that band on every check; the listing itself never fails. The root layout is never baselined.
+`scripts/structure_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It enforces the [repo layout](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md) with these checks: **file size**, **function length**, the **folder rules**, the **layer contract**, the **root layout**, **extra roots**, **root files**, **folder types**, **second-level placement** and **redundant exceptions**. All but the root layout fail when a new offender appears, or when a baselined one grows; existing offenders never block work, and they cannot grow either. The folder rules only warn until a repo switches them on. A **near-limit band** holds the files and functions just under their limits to a shrink-only count, so a split that stops at 990 lines fails the same way. A **warning band** lists every member of that band on every check; the listing itself never fails. The root layout is never baselined.
 
 It reuses the shape of the [docs ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/docs-ratchet.md) and the [comment ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/comment-ratchet.md): an opt-in `.fleet.toml` table, a committed baseline, the same flags, and exit 3 for "not confirmed". It is its own script, and not a check inside the [static-analysis ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/static-ratchet.md), because that one needs Node and ruff; this one is stdlib-only and runs anywhere Python 3.11 does.
 
@@ -10,10 +10,14 @@ It reuses the shape of the [docs ratchet](https://github.com/ferraroroberto/proj
 |---|---|---|
 | File size | A file over **1,000 lines** fails when new; a baselined one may not grow past its count | `size:<path>` → `lines` |
 | Function length | A Python or JS function over **100 lines** fails when new; a baselined one may not grow | `fn:<path>:<qualname>` → `lines` |
-| Flat directory | A directory holding more than **40 modules** fails when new; a baselined one may not gain a module | `dir:<path>` → `modules` |
+| Loose files (warn-first) | A folder with subfolders holds more than **7 loose files** | `loose:<folder>` → `files` |
+| Folder entries (warn-first) | Any folder shows more than **20 entries** | `entries:<folder>` → `entries` |
+| Name claims (warn-first) | A loose file is named after a sibling subfolder | `name-claim:<folder>` → `files` |
+| Thin subfolders (warn-first) | A subfolder holds fewer than **3 files** | `thin:<parent folder>` → `folders` |
+| Init-only packages (warn-first) | A package keeps all its code in `__init__.py` | `init-only:<folder>` → `packages` |
 | Layer contract | A Python file under `src/` that imports the `app` package fails | `layer:<path>:<module>` → `imports` |
 | Unmeasured | A JS function whose end the scanner cannot find is recorded, never passed | `unmeasured:<path>` → `functions` |
-| Near-limit band | The count of files at **900–1,000 lines**, of functions at **90–100 lines** and of directories holding **36–40 modules** may not rise | `band` → `files`, `functions`, `dirs` |
+| Near-limit band | The count of files at **900–1,000 lines** and of functions at **90–100 lines** may not rise | `band` → `files`, `functions` |
 | Root layout | A required root folder with no tracked file fails; so does a tracked root folder the declared `shape` and `extra_roots` do not list | none: not baselined |
 | Extra root | A tracked `extra_roots` folder the shape's preset does not list fails when not recorded | `root_extras` → the folder names (top-level list) |
 | Root files | A tracked root file neither the common set nor the shape lists fails when not recorded | `shape_contract.root_files` → the file names |
@@ -25,11 +29,11 @@ Tests get the same limits as code. Each failure message names the rule, the limi
 
 ```
 structure ratchet: 1 finding(s) above the baseline:
-  [flat directory] src/ has 107 modules (limit 40); baseline 106
-      put the new module in a domain subpackage, src/<domain>/. See project-scaffolding docs/repo-layout.md#flat-directory
+  [folder entries] src/ shows 46 entries (limit 20); baseline 45
+      split it by meaning into subfolders of about 12 entries, in one change; a folder of images or data is declared in `asset_folders` instead. See project-scaffolding docs/repo-layout.md#folder-entries
 ```
 
-The anchors (`#file-size`, `#function-length`, `#flat-directory`, `#layer-contract`, `#extra-roots`, `#root-files`, `#folder-types`, `#second-level-placement`, and one per shape id for the root layout) are pinned by a test, so renaming a heading in `repo-layout.md` fails until the script follows.
+The anchors (`#file-size`, `#function-length`, `#loose-files`, `#folder-entries`, `#name-claims`, `#thin-subfolders`, `#init-only-packages`, `#layer-contract`, `#extra-roots`, `#root-files`, `#folder-types`, `#second-level-placement`, and one per shape id for the root layout) are pinned by a test, so renaming a heading in `repo-layout.md` fails until the script follows.
 
 ## What is measured
 
@@ -47,9 +51,34 @@ A function expression takes the name it is bound to (`const mountHome = async ()
 
 **Same-named functions** in one file rank by length: `name` is the longest, then `name~2`, and so on. Only functions over the limit take part, so adding a short `<anonymous>` callback, or reordering, never renames a recorded one. No key holds a line number, so code inserted above a function never re-flags it.
 
-**A directory's modules** are the `.py`, `.js`, `.mjs` and `.css` files directly in it, `__init__.py` aside. Subfolders are counted as their own directories. The repo root is `dir:.`.
-
 **The layer contract** reads `import` and `from ... import` statements anywhere in a file (a deferred import inside a function counts). `import app`, `import app.web` and `from app.x import y` match the `app` package; `import application`, `from src.app import x` and relative imports do not. Each pair in `layers` is a lower and an upper root: files under the lower root may not import the package at the upper root (a root with a subfolder is the dotted package, so `app.web` for the `web` folder under `app`). The default is `[["src", "app"]]`; `layers = []` turns the check off.
+
+### Folder rules
+
+These rules judge a folder as a person sees it in a file browser, so **loose files and entries count every file, vendored ones, `exclude` globs and generated files included**. Hidden folders and what is under them, `node_modules`, `.venv`, `venv` and `__pycache__` are not shown, and a file deleted from the working tree is not counted.
+
+- **`loose`**: in a folder that has subfolders, every file directly in it except its marker and entry files: `__init__.py`, `__main__.py`, `conftest.py`, `py.typed`, `README.md`, `SKILL.md`, `.gitkeep`, `package.json`, `index.js`, `index.mjs`, `index.ts`, `index.html`, `index.css`, `mod.rs`. The repo root is left out: its files are held by the root files check.
+- **`entries`**: files plus subfolders directly in a folder, the repo root included. There is no near-limit count: the limit is 20 and a split aims for 12.
+- **`name-claim`**: a loose file whose first word (or first two together, after a `test` prefix) is a sibling subfolder's name, singular or plural: `board_lane.py` beside `board/`.
+- **`thin`**: a subfolder with fewer than 3 files, everything below it included. The count is kept on the parent folder.
+- **`init-only`**: an `__init__.py` that defines a function or a class at its top level, in a package with no other Python module below it. Imports, constants and a docstring are a plain marker.
+
+The last three leave out vendored files and `exclude` globs, because the repo cannot fix those.
+
+**Asset folders are exempt from every folder rule.** They are declared, never guessed: the untyped root folders `assets/`, `brand/`, `content/`, `data/` and `site/`, every folder the [folder types](#folder-types) give the type `any` or `image` (`tests/fixtures/`, `tests/e2e/fixtures/`, `tests/e2e/shots/`), and the repo's own `asset_folders`. Each covers everything below it.
+
+**They are warn-first.** Until a repo lists a rule in `switch_on`, its hits print as `WARN` with the five largest folders per rule, never fail and stay out of the baseline. To switch rules on, add them and record what exists once:
+
+```toml
+[structure_ratchet]
+enabled       = true
+switch_on     = ["loose", "entries", "name-claim", "thin", "init-only"]
+asset_folders = ["docs/screenshots"]      # images or data only; default none
+```
+
+Then run `--update-baseline --allow-additions`; from then on each count may only shrink. Adding a file to a folder already over its limit fails, so the new file goes into a subfolder.
+
+**Fixing a hit**: split the folder by meaning, all of it in one change. Moving one file to get under the count leaves the folder half-split, which is what the rules exist to stop, and the leftover usually trips `name-claim` or `thin`. Name each subfolder for a subject a reader would look for, aim for about 12 entries each, and leave only what is about the folder as a whole beside them.
 
 ### Root layout
 
@@ -71,7 +100,7 @@ The presets and every layout check live in the sibling `scripts/structure_layout
 - **A required folder with no tracked file** fails by name; the fix is to add it, or to correct `shape`.
 - **A tracked root folder** that is in neither the preset nor `extra_roots` fails by name. The message names the shape, the folder and both fixes: move the code into a listed folder, or declare the folder in `extra_roots` with a line in the repo's `docs/layout.md`.
 - **A declared exception is recorded, not free**: removing a folder from `extra_roots` fails the next run if the folder is still tracked, and the undeclared-root finding itself is never baselined (see Extra roots).
-- **No `shape`** prints `layout check not applicable` and skips that one check; the other four still run, so re-vendoring never breaks a repo that has not declared one. This is a declared skip, never a pass: the PASS line names the shape only when the layout was checked.
+- **No `shape`** prints `layout check not applicable` and skips that one check; the others still run, so re-vendoring never breaks a repo that has not declared one. This is a declared skip, never a pass: the PASS line names the shape only when the layout was checked.
 - **An unknown `shape`** is exit 3, not a skip: the layout cannot be checked against a tree that does not exist. A `shape` that is not a string, or an `extra_roots` or `extra_root_files` that is not a list of single names, is exit 2.
 - **`layers`**: when the table does not set it, a shape with a layer pair supplies it (`src` never imports `app` for `webapp-tray` and `streamlit`); a repo with no `shape` keeps the default pair.
 
@@ -119,11 +148,11 @@ structure ratchet: 1 finding(s) above the baseline:
 
 ## Near-limit band
 
-A file at 990 lines blocks the next change just as a file at 1,001 does, so a split that stops just under a limit has only moved the problem. The same holds for a folder of 40 modules, which takes no new one. The band is every file, function and directory at or above `near_limit_ratio` of its limit and not over it: with the defaults, files of 900–1,000 lines, functions of 90–100 lines and directories holding 36–40 modules, counted as for the flat-directory check. What is over a limit is not in the band; it already has its own entry.
+A file at 990 lines blocks the next change just as a file at 1,001 does, so a split that stops just under a limit has only moved the problem. The band is every file and function at or above `near_limit_ratio` of its limit and not over it: with the defaults, files of 900–1,000 lines and functions of 90–100 lines. What is over a limit is not in the band; it already has its own entry.
 
-- **Counted per repo, shrink-only.** The baseline records three counts: files, functions and directories in the band. A change that brings a new member into the band fails unless another of its kind leaves it in the same change. A file that grows or a split that lands a half inside the band, and an over-limit folder emptied only down to the limit, fail the same way.
+- **Counted per repo, shrink-only.** The baseline records two counts: files and functions in the band. A change that brings a new member into the band fails unless another of its kind leaves it in the same change. A file that grows, or a split that lands a half inside the band, fails the same way.
 - **Existing members are never failed retroactively.** `--init` records today's band, and so does the first `--update-baseline` after a re-vendor (see below).
-- **The split target is 75% of the limit**: about 750-line files, 75-line functions and 30-module folders, so the result starts well clear of the band instead of being born in it. The failure lists every member of the band, the split target, and the `docs/repo-layout.md` section for the limit:
+- **The split target is 75% of the limit**: about 750-line files and 75-line functions, so the result starts well clear of the band instead of being born in it. The failure lists every member of the band, the split target, and the `docs/repo-layout.md` section for the limit:
 
   ```
   structure ratchet: 1 finding(s) above the baseline:
@@ -134,20 +163,19 @@ A file at 990 lines blocks the next change just as a file at 1,001 does, so a sp
   ```
 
 - **One leaving the band** passes with the below-the-baseline hint; `--update-baseline` lowers the count. Raising it takes `--allow-additions`, like any entry.
-- **`near_limit_ratio`** (default `0.9`, a number strictly between 0 and 1) sets where the band starts for files, functions and directories; the band's top is always the limit itself. The lowest member is the limit times the ratio, rounded up.
+- **`near_limit_ratio`** (default `0.9`, a number strictly between 0 and 1) sets where the band starts for files and functions; the band's top is always the limit itself. The lowest member is the limit times the ratio, rounded up.
 
 ### Warning band
 
-Every check (the gate's mode, not `--init` or `--update-baseline`) prints the band's members before its verdict, so code approaching a limit shows up long before it blocks a change. The listing is informational: it never changes the exit code, which the three counts above decide.
+Every check (the gate's mode, not `--init` or `--update-baseline`) prints the band's members before its verdict, so code approaching a limit shows up long before it blocks a change. The listing is informational: it never changes the exit code, which the two counts above decide.
 
-- **What it lists:** files at 900–1,000 lines, functions at 90–100 lines, and directories holding 36–40 modules (with the defaults; `near_limit_ratio` sets all three, and the lowest member is the limit times the ratio, rounded up).
+- **What it lists:** files at 900–1,000 lines and functions at 90–100 lines (with the defaults; `near_limit_ratio` sets both, and the lowest member is the limit times the ratio, rounded up).
 - **One line each**, under a summary line. An empty band still prints the summary line with zero counts, so a clear band is never confused with one that was not computed:
 
   ```
-  structure ratchet: warning band (90% of a limit; reported, never failed): 1 file(s), 1 function(s), 1 directory(s)
+  structure ratchet: warning band (90% of a limit; reported, never failed): 1 file(s), 1 function(s)
     [warning] app/webapp/views.py: 958 lines
     [warning] src/usage_log.py: usage_router() is 99 lines
-    [warning] tests/: 37 modules
   structure ratchet: PASS (...)
   ```
 
@@ -155,11 +183,11 @@ Every check (the gate's mode, not `--init` or `--update-baseline`) prints the ba
 
 The band's definition and the warning lines live in the sibling `scripts/structure_band.py`, loaded by path like `structure_layout.py`; a missing sibling is exit 3, never a skip.
 
-**A baseline that does not record a count** has no `band` object, or a `band` without `dirs`. It loads unchanged: each missing count takes today's value, the check prints what is not recorded yet, and no adopter fails on the day it re-vendors; a count already recorded still may not grow. The next `--update-baseline` (no `--allow-additions` needed) records today's counts, and from then on they may only shrink. Until then the missing count holds nothing, so run it in the change that re-vendors the script.
+**A baseline that does not record the band** has no `band` object. It loads unchanged: each count takes today's value, the check prints that the band is not recorded yet, and no adopter fails on the day it updates. The next `--update-baseline` (no `--allow-additions` needed) records today's counts, and from then on they may only shrink. Until then the band holds nothing, so run it in the change that updates the ratchet.
 
 ## Scope
 
-Files come from `git ls-files --cached --others --exclude-standard`, spawned with `GIT_OPTIONAL_LOCKS=0`, so a new untracked file is measured before it is added and an ignored one is not. Always excluded: `node_modules`, `.venv`, `venv`, files whose first five lines contain `DO NOT EDIT` or `@generated` (case-sensitive), `exclude` globs, and every `dest` in the adopter's own `[vendored]` table. Excluded files count toward no check, the directory count included. Tracked files deleted from the working tree are not measured.
+Files come from `git ls-files --cached --others --exclude-standard`, spawned with `GIT_OPTIONAL_LOCKS=0`, so a new untracked file is measured before it is added and an ignored one is not. Always excluded: `node_modules`, `.venv`, `venv`, files whose first five lines contain `DO NOT EDIT` or `@generated` (case-sensitive), `exclude` globs, and every `dest` in the adopter's own `[vendored]` table. Excluded files count toward no check except the loose files and folder entries, which count what a person sees ([Folder rules](#folder-rules)). Tracked files deleted from the working tree are not measured.
 
 ## Exit codes
 
@@ -179,7 +207,7 @@ Committed, sorted JSON, one entry per line, with no line numbers:
 ```json
 {
   "version": 1,
-  "band": {"files": 6, "functions": 31, "dirs": 2},
+  "band": {"files": 6, "functions": 31},
   "root_extras": ["spike"],
   "shape_contract": {
     "root_files": ["build_report.py"],
@@ -189,7 +217,7 @@ Committed, sorted JSON, one entry per line, with no line numbers:
     }
   },
   "entries": [
-    {"key": "dir:tests", "modules": 52},
+    {"key": "entries:tests", "entries": 52},
     {"key": "fn:app/webapp/static/composer.js:mountComposer", "lines": 500},
     {"key": "place:app/webapp/templates", "files": 2},
     {"key": "size:tests/e2e/test_components.py", "lines": 1496}
@@ -197,7 +225,7 @@ Committed, sorted JSON, one entry per line, with no line numbers:
 }
 ```
 
-Each entry records the count at the last baseline write; `root_extras` and `shape_contract` hold the layout records the same way. A check fails when the count rises above it; a count that falls passes with a hint, and the next `--update-baseline` lowers the entry, or drops it once the offender is back under the limit. Raising the limits in the table drops the entries under the new limit the same way. The `band` object holds the three near-limit counts and follows the same rules; a baseline without it, or without its `dirs` count, is never an error.
+Each entry records the count at the last baseline write; `root_extras` and `shape_contract` hold the layout records the same way. A check fails when the count rises above it; a count that falls passes with a hint, and the next `--update-baseline` lowers the entry, or drops it once the offender is back under the limit. Raising the limits in the table drops the entries under the new limit the same way. The `band` object holds the two near-limit counts and follows the same rules; a baseline without it is never an error. A `max_dir_modules` setting, a `dir:` entry and a `dirs` band count belong to a rule that no longer exists: they are ignored, and the next `--update-baseline` drops the recorded ones.
 
 ## Modes
 
@@ -214,7 +242,7 @@ The fix for a failure is to put the code where the layout says. `--allow-additio
 
 Re-vendoring the script never breaks a repo that has not opted in: an absent `[structure_ratchet]` table, or `enabled = false`, prints `structure ratchet: not enabled` and exits 0 (declared, not inferred).
 
-1. Vendor `scripts/structure_ratchet.py` and its siblings `scripts/structure_layout.py` and `scripts/structure_band.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets structure` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); inside the fleet, `/propagate-vendored structure_ratchet,structure_layout,structure_band`; manifest keys `structure_ratchet`, `structure_layout` and `structure_band`) and declare all three in the repo's `[vendored]` table. It is stdlib-only and needs Python 3.11+ (`tomllib`).
+1. Vendor `scripts/structure_ratchet.py` and its siblings `scripts/structure_layout.py`, `scripts/structure_band.py` and `scripts/structure_folders.py` byte-for-byte (`python scripts/tools/adopt_ratchets.py <repo> --ratchets structure` from a scaffold checkout copies and declares them, see [adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/adopting-ratchets.md); inside the fleet, the pinned [package](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets-package.md) holds them all) and declare them in the repo's `[vendored]` table. It is stdlib-only and needs Python 3.11+ (`tomllib`).
 2. Add to the repo's own `.fleet.toml`:
 
    ```toml
@@ -223,10 +251,11 @@ Re-vendoring the script never breaks a repo that has not opted in: an absent `[s
    baseline           = ".ratchets/structure.json"   # default
    max_file_lines     = 1000                                 # default
    max_function_lines = 100                                  # default
-   max_dir_modules    = 40                                   # default
    near_limit_ratio   = 0.9                                  # default; the near-limit band starts here
    layers             = [["src", "app"]]                     # default; [] turns the check off
    exclude            = ["tests/fixtures/**"]                # globs; default none
+   asset_folders      = ["docs/screenshots"]                 # exempt from the folder rules; default none
+   switch_on          = ["loose", "entries"]                 # folder rules that fail instead of warn; default none
    ```
 
    and, at the top level of the same file, the layout keys (leave `shape` out to skip the layout checks until the repo is ready):
@@ -238,19 +267,21 @@ Re-vendoring the script never breaks a repo that has not opted in: an absent `[s
    ```
 
 3. Run `python scripts/structure_ratchet.py --init` and commit the baseline. Review it: the first baseline records every existing offender. **Adoption never requires the split first.** Then declare `shape` and run the check once: a root folder it lists as drift is either moved or declared in `extra_roots`, and `--update-baseline` records the root files, folder types and placement it finds.
-4. Add a gate stage that runs `python scripts/structure_ratchet.py` and fails on any non-zero exit. The scaffold's `scripts/verify-before-ship.ps1` places it after the docs ratchet and before `mypy`. **Do not path-route it**: a directory count needs the whole tree.
+4. Add a gate stage that runs `python scripts/structure_ratchet.py` and fails on any non-zero exit. The scaffold's `scripts/verify-before-ship.ps1` places it after the docs ratchet and before `mypy`. **Do not path-route it**: a folder count needs the whole tree.
 5. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` and a matching assertion in `tests/test_classify_e2e.py`.
 
 The script spawns `git` with `CREATE_NO_WINDOW`, derived locally (it is vendor-verbatim, so it cannot import `src/no_window.py`). For the same reason it repeats the config, glob and `git ls-files` helpers of the other vendored ratchets instead of importing them; the scaffold's static-ratchet baseline carries those duplicate pairs because it owns the sources.
 
 ## Cost
 
-One pass reads every in-scope file once and parses each Python file once; the AST walk visits statements only, and imports are read only under a layer's lower root. Measured: about half a second on this scaffold, and about 1.6 s on a throwaway clone of the largest fleet repo (836 tracked files), whose first baseline is 27 files, 70 functions and 4 directories with no layer import. No file in two of the largest fleet repos came out unmeasured.
+One pass reads every in-scope file once and parses each Python file once; the AST walk visits statements only, and imports are read only under a layer's lower root. Measured: about half a second on this scaffold, and about 1.6 s on a throwaway clone of the largest fleet repo (836 tracked files), whose first baseline is 27 files and 70 functions with no layer import. No file in two of the largest fleet repos came out unmeasured.
 
 ## Tests
 
-`tests/ratchets/test_structure_ratchet.py`: Python and JS spans on fixture strings (nesting, methods, arrows, a closure of several hundred lines, braces inside strings, templates, comments and regexes, an unterminated function), the layer match and what it must not match, directory counts, and the full ratchet matrix per check on throwaway git repos (a new offender fails, a baselined one passes at its size, growth fails, a shrink lowers the entry, `--update-baseline` never adds, `--allow-additions` adds), the failure message per rule, scope and vendored exclusion, and every exit code. A missing prerequisite is a hard failure, never `pytest.skip`. Root-layout tests cover each shape's required set, an undeclared root, a declared extra root, no `shape` and an unknown `shape`. The self-adoption tests pin the gate order, the catalog entry, the anchors and limits in `docs/repo-layout.md`, and that the presets in the script match the table above.
+`tests/ratchets/test_structure_ratchet.py`: Python and JS spans on fixture strings (nesting, methods, arrows, a closure of several hundred lines, braces inside strings, templates, comments and regexes, an unterminated function), the layer match and what it must not match, and the full ratchet matrix per check on throwaway git repos (a new offender fails, a baselined one passes at its size, growth fails, a shrink lowers the entry, `--update-baseline` never adds, `--allow-additions` adds), the failure message per rule, scope and vendored exclusion, and every exit code. A missing prerequisite is a hard failure, never `pytest.skip`. Root-layout tests cover each shape's required set, an undeclared root, a declared extra root, no `shape` and an unknown `shape`. The self-adoption tests pin the gate order, the catalog entry, the anchors and limits in `docs/repo-layout.md`, and that the presets in the script match the table above.
 
 `tests/ratchets/test_structure_ratchet_contract.py`: the repo-shape contract. On path lists: the common and per-shape root files and globs, the redundant entries, the longest-folder type with readmes, hidden paths, untyped folders and case, and the homes of every shape that has them. On throwaway git repos: each new check fails when new and names its anchor, `--update-baseline` never adds and `--allow-additions` does, a baseline without `shape_contract` passes, records and then ratchets (a recorded placement count still may not grow meanwhile), a vendored file is never typed, and malformed config or records are exit 2. Against the docs: every shape's contract table in `docs/repo-layout.md`, the common sets and the type table match the script.
 
-`tests/ratchets/test_structure_ratchet_band.py`: the near-limit band on throwaway git repos: the ratio's default, range and rounding; a new file, function or folder in the band fails with its split target; a split that lands just under the limit fails; one leaving lets `--update-baseline` lower the count; one entering while another leaves passes; `--allow-additions` raises it; a baseline without the band, or without the folder count, passes, then is recorded and ratcheted; a malformed `band` is a baseline error; the scaffold records its own band. `tests/ratchets/test_structure_band.py`: the warning band lists files, functions and directories in the band without changing the exit code on a pass or a failure, prints a clear band with zero counts, and reports an unmeasured function's band as unknown.
+`tests/ratchets/test_structure_ratchet_band.py`: the near-limit band on throwaway git repos: the ratio's default, range and rounding; a new file or function in the band fails with its split target; a split that lands just under the limit fails; one leaving lets `--update-baseline` lower the count; one entering while another leaves passes; `--allow-additions` raises it; a baseline without the band passes, then is recorded and ratcheted; a malformed `band` is a baseline error; the scaffold records its own band. `tests/ratchets/test_structure_band.py`: the warning band lists files and functions in the band without changing the exit code on a pass or a failure, prints a clear band with zero counts, and reports an unmeasured function's band as unknown.
+
+`tests/ratchets/test_structure_folders.py`: the folder rules. On path lists: each limit and one past it, marker and entry files, vendored files, asset and hidden folders, the name match and what counts as code in an `__init__.py`. On throwaway git repos: the rules warn and pass, then are switched on, absorbed and ratcheted; and a repo still configured for the retired module limit passes.

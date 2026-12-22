@@ -2,6 +2,11 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## 1.2.0 (minor)
+
+- The structure ratchet gains five folder rules: at most 7 loose files beside subfolders (`loose`), at most 20 entries a folder (`entries`), no file named after a sibling subfolder (`name-claim`), no subfolder of fewer than 3 files (`thin`) and no package with all its code in `__init__.py` (`init-only`). All are warn-first: they print until a repo lists them in `switch_on` ([structure-ratchet.md](structure-ratchet.md#folder-rules)). `asset_folders` declares folders exempt from them.
+- The structure ratchet's 40-module folder limit and its near-limit folder count are gone. A `max_dir_modules` setting and recorded folder counts are read and ignored, so a repo that has them still passes.
+
 ## 1.1.0 (minor)
 
 - The update bot, `fleet_ratchets.update_bot`: opens a bump pull request in a pinning repo when a newer release is tagged and merges a passing patch or minor only where the repo switched `auto_merge` on ([ratchets-package.md](ratchets-package.md#update-bot)). New capability; nothing existing changes.

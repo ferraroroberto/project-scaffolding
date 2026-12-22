@@ -35,7 +35,7 @@ TOML = """\
 enabled = true
 max_file_lines = 40
 max_function_lines = 5
-max_dir_modules = 3
+switch_on = ["entries"]
 
 [comment_ratchet]
 enabled = true
@@ -101,12 +101,13 @@ def test_a_baselined_offender_at_its_size_passes(tmp_path: Path, capsys: pytest.
     assert code == run_ratchets.EXIT_FAIL and "big() is 10 lines" in out[0]
 
 
-def test_a_new_module_in_a_full_folder_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    for name in ("b", "c", "d"):
-        write(repo, f"lib/{name}.py", "X = 1\n", track=name != "d")
-    code, out = per_file(repo, capsys, "lib/d.py")
+def test_a_new_file_in_a_full_folder_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    for n in range(20):
+        write(repo, f"lib/m{n}.py", "X = 1\n", track=n != 19)
+    assert per_file(repo, capsys, "src/other.py") == (0, ["PER_FILE=pass"]), "a folder with no edited file is not judged"
+    code, out = per_file(repo, capsys, "lib/m19.py")
     assert code == run_ratchets.EXIT_FAIL
-    assert out[0].startswith("lib/d.py:1 structure:dir lib/ has 4 modules (limit 3)")
+    assert out[0].startswith("lib/m19.py:1 structure:entries lib/ shows 21 entries (limit 20)")
 
 
 @pytest.mark.parametrize(("text", "rule"), [

@@ -111,10 +111,11 @@ The limits are settings, shown with their defaults:
 enabled            = true
 max_file_lines     = 1000
 max_function_lines = 100
-max_dir_modules    = 40
 near_limit_ratio   = 0.9
 layers             = [["src", "app"]]   # the first folder may never import the second
 exclude            = ["src/generated/**"]
+asset_folders      = []                 # folders of images or data, exempt from the folder rules
+switch_on          = []                 # the folder rules that fail; the others warn
 ```
 
 None of these rules has a per-hit marker. Except by `exclude`, or by leaving the offender in the baseline.
@@ -145,13 +146,49 @@ def build_report(rows):
 
 A JavaScript function whose end the brace matcher cannot find. It is reported as unmeasured, never passed. **Default:** on. Fix by simplifying the construct that hid the closing brace (an unusual regex or template literal), so the function can be measured.
 
-#### `dir`
+#### `loose`
 
-A folder holding more than `max_dir_modules` modules directly (`.py`, `.js`, `.mjs`, `.css`; `__init__.py` aside; subfolders not counted). **Default:** on.
+A folder with subfolders holding more than 7 files that are not its marker or entry files (`__init__.py`, `README.md`, `index.js` and the like), vendored files included. Asset folders are exempt. **Default:** warn; fails once listed in `switch_on`, like the four rules after it.
 
 ```
-# bad:  src/ holds 41 flat modules and gains a 42nd
-# fixed: src/billing/ is a subpackage; the new module goes in it
+# bad:  src/ holds billing/ and 8 loose modules
+# fixed: the loose modules are sorted by meaning into subpackages, all in one change
+```
+
+#### `entries`
+
+Any folder showing more than 20 entries, files and subfolders together, counted as a person sees them, so vendored files count. Asset folders are exempt. **Default:** warn.
+
+```
+# bad:  docs/ shows 21 files
+# fixed: docs/ is split by subject into folders of about 12 entries
+```
+
+#### `name-claim`
+
+A loose file named after a sibling subfolder. **Default:** warn.
+
+```
+# bad:  src/board_lane.py beside src/board/
+# fixed: src/board/lane.py
+```
+
+#### `thin`
+
+A subfolder holding fewer than 3 files, everything below it included. **Default:** warn.
+
+```
+# bad:  src/dates/ holds __init__.py and parse.py
+# fixed: parse.py moves into the sibling package it serves
+```
+
+#### `init-only`
+
+A package whose functions and classes are all in `__init__.py`, with no other module. **Default:** warn.
+
+```
+# bad:  src/billing/__init__.py defines total()
+# fixed: src/billing/totals.py defines it, and __init__.py re-exports it
 ```
 
 #### `layer`
@@ -184,20 +221,6 @@ The same band for functions: a function at or above `near_limit_ratio` of `max_f
 # fixed: split into helpers of about 75 lines
 ```
 
-#### `near-limit-folders`
-
-The same band for folders: a folder at or above `near_limit_ratio` of `max_dir_modules`, so 36 to 40 modules by default. **Default:** on.
-
-```
-# bad:  a folder of 35 modules gains its 36th
-# fixed: the new module goes in a domain subpackage, leaving the folder out of the band
-```
-
-The remaining rules read the repository's declared `shape` (a top-level key in `.fleet.toml`: `webapp-tray`, `streamlit`, `pipeline-cli`, `skills-governance`, `node`, `static-site` and others, listed in [repo-layout.md](repo-layout.md)). With no `shape` they are skipped, and the run says so.
-
-```toml
-shape = "streamlit"
-```
 
 #### `root-layout`
 
@@ -2331,7 +2354,7 @@ Which ratchets take which:
 | static | `# noqa: <code>` | `exclude`, `ruff_rules` |
 | comment | none | `include`, `exclude`; `extra_history_patterns` widens the history rule |
 | docs | none | `include`, `exclude`, `allow_refs` |
-| structure | none | `exclude`, `layers`, `extra_roots`, `extra_root_files` |
+| structure | none | `exclude`, `asset_folders`, `switch_on`, `layers`, `extra_roots`, `extra_root_files` |
 | instruction | none | `skill_dirs`, `extra_files` widen the scope; no exclusion |
 | doc references | none | `include`, `exclude`, `allow_refs` |
 | dead code | none | `include`, `exclude`, `allow`, `entry_decorators` |

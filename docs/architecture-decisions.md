@@ -339,7 +339,7 @@ A folder with subfolders holds its package marker and entry files plus at most 7
 
 Why: judges classed about 15% of loose files as belonging to the folder as a whole, about seven a folder. Five leaves no room for an entry file and its wiring, ten lets the half-split return, and 20 entries fit one screen and one unfiltered listing.
 
-Enforcement: both rules are mechanical, so a ratchet checks them and a folder that fails today is fixed by a folder pull request. The structure ratchet's current rules in [structure-ratchet.md](structure-ratchet.md) stay in force until that ratchet ships.
+Enforcement: both rules are mechanical, so a ratchet checks them and a folder that fails today is fixed by a folder pull request. The structure ratchet's `loose` and `entries` rules do, warn-first until a repo switches them on: [structure-ratchet.md](structure-ratchet.md#folder-rules).
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1351
 
@@ -349,7 +349,7 @@ The 20-entry rule is the only folder-size rule; asset folders stay exempt. There
 
 Why: a numeric limit is met one file at a time (42 folders hold exactly 40 modules), and the 26 folders that show more than 40 modules pass only because vendored files are not counted.
 
-Enforcement: the structure ratchet's module count and its documentation are removed when the folder rules ship; until then [structure-ratchet.md](structure-ratchet.md) still describes the limit.
+Enforcement: the structure ratchet counts no modules; its folder rules replace the limit ([structure-ratchet.md](structure-ratchet.md#folder-rules)).
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1352
 

@@ -192,9 +192,10 @@ scripts/
     ratchet_baseline.py         every ratchet's sibling: the baseline in .ratchets/<name>.json
     run_ratchets.py             runs every enabled ratchet, the runtime write probe around a test command; `--files` checks edited files
     static_ratchet.py            gate stage: new duplicate code, unused names or bug/security patterns may not rise
-    structure_ratchet.py        gate stage: oversized files/functions, flat folders, src->app imports and misplaced files may not rise
+    structure_ratchet.py        gate stage: oversized files/functions, crowded folders, src->app imports
     structure_layout.py         the structure ratchet's sibling: the repo-shape contract
-    structure_band.py           the structure ratchet's sibling: the near-limit band's warnings
+    structure_band.py           its sibling: near-limit band
+    structure_folders.py        its sibling: folder rules
   box_lock_gate.ps1           vendor-verbatim wrapper: dot-sourced by verify-before-ship.ps1 to hold fleet-config's shared box load lock for the run
   classify_e2e.py             routes the e2e browser phase to skip/static/full from `.fleet.toml`'s [e2e] table
   gen_tailscale_cert.py       copy-to-adapt HTTPS cert generator via `tailscale cert`

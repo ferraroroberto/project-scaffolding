@@ -25,7 +25,7 @@ Listed in gate stage order, the order `scripts/run_ratchets.py` runs them. Every
 | static | `static_ratchet.py` | ruff; Node for duplicates | slow first run (downloads jscpd) | | [static-ratchet.md](static-ratchet.md) |
 | comment | `comment_ratchet.py` | - | fast | yes | [comment-ratchet.md](comment-ratchet.md) |
 | docs | `docs_ratchet.py` | - | fast | yes | [docs-ratchet.md](docs-ratchet.md) |
-| structure | `structure_ratchet.py`, `structure_layout.py`, `structure_band.py` | - | fast | yes | [structure-ratchet.md](structure-ratchet.md) |
+| structure | `structure_ratchet.py`, `structure_layout.py`, `structure_band.py`, `structure_folders.py` | - | fast | yes | [structure-ratchet.md](structure-ratchet.md) |
 | instruction | `instruction_ratchet.py`, `instruction_frontmatter.py`, `instruction_repeats.py` | - | fast | yes | [instruction-ratchet.md](instruction-ratchet.md) |
 | doc refs | `doc_refs_ratchet.py`, `doc_refs/doc_refs_trees.py` | - | fast | yes | [doc-refs-ratchet.md](doc-refs-ratchet.md) |
 | dead code | `dead_code_ratchet.py` | - | fast | yes | [dead-code-ratchet.md](dead-code-ratchet.md) |

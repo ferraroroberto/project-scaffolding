@@ -72,7 +72,7 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("static", ("ratchet_baseline",), "ruff (pip install ruff); Node with npx for the duplicate check, else duplicates = false"),
     Ratchet("comment", ("ratchet_baseline",), "-"),
     Ratchet("docs", ("ratchet_baseline",), "-"),
-    Ratchet("structure", ("structure_layout", "structure_band", "ratchet_baseline"), "-"),
+    Ratchet("structure", ("structure_layout", "structure_band", "structure_folders", "ratchet_baseline"), "-"),
     Ratchet("instruction", ("instruction_frontmatter", "instruction_repeats", "ratchet_baseline"), "-"),
     Ratchet("doc_refs", ("doc_refs/doc_refs_trees", "ratchet_baseline"), "-"),
     Ratchet("dead_code", ("ratchet_baseline",), "-"),
