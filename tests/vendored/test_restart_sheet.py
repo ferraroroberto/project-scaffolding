@@ -157,6 +157,26 @@ def test_behind_lists_the_commits_pulls_and_restarts_on_the_pulled_sha(probe: di
     assert run["posts"] == ["/api/restart/check", "/api/restart/pull", "/api/restart"]
 
 
+IDLE_NOTE = "The app stops for a few seconds and comes back on its current code."
+PULLED_NOTE = "The app stops for a few seconds and comes back on the pulled version, bbb2222."
+
+
+def test_after_a_pull_the_restart_note_names_the_pulled_version(probe: dict[str, Any]) -> None:
+    run = probe["update_behind_pull_restart"]
+    assert (run["idleNote"], run["noteAfterPull"]) == (IDLE_NOTE, PULLED_NOTE)
+    # Still said when the sheet is opened again before the restart.
+    assert probe["moved_after_pull_unchecked"][-1]["openedNote"] == PULLED_NOTE
+
+
+@pytest.mark.parametrize("case", ["update_pull_refused", "update_pull_kept_aside"])
+def test_without_a_landed_pull_the_restart_note_is_unchanged(probe: dict[str, Any], case: str) -> None:
+    assert probe[case]["idleNote"] == probe[case]["noteAfterPull"] == IDLE_NOTE
+
+
+def test_a_check_after_a_pull_drops_the_pulled_version_from_the_note(probe: dict[str, Any]) -> None:
+    assert probe["moved_then_checked"][-1]["openedNote"] == IDLE_NOTE
+
+
 def test_a_restart_that_comes_back_on_another_sha_says_so(probe: dict[str, Any]) -> None:
     run = probe["update_restart_on_the_wrong_sha"]
     assert (run["restartNote"], run["restartTone"]) == (

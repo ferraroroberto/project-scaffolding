@@ -180,6 +180,7 @@ async function updateScenario({ update = true, check, pull = null, restart = fal
   await readout.listeners.click();
   const shown = {
     hidden: block.hidden, checkLabel: checkBtn.textContent, opened: status.textContent, postsAtOpen: posts.length,
+    idleNote: note.textContent,
   };
   if (block.hidden) return shown;
   await checkBtn.listeners.click();
@@ -190,7 +191,8 @@ async function updateScenario({ update = true, check, pull = null, restart = fal
   });
   if (pull && !pullBtn.hidden) {
     await pullBtn.listeners.click();
-    Object.assign(shown, { pulled: status.textContent, pullTone: status.dataset.tone || null, pullOfferedAfter: !pullBtn.hidden });
+    Object.assign(shown, { pulled: status.textContent, pullTone: status.dataset.tone || null, pullOfferedAfter: !pullBtn.hidden,
+      noteAfterPull: note.textContent });
   }
   if (restart) {
     confirm.listeners.click();
@@ -253,10 +255,11 @@ async function lifeScenario(steps, { reportsHead = true, headUnreadable = false 
       await checkBtn.listeners.click();
     } else {
       const opened = status.textContent;
+      const openedNote = note.textContent;
       pending = step.restart;
       confirm.listeners.click();
       await settle();
-      restarts.push({ opened, note: note.textContent, tone: note.dataset.tone || null });
+      restarts.push({ opened, openedNote, note: note.textContent, tone: note.dataset.tone || null });
     }
   }
   return restarts;
