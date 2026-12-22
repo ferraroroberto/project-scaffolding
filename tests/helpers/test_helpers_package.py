@@ -73,11 +73,18 @@ def test_a_helper_runs_as_a_module_and_a_local_file_wins(app: Path, site: Path) 
     assert done.stdout.strip() == "the app own copy", done.stderr
 
 
-def test_without_the_package_and_without_a_pin_the_import_fails_by_name(app: Path) -> None:
-    (app / "requirements.txt").write_text("requests\n", encoding="utf-8")
-    probe = "import sys; sys.modules['fleet_helpers'] = None\nimport src.no_window"
+@pytest.mark.parametrize("no_install", ["sys.prefix = sys.base_prefix", "hidden.add('pip')", "pass"])
+def test_where_nothing_can_be_installed_only_a_module_that_needs_a_helper_fails(app: Path, no_install: str) -> None:
+    """The system Python, a .venv without pip and a missing pin: setup still runs its helper-free modules."""
+    if no_install != "pass":
+        (app / "requirements.txt").write_text("fleet-helpers @ https://example.invalid/x.whl\n", encoding="utf-8")
+    (app / "src" / "plain.py").write_text("print('ran')\n", encoding="utf-8")
+    probe = ("import importlib.util as u, sys\nfind, hidden = u.find_spec, {'fleet_helpers'}\n"
+             "u.find_spec = lambda name, package=None: None if name in hidden else find(name, package)\n"
+             f"{no_install}\nimport src.plain\nimport src.no_window")
     done = _python(app, None, "-c", probe)
-    assert done.returncode == 1 and "fleet_helpers" in done.stderr
+    assert done.stdout.strip() == "ran", done.stderr
+    assert done.returncode == 1 and "No module named 'src.no_window'" in done.stderr
 
 
 def test_the_bot_moves_the_helpers_pin_and_leaves_the_ratchets_pin() -> None:

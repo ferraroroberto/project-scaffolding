@@ -25,7 +25,7 @@ One package, one namespace. The modules sit in `fleet_helpers/modules/`, and the
 
 A helper never locates the app from its own `__file__`, which is in `site-packages`; it asks `repo_root()` in `src.build_info`.
 
-The shim installs the pin itself when the package is missing, once and only inside a `.venv`. A machine that pulls the adopting commit with an older Pull has the new code and not the package, and would otherwise not start. Later bumps are installed by the Pull (`src.self_update`).
+The shim installs the pin itself when the package is missing, once and only inside a `.venv`. A machine that pulls the adopting commit with an older Pull has the new code and not the package, and would otherwise not start. Where it cannot install (the system Python that setup uses, or a `.venv` without pip) it does nothing, so a module that needs no helper still runs and one that does fails naming the helper. Later bumps are installed by the Pull (`src.self_update`).
 
 ## What stays a copy
 
