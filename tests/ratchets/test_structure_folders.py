@@ -6,10 +6,12 @@ switches it on, and from then on its baseline absorbs what exists and only shrin
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 
+from scripts.classify_e2e import classify, load_config
 from scripts.ratchets import structure_folders as sf
 from scripts.ratchets import structure_ratchet as sr
 from tests._git_repo import git, write
@@ -183,6 +185,85 @@ def test_a_declared_asset_folder_is_exempt(repo: Path) -> None:
 def test_malformed_folder_settings_are_config_errors(repo: Path, line: str) -> None:
     write(repo, ".fleet.toml", ON + line + "\n")
     assert run_mode(repo, init=True) == sr.EXIT_CONFIG
+
+
+# ------------------------------------------------------------- test layout
+
+def test_an_invented_level_a_loose_test_and_a_level_without_domains_are_found() -> None:
+    paths = [
+        "tests/conftest.py", "tests/test_loose.py", "tests/fixtures/test_sample.py",
+        "tests/unit/conftest.py", "tests/unit/test_flat.py", "tests/unit/test_flat_too.py",
+        "tests/api/billing/test_ok.py", "tests/e2e/_helper.py",
+        "tests/acceptance/a.py", "tests/acceptance/b.py", "tests/acceptance/c.py",
+    ]
+    hits = {key: n for key, n in found(paths).items() if key.startswith("test-")}
+    assert hits == {"test-level:tests/acceptance": 3, "test-domain:tests": 1, "test-domain:tests/unit": 2}
+
+
+@pytest.mark.parametrize(("name", "is_test"), [
+    ("test_a.py", True), ("a_test.py", True), ("a.test.mjs", True), ("a.spec.ts", True), ("A.Tests.ps1", True),
+    ("conftest.py", False), ("_git_repo.py", False), ("testing.py", False), ("latest.js", False),
+])
+def test_a_test_file_is_known_by_its_name(name: str, is_test: bool) -> None:
+    assert ("test-domain:tests" in found([f"tests/{name}"])) is is_test
+
+
+def test_a_folder_of_only_vendored_files_is_no_level() -> None:
+    paths = ["tests/security/_contract.py", "tests/security/b.py", "tests/security/c.py"]
+    assert found(paths, own=[]) == {}
+
+
+def test_the_test_layout_warns_until_switched_on_then_only_shrinks(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write(repo, "tests/test_loose.py", "")
+    write(repo, "tests/acceptance/test_a.py", "")
+    write(repo, "tests/unit/test_flat.py", "")
+    assert run_mode(repo, init=True) == sr.EXIT_PASS
+    assert baseline(repo) == {}
+    capsys.readouterr()
+    assert run_mode(repo) == sr.EXIT_PASS
+    out = capsys.readouterr().out
+    assert "[test level] tests/acceptance/ is not a test level and holds 1 file(s)" in out
+    assert "[test domain] tests/unit/ holds 1 test file(s) outside a domain folder" in out
+
+    write(repo, ".fleet.toml", ALL_ON)
+    assert run_mode(repo, update=True, allow=True) == sr.EXIT_PASS
+    assert baseline(repo)["test-domain:tests"] == 1
+    write(repo, "tests/test_new.py", "")
+    capsys.readouterr()
+    assert run_mode(repo) == sr.EXIT_RISE
+    assert "docs/repo-layout.md#test-layout" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("doc", ["repo-layout.md", "structure-ratchet.md"])
+def test_the_docs_quote_the_one_level_list(doc: str) -> None:
+    text = (Path(__file__).resolve().parents[2] / "docs" / doc).read_text(encoding="utf-8")
+    assert ", ".join(f"`{level}`" for level in sf.TEST_LEVELS) in text
+
+
+def test_the_documented_level_and_domain_table_routes_the_new_paths(tmp_path: Path) -> None:
+    """A repo on tests/<level>/<domain>/ (docs/e2e-routing.md's block) keeps the same routing."""
+    doc = (Path(__file__).resolve().parents[2] / "docs" / "e2e-routing.md").read_text(encoding="utf-8")
+    section = doc.split("### Tests at `tests/<level>/<domain>/`", 1)[1]
+    block = re.search(r"```toml\n(.*?)```", section, re.S)
+    assert block is not None, "the test-layout section lost its TOML block"
+    for name in ("board/test_board.py", "smoke/test_smoke.py", "conftest.py"):
+        (tmp_path / "tests" / "e2e" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "tests" / "e2e" / name).write_text("", encoding="utf-8")
+    fleet_toml = tmp_path / ".fleet.toml"
+    fleet_toml.write_text(block.group(1), encoding="utf-8")
+    cfg = load_config(fleet_toml)
+    assert cfg.source == "declared" and [s.name for s in cfg.surfaces] == ["board"]
+
+    def route(*paths: str) -> tuple[str, str]:
+        r = classify(list(paths), cfg)
+        return r.tier, r.pytest_target
+    assert route("tests/unit/billing/test_total.py", "tests/api/billing/test_post.py")[0] == "skip"
+    assert route("tests/e2e/conftest.py") == ("full", "tests/e2e")
+    assert route("tests/e2e/board/test_board.py") == ("surface", "tests/e2e/board")
+    assert route("tests/e2e/smoke/test_smoke.py") == ("surface", "tests/e2e/smoke/test_smoke.py")
+    assert route("app/webapp/static/logo.svg") == ("static", "tests/e2e/smoke/test_smoke.py")
 
 
 # ------------------------------------------------------- the retired module limit

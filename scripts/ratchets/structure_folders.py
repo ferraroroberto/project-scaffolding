@@ -7,11 +7,13 @@
 - `name-claim`: a loose file is named after a sibling subfolder, so it belongs inside it.
 - `thin`: a subfolder holds fewer than `MIN_FILES` files, everything below it included.
 - `init-only`: a package defines its functions or classes in `__init__.py` and has no other module.
+- `test-level`: a folder directly under `tests/` is not one of the `TEST_LEVELS`.
+- `test-domain`: a test file sits in `tests/` or directly in a level, outside any domain folder.
 
 Loose files and entries count every file, vendored ones included, because a reader scrolls past them all.
-The other three leave out what the repo cannot fix: vendored files and the ratchet's excludes. Hidden folders
+The others leave out what the repo cannot fix: vendored files and the ratchet's excludes. Hidden folders
 and dependency folders are never counted. Asset folders (`asset_folders`) are declared, never guessed, and
-exempt from every rule. All five are warn-first (`WARN_FIRST` in `ratchet_baseline.py`).
+exempt from every rule. All of them are warn-first (`WARN_FIRST` in `ratchet_baseline.py`).
 
 Vendor-verbatim, stdlib-only, no import of the ratchet. Rules and fixes: docs/structure-ratchet.md.
 """
@@ -29,6 +31,12 @@ MAX_ENTRIES = 20
 #: How many entries a split aims for, so the folder does not fill up again with the next few files.
 SPLIT_ENTRIES = 12
 MIN_FILES = 3
+#: The closed list of test levels, the one place it is written: tests live at `tests/<level>/<domain>/`.
+TEST_LEVELS = ("unit", "api", "e2e")
+TESTS_ROOT = "tests"
+#: A test module by its name: pytest, Node and Pester forms.
+_TEST_FILE = re.compile(r"^test_.+\.(py|[cm]?js|ts|ps1)$|.+_test\.(py|[cm]?js|ts)$|.+\.(test|spec)\.([cm]?js|ts)$|.+\.tests\.ps1$",
+                        re.IGNORECASE)
 #: How many findings per rule the warning lists before it says how many are left.
 WARNED_SHOWN = 5
 
@@ -39,6 +47,8 @@ KINDS = {
     "name-claim": ("files", "name claim", "name-claims"),
     "thin": ("folders", "thin subfolder", "thin-subfolders"),
     "init-only": ("packages", "init-only package", "init-only-packages"),
+    "test-level": ("files", "test level", "test-layout"),
+    "test-domain": ("files", "test domain", "test-layout"),
 }
 #: Files about the folder as a whole (package markers and entry files), lowercased: never loose.
 FOLDER_FILES = frozenset({
@@ -59,6 +69,9 @@ _ADVICE = {
     "name-claim": "move each into the subfolder it is named after, or rename it if it does not belong there",
     "thin": "merge each into a sibling it belongs with, or move the rest of its subject into it",
     "init-only": "move the code into a module named for what it does; __init__.py only re-exports it",
+    "test-level": f"the test levels are {', '.join(TEST_LEVELS)} and no other: move these files to "
+                  f"{TESTS_ROOT}/<level>/<domain>/",
+    "test-domain": f"move each into {TESTS_ROOT}/<level>/<domain>/, named for what it tests",
 }
 
 
@@ -141,6 +154,26 @@ def _init_only(tree: dict[str, _Folder], own: dict[str, _Folder], has_code: Call
             if "__init__.py" in shown.files and folder not in with_module and has_code(_join(folder, "__init__.py"))]
 
 
+def _test_layout(own: dict[str, _Folder], assets: tuple[str, ...]) -> list[tuple[str, str, int, str, list[str]]]:
+    """(rule, folder, count, detail, members) for the `tests/<level>/<domain>/` layout."""
+    root = own.get(TESTS_ROOT)
+    if root is None:
+        return []
+    found = []
+    for sub in sorted(root.subs - set(TEST_LEVELS)):
+        path = _join(TESTS_ROOT, sub)
+        if not _is_asset(path, assets):
+            count = own[path].below
+            found.append(("test-level", path, count, f"is not a test level and holds {count} file(s)", []))
+    for folder in (TESTS_ROOT, *(_join(TESTS_ROOT, level) for level in TEST_LEVELS)):
+        shown = own.get(folder, _Folder())
+        loose = [name for name in shown.files if _TEST_FILE.match(name)]
+        if loose and not _is_asset(folder, assets):
+            found.append(("test-domain", folder, len(loose),
+                          f"holds {len(loose)} test file(s) outside a domain folder", loose))
+    return found
+
+
 def findings(
     paths: list[str], own_paths: list[str], assets: tuple[str, ...], has_code: Callable[[str], bool],
 ) -> dict[str, tuple[int, str, str, tuple[str, ...]]]:
@@ -180,6 +213,8 @@ def findings(
     for folder in _init_only(tree, own, has_code):
         if folder != "." and not _is_asset(folder, assets):
             add("init-only", folder, 1, "keeps all its code in __init__.py")
+    for rule, folder, count, detail, members in _test_layout(own, assets):
+        add(rule, folder, count, detail, members)
     return found
 
 

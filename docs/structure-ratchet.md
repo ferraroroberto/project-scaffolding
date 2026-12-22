@@ -15,6 +15,8 @@ It reuses the shape of the [docs ratchet](https://github.com/ferraroroberto/proj
 | Name claims (warn-first) | A loose file is named after a sibling subfolder | `name-claim:<folder>` → `files` |
 | Thin subfolders (warn-first) | A subfolder holds fewer than **3 files** | `thin:<parent folder>` → `folders` |
 | Init-only packages (warn-first) | A package keeps all its code in `__init__.py` | `init-only:<folder>` → `packages` |
+| Test level (warn-first) | A folder under `tests/` is not one of `unit`, `api`, `e2e` | `test-level:<folder>` → `files` |
+| Test domain (warn-first) | A test file in `tests/` or directly in a level, outside a domain folder | `test-domain:<folder>` → `files` |
 | Layer contract | A Python file under `src/` that imports the `app` package fails | `layer:<path>:<module>` → `imports` |
 | Unmeasured | A JS function whose end the scanner cannot find is recorded, never passed | `unmeasured:<path>` → `functions` |
 | Near-limit band | The count of files at **900–1,000 lines** and of functions at **90–100 lines** may not rise | `band` → `files`, `functions` |
@@ -33,7 +35,7 @@ structure ratchet: 1 finding(s) above the baseline:
       split it by meaning into subfolders of about 12 entries, in one change; a folder of images or data is declared in `asset_folders` instead. See project-scaffolding docs/repo-layout.md#folder-entries
 ```
 
-The anchors (`#file-size`, `#function-length`, `#loose-files`, `#folder-entries`, `#name-claims`, `#thin-subfolders`, `#init-only-packages`, `#layer-contract`, `#extra-roots`, `#root-files`, `#folder-types`, `#second-level-placement`, and one per shape id for the root layout) are pinned by a test, so renaming a heading in `repo-layout.md` fails until the script follows.
+The anchors (`#file-size`, `#function-length`, `#loose-files`, `#folder-entries`, `#name-claims`, `#thin-subfolders`, `#init-only-packages`, `#test-layout`, `#layer-contract`, `#extra-roots`, `#root-files`, `#folder-types`, `#second-level-placement`, and one per shape id for the root layout) are pinned by a test, so renaming a heading in `repo-layout.md` fails until the script follows.
 
 ## What is measured
 
@@ -63,7 +65,10 @@ These rules judge a folder as a person sees it in a file browser, so **loose fil
 - **`thin`**: a subfolder with fewer than 3 files, everything below it included. The count is kept on the parent folder.
 - **`init-only`**: an `__init__.py` that defines a function or a class at its top level, in a package with no other Python module below it. Imports, constants and a docstring are a plain marker.
 
-The last three leave out vendored files and `exclude` globs, because the repo cannot fix those.
+- **`test-level`**: a folder directly under `tests/` whose name is not in the [level list](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md#test-layout). The count is the files below it, so a disallowed folder does not grow.
+- **`test-domain`**: test files (`test_*`, `*_test.*`, `*.test.*`, `*.spec.*`, `*.Tests.ps1`) directly in `tests/` or in a level. Other files there (a `conftest.py`, a shared helper) are not counted.
+
+All but `loose` and `entries` leave out vendored files and `exclude` globs, because the repo cannot fix those.
 
 **Asset folders are exempt from every folder rule.** They are declared, never guessed: the untyped root folders `assets/`, `brand/`, `content/`, `data/` and `site/`, every folder the [folder types](#folder-types) give the type `any` or `image` (`tests/fixtures/`, `tests/e2e/fixtures/`, `tests/e2e/shots/`), and the repo's own `asset_folders`. Each covers everything below it.
 
@@ -72,7 +77,7 @@ The last three leave out vendored files and `exclude` globs, because the repo ca
 ```toml
 [structure_ratchet]
 enabled       = true
-switch_on     = ["loose", "entries", "name-claim", "thin", "init-only"]
+switch_on     = ["loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain"]
 asset_folders = ["docs/screenshots"]      # images or data only; default none
 ```
 

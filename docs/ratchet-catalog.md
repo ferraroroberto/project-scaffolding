@@ -148,7 +148,7 @@ A JavaScript function whose end the brace matcher cannot find. It is reported as
 
 #### `loose`
 
-A folder with subfolders holding more than 7 files that are not its marker or entry files (`__init__.py`, `README.md`, `index.js` and the like), vendored files included. Asset folders are exempt. **Default:** warn; fails once listed in `switch_on`, like the four rules after it.
+A folder with subfolders holding more than 7 files that are not its marker or entry files (`__init__.py`, `README.md`, `index.js` and the like), vendored files included. Asset folders are exempt. **Default:** warn; fails once listed in `switch_on`, like the six rules after it.
 
 ```
 # bad:  src/ holds billing/ and 8 loose modules
@@ -189,6 +189,24 @@ A package whose functions and classes are all in `__init__.py`, with no other mo
 ```
 # bad:  src/billing/__init__.py defines total()
 # fixed: src/billing/totals.py defines it, and __init__.py re-exports it
+```
+
+#### `test-level`
+
+A folder directly under `tests/` that is not one of the test levels in [repo-layout.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md#test-layout). Asset folders are exempt. **Default:** warn.
+
+```
+# bad:  tests/acceptance/test_checkout.py
+# fixed: tests/e2e/checkout/test_checkout.py
+```
+
+#### `test-domain`
+
+A test file in `tests/` or directly in a level, outside any domain folder. **Default:** warn.
+
+```
+# bad:  tests/unit/test_totals.py
+# fixed: tests/unit/billing/test_totals.py
 ```
 
 #### `layer`

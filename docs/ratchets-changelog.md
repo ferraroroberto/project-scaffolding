@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## 1.3.0 (minor)
+
+- The structure ratchet gains two test-layout rules for `tests/<level>/<domain>/`: a folder under `tests/` that is not one of the levels `unit`, `api`, `e2e` (`test-level`), and a test file outside any domain folder (`test-domain`). Both are warn-first: they print until a repo lists them in `switch_on` ([structure-ratchet.md](structure-ratchet.md#folder-rules)). Nothing that passes today starts failing.
+
 ## 1.2.0 (minor)
 
 - The structure ratchet gains five folder rules: at most 7 loose files beside subfolders (`loose`), at most 20 entries a folder (`entries`), no file named after a sibling subfolder (`name-claim`), no subfolder of fewer than 3 files (`thin`) and no package with all its code in `__init__.py` (`init-only`). All are warn-first: they print until a repo lists them in `switch_on` ([structure-ratchet.md](structure-ratchet.md#folder-rules)). `asset_folders` declares folders exempt from them.

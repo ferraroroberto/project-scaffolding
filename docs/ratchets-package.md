@@ -7,7 +7,7 @@ The gate ratchets of project-scaffolding as one versioned package. Each ratchet 
 One line in the repo's requirements file, naming the release wheel:
 
 ```
-fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v1.2.0/fleet_ratchets-1.2.0-py3-none-any.whl
+fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v1.3.0/fleet_ratchets-1.3.0-py3-none-any.whl
 ```
 
 An update edits the version in that one line (it appears twice: in the tag and in the wheel name). The same release can be installed from the tag instead, which builds the wheel from source:

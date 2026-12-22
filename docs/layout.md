@@ -24,7 +24,7 @@ The root holds the instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`), the pro
 - New logic: `src/<domain>/`: `src/` is over the folder limits and its baseline takes no new loose file. A pipeline job is `src/pipelines/<job>.py` with one `run()`.
 - A new vendor-verbatim component: its source in the folder its adopters will carry it in, plus a line in the `[components]` table of `.fleet.toml` in the same change. UI components go under `app/webapp/static/_vendored/<component>/`.
 - A new ratchet or a module one loads: `scripts/ratchets/` (the unit ledger's files: `scripts/ledger/`), with its `[components]` row carrying `dest = "scripts/<file>"`. Another ops script: `scripts/` if adopters vendor it (with its `[components]` row), else `scripts/ci/` or `scripts/tools/`. A helper the app imports belongs in `src/`.
-- Test data a test reads: `tests/fixtures/`. A new test mirrors the module it covers.
+- Test data a test reads: `tests/fixtures/`. A new test goes in `tests/<level>/<domain>/` ([test layout](repo-layout.md#test-layout)): level `unit`, `api` or `e2e`, domain the module or view it covers. The folders `tests/` still has under other names are recorded in the structure baseline until the folder sort moves them.
 
 ## Exceptions
 

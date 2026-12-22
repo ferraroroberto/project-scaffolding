@@ -507,7 +507,7 @@ exclude    = ["docs/agents/CLAUDE.master.md"]
 # near-limit band. Mechanism + limits: docs/structure-ratchet.md.
 [structure_ratchet]
 enabled   = true
-switch_on = ["loose", "entries", "name-claim", "thin", "init-only"]
+switch_on = ["loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain"]
 
 # ---------------------------------------------------------------------------
 # Instruction ratchet. scripts/verify-before-ship.ps1 runs
