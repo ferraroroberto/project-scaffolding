@@ -22,7 +22,8 @@ CLI:
 
   list [--json]     every component: `<key>\t<src>` (or one JSON object)
   mypy-targets      the Python subset, one path per line, sorted -- a `.py`
-                    component as-is, a package component with a trailing `/`
+                    component as-is, a package component with a trailing `/`,
+                    plus the modules of the fleet-ratchets package
 
 Both subcommands exit non-zero on a missing/unreadable/absent catalog rather
 than printing an empty list: an empty `mypy --strict` stage would pass the
@@ -93,7 +94,13 @@ def mypy_targets(catalog: dict[str, dict[str, str]], repo_root: Path | None = No
     missing path to mypy would fail the gate loudly too, which is the point.
     """
     root = repo_root or REPO_ROOT
-    targets: list[str] = []
+    # The packaged ratchets are no longer components (adopters pin the package), and stay type-gated.
+    packaged = root / "scripts" / "ratchets"
+    targets: list[str] = [
+        p.relative_to(root).as_posix()
+        for p in packaged.rglob("*.py")
+        if "update_bot" not in p.relative_to(packaged).parts
+    ]
     for entry in catalog.values():
         src = entry["src"]
         path = root / src

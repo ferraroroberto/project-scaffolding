@@ -22,7 +22,8 @@ Two escape hatches, both deliberate and both self-documenting:
 * A vendor-verbatim file (one whose `.py` sits under a `src` catalogued in
   `.fleet.toml` `[components]`) cannot import `src/no_window.py` (the import
   would not resolve in an adopter's tree, and the hash-verified bytes must
-  stay self-contained), so it derives the flag locally on purpose.
+  stay self-contained), so it derives the flag locally on purpose. The same
+  holds for `scripts/ratchets/`, which ships as the `fleet-ratchets` package.
 """
 
 from __future__ import annotations
@@ -58,7 +59,8 @@ def _vendor_verbatim_files() -> frozenset[str]:
     to track the catalog.
     """
     catalog = load_catalog(REPO_ROOT)
-    files: set[str] = set()
+    # The packaged ratchets are installed into adopters, which have no `src/no_window.py` to offer them.
+    files: set[str] = {p.relative_to(REPO_ROOT).as_posix() for p in (REPO_ROOT / "scripts" / "ratchets").rglob("*.py")}
     for entry in catalog.values():
         src = entry["src"]
         path = REPO_ROOT / src

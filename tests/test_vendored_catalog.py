@@ -161,12 +161,6 @@ def test_every_requires_names_a_declared_component(real_catalog: dict[str, dict[
     is not in the catalog would send a wave looking for a file that does not exist."""
     table = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
     requires = {k: v["requires"] for k, v in table.items() if "requires" in v}
-    assert requires.get("conventions_ratchet") == ["conventions_readers", "conventions_state", "conventions_hub",
-                                                   "ratchet_baseline", "conventions_ratchet_doc"], (
-        "conventions_ratchet imports scripts/conventions_readers.py, conventions_state.py, conventions_hub.py and "
-        "ratchet_baseline.py; "
-        "re-vendoring it alone exits 3"
-    )
     unknown = sorted(d for deps in requires.values() for d in deps if d not in real_catalog)
     assert not unknown, f"`requires` names components the catalog does not declare: {unknown}"
 
@@ -208,9 +202,9 @@ def test_every_loaded_sibling_is_required() -> None:
 
 
 def _ratchet_entries() -> dict[str, dict[str, object]]:
-    """Each published ratchet script's catalog entry, keyed by its manifest key."""
-    table = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
-    return {key: entry for key, entry in table.items() if re.fullmatch(r"scripts/ratchets/\w+_ratchet\.py", entry["src"])}
+    """Each ratchet script the package publishes, keyed by its module name."""
+    return {p.stem: {"src": p.relative_to(REPO_ROOT).as_posix()}
+            for p in sorted((REPO_ROOT / "scripts" / "ratchets").glob("*_ratchet.py"))}
 
 
 def _doc_path(script_src: str) -> str:
@@ -219,13 +213,12 @@ def _doc_path(script_src: str) -> str:
 
 
 def test_every_ratchet_carries_its_rule_doc() -> None:
-    """The rule doc is the one explanation of a ratchet, so `/propagate-vendored` copies
-    it with the script: each ratchet `requires` a component whose `src` is its doc, and an
-    adopter keeps that doc at the same path (no `dest`), so one path is right everywhere."""
+    """The rule doc is the one explanation of a ratchet and adopters keep a vendored page of
+    it, so each packaged ratchet has a doc component with no `dest`: one path is right everywhere."""
     table = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
     by_src = {entry["src"]: key for key, entry in table.items()}
     ratchets = _ratchet_entries()
-    assert len(ratchets) >= 20, "the ratchet scripts were not found in the catalog"
+    assert len(ratchets) >= 20, "the ratchet scripts were not found in scripts/ratchets/"
     wrong: list[str] = []
     for key, entry in sorted(ratchets.items()):
         doc = _doc_path(str(entry["src"]))
@@ -234,9 +227,13 @@ def test_every_ratchet_carries_its_rule_doc() -> None:
             wrong.append(f"{key}: no component has src = {doc!r}")
         elif "dest" in table[doc_key]:
             wrong.append(f"{doc_key}: an adopter keeps the doc at {doc}, so it takes no dest")
-        elif doc_key not in entry.get("requires", []):  # type: ignore[operator]
-            wrong.append(f'{key}: add "{doc_key}" to its requires')
     assert not wrong, "\n".join(wrong)
+
+
+def test_no_packaged_ratchet_is_vendored_too(real_catalog: dict[str, dict[str, str]]) -> None:
+    """The ratchets ship as the pinned package, so a catalog row would re-vendor a second copy."""
+    listed = sorted(e["src"] for e in real_catalog.values() if e["src"].startswith("scripts/ratchets/") and e["src"].endswith(".py"))
+    assert not listed, f"remove these [components] rows: {listed}"
 
 
 def _output_strings(script: Path) -> str:

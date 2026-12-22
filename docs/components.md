@@ -16,9 +16,13 @@ It is load-bearing in two more places:
 
 Add a component to the table in the same PR that adds it to the tree. `tests/test_vendored_catalog.py` is the anti-drift guard that fails otherwise.
 
-A component that loads a sibling at run time declares it with `requires = ["<key>", ...]` on its entry (`conventions_ratchet` requires `conventions_readers`, `conventions_state` and `conventions_hub`; `tests/test_vendored_catalog.py` fails a script that loads a sibling through `_load_sibling` without listing it). `/propagate-vendored` expands a named component with its `requires`, so a wave never re-vendors one without the other. Every `requires` name must be a declared key.
+A component that loads a sibling at run time declares it with `requires = ["<key>", ...]` on its entry. `/propagate-vendored` expands a named component with its `requires`, so a wave never re-vendors one without the other. Every `requires` name must be a declared key.
 
-Each ratchet's rule doc is a component of its own (`<name>_ratchet_doc`, `src = "docs/<name>-ratchet.md"`, no `dest`, so an adopter keeps it at the same path) and the ratchet's entry `requires` it, so a wave ships the one explanation with the script; the script's failure output names that path, and an adopter's `CLAUDE.md` points at it rather than restating the rule. A published doc links by URL, never by a relative path, since an adopter copies it without the rest of this tree. `tests/test_vendored_catalog.py` holds all three: every ratchet requires its doc, every doc's links work in an adopter, every script names its doc in its output.
+## The ratchets are not components
+
+The gate ratchets in `scripts/ratchets/` ship as the versioned `fleet-ratchets` package ([ratchets-package.md](ratchets-package.md)): a repo pins a release and calls `python -m fleet_ratchets.<name>`, and an update is a version bump by the update bot. They have no `[components]` row and `/propagate-vendored` does not handle them; `tests/test_vendored_catalog.py` fails a ratchet script listed again. The catalog keeps three files the package also ships, `security_rules`, `security_contract` and `security_contract_template`, for `adopt_ratchets.py`, which copies them into a repo outside the fleet.
+
+Each ratchet's rule doc stays a component (`<name>_ratchet_doc`, `src = "docs/<name>-ratchet.md"`, no `dest`, so an adopter keeps it at the same path): the script's failure output names that path, and an adopter's `CLAUDE.md` points at it rather than restating the rule. A published doc links by URL, never by a relative path, since an adopter copies it without the rest of this tree. `tests/test_vendored_catalog.py` holds all three: every packaged ratchet has its doc component, every doc's links work in an adopter, every script names its doc in its output.
 
 ## Python 3.9 floor
 

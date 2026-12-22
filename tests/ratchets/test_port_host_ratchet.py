@@ -275,12 +275,6 @@ def test_gate_runs_the_stage_after_the_windows_only_ratchet_and_before_mypy() ->
     assert before < stage < mypy
 
 
-def test_the_script_is_catalogued() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["port_host_ratchet"]["src"] == "scripts/ratchets/port_host_ratchet.py"
-
-
 def test_every_rule_is_documented() -> None:
     doc = (REPO_ROOT / "docs" / "port-host-ratchet.md").read_text(encoding="utf-8")
     for rule in ph.RULES:

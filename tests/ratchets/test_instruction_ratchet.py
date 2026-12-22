@@ -481,12 +481,6 @@ def test_gate_runs_the_stage_after_the_structure_ratchet_and_before_mypy() -> No
     assert "scripts/ratchets/instruction_ratchet.py" in text
 
 
-def test_the_script_is_catalogued_so_it_is_mypy_gated_and_drift_checked() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["instruction_ratchet"] == {"src": "scripts/ratchets/instruction_ratchet.py"}
-
-
 # ------------------------------------------------- drift against prompt-audit
 
 def _prompt_audit() -> ModuleType:

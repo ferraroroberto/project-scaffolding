@@ -513,16 +513,6 @@ def test_gate_runs_the_stage_after_the_usage_track_ratchet_and_before_mypy() -> 
     assert before < stage < mypy
 
 
-def test_the_script_is_catalogued_with_its_siblings() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    catalog = load_catalog(REPO_ROOT)
-    assert catalog["ux_surface_ratchet"]["src"] == "scripts/ratchets/ux_surface_ratchet.py"
-    assert catalog["ux_surface_map"]["src"] == "scripts/ratchets/ux_surface_map.py"
-    toml = (REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8")
-    assert 'requires = ["usage_track_scan", "ux_surface_map", "ratchet_baseline", "ux_surface_ratchet_doc"]' in toml
-
-
 def test_every_rule_is_documented() -> None:
     doc = (REPO_ROOT / "docs" / "ux-surface-ratchet.md").read_text(encoding="utf-8")
     spec = " ".join((us.__doc__ or "").split())

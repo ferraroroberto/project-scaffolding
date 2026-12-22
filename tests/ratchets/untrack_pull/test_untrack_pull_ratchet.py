@@ -155,9 +155,7 @@ def test_init_checks_and_writes_nothing(tmp_path: Path) -> None:
     assert not (root / ".ratchets").exists()
 
 
-def test_the_gate_runs_the_stage_and_the_script_is_catalogued() -> None:
-    from scripts.vendored_catalog import load_catalog
+def test_the_gate_runs_the_stage() -> None:
 
     gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     assert 'Invoke-Stage "untrack pull ratchet"' in gate
-    assert load_catalog(REPO_ROOT)["untrack_pull_ratchet"]["src"] == "scripts/ratchets/untrack_pull_ratchet.py"

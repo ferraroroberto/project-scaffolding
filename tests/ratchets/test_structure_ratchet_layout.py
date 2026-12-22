@@ -289,10 +289,7 @@ def test_a_malformed_root_extras_is_a_baseline_error(tmp_path: Path, value: str)
 
 # ------------------------------------------------------------ self-adoption
 
-def test_the_siblings_are_catalogued_and_all_three_scripts_stay_under_the_limit() -> None:
-    components = (REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8")
-    assert 'structure_layout = { src = "scripts/ratchets/structure_layout.py", dest = "scripts/structure_layout.py" }' in components
-    assert 'structure_band  = { src = "scripts/ratchets/structure_band.py", dest = "scripts/structure_band.py" }' in components
+def test_the_scripts_stay_within_the_structure_cap() -> None:
     for name in ("structure_ratchet.py", "structure_layout.py", "structure_band.py"):
         lines = (REPO_ROOT / "scripts" / "ratchets" / name).read_text(encoding="utf-8").count("\n")
         assert lines <= sr.DEFAULT_MAX_FILE_LINES, name

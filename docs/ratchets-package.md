@@ -41,7 +41,9 @@ python -m fleet_ratchets.security_ratchet --init                   # any one rat
 | 2 | bad configuration, baseline or arguments |
 | 3 | not confirmed: the stage could not establish its result; never a pass |
 
-A repo moving from vendored copies deletes them and their `[vendored]` lines in the same change that adds the pin; the per-ratchet docs in `docs/` still describe every rule.
+A repo moving from vendored copies deletes them and their `[vendored]` lines in the same change that adds the pin; the per-ratchet docs in `docs/` still describe every rule. The runtime write probe deletes its snapshot whatever the verdict, so a test or a rerun takes a fresh snapshot before each probe.
+
+Before deleting the copies, run each enabled stage once from the package and compare exit codes with the copy's. A repo whose copies lag sees the newer rules at once: the usual two are the default-on `static-mount` rule of the conventions ratchet (a repo's own `StaticFiles` mount needs a `static-mount-exempt:` reason) and the install standard ratchet, which expects `installer_inplace.py` and `installer_migrate.py` from the release tag. Also search `src/`, `app/` and tests for the deleted file names: a runtime import or a throwaway-repo copy of a script needs the package instead.
 
 ## Versioning
 

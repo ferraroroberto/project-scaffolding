@@ -322,8 +322,6 @@ def test_a_repo_that_has_not_turned_the_rule_on_needs_no_sibling(tmp_path: Path)
     assert proc.returncode == ir.EXIT_PASS, proc.stdout
 
 
-def test_the_sibling_is_catalogued_and_the_script_stays_within_the_structure_cap() -> None:
-    from scripts.vendored_catalog import load_catalog
+def test_the_scripts_stay_within_the_structure_cap() -> None:
 
-    assert load_catalog(REPO_ROOT)["instruction_repeats"] == {"src": "scripts/ratchets/instruction_repeats.py"}
     assert (REPO_ROOT / "scripts" / "ratchets" / "instruction_ratchet.py").read_text(encoding="utf-8").count("\n") <= 1000

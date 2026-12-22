@@ -502,12 +502,6 @@ def test_gate_runs_the_stage_after_the_clean_tree_ratchet_and_before_mypy() -> N
     assert before < stage < mypy
 
 
-def test_the_script_is_catalogued() -> None:
-    from scripts.vendored_catalog import load_catalog
-
-    assert load_catalog(REPO_ROOT)["personal_data_ratchet"]["src"] == "scripts/ratchets/personal_data_ratchet.py"
-
-
 def test_every_rule_is_documented() -> None:
     doc = (REPO_ROOT / "docs" / "personal-data-ratchet.md").read_text(encoding="utf-8")
     for rule in pd.RULES:
