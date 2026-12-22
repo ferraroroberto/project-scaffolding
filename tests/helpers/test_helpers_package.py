@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import sys
@@ -64,6 +65,24 @@ def test_every_module_imports_as_src_and_answers_for_the_app_not_the_package(app
     done = _python(app, site, "-c", code)
     assert done.returncode == 0, done.stderr
     assert {Path(line) for line in done.stdout.splitlines()} == {app.resolve()}
+
+
+def test_the_fleet_root_is_the_app_folder_parent_wherever_the_package_sits(app: Path, site: Path) -> None:
+    """A worktree with a linked `.venv` runs the package from inside another checkout."""
+    (app / ".fleet.toml").write_text("", encoding="utf-8")
+    (site / ".fleet.toml").write_text("", encoding="utf-8")
+    code = ("import os; os.environ.update(FLEET_HOME=os.getcwd(), XDG_CONFIG_HOME=os.getcwd(), FLEET_ROOT='')\n"
+            "from src import fleet_paths, fleet_root\n"
+            "print(fleet_paths.fleet_root().path, fleet_root.fleet_root(), sep='\\n')")
+    done = _python(app, site, "-c", code)
+    assert {Path(line) for line in done.stdout.splitlines()} == {app.resolve().parent}, done.stderr
+
+
+def test_no_module_locates_the_app_from_its_own_file(site: Path) -> None:
+    """Both name the app's `src` package first and fall back to `__file__` only as a plain local copy."""
+    using = {p.name for p in (site / "fleet_helpers" / "modules").rglob("*.py")
+             if any(isinstance(n, ast.Name) and n.id == "__file__" for n in ast.walk(ast.parse(p.read_bytes())))}
+    assert using == {"build_info.py", "fleet_paths.py"}
 
 
 def test_a_helper_runs_as_a_module_and_a_local_file_wins(app: Path, site: Path) -> None:

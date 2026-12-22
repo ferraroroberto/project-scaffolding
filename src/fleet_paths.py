@@ -134,6 +134,16 @@ def _from_fleet_file(name: str, key: str) -> Resolved | None:
     return Resolved(name, _checked_dir(data[key], f"{fleet_file} key {key!r}"), f"file:{fleet_file}")
 
 
+def app_anchor() -> Path:
+    """Where a walk up starts: this module as a file of the app's ``src/``.
+
+    From the ``fleet-helpers`` package this file sits in ``site-packages``, possibly of a ``.venv`` another
+    checkout owns, so the app's own ``src`` package says where the app is.
+    """
+    entries = list(getattr(sys.modules.get("src"), "__path__", [])) if __package__ == "src" else []
+    return Path(entries[0]) / "fleet_paths.py" if entries else Path(__file__)
+
+
 def _from_marker(name: str, anchor: Path) -> Resolved | None:
     for folder in anchor.resolve().parents:
         if (folder / MARKER).is_file():
@@ -166,9 +176,9 @@ def fleet_root(*, anchor: Path | None = None) -> Resolved:
     """The folder holding the fleet's repos.
 
     ``anchor`` is the file the marker walk starts from; it defaults to this
-    module, so callers normally pass nothing.
+    module in the app's ``src/``, so callers normally pass nothing.
     """
-    start = anchor if anchor is not None else Path(__file__)
+    start = anchor if anchor is not None else app_anchor()
     return _resolve(
         "fleet_root",
         [lambda: _from_env("fleet_root", FLEET_ROOT_ENV),

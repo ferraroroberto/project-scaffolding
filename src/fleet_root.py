@@ -44,7 +44,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .fleet_paths import FLEET_FILE, FLEET_ROOT_ENV, fleet_home
+from .fleet_paths import FLEET_FILE, FLEET_ROOT_ENV, app_anchor, fleet_home
 from .fleet_paths import fleet_root as _resolve_fleet_root
 
 CONFIG_KEY = "root"
@@ -108,9 +108,9 @@ def fleet_root(*, anchor: Path | None = None) -> Path:
     """Resolve the directory that holds the fleet's repositories.
 
     ``anchor`` is the file whose marker and git checkout steps 3 and 4 start
-    from; it defaults to this module, so callers normally pass nothing.
+    from; it defaults to this module in the app's ``src/``, so callers normally pass nothing.
     """
-    start = anchor if anchor is not None else Path(__file__)
+    start = anchor if anchor is not None else app_anchor()
     resolved = _resolve_fleet_root(anchor=start)
     if resolved.path is not None and not resolved.source.startswith(_MARKER_SOURCE):
         return resolved.path
