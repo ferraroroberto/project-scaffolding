@@ -55,21 +55,25 @@ def repo_root(script: Path) -> Path:
     return next((p for p in here.parents if (p / ".fleet.toml").is_file()), here.parent.parent)
 
 
-def packaged_helpers(root: Path) -> frozenset[str]:
-    """The `src/` modules (`build_info`, `notify`) this repo gets from the `fleet-helpers` pin in `requirements.txt`.
+def packaged_helpers_dir(root: Path) -> Path | None:
+    """The folder of the installed package this repo's `fleet-helpers` pin (`requirements.txt`) puts on `src`.
 
-    Empty without the pin, and empty when the pinned package is not installed here: the caller then
-    reports the helper as missing, so an environment that lacks it never passes.
+    None without the pin, and None when the pinned package is not installed here: the caller then
+    judges the repo as if the helpers were missing, so an environment that lacks them never passes.
     """
     pins = root / "requirements.txt"
     if not pins.is_file() or not any(
             line.startswith(HELPERS_PACKAGE) for line in pins.read_text(encoding="utf-8").splitlines()):
-        return frozenset()
+        return None
     spec = importlib.util.find_spec(HELPERS_PACKAGE.replace("-", "_"))
-    if spec is None or not spec.origin:
-        return frozenset()
-    modules = Path(spec.origin).parent / "modules"
-    return frozenset(p.stem for p in modules.iterdir() if p.suffix == ".py" or (p / "__init__.py").is_file())
+    return Path(spec.origin).parent / "modules" if spec is not None and spec.origin else None
+
+
+def packaged_helpers(root: Path) -> frozenset[str]:
+    """The `src/` modules (`build_info`, `notify`) that come from the pinned package; empty when none do."""
+    modules = packaged_helpers_dir(root)
+    return frozenset() if modules is None else frozenset(
+        p.stem for p in modules.iterdir() if p.suffix == ".py" or (p / "__init__.py").is_file())
 
 
 def warned_rules(table_name: str, table: dict[str, object]) -> frozenset[str]:

@@ -8,7 +8,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 - The package docs describe how a repo moves off vendored copies, and that the runtime write probe deletes its snapshot whatever the verdict. Documentation only.
 - The package docs describe the release step: before a version is tagged, the consumer sample's gates run against it and the label comes from their results ([ratchets-package.md](ratchets-package.md#release-step)). The step itself runs from this repo and is not in the wheel.
 - The update bot also moves the `fleet-helpers` pin, in repos with an enabled `[helpers_update]` table, and names the package on each `BUMP=` line. New capability; a repo without the table sees no other change.
-- The usage track and doc refs ratchets accept a shared `src/` helper that comes from the pinned `fleet-helpers` package where they asked for a vendored copy. A repo without that pin sees no change.
+- The usage track, doc refs and dead code ratchets read a shared `src/` helper from the pinned `fleet-helpers` package where they looked for a vendored copy. A repo without that pin sees no change.
 
 ## 1.0.0 (major)
 

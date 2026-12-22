@@ -25,6 +25,7 @@ from tests._ratchet_not_confirmed import (
     assert_unlistable_git_not_confirmed,
     assert_unreadable_file_not_confirmed,
 )
+from tests.helpers._fake_helpers import install_fake_helpers
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ENABLED = dc.Config(dc.DEFAULT_BASELINE, (), (), dc.DEFAULT_MIN_CONFIDENCE, (), ())
@@ -313,6 +314,20 @@ def test_vendored_files_are_not_reported(repo: Path) -> None:
     (repo / ".fleet.toml").write_text(
         '[dead_code_ratchet]\nenabled = true\n[vendored]\nx = { dest = "src/vend/" }\n', encoding="utf-8"
     )
+    assert run_mode(repo) == dc.EXIT_PASS
+
+
+def test_a_method_only_a_pinned_helper_calls_is_not_dead(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    run_mode(repo, init=True)
+    site = tmp_path_factory.mktemp("site")
+    install_fake_helpers(monkeypatch, site, "login_alert")
+    (site / "fleet_helpers" / "modules" / "login_alert.py").write_text(
+        "def alert(n):\n    n.send_text('x')\n", encoding="utf-8")
+    write(repo, "tests/test_x.py", "class Fake:\n    def send_text(self, t):\n        pass\n\nFake()\n")
+    assert run_mode(repo) == dc.EXIT_RISE, "without the pin the package is not this repo's code"
+    write(repo, "requirements.txt", "fleet-helpers @ https://example.invalid/fleet_helpers-1.0.0-py3-none-any.whl\n")
     assert run_mode(repo) == dc.EXIT_PASS
 
 
