@@ -369,6 +369,8 @@ The ratchet scripts and the `src/` helpers are each published as a versioned pac
 
 Why: a pinned package removes the copies from every folder at once (1,553 loose files are vendored copies) and makes an update a one-line change.
 
+The helpers keep their `src.<name>` import names through a shim in the app's `src/__init__.py` ([helpers-package.md](helpers-package.md)).
+
 Enforcement: the vendored manifest and the hand-run propagation waves are retired for packaged components as each package ships.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1354

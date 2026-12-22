@@ -63,10 +63,12 @@ import secrets
 import sys
 from pathlib import Path
 
+from src.build_info import repo_root
+
 logger = logging.getLogger(__name__)
 
 ENV_VAR = "APP_PASSWORD_FILE"
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config" / "app_password.json"
+DEFAULT_PATH = repo_root() / "config" / "app_password.json"
 HASH_KEY = "password_hash"
 HASH_PREFIX = "pbkdf2_sha256"
 # 200k keeps one check near 0.3 s on the fleet PC, cheap enough per login, while

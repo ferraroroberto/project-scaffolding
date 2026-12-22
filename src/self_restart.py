@@ -105,6 +105,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Optional, Union
 from urllib.parse import urlsplit
 
+from src.build_info import source_dir
 from src.self_update import FETCH_TIMEOUT_S, MERGE_TIMEOUT_S, inspect_update, pull_update, run_git
 
 if TYPE_CHECKING:
@@ -178,7 +179,7 @@ def launch_root() -> Path:
     """The checkout as this process's launch spelled it (see module docstring)."""
     if sys.prefix != sys.base_prefix:
         return Path(os.path.abspath(sys.prefix)).parent
-    return Path(os.path.abspath(__file__)).parent.parent
+    return source_dir().parent
 
 
 def derive_restart_state(record: dict[str, Any], now: float) -> RestartState:

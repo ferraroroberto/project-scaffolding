@@ -18,27 +18,40 @@ let a stale process report a newer ``HEAD`` as a confident "fresh" — strictly
 worse than ``"unknown"``. A genuinely broken resolution (no ``git``, not a
 repo) still yields ``"unknown"`` rather than a guess.
 
-Vendor-verbatim: consuming apps copy this file byte-identical into their own
-``src/`` (like ``src/no_window.py``, ``src/pooled_http.py``) — the project
-root is the only call-site argument, so the copy never forks. Self-contained
-on purpose (no import of this repo's own ``src.no_window``): a byte-identical
-copy dropped into another repo's tree must resolve on its own.
+Shipped in the ``fleet-helpers`` package: the project root defaults to the
+app's checkout (:func:`repo_root`) and is the only call-site argument.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
+import os
 import subprocess
 import sys
 import time as _time
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+def source_dir() -> Path:
+    """The app's ``src/`` folder, as the process spelled it (a junction or mapped drive is kept).
+
+    Read from the app's own ``src`` package, whose first path entry is always the checkout's folder: this
+    file may sit in ``site-packages`` (the ``fleet-helpers`` package), where ``__file__`` names no checkout.
+    """
+    entries = list(getattr(sys.modules.get("src"), "__path__", []))
+    return Path(os.path.abspath(entries[0])) if entries else Path(os.path.abspath(__file__)).parent
+
+
+def repo_root() -> Path:
+    """The root of the checkout this process serves, resolved."""
+    return source_dir().resolve().parent
+
+
+PROJECT_ROOT = repo_root()
 
 #: ``subprocess.CREATE_NO_WINDOW`` on Windows, ``0`` (a no-op) elsewhere — a
 #: console-less parent (a tray, a scheduled task) would otherwise flash a
-#: console window for every ``git`` spawn. Derived locally rather than
-#: imported from ``src.no_window`` — see module docstring.
+#: console window for every ``git`` spawn. Derived locally.
 _NO_WINDOW: int = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 _GIT_TIMEOUT_SECONDS = 5.0

@@ -1,0 +1,96 @@
+"""The fleet-helpers wheel, built and used as an app uses it: through the documented shim, from a folder of its own."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from scripts.ratchets.update_bot import bump
+from src.no_window import NO_WINDOW
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = REPO_ROOT / "scripts" / "helpers_package"
+SHIM = (PACKAGE / "helpers_shim.py").read_text(encoding="utf-8")
+MANIFEST = tomllib.loads((REPO_ROOT / "config" / "helpers_package" / "pyproject.toml").read_text(encoding="utf-8"))
+# Kept as copies in an app; the reasons are in docs/helpers-package.md ("What stays a copy").
+STAYS_VENDORED = {"installer", "installer_migrate", "installer_declaration", "installer_inplace", "ports_scan",
+                  "usage_log_worker"}
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    overlay = tmp_path_factory.mktemp("wheel") / "site-packages"
+    bump.install_release(REPO_ROOT, overlay, bump.HELPERS)
+    return overlay
+
+
+@pytest.fixture()
+def app(tmp_path: Path) -> Path:
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "__init__.py").write_text(SHIM, encoding="utf-8")
+    return tmp_path
+
+
+def _python(app: Path, site: Path | None, *args: str) -> subprocess.CompletedProcess[str]:
+    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "APP_PASSWORD_FILE")}
+    env["PYTHONUTF8"] = "1"
+    if site:
+        env["PYTHONPATH"] = str(site)
+    return subprocess.run([sys.executable, *args], cwd=app, env=env, capture_output=True, text=True, encoding="utf-8",
+                          timeout=60, creationflags=NO_WINDOW, check=False)
+
+
+def test_the_wheel_holds_every_src_component_but_the_listed_exceptions() -> None:
+    components = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
+    published = {v["src"].removeprefix("src/") for k, v in components.items()
+                 if v["src"].startswith("src/") and k not in STAYS_VENDORED}
+    files = MANIFEST["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    shipped = {src.removeprefix("../../src/") for src in files} - {"../../scripts/helpers_package/fleet_helpers_init.py"}
+    assert shipped == published
+
+
+def test_every_module_imports_as_src_and_answers_for_the_app_not_the_package(app: Path, site: Path) -> None:
+    names = sorted(p.stem for p in (site / "fleet_helpers" / "modules").iterdir() if p.name != "__pycache__")
+    code = (f"import importlib\nfor n in {names!r}: importlib.import_module('src.' + n)\n"
+            "from src import build_info, password, remote_bind, restart_check\n"
+            "from src.doc_capture import engine\n"
+            "print(build_info.PROJECT_ROOT, password.DEFAULT_PATH.parent.parent, remote_bind.PROJECT_ROOT, "
+            "restart_check.TRAY_BAT.parent, engine.REPO_ROOT, sep='\\n')")
+    done = _python(app, site, "-c", code)
+    assert done.returncode == 0, done.stderr
+    assert {Path(line) for line in done.stdout.splitlines()} == {app.resolve()}
+
+
+def test_a_helper_runs_as_a_module_and_a_local_file_wins(app: Path, site: Path) -> None:
+    assert _python(app, site, "-m", "src.restart_check", "--help").returncode == 0
+    (app / "src" / "no_window.py").write_text("NO_WINDOW = 'the app own copy'\n", encoding="utf-8")
+    done = _python(app, site, "-c", "from src.no_window import NO_WINDOW; print(NO_WINDOW)")
+    assert done.stdout.strip() == "the app own copy", done.stderr
+
+
+def test_without_the_package_and_without_a_pin_the_import_fails_by_name(app: Path) -> None:
+    (app / "requirements.txt").write_text("requests\n", encoding="utf-8")
+    probe = "import sys; sys.modules['fleet_helpers'] = None\nimport src.no_window"
+    done = _python(app, None, "-c", probe)
+    assert done.returncode == 1 and "fleet_helpers" in done.stderr
+
+
+def test_the_bot_moves_the_helpers_pin_and_leaves_the_ratchets_pin() -> None:
+    line = ("fleet-{0} @ https://github.com/o/r/releases/download/{0}-v1.0.0/fleet_{0}-1.0.0-py3-none-any.whl\n")
+    text = line.format("ratchets") + line.format("helpers")
+    moved = bump.repin(text, "1.0.0", "1.2.0", bump.HELPERS)
+    assert moved == line.format("ratchets") + line.format("helpers").replace("1.0.0", "1.2.0")
+    assert (bump.pinned(moved), bump.pinned(moved, bump.HELPERS)) == ("1.0.0", "1.2.0")
+
+
+def test_a_repo_on_the_bot_must_name_the_gate_that_exercises_its_helpers(tmp_path: Path) -> None:
+    (tmp_path / ".fleet.toml").write_text("[helpers_update]\nenabled = true\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="helpers_update.*gate"):
+        bump.load_config(tmp_path, None, bump.HELPERS)
+    (tmp_path / ".fleet.toml").write_text("", encoding="utf-8")
+    assert bump.load_config(tmp_path, None, bump.HELPERS).enabled is False

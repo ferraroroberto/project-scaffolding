@@ -116,7 +116,7 @@ def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     _consumer(fleet, "good", PASS_GATE)
     _consumer(fleet, "bad", PASS_GATE)
 
-    def install(src: Path, overlay: Path) -> None:
+    def install(src: Path, overlay: Path, package: object) -> None:
         overlay.mkdir(parents=True)
         (overlay / "candidate_marker.py").write_text("", encoding="utf-8")
 

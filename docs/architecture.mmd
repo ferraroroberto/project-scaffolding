@@ -79,7 +79,7 @@ vendor-verbatim; env -> ~/.fleet/fleet.toml (FLEET_HOME redirects)
     USAGELOG["usage_log.py (#349)\nusage_router(db_path, dependencies=)\nvendor-verbatim local-only usage log\nPOST /api/usage/events + GET /api/usage/summary\nGET /api/usage/time (foreground minutes, #403)\nallowlisted kinds, bounded ids, 365d / row cap\n+ usage_log_worker.js: same contract on Cloudflare D1\nfor public sites (country, daily visitor hash, #540)"]
     USAGELOGSTAR["usage_log_starlette.py\nusage_route(db_path) -> Starlette Route\nvendor-verbatim; hands /api/usage/{rest:path} to a small FastAPI app\nGET summary/time owner-only: loopback or tailnet,\nread from Tailscale-Funnel-Request + X-Forwarded-For"]
     REQTIMING["request_timing.py\nRequestTimingMiddleware (pure ASGI): Server-Timing queue/worker/app,\nslow + in-flight lines, soft/hard budgets per declared class (live overrides)\nTimedExecutor named pools + default_executor(); RequestStats peaks + verdicts\nvendor-verbatim, stdlib only"]
-    BUILDINFO["build_info.py (#199/#246/#247)\nbuild_identity(): git_sha + built_at\ncaptured once at import, bounded retry inside\nthe capture, never re-resolved later\nvendor-verbatim, self-contained (no local imports)"]
+    BUILDINFO["build_info.py (#199/#246/#247)\nbuild_identity(): git_sha + built_at\ncaptured once at import, bounded retry inside\nthe capture, never re-resolved later\nrepo_root(): the checkout served, vendored or installed"]
     HEALTHROUTES["health_routes.py
 health_router(service=, authorize=, extra=, version=)
 GET /healthz (open, no I/O) + GET /api/version

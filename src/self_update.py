@@ -52,6 +52,8 @@ UpdateState = Literal["up-to-date", "behind", "ahead", "diverged", "dirty", "wro
 FETCH_TIMEOUT_S = 30
 _GIT_TIMEOUT_S = 10
 MERGE_TIMEOUT_S = 60
+#: One small wheel over HTTPS; past this the install is a failure, never waited on.
+PIN_TIMEOUT_S = 120
 #: Enough subjects to say what a pull brings without flooding a phone screen.
 _MAX_SUBJECTS = 20
 
@@ -246,12 +248,41 @@ def _state_recovery(check: dict[str, Any]) -> Optional[str]:
     return None
 
 
+def _helpers_pin(root: Path) -> Optional[str]:
+    """The ``fleet-helpers`` line of the checkout's requirements file, or None."""
+    try:
+        lines = (root / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    return next((line.strip() for line in lines if line.startswith("fleet-helpers")), None)
+
+
+def _install_pin(pin: str) -> Optional[str]:
+    """Install the one pulled ``fleet-helpers`` line into this interpreter; the reason when it failed.
+
+    Only that line: it is pure Python, so it can be replaced under a running app, which a compiled
+    dependency cannot on Windows.
+    """
+    try:
+        done = subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check",
+                               "--no-deps", pin], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=PIN_TIMEOUT_S, check=False,
+                              creationflags=_NO_WINDOW)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"pip did not finish: {type(exc).__name__}"
+    if done.returncode == 0:
+        return None
+    last = (done.stderr.strip() or done.stdout.strip()).splitlines()[-1:] or [f"exit {done.returncode}"]
+    return last[0]
+
+
 def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
     """Fast-forward to the fetched remote default branch, or say why not.
 
     Answers ``pulled`` (with the new short SHA, and ``restored``: the live
     files the range stops tracking, kept and put back), ``refused`` (nothing
-    was changed), ``failed`` (git refused the merge itself, reported as is) or
+    was changed), ``failed`` (git refused the merge itself, reported as is, or the
+    merge landed but its new ``fleet-helpers`` pin did not install) or
     ``kept-aside`` (the merge landed but a live file it untracked could not be
     put back; its copy stays in ``stash``). Every answer but ``pulled`` names
     its next step in ``recovery``, absent only when there is nothing to do.
@@ -288,6 +319,7 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
                 shutil.rmtree(stash, ignore_errors=True)
                 return refused(f"could not keep a copy of {path}, which the pull stops tracking: {exc}; "
                                "nothing was changed", check=check)
+    pin_before = _helpers_pin(root)
     merged = run_git(root, "merge", "--ff-only", "--quiet", remote, timeout=MERGE_TIMEOUT_S)
     # Runs after a failed merge too: a file missing for any reason goes back.
     restored, kept_aside = _restore_kept(root, stash, live) if stash else ([], [])
@@ -307,6 +339,15 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
     logger.info("ℹ️ update pulled %s commit(s) onto %s", check["behind"], check["branch"])
     for path in restored:
         logger.info("ℹ️ update kept %s, which the pull stops tracking", path)
+    pin = _helpers_pin(root)
+    if pin and pin != pin_before:
+        problem = _install_pin(pin)
+        if problem:
+            logger.warning("⚠️ update pulled, but its shared helpers did not install: %s", problem)
+            # state-literal-exempt: the Pull's own answer, read by page-foot's restart-sheet.js
+            return {"state": "failed", "reason": f"the new code is here, but its shared helpers did not install: {problem}",
+                    "recovery": "run python -m pip install -r requirements.txt with the app's .venv, then restart"}
+        logger.info("ℹ️ update installed the new shared helpers pin")
     return {"state": "pulled", "sha": sha.out if sha.ok else None, "pulled": check["behind"], "restored": restored}
 
 

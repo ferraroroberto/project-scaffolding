@@ -115,7 +115,7 @@ def test_the_config_defaults_to_off_and_rejects_bad_values(tmp_path: Path) -> No
         bot.load_config(tmp_path, None)
     (tmp_path / ".fleet.toml").write_text("[ratchets_update]\nenabled = true\n", encoding="utf-8")
     cfg = bot.load_config(tmp_path, None)
-    assert (cfg.auto_merge, cfg.forge, cfg.gate, cfg.source) == (False, "github", bot.DEFAULT_GATE, bot.SOURCE)
+    assert (cfg.auto_merge, cfg.forge, cfg.gate, cfg.source) == (False, "github", bot.RATCHETS.default_gate, bot.SOURCE)
 
 
 @pytest.mark.parametrize(("url", "slug"), [
@@ -152,7 +152,7 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     git(repo, "push", "-q", "origin", "main")
 
     calls: dict[str, list[object]] = {"open": [], "merge": []}
-    monkeypatch.setattr(bot, "install_release", lambda src_dir, overlay: overlay.mkdir(parents=True))
+    monkeypatch.setattr(bot, "install_release", lambda src_dir, overlay, package: overlay.mkdir(parents=True))
     monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
     monkeypatch.setattr(bot, "forge_open", lambda cfg, root, branch, title, body: calls["open"].append(body) or "url")
     monkeypatch.setattr(bot, "forge_merge", lambda cfg, root, branch: calls["merge"].append(branch) or True)
@@ -217,7 +217,7 @@ def test_a_second_run_finds_the_branch_and_opens_nothing(fleet: dict, capsys: py
 
 def test_with_auto_merge_on_a_passing_minor_merges(fleet: dict, monkeypatch: pytest.MonkeyPatch,
                                                    capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(bot, "released", lambda source: ["1.0.0", "1.0.1", "1.1.0"])
+    monkeypatch.setattr(bot, "released", lambda source, package: ["1.0.0", "1.0.1", "1.1.0"])
     _set(fleet["repo"], 'auto_merge = true\ngate = ["{python}", "-c", "pass"]\n')
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
     assert "BUMP=merged" in capsys.readouterr().out
@@ -236,7 +236,7 @@ def test_a_failing_or_unknown_gate_leaves_the_pr_open_and_reported(
     fleet: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int, state: str,
     exit_code: int,
 ) -> None:
-    monkeypatch.setattr(bot, "released", lambda source: ["1.0.0", "1.0.1"])
+    monkeypatch.setattr(bot, "released", lambda source, package: ["1.0.0", "1.0.1"])
     _set(fleet["repo"], f'auto_merge = true\ngate = ["{{python}}", "-c", "raise SystemExit({code})"]\n')
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == exit_code
     out = capsys.readouterr().out
@@ -247,7 +247,7 @@ def test_a_failing_or_unknown_gate_leaves_the_pr_open_and_reported(
 
 def test_a_merge_the_forge_does_not_confirm_is_unknown(fleet: dict, monkeypatch: pytest.MonkeyPatch,
                                                        capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr(bot, "released", lambda source: ["1.0.0", "1.0.1"])
+    monkeypatch.setattr(bot, "released", lambda source, package: ["1.0.0", "1.0.1"])
     monkeypatch.setattr(bot, "forge_merge", lambda cfg, root, branch: False)
     _set(fleet["repo"], 'auto_merge = true\ngate = ["{python}", "-c", "pass"]\n')
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 3

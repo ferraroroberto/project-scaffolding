@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import time
+import types
 from pathlib import Path
 from typing import Any
 
@@ -208,6 +209,18 @@ def test_the_tray_recipe_starts_when_the_cwd_is_off_the_exe_search_path(
     })
     monkeypatch.setenv("NoDefaultCurrentDirectoryInExePath", "1")
     assert run_spec(spec) == state
+
+
+@pytest.mark.parametrize("platform", ["win32", "darwin", "linux"])
+def test_launch_root_outside_a_venv_is_the_app_not_the_installed_package(
+    platform: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_src = types.ModuleType("src")
+    app_src.__path__ = [str(tmp_path / "app" / "src"), str(tmp_path / "site-packages" / "fleet_helpers" / "modules")]
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(sys, "prefix", sys.base_prefix)
+    monkeypatch.setitem(sys.modules, "src", app_src)
+    assert self_restart.launch_root() == tmp_path / "app"
 
 
 def test_launch_root_keeps_the_launch_spelling(monkeypatch: pytest.MonkeyPatch) -> None:

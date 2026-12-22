@@ -24,6 +24,10 @@ The gate ratchets in `scripts/ratchets/` ship as the versioned `fleet-ratchets` 
 
 Each ratchet's rule doc stays a component (`<name>_ratchet_doc`, `src = "docs/<name>-ratchet.md"`, no `dest`, so an adopter keeps it at the same path): the script's failure output names that path, and an adopter's `CLAUDE.md` points at it rather than restating the rule. A published doc links by URL, never by a relative path, since an adopter copies it without the rest of this tree. `tests/test_vendored_catalog.py` holds all three: every packaged ratchet has its doc component, every doc's links work in an adopter, every script names its doc in its output.
 
+## The `src/` helpers are a package too
+
+The `src/` helpers ship as the versioned `fleet-helpers` package ([helpers-package.md](helpers-package.md)): a repo pins a release and keeps importing `src.<name>`. Their rows stay in the catalog for the repos that still hold copies and for the strict type and Python 3.9 gates. `tests/helpers/test_helpers_package.py` fails when a `src/` component is neither in the wheel nor on that page's list of what stays a copy.
+
 ## Python 3.9 floor
 
 Some adopters run Python 3.9, and the gate runs a newer interpreter that would never notice a construct 3.9 rejects. `scripts/tools/vendored_py39_check.py` (the `py39 (vendored)` gate stage, proven by `tests/vendored/test_vendored_py39.py`) reads every Python component with the stdlib `ast` module, so no 3.9 interpreter is needed, and fails on four things:

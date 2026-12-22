@@ -48,11 +48,11 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from src.build_info import resolve_git_sha
+from src.build_info import repo_root, resolve_git_sha
 
 _log = logging.getLogger("restart_check")
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
+_REPO_ROOT = repo_root()
 TRAY_BAT = _REPO_ROOT / "tray.bat"
 
 # A console-less caller (an agent's captured shell, a scheduled task) would otherwise get a
