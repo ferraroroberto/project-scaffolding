@@ -256,30 +256,25 @@ def _structure(root: Path, paths: list[str], mod: ModuleType) -> list[Hit]:
         return []
     baseline = mod.read_baseline(_baseline_file(root, cfg.baseline, mod.DEFAULT_BASELINE))
     hits: list[Hit] = []
-    measured: list[str] = []
     for path in paths:
         raw = _read(root, path)
         if raw is None or not mod.in_scope(path, cfg, vendored) or mod.is_generated(raw):
             continue
-        measured.append(path)
         hits += [Hit(path, _def_line(raw, f.key), f"structure:{f.key.split(':', 1)[0]}", f"{f.detail} -- {f.advice}")
                  for f in mod.measure_file(path, raw, cfg) if f.value > baseline.get(f.key, 0)]
-    return hits + _structure_dirs(root, measured, cfg, vendored, baseline, mod)
+    return hits + _structure_folders(root, paths, cfg, vendored, baseline, mod)
 
 
-def _structure_dirs(root: Path, measured: list[str], cfg: Any, vendored: tuple[str, ...],
+def _structure_folders(root: Path, paths: list[str], cfg: Any, vendored: tuple[str, ...],
                     baseline: dict[str, int], mod: ModuleType) -> list[Hit]:
-    """The module count of each folder an edited file sits in, so a new module in a full folder fails at once."""
-    folders = {str(PurePosixPath(p).parent): p for p in sorted(measured, reverse=True)}  # folder -> first edited file
-    if not folders:
+    """The switched-on folder rules for each folder above an edited file, so a new file in a full folder fails at once."""
+    above = {str(p): path for path in sorted(paths, reverse=True) for p in PurePosixPath(path).parents}  # -> first edited file
+    if not above or not set(mod.folders.KINDS) - cfg.warned:
         return []
-    members = []
-    for path in sorted(set(mod.tracked_files(root)) | set(measured)):
-        if str(PurePosixPath(path).parent) in folders and mod.in_scope(path, cfg, vendored):
-            raw = _read(root, path)
-            members += [path] if raw is not None and not mod.is_generated(raw) else []
-    return [Hit(folders[f.key.removeprefix("dir:")], 1, "structure:dir", f"{f.detail} -- {f.advice}")
-            for f in mod.dir_findings(members, cfg.max_dir_modules) if f.value > baseline.get(f.key, 0)]
+    found = mod.folder_findings(root, sorted(set(mod.tracked_files(root)) | set(paths)), cfg, vendored)
+    return [Hit(above[folder], 1, f"structure:{rule}", f"{f.detail} -- {f.advice}")
+            for (rule, folder), f in ((key.split(":", 1), f) for key, f in found.items())
+            if folder in above and rule not in cfg.warned and f.value > baseline.get(f.key, 0)]
 
 
 def _comment(root: Path, paths: list[str], mod: ModuleType) -> list[Hit]:

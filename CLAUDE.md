@@ -18,7 +18,7 @@ Conventions:
 ## Where code goes
 
 - Read the repo's `docs/layout.md` first; the tree for its shape is in `docs/repo-layout.md`. Before naming anything, read the [fleet glossary](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/fleet-glossary.md) and the repo's `GLOSSARY.md` (`docs/glossary.md`).
-- Four rules ([repo layout](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md)): never grow a 1,000-line file (add a sibling module), no new module in a 40-module directory (use a domain subpackage), `src/` never imports `app/`, tests mirror what they test.
+- Four rules ([repo layout](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md)): never grow a 1,000-line file (add a sibling module), at most 7 loose files beside subfolders and 20 entries a folder, `src/` never imports `app/`, tests mirror what they test.
 - Streamlit views: `app/views/<name>.py` exposing `render()`, registered in `app.py`; never `tab_x.py`, `x_tab.py` or `main()`.
 - A justified exception is declared in `extra_roots` in `.fleet.toml` and in `docs/layout.md`, never improvised; with `[structure_ratchet]` enabled the gate enforces the first three rules: `docs/structure-ratchet.md`.
 ## Streamlit conventions

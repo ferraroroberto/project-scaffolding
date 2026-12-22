@@ -1,8 +1,8 @@
 """Tests for the structure ratchet's warning band (`scripts/structure_band.py`).
 
-Every check lists the files, functions and directories at or above `near_limit_ratio` of their
+Every check lists the files and functions at or above `near_limit_ratio` of their
 limit, and the listing never changes the exit code. Throwaway git repos at small limits (file 20,
-function 20, directory 10, so the bands are 18-20 lines and 9-10 modules).
+function 20, so both bands are 18-20 lines).
 """
 
 from __future__ import annotations
@@ -15,8 +15,7 @@ from scripts.ratchets import structure_band as sb
 from scripts.ratchets import structure_ratchet as sr
 from tests._git_repo import git, write
 
-CONFIG = ("[structure_ratchet]\nenabled = true\nmax_file_lines = 20\nmax_function_lines = 20\n"
-          "max_dir_modules = 10\n")
+CONFIG = ("[structure_ratchet]\nenabled = true\nmax_file_lines = 20\nmax_function_lines = 20\n")
 
 
 def lines(n: int) -> str:
@@ -42,34 +41,27 @@ def check(root: Path, capsys: pytest.CaptureFixture[str], **mode: bool) -> tuple
     return code, capsys.readouterr().out
 
 
-def fill_dir(root: Path, folder: str, n: int) -> None:
-    for i in range(n):
-        write(root, f"{folder}/m{i}.py", "x = 1\n")
-
-
 # ------------------------------------------------------------------ the band
 
-def test_the_directory_band_starts_at_ninety_percent_of_its_limit() -> None:
+def test_the_band_starts_at_ninety_percent_of_its_limit() -> None:
     cfg = sr.parse_config("[structure_ratchet]\nenabled = true\n")
-    assert cfg is not None and cfg.band_range("dirs") == (36, 40)
-    assert cfg.band_range("files") == (900, 1000)
+    assert cfg is not None and cfg.band_range("files") == (900, 1000)
+    assert cfg.band_range("functions") == (90, 100)
     assert sb.band_low(100, 0.9) == 90, "0.9 * 100 rounds to 90, not 91"
 
 
-def test_a_pass_lists_every_file_function_and_directory_in_the_band(
+def test_a_pass_lists_every_file_and_function_in_the_band(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     write(repo, "src/near.py", lines(19))
     write(repo, "src/f.py", py_function("work", 18))
-    fill_dir(repo, "pkg", 9)
     assert check(repo, capsys, init=True)[0] == sr.EXIT_PASS
     code, out = check(repo, capsys)
     assert code == sr.EXIT_PASS
-    assert "warning band (90% of a limit; reported, never failed): 2 file(s), 1 function(s), 1 directory(s)" in out
+    assert "warning band (90% of a limit; reported, never failed): 2 file(s), 1 function(s)" in out
     assert "  [warning] src/near.py: 19 lines" in out
     assert "  [warning] src/f.py: 18 lines" in out, "the function's own file is in the band too"
     assert "  [warning] src/f.py: work() is 18 lines" in out
-    assert "  [warning] pkg/: 9 modules" in out
     assert out.index("warning band") < out.index("PASS"), "warnings come before the verdict"
 
 
@@ -78,11 +70,10 @@ def test_over_limit_code_and_code_under_the_band_are_not_warned(
 ) -> None:
     write(repo, "src/big.py", lines(25))
     write(repo, "src/small.py", lines(17))
-    fill_dir(repo, "pkg", 8)
     check(repo, capsys, init=True)
     code, out = check(repo, capsys)
     assert code == sr.EXIT_PASS
-    assert "0 file(s), 0 function(s), 0 directory(s)" in out
+    assert "0 file(s), 0 function(s)" in out
     assert "[warning]" not in out
 
 
@@ -90,7 +81,7 @@ def test_a_clear_band_still_prints_its_summary(repo: Path, capsys: pytest.Captur
     check(repo, capsys, init=True)
     code, out = check(repo, capsys)
     assert code == sr.EXIT_PASS
-    assert "warning band (90% of a limit; reported, never failed): 0 file(s), 0 function(s), 0 directory(s)" in out
+    assert "warning band (90% of a limit; reported, never failed): 0 file(s), 0 function(s)" in out
 
 
 # -------------------------------------------------------- exit code unchanged
@@ -139,6 +130,6 @@ def test_a_tree_that_cannot_be_measured_reports_the_band_unknown(
 def test_warning_lines_sort_members_within_each_kind() -> None:
     members = sb.empty_members()
     members["files"] += ["b.py: 19 lines", "a.py: 18 lines"]
-    members["dirs"] += ["pkg/: 9 modules"]
+    members["functions"] += ["a.py: f() is 18 lines"]
     out = sb.warning_lines(members, 0.9)
-    assert out[1:] == ["  [warning] a.py: 18 lines", "  [warning] b.py: 19 lines", "  [warning] pkg/: 9 modules"]
+    assert out[1:] == ["  [warning] a.py: 18 lines", "  [warning] b.py: 19 lines", "  [warning] a.py: f() is 18 lines"]

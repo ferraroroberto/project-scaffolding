@@ -33,7 +33,7 @@
                          never a pass (docs/docs-ratchet.md)
       6. structure ratchet — scripts/ratchets/structure_ratchet.py: fails when a file
                          passes 1,000 lines, a Python/JS function 100 lines, a
-                         directory 40 modules, or a src/ module imports app/,
+                         folder its folder rules, or a src/ module imports app/,
                          beyond the committed baseline, or a root folder falls
                          outside the declared shape; opt-in via .fleet.toml
                          [structure_ratchet]; exit 3 = "not confirmed", a

@@ -32,7 +32,9 @@ SWITCH_ON = "switch_on"
 HELPERS_PACKAGE = "fleet-helpers"
 #: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
 #: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.
-WARN_FIRST: dict[str, tuple[str, ...]] = {}
+WARN_FIRST: dict[str, tuple[str, ...]] = {
+    "structure_ratchet": ("loose", "entries", "name-claim", "thin", "init-only"),
+}
 
 
 def installed(script: Path) -> bool:

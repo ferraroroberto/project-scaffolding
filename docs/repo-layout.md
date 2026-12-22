@@ -16,9 +16,25 @@ These rules hold in every shape. The structure ratchet enforces all but the test
 
 *Enforced.* A Python or JS function over **100 lines** does not grow. Split it into named helpers, in the same module or a new one beside it. A nested function counts inside its outer function, so a view's `mount<View>()` closure is held as a whole: its helpers move out of the closure into the view's folder. Tests get the same limit. Helpers aim for about 75 lines: the count of functions at 90–100 lines may not rise either.
 
-### Flat directory
+### Loose files
 
-*Enforced.* A directory past **40 modules** (its own `.py`, `.js`, `.mjs` and `.css` files, `__init__.py` aside) takes no new module. New code goes in a domain subpackage (`src/<domain>/`, `tests/unit/<domain>/`), which is the only path once a directory is full. A split aims for about 30 modules: the count of directories holding 36–40 modules may not rise either ([near-limit band](structure-ratchet.md#near-limit-band)).
+*Enforced where switched on, a warning elsewhere.* A folder with subfolders holds its package marker and entry files plus at most **7 loose files**. The loose files are what is about the folder as a whole; the rest goes into the subfolder for its subject. Asset folders are exempt. How each folder rule counts, and how to switch it on: [folder rules](structure-ratchet.md#folder-rules).
+
+### Folder entries
+
+*Enforced where switched on, a warning elsewhere.* Any folder shows at most **20 entries**, files and subfolders together, counted as a person sees them, so vendored files count. A split aims for 12 and is done by meaning, all at once: moving one file to get under the count only hides the problem. New code goes in a domain subpackage (`src/<domain>/`, `tests/unit/<domain>/`). Asset folders are exempt.
+
+### Name claims
+
+*Enforced where switched on, a warning elsewhere.* A loose file named after a sibling subfolder (`board_lane.py` beside `board/`) goes inside that subfolder, or gets a name that says why it does not.
+
+### Thin subfolders
+
+*Enforced where switched on, a warning elsewhere.* A subfolder holds at least 3 files, everything below it included. A smaller one merges into a sibling, or takes in the rest of its subject.
+
+### Init-only packages
+
+*Enforced where switched on, a warning elsewhere.* A package's functions and classes live in a module named for what it does; `__init__.py` only re-exports them.
 
 ### Layer contract
 
@@ -71,7 +87,7 @@ A config template (`*.example.*`, `*.sample.*`, `*.json.example`) is the committ
 
 ### Test mirror
 
-*Documented.* Tests mirror what they test: `tests/unit/<domain>/` mirrors `src/<domain>/`, an `api/` folder under `tests/` mirrors the routers. A repo still on flat `tests/` names files `test_<module>.py` and mirrors into subfolders once it nears 40 test modules.
+*Documented.* Tests mirror what they test: `tests/unit/<domain>/` mirrors `src/<domain>/`, an `api/` folder under `tests/` mirrors the routers. A repo still on flat `tests/` names files `test_<module>.py` and mirrors into subfolders once the folder nears 20 entries.
 
 ## webapp-tray
 
@@ -120,7 +136,7 @@ Where new code goes:
 
 - New endpoint: `app/webapp/routers/<concern>.py`, holding request parsing and the response only. The logic goes in `src/<domain>/`.
 - New view: `static/js/<view>/` and `static/styles/<view>.css`, both linked from `index.html`. Never a new block in a shared stylesheet or another view's script.
-- New logic module: a `src/<domain>/` package. Flat `src/` is fine until it reaches 40 modules.
+- New logic module: a `src/<domain>/` package. Flat `src/` is fine until it reaches 20 entries.
 - New second HTTP surface (a separately bound listener, for example a public player tunnelled on its own port): `app/webapp/<package>/` with its own `server.py`, static files and entry point. It mounts nothing from the main app and the main app mounts nothing from it, so the package boundary is the isolation boundary. Any other new folder under `app/webapp/` is still misplaced.
 - New ops script: `scripts/`. A helper the app imports belongs in `src/`.
 - New launcher: `scripts/`, never the root, which holds only `tray.bat` and `setup.bat`. The repo root is then the script's parent folder: a Python launcher takes `Path(__file__).resolve().parent.parent` and puts it on `sys.path`; a batch file takes `for %%I in ("%~dp0..") do set "SCRIPT_DIR=%%~fI\"`. `tray.bat` starts a launcher file as `scripts\launcher.py tray`.
@@ -157,7 +173,7 @@ app/
   views/<name>.py           one render() per view
   styles/                   CSS overlays
 src/                        no streamlit import (ruff TID251)
-  <domain>/                 once src/ passes 40 modules
+  <domain>/                 once src/ nears 20 entries
   pipelines/<job>.py        one run() per job
 scripts/
 assets/                     files the app reads or ships
@@ -395,5 +411,5 @@ The scaffold is a `streamlit` repo and conforms to that section. It also publish
 - `app/log_panel.py`: the live log panel the views render, kept beside `app.py`.
 - `tray.bat.template` and `launch_server.{bat,sh}`: copy-to-adapt launchers. The `streamlit` preset lists `tray.bat.template`, because every repo cloned from the scaffold starts with it at the root.
 - The component sources under `app/` (`app/site/`, `app/tray/`, `app/webapp/`) are catalogued in `[components]`, so placement and folder types skip them: each lives at its adopters' path, where that tree holds the copy. Each `_vendored/` channel folder is skipped whole, so its readme and the gallery page (`demo.html` and its scripts) beside the components are skipped too. `app/tray/` and `app/webapp/` are namespace packages, with no `__init__.py` of their own.
-- `src/` is flat (under 40 modules) with two domain packages, `src/notify/` and `src/doc_capture/`.
+- `src/` is mostly flat, over the folder limits, and its baseline holds it there; `src/notify/` and `src/doc_capture/` are domain packages.
 - `scripts/tools/verify_skill_templates.py`: the templates `scripts/tools/gen_verify_skill.py` renders, as string constants, so the folder takes code only.

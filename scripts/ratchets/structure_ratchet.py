@@ -1,15 +1,15 @@
-"""Ratchet on file size, function length, flat directories, the layer contract and the root layout.
+"""Ratchet on file size, function length, folder contents, the layer contract and the root layout.
 
-A file, a function or a directory that only ever grows is how a repo ends up with a 20,000-line module
+A file, a function or a folder that only ever grows is how a repo ends up with a 20,000-line module
 that every agent then imitates. This stage stops that growth deterministically, against a committed
 baseline: existing offenders never block work, but they cannot grow, and a new offender fails by name.
 Where code goes instead is the canonical layout in project-scaffolding's docs/repo-layout.md; every
 failure message points at the section it breaks.
 
-Baseline keys (`KINDS`): file size, function length (Python from `ast`, JS from a brace matcher), flat
-directory, layer contract, unmeasured JS functions, extra root folders and misplaced files. The
-near-limit band (`BANDS`) is three shrink-only counts, files, functions and directories at or above
-`near_limit_ratio` of their limit, so a split that stops just under the limit fails like a new offender;
+Baseline keys (`KINDS`): file size, function length (Python from `ast`, JS from a brace matcher), layer
+contract, unmeasured JS functions, extra root folders, misplaced files and the folder rules (sibling
+`structure_folders.py`), which warn until the repo lists them in `switch_on`. The near-limit band
+(`BANDS`) is two shrink-only counts, files and functions at or above `near_limit_ratio` of their limit, so a split that stops just under the limit fails like a new offender;
 a baseline without a count loads unchanged and `--update-baseline` records it. Every check also lists
 the band's members as warnings that never fail by themselves (sibling `structure_band.py`). The shape
 presets and the root and second-level layout checks (`shape`, `extra_roots`) live in the sibling
@@ -18,8 +18,8 @@ contract; an undeclared root is never baselined.
 
 Opt-in per adopter (`[structure_ratchet] enabled = true`; keys `_CONFIG_KEYS`, defaults `DEFAULT_*`).
 Exit 0 pass or not enabled, 1 above the baseline or refused, 2 bad config, baseline or arguments, 3 NOT
-CONFIRMED (never a pass). Vendor-verbatim with its siblings (manifest keys `structure_ratchet`,
-`structure_layout`, `structure_band`), stdlib-only. Modes, limits and config: docs/structure-ratchet.md.
+CONFIRMED (never a pass). Vendor-verbatim with its siblings (`structure_layout`, `structure_band`,
+`structure_folders`, `ratchet_baseline`), stdlib-only. Modes, limits and config: docs/structure-ratchet.md.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from types import ModuleType
@@ -49,12 +50,13 @@ def _load_sibling(name: str) -> ModuleType:
         spec.loader.exec_module(module)
         return module
     except (ImportError, OSError, SyntaxError):
-        print(f"structure ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor all four (manifest keys structure_ratchet, structure_layout, structure_band and ratchet_baseline)")
+        print(f"structure ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor all five (structure_ratchet, structure_layout, structure_band, structure_folders and ratchet_baseline)")
         sys.exit(3)
 
 
 layout = _load_sibling("structure_layout")
 near_band = _load_sibling("structure_band")
+folders = _load_sibling("structure_folders")
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
@@ -63,7 +65,6 @@ BASELINE_VERSION = 1
 DEFAULT_BASELINE = ".ratchets/structure.json"
 DEFAULT_MAX_FILE_LINES = 1000
 DEFAULT_MAX_FUNCTION_LINES = 100
-DEFAULT_MAX_DIR_MODULES = 40
 DEFAULT_NEAR_LIMIT_RATIO = 0.9
 SPLIT_TARGET_RATIO: float = near_band.SPLIT_TARGET_RATIO
 BANDS: dict[str, tuple[str, str, str, str, str]] = near_band.BANDS
@@ -72,7 +73,6 @@ SHAPES = layout.SHAPES
 
 SIZE_SUFFIXES = frozenset({".py", ".js", ".mjs", ".ts", ".css", ".html", ".ps1", ".sql"})
 JS_SUFFIXES = frozenset({".js", ".mjs"})
-DIR_SUFFIXES = frozenset({".py", ".js", ".mjs", ".css"})
 #: Always excluded, whatever the adopter's own `exclude` adds.
 BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**")
 GENERATED_MARKERS = (b"DO NOT EDIT", b"@generated")  # case-sensitive, like the sibling ratchets
@@ -86,15 +86,17 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 _CONFIG_KEYS = {
-    "enabled", "baseline", "max_file_lines", "max_function_lines", "max_dir_modules", "near_limit_ratio",
-    "layers", "exclude",
+    "enabled", "baseline", "max_file_lines", "max_function_lines", "near_limit_ratio",
+    "layers", "exclude", "asset_folders", "switch_on",
 }
+#: Settings and baseline kinds of a rule that no longer exists: read and ignored, so an older repo still runs.
+RETIRED_KEYS = frozenset({"max_dir_modules"})
+RETIRED_KINDS = frozenset({"dir"})
 
 #: Baseline key prefix -> (the field its count is stored under, rule title, docs/repo-layout.md anchor).
 KINDS = {
     "size": ("lines", "file size", "file-size"),
     "fn": ("lines", "function length", "function-length"),
-    "dir": ("modules", "flat directory", "flat-directory"),
     "layer": ("imports", "layer contract", "layer-contract"),
     "unmeasured": ("functions", "function length", "function-length"),
     "root": ("roots", "extra root", "extra-roots"),
@@ -102,6 +104,7 @@ KINDS = {
     "rootfile": ("files", "root file", "root-files"),
     "type": ("files", "folder type", "folder-types"),
     "redundant": ("entries", "redundant exception", "extra-roots"),
+    **folders.KINDS,
 }
 
 
@@ -118,7 +121,6 @@ class Config:
     baseline: str
     max_file_lines: int
     max_function_lines: int
-    max_dir_modules: int
     layers: tuple[tuple[str, str], ...]
     exclude: tuple[str, ...]
     shape: str | None = None  # top-level `shape` in .fleet.toml; validated against SHAPES in run()
@@ -126,10 +128,12 @@ class Config:
     near_limit_ratio: float = DEFAULT_NEAR_LIMIT_RATIO
     extra_root_files: tuple[str, ...] = ()
     published: tuple[str, ...] = ()  # `[components]` srcs: the repo's own published component sources
+    asset_folders: tuple[str, ...] = ()  # declared in the table, beside the ones every repo has
+    warned: frozenset[str] = frozenset()  # folder rules not switched on: reported, never failing
 
     def band_range(self, band: str) -> tuple[int, int]:
-        """(lowest, highest) count inside `band`: `files` and `functions` in lines, `dirs` in modules."""
-        limit = {"files": self.max_file_lines, "functions": self.max_function_lines}.get(band, self.max_dir_modules)
+        """(lowest, highest) count inside `band`: in lines."""
+        limit = {"files": self.max_file_lines, "functions": self.max_function_lines}[band]
         return near_band.band_low(limit, self.near_limit_ratio), limit
 
 
@@ -187,7 +191,7 @@ def parse_config(toml_text: str) -> Config | None:
         return None
     if not isinstance(table, dict):
         raise ConfigError("[structure_ratchet] must be a table")
-    unknown = sorted(set(table) - _CONFIG_KEYS)
+    unknown = sorted(set(table) - _CONFIG_KEYS - RETIRED_KEYS)
     if unknown:
         raise ConfigError(f"[structure_ratchet]: unknown key(s) {', '.join(unknown)}")
     enabled = table.get("enabled", False)
@@ -206,13 +210,14 @@ def parse_config(toml_text: str) -> Config | None:
         raise ConfigError("[structure_ratchet] near_limit_ratio must be a number between 0 and 1")
     try:
         shape, extra_roots, extra_root_files = layout.declared(data)
+        assets = folders.declared_folders(table.get("asset_folders", []))
+        warned = _baseline.warned_rules("structure_ratchet", table)
     except ValueError as exc:
         raise ConfigError(str(exc)) from exc
     return Config(
         baseline,
         _positive_int(table, "max_file_lines", DEFAULT_MAX_FILE_LINES),
         _positive_int(table, "max_function_lines", DEFAULT_MAX_FUNCTION_LINES),
-        _positive_int(table, "max_dir_modules", DEFAULT_MAX_DIR_MODULES),
         _layers(table, shape),
         tuple(exclude),
         shape,
@@ -220,6 +225,8 @@ def parse_config(toml_text: str) -> Config | None:
         float(ratio),
         extra_root_files,
         layout.published(data),
+        assets,
+        warned,
     )
 
 
@@ -597,7 +604,6 @@ def js_spans(text: str) -> list[Span]:
 _ADVICE = {
     "size": "a file over the limit does not grow: put new code in a new module beside it, named for what it does",
     "fn": "split it into named helpers; a view's helpers move out of its mount closure into the view's folder",
-    "dir": "put the new module in a domain subpackage, {where}<domain>/",
     "layer": "{lower}/ never imports {upper}/: move what both need into {lower}/",
     "unmeasured": "the scanner could not find where it ends (an unbalanced brace, or syntax it does not read): "
                   "fix the syntax, or record it with --update-baseline --allow-additions",
@@ -654,17 +660,17 @@ def layer_findings(path: str, imports: list[str], layers: tuple[tuple[str, str],
     ]
 
 
-def dir_findings(paths: list[str], limit: int) -> list[Finding]:
-    """Directories holding more than `limit` modules directly (not counting subfolders)."""
-    counts = near_band.module_counts(paths, DIR_SUFFIXES)
-    return [
-        Finding(
-            f"dir:{folder}", n, f"{folder}/ has {n} modules (limit {limit})",
-            _ADVICE["dir"].format(where="" if folder == "." else folder + "/"),
-        )
-        for folder, n in sorted(counts.items())
-        if n > limit
-    ]
+def folder_findings(root: Path, paths: list[str], cfg: Config, vendored: tuple[str, ...]) -> dict[str, Finding]:
+    """Every folder-rule finding (`structure_folders`), the warned rules' included."""
+    def has_code(path: str) -> bool:
+        raw = (root / path).read_bytes()
+        return not is_generated(raw) and folders.defines_code(parse_python(raw, path))
+
+    seen = [path for path in paths if os.path.lexists(root / path)]  # a deleted file is still tracked until staged
+    types = SHAPES[cfg.shape].all_folder_types if cfg.shape in SHAPES else dict(layout.COMMON_FOLDER_TYPES)
+    own = [path for path in seen if not excluded(path, cfg, vendored)]
+    found = folders.findings(seen, own, folders.asset_folders(types, cfg.asset_folders), has_code)
+    return {key: Finding(key, *value) for key, value in found.items()}
 
 
 def layout_baselined(paths: list[str], cfg: Config, vendored: tuple[str, ...]) -> dict[str, Finding]:
@@ -716,7 +722,6 @@ def measure_tree(
 ) -> dict[str, Finding]:
     """Every finding among the tracked `paths`, keyed by its baseline key; band members into `band`."""
     found: dict[str, Finding] = {}
-    measured: list[str] = []
     for path in paths:
         if not in_scope(path, cfg, vendored):
             continue
@@ -728,12 +733,7 @@ def measure_tree(
             raise NotConfirmed(f"{path}: cannot be read: {exc}") from exc
         if is_generated(raw):
             continue
-        measured.append(path)
         found.update((f.key, f) for f in measure_file(path, raw, cfg, band))
-    found.update((f.key, f) for f in dir_findings(measured, cfg.max_dir_modules))
-    if band is not None:
-        band["dirs"] += [f"{folder}/: {n} modules" for folder, n in near_band.module_counts(measured, DIR_SUFFIXES).items()
-                         if _in_band(n, cfg, "dirs")]
     return found
 
 
@@ -768,6 +768,8 @@ def read_baseline_file(path: Path) -> tuple[dict[str, int], dict[str, int] | Non
     out: dict[str, int] = {}
     for item in raw_entries:
         key = item.get("key") if isinstance(item, dict) else None
+        if isinstance(key, str) and _kind(key) in RETIRED_KINDS:
+            continue  # the next --update-baseline drops it
         if not isinstance(key, str) or _kind(key) not in KINDS or _kind(key) in layout.RECORDED_KINDS:
             raise ConfigError(f"baseline {path}: malformed entry {item!r}")
         field = KINDS[_kind(key)][0]
@@ -813,12 +815,13 @@ def diff(current: dict[str, int], baseline: dict[str, int]) -> tuple[list[str], 
 
 def summarize(counts: dict[str, int]) -> str:
     kinds = {kind: sum(1 for k in counts if _kind(k) == kind) for kind in KINDS}
-    near = (f", near-limit band {counts['band:files']} file(s), {counts['band:functions']} function(s) and "
-            f"{counts['band:dirs']} folder(s)" if "band:files" in counts else "")
-    return (f"{kinds['size']} file(s), {kinds['fn']} function(s), {kinds['dir']} directory(s), "
+    near = (f", near-limit band {counts['band:files']} file(s) and "
+            f"{counts['band:functions']} function(s)" if "band:files" in counts else "")
+    return (f"{kinds['size']} file(s), {kinds['fn']} function(s), "
             f"{kinds['layer']} layer import(s), {kinds['unmeasured']} unmeasured file(s), "
             f"{kinds['root']} extra root(s), {kinds['place']} misplaced folder(s), {kinds['rootfile']} root file(s), "
-            f"{kinds['type']} mistyped folder(s), {kinds['redundant']} redundant exception(s){near}")
+            f"{kinds['type']} mistyped folder(s), {kinds['redundant']} redundant exception(s), "
+            f"{sum(kinds[rule] for rule in folders.KINDS)} folder finding(s){near}")
 
 
 def band_findings(members: dict[str, list[str]], cfg: Config) -> dict[str, Finding]:
@@ -927,6 +930,9 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         return EXIT_NOT_CONFIRMED
     found.update(band_findings(members, cfg))
     found.update(layout_baselined(paths, cfg, vendored))
+    in_folders = folder_findings(root, paths, cfg, vendored)
+    warned = {key: f for key, f in in_folders.items() if _kind(key) in cfg.warned}
+    found.update((key, f) for key, f in in_folders.items() if key not in warned)
     current = {key: f.value for key, f in found.items()}
 
     if init:
@@ -947,6 +953,8 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
                   "`--update-baseline` records them, and from then on they may only shrink")
     if not update:
         print("\n".join(near_band.warning_lines(members, cfg.near_limit_ratio)))  # informational: never the exit code
+        _baseline.report_warned("structure ratchet", "structure_ratchet", Counter(_kind(key) for key in warned))
+        print("".join(f"{line}\n" for line in folders.warning_lines({k: (f.value, f.detail) for k, f in warned.items()})), end="")
         return _check(paths, cfg, found, baseline)
     rose, shrank = diff(current, baseline)
     if rose and not allow_additions:

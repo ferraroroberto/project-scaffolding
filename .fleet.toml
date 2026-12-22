@@ -500,13 +500,14 @@ exclude    = ["docs/agents/CLAUDE.master.md"]
 # ---------------------------------------------------------------------------
 # Structure ratchet. scripts/verify-before-ship.ps1 runs
 # scripts/ratchets/structure_ratchet.py, which fails when a file passes 1,000 lines, a
-# Python or JS function passes 100 lines, a directory passes 40 modules, or a
-# src/ module imports app/, beyond the committed baseline. Opt-in per repo
+# Python or JS function passes 100 lines, a folder passes a folder rule
+# listed in `switch_on`, or a src/ module imports app/, beyond the committed baseline. Opt-in per repo
 # through this table, like [docs_ratchet]; the defaults are the limits in
 # docs/repo-layout.md; `near_limit_ratio` (default 0.9) sets the shrink-only
 # near-limit band. Mechanism + limits: docs/structure-ratchet.md.
 [structure_ratchet]
-enabled = true
+enabled   = true
+switch_on = ["loose", "entries", "name-claim", "thin", "init-only"]
 
 # ---------------------------------------------------------------------------
 # Instruction ratchet. scripts/verify-before-ship.ps1 runs

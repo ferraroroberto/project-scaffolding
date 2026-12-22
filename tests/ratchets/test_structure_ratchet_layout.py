@@ -290,7 +290,7 @@ def test_a_malformed_root_extras_is_a_baseline_error(tmp_path: Path, value: str)
 # ------------------------------------------------------------ self-adoption
 
 def test_the_scripts_stay_within_the_structure_cap() -> None:
-    for name in ("structure_ratchet.py", "structure_layout.py", "structure_band.py"):
+    for name in ("structure_ratchet.py", "structure_layout.py", "structure_band.py", "structure_folders.py"):
         lines = (REPO_ROOT / "scripts" / "ratchets" / name).read_text(encoding="utf-8").count("\n")
         assert lines <= sr.DEFAULT_MAX_FILE_LINES, name
 
@@ -303,7 +303,7 @@ def _assert_runs_only_beside_both_siblings(tmp_path: Path, *interpreter_flags: s
     (tmp_path / ".fleet.toml").write_text("layer = 'x'\n", encoding="utf-8")
     command = [sys.executable, *interpreter_flags, str(scripts / "structure_ratchet.py"), "--root", str(tmp_path)]
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}  # the repo's own scripts/ must not resolve
-    for sibling in ("structure_layout.py", "structure_band.py", "ratchet_baseline.py"):
+    for sibling in ("structure_layout.py", "structure_band.py", "structure_folders.py", "ratchet_baseline.py"):
         missing = subprocess.run(command, capture_output=True, text=True, env=env, cwd=tmp_path,
                                  creationflags=NO_WINDOW, check=False)
         assert missing.returncode == sr.EXIT_NOT_CONFIRMED, missing.stdout + missing.stderr
