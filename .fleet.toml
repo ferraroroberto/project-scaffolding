@@ -546,6 +546,8 @@ repeated_text_exclude = ["docs/agents/CLAUDE.master.md"]
 enabled    = true
 trees      = true
 allow_refs = [
+    "config/chrome_profile_lock.py",
+    "config/config.json",
     "docs/layout.md",
     "tests/fixtures",
     "tests/weekly",
