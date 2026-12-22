@@ -159,7 +159,7 @@ def _test_layout(own: dict[str, _Folder], assets: tuple[str, ...]) -> list[tuple
     root = own.get(TESTS_ROOT)
     if root is None:
         return []
-    found = []
+    found: list[tuple[str, str, int, str, list[str]]] = []
     for sub in sorted(root.subs - set(TEST_LEVELS)):
         path = _join(TESTS_ROOT, sub)
         if not _is_asset(path, assets):
