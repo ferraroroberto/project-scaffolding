@@ -2,8 +2,9 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (major)
+## 2.0.0 (major)
 
+- The ratchet pages move from `docs/` to `docs/ratchets/<group>/` (`code`, `writing`, `web`, `safety`, `testing`, `machine`, `general`), in the package and in every repo; ratchet messages name the new paths, and the groups are exempt from the `thin` rule. **Migration:** move the repo's own copies of these pages and its links to them, and point `[vendored]` `dest` lines at the new paths.
 - The security ratchet reads its contract test from `tests/api/security/test_security_contract.py`; it no longer looks in `tests/security/`, so a repo with `require_contract = true` fails until the files move. **Migration:** move `_security_contract.py`, the template and the filled contract test to `tests/api/security/` and change `tests.security._security_contract` to `tests.api.security._security_contract` in the imports (or import `fleet_ratchets.security_contract`). Then sort the rest of `tests/security/`: code scanners and static checks to `tests/unit/security/`, tests that call endpoints to `tests/api/security/` ([security-ratchet.md](../safety/security-ratchet.md)).
 - The structure ratchet gains the warn-first rule `security-tests`: no `tests/security/`, and both `tests/unit/security/` and `tests/api/security/` present in a repo with tests; those two are exempt from `thin` ([structure-ratchet.md](../code/structure-ratchet.md#folder-rules)).
 
