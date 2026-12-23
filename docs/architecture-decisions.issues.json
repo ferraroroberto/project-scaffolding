@@ -1,8 +1,14 @@
 [
     {
-        "number": 1388,
+        "number": 1392,
         "state": "OPEN",
         "stateReason": "",
+        "title": "ADR: deliberate CPU-load proofs stay, weekly and on timing diffs"
+    },
+    {
+        "number": 1388,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "Security tests: tests/unit/security and tests/api/security, ADR and ratchet rule"
     },
     {
@@ -109,8 +115,8 @@
     },
     {
         "number": 1020,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: resolve every fleet path, never hard-code a machine path"
     },
     {
