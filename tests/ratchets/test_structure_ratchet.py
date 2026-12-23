@@ -72,7 +72,7 @@ def test_enabled_table_honours_every_key() -> None:
     cfg = sr.parse_config(
         '[structure_ratchet]\nenabled = true\nbaseline = "b.json"\nmax_file_lines = 9\nmax_function_lines = 8\n'
         'layers = [["lib/", "ui\\\\web"]]\nexclude = ["gen/**"]\n'
-        'asset_folders = ["docs/shots/"]\nswitch_on = ["loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain"]\n'
+        'asset_folders = ["docs/shots/"]\nswitch_on = ["loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain", "security-tests"]\n'
     )
     assert cfg == sr.Config("b.json", 9, 8, (("lib", "ui/web"),), ("gen/**",), asset_folders=("docs/shots",))
 

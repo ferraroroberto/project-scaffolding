@@ -209,6 +209,15 @@ A test file in `tests/` or directly in a level, outside any domain folder. **Def
 # fixed: tests/unit/billing/test_totals.py
 ```
 
+#### `security-tests`
+
+A `tests/security/` folder, or a repo with tests that lacks `tests/unit/security/` or `tests/api/security/`. **Default:** warn.
+
+```
+# bad:  tests/security/test_login_refused.py
+# fixed: tests/api/security/test_login_refused.py
+```
+
 #### `layer`
 
 A module in the lower layer importing the upper one. The default pair is `src` and `app`: logic never imports the UI. **Default:** on; change the pairs with `layers`.
@@ -1999,7 +2008,7 @@ Either page still holds the template's `<!-- Template: ... -->` comment or an `<
 
 ### Security ratchet
 
-[security-ratchet.md](security-ratchet.md). Runs maintained scanners (ruff's bandit codes, Semgrep Community Edition with registry packs, pip-audit, gitleaks; osv-scanner and npm audit optional), reduces their reports to one keyed list, and adds the rules below for patterns no scanner ships. A finding not in the baseline fails when it is High or when the change touches its file; a new Medium or Low finding in an untouched file is listed and passes, and is not in the baseline, so a repo can pass with findings still listed; `fail_on_listed = true` (off by default, for repos at zero) fails every new finding instead, reported as `BLOCKING (fail_on_listed)`, at the cost that a scanner or advisory update can turn an unrelated change red. A listed tool that is missing is exit 3, never a pass. The registry rules and the dependency advisories are the scanners' own and are not listed here. **On once enabled**, every rule. **Except** one hit with `security-exempt: <reason>` on its line or in the comment block right above it; a marker with no reason exempts nothing. It also checks that `tests/security/test_security_contract.py` is filled (no `FILL:` line; each of `redirect`, `replay`, `ticket` called or marked `security-contract-exempt: <control>: <reason>`): reported and passing by default, failing once `require_contract = true`.
+[security-ratchet.md](security-ratchet.md). Runs maintained scanners (ruff's bandit codes, Semgrep Community Edition with registry packs, pip-audit, gitleaks; osv-scanner and npm audit optional), reduces their reports to one keyed list, and adds the rules below for patterns no scanner ships. A finding not in the baseline fails when it is High or when the change touches its file; a new Medium or Low finding in an untouched file is listed and passes, and is not in the baseline, so a repo can pass with findings still listed; `fail_on_listed = true` (off by default, for repos at zero) fails every new finding instead, reported as `BLOCKING (fail_on_listed)`, at the cost that a scanner or advisory update can turn an unrelated change red. A listed tool that is missing is exit 3, never a pass. The registry rules and the dependency advisories are the scanners' own and are not listed here. **On once enabled**, every rule. **Except** one hit with `security-exempt: <reason>` on its line or in the comment block right above it; a marker with no reason exempts nothing. It also checks that `tests/api/security/test_security_contract.py` is filled (no `FILL:` line; each of `redirect`, `replay`, `ticket` called or marked `security-contract-exempt: <control>: <reason>`): reported and passing by default, failing once `require_contract = true`.
 
 ```toml
 [security_ratchet]

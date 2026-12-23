@@ -552,6 +552,7 @@ allow_refs = [
     "docs/layout.md",
     "tests/fixtures",
     "tests/weekly",
+    "tests/security",  # named only to say it is gone
     "app/cli",
     "app/webapp/routers",
     ".github/workflows/ci.yml",
@@ -929,7 +930,7 @@ enabled = true
 # A listed tool that is not installed is exit 3 (not run), never a pass. gitleaks
 # joins `tools` once its binary is installed on the machines that run this gate.
 # The custom rules' own fixtures live inside the rule tests, never in the tree.
-# require_contract: tests/security/test_security_contract.py is filled here, so an
+# require_contract: tests/api/security/test_security_contract.py is filled here, so an
 # unfilled one fails the stage instead of being reported. fail_on_listed: the
 # scaffold is at zero, so a listed (untouched-file) finding fails too.
 # Mechanism + limits: docs/security-ratchet.md.
@@ -1147,8 +1148,8 @@ resource_soak   = { src = "tests/soak/_resource_soak.py" }
 # Joins a thread, future, pool or asyncio task before a test asserts on it (docs/join-not-poll.md in the scaffold).
 join_background = { src = "tests/background/_join_background.py" }
 # Redirect, replay and ticket checks an adopter runs against its own code, and the test it fills in (docs/security-ratchet.md).
-security_contract = { src = "tests/security/_security_contract.py", requires = ["safe_outbound", "webhook_replay"] }
-security_contract_template = { src = "tests/security/test_security_contract.py.template", requires = ["security_contract"] }
+security_contract = { src = "tests/api/security/_security_contract.py", requires = ["safe_outbound", "webhook_replay"] }
+security_contract_template = { src = "tests/api/security/test_security_contract.py.template", requires = ["security_contract"] }
 security_rules  = { src = "scripts/ratchets/security_rules.yaml", dest = "scripts/security_rules.yaml" }
 
 # Scripts + library modules copied byte-for-byte into adopters.

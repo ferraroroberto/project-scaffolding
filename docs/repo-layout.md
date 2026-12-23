@@ -46,7 +46,7 @@ These rules hold in every shape. The structure ratchet enforces all but the test
 
 *Enforced, shrink-only.* A root folder the shape's tree does not list goes in `extra_roots` in `.fleet.toml`, with its reason in `docs/layout.md`. The ratchet records every such folder in the baseline (`root_extras`) and fails on one that is not recorded, so the list can only go down. Before declaring one, check the three outcomes: the folder holds code that belongs under `src/` or `app/`, so move it; more than one repo of the shape needs it, so it joins the shape's allowed set (as `webapp/` did for `webapp-tray`); or it is required where it is (a framework loads it by name), so it is declared with its reason and recorded with `--update-baseline --allow-additions`.
 
-**Every shape lists `src/` and `tests/`**, as required or allowed folders. The fleet vendors its shared helpers into `src/` and its contract checks into `tests/` (the [security convention](security-ratchet.md)'s `src/safe_outbound.py` and `tests/security/`), so a component lands at one path in every repo and no repo declares either folder in `extra_roots`. A `node` repo keeps its own tests in `test/`; `tests/` holds only what the fleet vendors there.
+**Every shape lists `src/` and `tests/`**, as required or allowed folders. The fleet vendors its shared helpers into `src/` and its contract checks into `tests/` (the [security convention](security-ratchet.md)'s `src/safe_outbound.py` and `tests/api/security/`), so a component lands at one path in every repo and no repo declares either folder in `extra_roots`. A `node` repo keeps its own tests in `test/`; `tests/` holds only what the fleet vendors there.
 
 Every exception is a to-do, not a permission. **An `extra_roots` or `extra_root_files` entry the preset already allows fails as redundant**: delete it from `.fleet.toml`. A folder or file several repos of one shape share is promoted into that shape's preset; one repo's quirk stays a recorded exception until it moves.
 
@@ -90,6 +90,8 @@ A config template (`*.example.*`, `*.sample.*`, `*.json.example`) is the committ
 ### Test layout
 
 *Enforced where switched on, a warning elsewhere.* Tests live at `tests/<level>/<domain>/`. The level list is closed: `unit`, `api`, `e2e`. Integration is not a level, and no other level may be created. A test file never sits in `tests/` itself or directly in a level. Asset folders (`tests/fixtures/`) are exempt. How the two rules count: [folder rules](structure-ratchet.md#folder-rules).
+
+Security tests are split by what each one does: code scanners and static checks in `tests/unit/security/`, tests that call endpoints (auth, bad input) in `tests/api/security/`. Both folders exist in every repo with tests, however few files they hold (a `README.md` saying what belongs there will do), and there is no `tests/security/`. The folder identifies them, so the files need no prefix.
 
 The domain mirrors what is tested (*documented*): `tests/unit/<domain>/` mirrors `src/<domain>/`, `tests/api/<domain>/` mirrors the routers, `tests/e2e/<domain>/` names the view or flow. A `node` repo's own tests stay in `test/`.
 

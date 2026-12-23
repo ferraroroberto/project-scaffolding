@@ -329,7 +329,7 @@ An app reached from other devices, or that fetches on someone's behalf, keeps si
 
 Why: a static scan cannot prove redirect, replay or ticket behaviour, and six apps each inventing a fix would give six partial versions. So the controls sit in three layers: scanner rules for the shapes, vendored helpers for the shared code, and contract tests each adopter runs against its own code path.
 
-Enforcement: the security ratchet's `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](security-ratchet.md) ("Safe remote control").
+Enforcement: the security ratchet's `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/api/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](security-ratchet.md) ("Safe remote control").
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1309
 
@@ -362,6 +362,16 @@ Why: one axis is the one a reader guesses first, and a closed list written in on
 Enforcement: a ratchet rule checks the level list, shipped as a warning first.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1353
+
+### Security tests split by what they do, under `unit` and `api`
+
+A code scanner or static check (secrets or passwords in the code) sits in `tests/unit/security/`; a test that calls endpoints (auth, bad input) sits in `tests/api/security/`. There is no `tests/security/`. Both folders exist in every repo with tests, even where the level is under the folder limit, and the folder names them, so the files take no prefix.
+
+Why: security tests matter enough to stand on their own, and a top-level `security` folder would be a fourth test level.
+
+Enforcement: the structure ratchet's `security-tests` rule, shipped as a warning first, and the security ratchet, which reads its contract test from `tests/api/security/`.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1388
 
 ### Shared code ships as packages pinned by version, not copied
 

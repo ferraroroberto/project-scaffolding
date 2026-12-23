@@ -329,7 +329,7 @@ def test_pip_audit_reads_a_requirements_file_else_this_interpreters_packages(
 # ----------------------------------------------------------- contract test
 
 FILLED_CONTRACT = '''\
-from tests.security._security_contract import assert_redirect_to_metadata_refused, assert_ticket_single_use
+from tests.api.security._security_contract import assert_redirect_to_metadata_refused, assert_ticket_single_use
 
 
 def test_redirect() -> None:
@@ -350,7 +350,7 @@ def contract_repo(tmp_path: Path, capsys: pytest.CaptureFixture[str], *, require
         toml = root / ".fleet.toml"
         toml.write_text(toml.read_text(encoding="utf-8") + "require_contract = true\n", encoding="utf-8")
     check(root, capsys, init=True)
-    (root / "tests" / "security").mkdir(parents=True)
+    (root / "tests" / "api" / "security").mkdir(parents=True)
     template = Path(sr.__file__).resolve().parents[2] / sr.CONTRACT_TEMPLATE
     (root / sr.CONTRACT_TEMPLATE).write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
     return root
