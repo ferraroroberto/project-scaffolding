@@ -20,6 +20,7 @@ from scripts.ratchets.security_rules import security_categories as cats
 from scripts.ratchets.security_rules import security_contract_state as contract
 from src.no_window import NO_WINDOW
 from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
+from tests.unit.security._exposure_rule_samples import SAMPLES as EXPOSURE_SAMPLES
 from tests.unit.security._transport_rule_samples import MARSHAL_PY
 from tests.unit.security._transport_rule_samples import SAMPLES as TRANSPORT_SAMPLES
 
@@ -137,7 +138,7 @@ warnings.simplefilter("ignore", DeprecationWarning)
 def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path: Path) -> None:
     exe = sr.find_exe("semgrep")
     assert exe, "semgrep is in requirements.txt; install it into this .venv"
-    samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES, **TRANSPORT_SAMPLES}
+    samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES, **TRANSPORT_SAMPLES, **EXPOSURE_SAMPLES}
     for name, text in samples.items():
         (tmp_path / name).write_text(text, encoding="utf-8")
     configs = [arg for path in cats.rule_files(sr.RULES_DIR) for arg in ("--config", str(path))]

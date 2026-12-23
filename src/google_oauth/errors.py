@@ -64,6 +64,7 @@ OWN_ERRORS = (
 def google_module(name: str) -> Any:
     """Import one Google library module, or say plainly that it is not installed."""
     try:
+        # security-exempt: every caller in this package passes a constant module name
         return import_module(name)
     except ImportError as exc:
         raise GoogleLibrariesMissingError(

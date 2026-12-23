@@ -205,3 +205,68 @@ rules:
       - pattern-not-regex: (?s)def[ \t]+_?is_\w*\((?:(?!\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*
       # An origin check earlier in the same function, or in the admitting branch itself.
       - pattern-not-regex: (?si)(origin|sec-fetch-site|cross_site|cross-site|another_site|same_site)(?:(?!\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*
+
+  - id: access-by-forwarded-address
+    languages: [python]
+    severity: WARNING
+    message: >-
+      An access decision reads the caller's address from a header the caller writes (`X-Forwarded-For`,
+      `X-Real-IP`...). Decide on the socket's own peer (`request.client.host`), and let the server rewrite
+      it only for a named proxy (`forwarded_allow_ips`).
+    metadata: {cwe: "CWE-348"}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.headers.get($NAME, ...)
+              - pattern: $REQ.headers[$NAME]
+              - pattern: headers.get($NAME, ...)
+              - pattern: headers[$NAME]
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^["'](x-forwarded-for|x-real-ip|x-client-ip|x-original-forwarded-for|x-cluster-client-ip|true-client-ip|cf-connecting-ip|forwarded|remote-addr)["']$
+    pattern-sinks:
+      # The address compared with something. A bare `if header:` only asks whether a proxy sits in front.
+      - patterns:
+          - pattern-either:
+              - pattern: $ADDR == $OTHER
+              - pattern: $OTHER == $ADDR
+              - pattern: $ADDR != $OTHER
+              - pattern: $OTHER != $ADDR
+              - pattern: $ADDR in $OTHER
+              - pattern: $ADDR not in $OTHER
+              - pattern: $ADDR.startswith(...)
+          - pattern-not: $A == ""
+          - pattern-not: $A != ""
+          - focus-metavariable: $ADDR
+      - patterns:
+          - pattern-either:
+              - pattern: $ADDR.is_loopback
+              - pattern: $ADDR.is_private
+          - focus-metavariable: $ADDR
+      - patterns:
+          - pattern: $TEST($ADDR, ...)
+          - metavariable-regex:
+              metavariable: $TEST
+              regex: (?i).*(loopback|local|private|trusted|allowed|permitted|is_lan|is_tailnet|is_owner)\w*$
+          - focus-metavariable: $ADDR
+
+  - id: ws-origin-unchecked
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A WebSocket route accepts the connection without looking at its `Origin`. The browser's same-origin
+      rule does not cover sockets, so a page from another site can open this one with the user's cookies.
+      Refuse a handshake whose `Origin` is not this app's, before `accept()`.
+    metadata: {cwe: "CWE-1385"}
+    patterns:
+      - pattern-inside: |
+          @$R.websocket(...)
+          async def $H(...):
+            ...
+      - pattern: await $WS.accept(...)
+      # Code (not a comment) that names the origin: in the decorator or earlier in the same function, or after
+      # `accept()` and before the first send or receive.
+      - pattern-not-regex: (?i)@[\w.]+\.websocket\([^\n#]*(origin(?!al)|same_site|cross_site|another_site|sec-fetch-site)[^\n]*\n(?:(?!\n[ \t]*(?:@|class[ \t]))[\s\S])*
+      - pattern-not-regex: (?im)^(?![ \t]*(?:async[ \t]+)?def[ \t])[^\n#]*(origin(?!al)|same_site|cross_site|another_site|sec-fetch-site)(?:(?!\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*
+      - pattern-not-regex: (?i)await\s+[\w.]+\.accept\([^)]*\)(?:(?!\.(?:send|receive|iter)\w*\(|\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*?\n[^\n#]*(origin(?!al)|same_site|cross_site|another_site|sec-fetch-site)

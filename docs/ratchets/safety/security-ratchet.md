@@ -1,6 +1,6 @@
 # Security ratchet
 
-`scripts/security_ratchet.py` is a baseline-and-ratchet stage of the gate. It runs maintained open-source security scanners, reduces their reports to one finding list, compares that list with a committed baseline that may only shrink, and adds a few Semgrep rules of its own for patterns no scanner ships. It works the same in a public GitHub repo, a private repo and a private GitLab project: nothing in it needs a hosted service, a paid feature or fleet tooling.
+`scripts/security_ratchet.py` is a baseline-and-ratchet stage of the gate. It runs maintained open-source security scanners, reduces their reports to one finding list, compares that list with a committed baseline that may only shrink, and adds rules of its own for patterns no scanner ships. It works the same in a public GitHub repo, a private repo and a private GitLab project: nothing in it needs a hosted service, a paid feature or fleet tooling.
 
 ## Why
 
@@ -28,17 +28,19 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 - **pip-audit** audits `requirements.txt` when it exists, else the running environment. A requirements file gives every machine the same answer; the environment would also hold the scanners' own packages, and differ from one machine to the next. `requirements = [...]` names other files, `requirements = []` audits the environment.
 - **pip-audit** cannot look up a package that is not on the package index (one installed from a repository URL). The stage names each one and does not fail on it.
 - **gitleaks** scans a temporary copy of the files `git ls-files --cached --others --exclude-standard` lists, so an ignored `.env` that holds real secrets by design is never read. Files over 2 MB are skipped. It scans the working tree, not the history; a history audit is a separate one-off job.
+- **`.streamlit/config.toml`** files, at any depth, are read by the ratchet itself on every run, whatever `tools` lists: no scanner reads them and nothing needs installing. The report calls the reader `streamlit-config`. One that is not valid TOML, or whose value only Streamlit can resolve (`env:NAME`, a switch that is not `true` or `false`), is `NOT READ` and exits 3.
 
 ## Coverage
 
 | Finding type | CWE | Caught by |
 |---|---|---|
-| Auth exposure: fail-open auth, binding all interfaces | 306 | `S104` for the bind; `auth-fail-open`, `fail-closed-auth-on-wide-bind` |
+| Auth exposure: fail-open auth, binding all interfaces | 306 | `S104` for the bind; `auth-fail-open`, `fail-closed-auth-on-wide-bind`, `streamlit-wildcard-address` |
+| Access decided by a header the caller writes | 348 | `access-by-forwarded-address` |
 | Web app access: socket routes, step-up for execution and credentials, paths named by a caller | 306, 288, 620, 73 | `ws-route-gate`, `bearer-tier-exec-route`, `credential-mgmt-step-up`, `path-route-local-only` |
-| Cross-site requests and framing | 352, 1021, 693 | `loopback-csrf`, `security-headers`, `public-listener-headers` |
+| Cross-site requests and framing | 352, 942, 1021, 693, 1385 | `loopback-csrf`, `ws-origin-unchecked`, `streamlit-xsrf-off`, `streamlit-cors-off`, `security-headers`, `public-listener-headers` |
 | Signatures and secret compares | 347, 208 | `hmac-empty-key`; the conventions ratchet's `secret-compare` |
 | Secrets and personal data in code, logs or shared temp files | 256, 798 | gitleaks, `S108`, the [personal data ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/safety/personal-data-ratchet.md) |
-| Injection (SQL, shell) | 89, 78 | Semgrep registry, `sql-built-from-values`; shell (`S602`) stays in the static ratchet |
+| Injection (SQL, shell, code) | 89, 78, 470 | Semgrep registry, `sql-built-from-values`, `sql-variable-built-from-values`, `shell-command-from-data`, `dynamic-import-of-variable`; shell (`S602`) stays in the static ratchet |
 | Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped` |
 | Path traversal | 22 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | TLS verification disabled | 295 | `S501`, `S323`, `tls-verify-off`, `node-tls-verify-off`, `browser-ignores-tls-errors`, `node-browser-ignores-tls-errors`, `http-client-patched-globally`, Semgrep registry |
@@ -49,6 +51,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | Supply chain: vulnerable dependencies, remote scripts without SRI | 829, 1395 | pip-audit, osv-scanner, npm audit, the registry's `missing-integrity` HTML rule |
 | AI model safety filters switched off | 1327 | `ai-safety-filter-off` |
 | AI prompt trust | 1427 | a review checklist item only; no tool decides it |
+| Configuration and dispatch | 20, 470 | `config-model-accepts-unknown-keys`, `getattr-dispatch-from-input` |
 | Decompression bomb, unbounded image decode | 400 | `unbounded-image-decode` |
 
 ### The category report
@@ -78,7 +81,7 @@ Every run prints one line per vulnerability category, so a repo sees what was lo
 | `NOT CONFIRMED` | a tool that reads it did not run or did not read every file |
 | `does not apply: <reason>` | the repo says so in `not_applicable`; a finding in the category still counts and blocks |
 
-A count covers the rules named on the line, never the whole category: a category with one rule is read by one rule. A registry finding is counted in the category of its CWE, or under `other` when that belongs to none. `config` and `formula` have no rule here. The static ratchet's own codes (`eval`, `shell=True`, unsafe YAML) are not counted.
+A count covers the rules named on the line, never the whole category: a category with one rule is read by one rule. A registry finding is counted in the category of its CWE, or under `other` when that belongs to none. `formula` has no rule here. The static ratchet's own codes (`eval`, `shell=True`, unsafe YAML) are not counted.
 
 ### The ruff codes
 
@@ -126,6 +129,25 @@ These read Python, and the `node-*` rules and `browser-opens-unchecked-url` Java
 | `model-trusts-remote-code` | 502 | `trust_remote_code=True` as an argument or in a dict | use a natively supported model, or review its code and pin `revision=` | medium |
 
 `check_url` covers the first address only: the browser follows redirects and resolves the name again by itself, so a page that must not reach the network behind the PC needs `safe_outbound.fetch`, or a browser with no route to it.
+
+#### Exposure, injection and configuration rules
+
+The first three read `.streamlit/config.toml`; a `security-exempt:` reason goes in a `#` comment there. The others read Python.
+
+| Rule | CWE | Catches | Fix | Severity |
+|---|---|---|---|---|
+| `streamlit-xsrf-off` | 352 | `enableXsrfProtection = false` under `[server]` | remove the line | high |
+| `streamlit-cors-off` | 942 | `enableCORS = false` | remove the line, or list the origins in `corsAllowedOrigins` | medium |
+| `streamlit-wildcard-address` | 1327 | `address` set to `0.0.0.0`, `::` or `*` | `address = "127.0.0.1"`, or a sign-in in front and a reason | medium |
+| `access-by-forwarded-address` | 348 | the value of `X-Forwarded-For`, `X-Real-IP`, `Forwarded` or a similar header, compared with something, asked `is_loopback` or `is_private`, or passed to a function named for `loopback`, `local`, `private`, `trusted` or `allowed`; logging it, or asking only whether it is there, is left alone | decide on `request.client.host`, and let the server rewrite it only for a named proxy | medium |
+| `ws-origin-unchecked` | 1385 | `await ws.accept()` in a `@router.websocket` handler where no code names the origin (`origin`, `same_site`, `cross_site`) in the decorator, before it, or after it and before the first send or receive | refuse a handshake from another origin before `accept()`; a gate that already does so in another function is a reason | medium |
+| `sql-variable-built-from-values` | 89 | the text `sql-built-from-values` reports, built in a variable (`=`, `+=`) and executed later in the same function; the same names are left alone, and so is an UPPER_CASE constant | bind the value, or quote the identifier | medium |
+| `shell-command-from-data` | 78 | an argument list that gives `bash`, `sh`, `zsh`, `powershell`, `pwsh` (`-c`, `-Command`, `-EncodedCommand`) or `cmd` (`/c`, `/k`) a command that is not a constant; `shlex.join`, `shlex.quote` and `cmd /c str(<batch file>)` are left alone | start the program directly, or pass the data as arguments after a constant script | medium |
+| `dynamic-import-of-variable` | 470 | `importlib.import_module` or `__import__` with a name that is not a constant, an entry of an UPPER_CASE table, checked with `in` first, or a module of the code's own package (`f"{__package__}.x"`) | look the name up in a fixed table | medium |
+| `config-model-accepts-unknown-keys` | 20 | a class named `*Config`, `*Configuration` or `*Settings` directly on pydantic's `BaseModel` without `extra="forbid"`, or on `BaseSettings` with `extra` set to `allow` or `ignore` | `extra="forbid"` | medium |
+| `getattr-dispatch-from-input` | 470 | `getattr(obj, name)` that is called, where the name comes from a request, a route parameter, `json.loads`, `input()`, `sys.argv` or parsed arguments; a name checked with `in` first, or behind a fixed prefix (`f"handle_{name}"`), is left alone | look the name up in a fixed table | medium |
+
+An `address` that is not set is not reported, although Streamlit then listens on every interface; the same settings given as a command-line flag, a `STREAMLIT_*` variable or the user's own config file are not seen. The rules follow a value inside one function only: an address, a statement or a name that a helper returns is not followed.
 
 #### Web app rules
 
@@ -277,4 +299,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), the Streamlit settings on their line and an unreadable config as exit 3 (`tests/unit/security/test_streamlit_config.py`), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.

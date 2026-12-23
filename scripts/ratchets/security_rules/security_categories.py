@@ -67,12 +67,14 @@ TOOL_CATEGORY = {
     "osv-scanner": "supply-chain",
     "npm-audit": "supply-chain",
 }
+#: The ratchet's own reader of `.streamlit/config.toml` (`streamlit_config.py`), which always runs: category -> rules.
+STREAMLIT_READER = {"access": 3}
 #: Left out on purpose in most repos, so their absence is not worth a note on the category's line.
 OPTIONAL_TOOLS = ("osv-scanner", "npm-audit")
 
 #: Registry rules name a CWE, not a category.
 _CWE_CATEGORY = {
-    "access": (208, 284, 285, 287, 288, 294, 306, 346, 347, 352, 620, 862, 863, 942, 1275, 1327),
+    "access": (208, 284, 285, 287, 288, 290, 294, 306, 346, 347, 348, 352, 620, 862, 863, 942, 1275, 1327, 1385),
     "secrets": (200, 209, 256, 259, 312, 321, 522, 532, 798),
     "injection": (77, 78, 88, 89, 90, 94, 95, 96, 470, 643, 943),
     "rendering": (79, 80, 116, 693, 1021, 1022),
@@ -126,6 +128,8 @@ def _readers(category: str, ruff_rules: Collection[str], custom: Mapping[str, st
     out = {"ruff": ", ".join(codes)} if codes else {}
     if rules:
         out["semgrep"] = f"{rules} rule{'s' if rules > 1 else ''}"
+    if category in STREAMLIT_READER:
+        out["streamlit-config"] = f"{STREAMLIT_READER[category]} rules"
     return out | {tool: "" for tool, owned in TOOL_CATEGORY.items() if owned == category}
 
 
