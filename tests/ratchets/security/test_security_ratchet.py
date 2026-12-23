@@ -19,9 +19,9 @@ from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules import security_categories as cats
 from scripts.ratchets.security_rules import security_contract_state as contract
 from src.no_window import NO_WINDOW
+from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
 from tests.unit.security._transport_rule_samples import MARSHAL_PY
 from tests.unit.security._transport_rule_samples import SAMPLES as TRANSPORT_SAMPLES
-from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
 
 POSITIVE = '''\
 import warnings
