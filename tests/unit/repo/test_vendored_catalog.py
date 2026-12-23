@@ -35,7 +35,7 @@ from scripts.vendored_catalog import (
     parse_components,
 )
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 VENDORED_UI_DIR = REPO_ROOT / "app" / "webapp" / "static" / "_vendored"
 VERIFY_SCRIPT = REPO_ROOT / "scripts" / "verify-before-ship.ps1"
 ARCHITECTURE_DOC = REPO_ROOT / "docs" / "architecture.mmd"

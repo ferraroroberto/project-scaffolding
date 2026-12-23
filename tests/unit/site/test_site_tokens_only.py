@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 VENDORED = REPO_ROOT / "app" / "site" / "static" / "_vendored"
 TOKEN_FILE = "site-tokens.css"
 

@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _fakes import SECRET, FakeCredentials, FakeService, HttpError, write_token
 
 from src.google_oauth import (
     CALENDAR_EVENTS,
@@ -23,6 +22,7 @@ from src.google_oauth import (
 )
 from src.google_oauth.calendar import with_marker
 from src.google_oauth.token_store import read_last_use
+from tests.unit.google_oauth._fakes import SECRET, FakeCredentials, FakeService, HttpError, write_token
 
 NOW = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
 PLAIN: dict[str, Any] = {"id": "ev1", "summary": "Swimming", "start": {"date": "2026-01-03"}, "end": {"date": "2026-01-04"}}

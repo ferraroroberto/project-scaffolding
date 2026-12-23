@@ -19,7 +19,7 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
 MASTER_MD = REPO_ROOT / "docs" / "agents" / "CLAUDE.master.md"
 

@@ -5,7 +5,7 @@ Moved verbatim from `CLAUDE.md` so the always-on file stays under its size cap. 
 ## Streamlit conventions
 *Apply only if this project uses Streamlit.*
 
-- Call `st.set_page_config(layout="wide", page_title="...")` first, before any other Streamlit call. Enforced by `tests/test_streamlit_conventions.py`: it parses the entry point (`app/app.py`) with `ast` and fails if any other module-level Streamlit call comes first. Calls inside function/class bodies and inside imported view modules are not checked.
+- Call `st.set_page_config(layout="wide", page_title="...")` first, before any other Streamlit call. Enforced by `tests/unit/repo/test_streamlit_conventions.py`: it parses the entry point (`app/app.py`) with `ast` and fails if any other module-level Streamlit call comes first. Calls inside function/class bodies and inside imported view modules are not checked.
 - Use `width="stretch"`/`width="content"`. **Never** introduce new `use_container_width=True` (deprecated); migrate existing uses when touched.
 - All mutable state in `st.session_state`; no module-level globals.
 - `@st.cache_data` for DataFrames/files; `@st.cache_resource` for DB clients/models.

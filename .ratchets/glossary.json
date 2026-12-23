@@ -58,7 +58,7 @@
     {"key": "tests/e2e/fixtures/geometry/compliant.html", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/test_shot_capture.py", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/test_vendored_components.py", "counts": {"avoided-word": 1}},
-    {"key": "tests/test_telegram_notify.py", "counts": {"avoided-word": 1}},
+    {"key": "tests/unit/core/test_telegram_notify.py", "counts": {"avoided-word": 1}},
     {"key": "tests/test_verify_box_lock.py", "counts": {"avoided-word": 1}}
   ]
 }

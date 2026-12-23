@@ -14,7 +14,7 @@ import pytest
 from scripts.ratchets.update_bot import bump
 from src.no_window import NO_WINDOW
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = REPO_ROOT / "scripts" / "helpers_package"
 SHIM = (PACKAGE / "helpers_shim.py").read_text(encoding="utf-8")
 MANIFEST = tomllib.loads((REPO_ROOT / "config" / "helpers_package" / "pyproject.toml").read_text(encoding="utf-8"))

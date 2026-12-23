@@ -10,7 +10,7 @@ An architecture decision record (ADR) here is one GitHub issue in this repo labe
 - **Add one:** file the issue with the `adr` label, then add its entry below in the same PR that applies the decision.
 - **Supersede one:** file the new `adr` issue, comment on the old one linking the new, close the old one as not planned, and replace the entry here in the same PR. A superseded decision does not stay listed.
 - **Keep it present tense:** an entry says what is true now. History lives in the issue and in `git log`.
-- **Keep it in sync:** `tests/test_adr_register.py` runs in the gate and fails when an `adr` issue that is not superseded is missing here, listed twice, or when an entry links no issue, several issues, a non-`adr` issue or a superseded one. It reads the committed snapshot `docs/architecture-decisions.issues.json`, so it runs offline; refresh the snapshot in the same PR whenever an `adr` issue is filed or closed:
+- **Keep it in sync:** `tests/unit/repo/test_adr_register.py` runs in the gate and fails when an `adr` issue that is not superseded is missing here, listed twice, or when an entry links no issue, several issues, a non-`adr` issue or a superseded one. It reads the committed snapshot `docs/architecture-decisions.issues.json`, so it runs offline; refresh the snapshot in the same PR whenever an `adr` issue is filed or closed:
 
 ```
 gh issue list --label adr --state all --limit 500 --json number,title,state,stateReason | .venv/Scripts/python.exe -m json.tool --sort-keys - docs/architecture-decisions.issues.json
@@ -168,7 +168,7 @@ An app's runtime never requires a file that only a `fleet-config` install provid
 
 Why: a computer with a fleet app but no `fleet-config` install could not restart the app, because its `tray.bat` needed a helper only that install provides.
 
-Enforcement: `tests/test_tray_lifecycle.py` holds the scaffold copy equal to the `fleet-config` master and proves the shared-then-vendored lookup; the drift scan reports an adopter's copy behind once the scaffold copy moves. The component, the template lookup and that test are in the scaffold. Every other runtime dependency on `~/.claude/` the survey found (tray helper paths and hook-state readers, notifier fallbacks, `mac_results`, the master's header, the lite launcher's own copy) has its fix, or a stated fleet-only unknown, in its own repo.
+Enforcement: `tests/unit/tray/test_tray_lifecycle.py` holds the scaffold copy equal to the `fleet-config` master and proves the shared-then-vendored lookup; the drift scan reports an adopter's copy behind once the scaffold copy moves. The component, the template lookup and that test are in the scaffold. Every other runtime dependency on `~/.claude/` the survey found (tray helper paths and hook-state readers, notifier fallbacks, `mac_results`, the master's header, the lite launcher's own copy) has its fix, or a stated fleet-only unknown, in its own repo.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1189
 

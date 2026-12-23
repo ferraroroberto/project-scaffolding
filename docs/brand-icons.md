@@ -35,7 +35,7 @@ identity; generic action glyphs still belong in the vendored `icons` component.
 `lucide-static` glyph — same rule as the vendored `nav`/`icons` components ("copy byte-for-byte,
 never edit per-app").
 
-`tests/test_brand_gen.py` keeps the catalog and directory in lockstep, checks the pinned license and
+`tests/unit/tools/test_brand_gen.py` keeps the catalog and directory in lockstep, checks the pinned license and
 24×24 Lucide SVG contract, and rasterizes every master through `brand_gen`. An uncatalogued,
 malformed, unlicensed, or non-renderable master fails the project gate.
 

@@ -14,19 +14,19 @@ It is load-bearing in two more places:
 
 ## Keeping it current
 
-Add a component to the table in the same PR that adds it to the tree. `tests/test_vendored_catalog.py` is the anti-drift guard that fails otherwise.
+Add a component to the table in the same PR that adds it to the tree. `tests/unit/repo/test_vendored_catalog.py` is the anti-drift guard that fails otherwise.
 
 A component that loads a sibling at run time declares it with `requires = ["<key>", ...]` on its entry. `/propagate-vendored` expands a named component with its `requires`, so a wave never re-vendors one without the other. Every `requires` name must be a declared key.
 
 ## The ratchets are not components
 
-The gate ratchets in `scripts/ratchets/` ship as the versioned `fleet-ratchets` package ([ratchets-package.md](ratchets-package.md)): a repo pins a release and calls `python -m fleet_ratchets.<name>`, and an update is a version bump by the update bot. They have no `[components]` row and `/propagate-vendored` does not handle them; `tests/test_vendored_catalog.py` fails a ratchet script listed again. The catalog keeps three files the package also ships, `security_rules`, `security_contract` and `security_contract_template`, for `adopt_ratchets.py`, which copies them into a repo outside the fleet.
+The gate ratchets in `scripts/ratchets/` ship as the versioned `fleet-ratchets` package ([ratchets-package.md](ratchets-package.md)): a repo pins a release and calls `python -m fleet_ratchets.<name>`, and an update is a version bump by the update bot. They have no `[components]` row and `/propagate-vendored` does not handle them; `tests/unit/repo/test_vendored_catalog.py` fails a ratchet script listed again. The catalog keeps three files the package also ships, `security_rules`, `security_contract` and `security_contract_template`, for `adopt_ratchets.py`, which copies them into a repo outside the fleet.
 
-Each ratchet's rule doc stays a component (`<name>_ratchet_doc`, `src = "docs/<name>-ratchet.md"`, no `dest`, so an adopter keeps it at the same path): the script's failure output names that path, and an adopter's `CLAUDE.md` points at it rather than restating the rule. A published doc links by URL, never by a relative path, since an adopter copies it without the rest of this tree. `tests/test_vendored_catalog.py` holds all three: every packaged ratchet has its doc component, every doc's links work in an adopter, every script names its doc in its output.
+Each ratchet's rule doc stays a component (`<name>_ratchet_doc`, `src = "docs/<name>-ratchet.md"`, no `dest`, so an adopter keeps it at the same path): the script's failure output names that path, and an adopter's `CLAUDE.md` points at it rather than restating the rule. A published doc links by URL, never by a relative path, since an adopter copies it without the rest of this tree. `tests/unit/repo/test_vendored_catalog.py` holds all three: every packaged ratchet has its doc component, every doc's links work in an adopter, every script names its doc in its output.
 
 ## The `src/` helpers are a package too
 
-The `src/` helpers ship as the versioned `fleet-helpers` package ([helpers-package.md](helpers-package.md)): a repo pins a release and keeps importing `src.<name>`. Their rows stay in the catalog for the repos that still hold copies and for the strict type and Python 3.9 gates. `tests/helpers/test_helpers_package.py` fails when a `src/` component is neither in the wheel nor on that page's list of what stays a copy.
+The `src/` helpers ship as the versioned `fleet-helpers` package ([helpers-package.md](helpers-package.md)): a repo pins a release and keeps importing `src.<name>`. Their rows stay in the catalog for the repos that still hold copies and for the strict type and Python 3.9 gates. `tests/unit/helpers/test_helpers_package.py` fails when a `src/` component is neither in the wheel nor on that page's list of what stays a copy.
 
 ## Python 3.9 floor
 

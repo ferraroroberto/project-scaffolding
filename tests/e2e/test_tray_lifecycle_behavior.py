@@ -14,7 +14,7 @@ shared, machine-local copy owned by fleet-config -- see
 `tests/e2e/_tray_harness.py`'s `resolve_tray_lifecycle_path()` for where this
 harness finds it (both pre- and post-activation of that move).
 
-This complements -- does not replace -- `tests/test_tray_lifecycle.py`,
+This complements -- does not replace -- `tests/unit/tray/test_tray_lifecycle.py`,
 which stays the fast, string/grep-level regression suite for the same four
 July bugs. These tests are marked `slow` because they spawn and kill real
 Windows processes; see `_tray_harness.py` for the shared plumbing.
