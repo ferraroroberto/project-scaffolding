@@ -25,7 +25,7 @@ from typing import Any
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTER = REPO_ROOT / "docs" / "architecture-decisions.md"
 SNAPSHOT = REPO_ROOT / "docs" / "architecture-decisions.issues.json"
 

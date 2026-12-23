@@ -2,7 +2,7 @@
 
 `docs/streamlit-conventions.md` requires it; prose alone could not hold it (#254
 had to reword the rule as unenforced guidance), so it is checked here, the same
-way `tests/test_no_window_convention.py` enforces the `CREATE_NO_WINDOW` rule.
+way `tests/unit/repo/test_no_window_convention.py` enforces the `CREATE_NO_WINDOW` rule.
 Its sibling rule, the UI-import boundary, is enforced by ruff `TID251`
 (`pyproject.toml`), not by this file.
 
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 ENTRY_POINT = REPO_ROOT / "app" / "app.py"
 
 RULE = (

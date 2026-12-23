@@ -16,7 +16,7 @@ cryptography>=42.0.0
 
 # Pooled outbound HTTP client (src/pooled_http.py, #192) — real dependency for
 # a project that vendors this file, not pulled in for its own sake; declared
-# here because this repo's own copy is exercised by tests/test_pooled_http.py.
+# here because this repo's own copy is exercised by tests/unit/core/test_pooled_http.py.
 requests>=2.31.0
 
 # Usage-log router (src/usage_log.py, #349) — same reasoning as requests above:

@@ -61,7 +61,7 @@ helper = fleet_root() / "shared-tools" / "bin" / "send_file.py"
 2. the older machine-local config `$XDG_CONFIG_HOME/fleet/fleet.toml` (`~/.config/fleet/fleet.toml` when unset), key `root`. It lives in the user's home, never in a repo, because the root is a fact about the machine;
 3. the parent of the repo holding the nearest `.fleet.toml` above the module, else the parent of the git checkout holding the module, so a repo cloned at `<root>/<repo>`, or a worktree at `<root>/<repo>-wt-<N>`, needs no setup.
 
-Every step yields an existing absolute directory or raises `FleetRootError` naming the step and the value it read. A set-but-wrong value never falls through to the next step, so a typo in `FLEET_ROOT` surfaces instead of resolving to wherever the checkout sits. When no step applies (no variable, no `fleet_root` or `root` key, and the module is not inside a git checkout), it raises rather than guessing. Tests: `tests/locations/test_fleet_root.py`.
+Every step yields an existing absolute directory or raises `FleetRootError` naming the step and the value it read. A set-but-wrong value never falls through to the next step, so a typo in `FLEET_ROOT` surfaces instead of resolving to wherever the checkout sits. When no step applies (no variable, no `fleet_root` or `root` key, and the module is not inside a git checkout), it raises rather than guessing. Tests: `tests/unit/locations/test_fleet_root.py`.
 
 A location that is genuinely one fixed place on every machine (the runtime-data root `C:/sqlite` in `src/runtime_data.py`) keeps its literal under a `no-drive-path-exempt` marker with the reason.
 
@@ -554,7 +554,7 @@ A call that must break a rule keeps a reasoned marker on one of its own lines, o
 return subprocess.run(cmd, cwd=str(PROJECT_ROOT)).returncode
 ```
 
-`no-pwsh-stub` takes its marker on the hit's line or the line right above (see its section). In a web file the marker sits in that file's comment syntax (`<!-- ... -->`, `// ...`, `/* ... */`), on the hit's line or in the comment block right above it. The marker names one rule (`<rule>-exempt`) and needs text after it. A bare `# no-window-exempt` exempts nothing, and a marker for another rule does not cover this one. This is the same marker the scaffold's own `tests/test_no_window_convention.py` reads. The three state rules take the same marker in JavaScript and TypeScript, as `// <rule>-exempt: <reason>` or `/* <rule>-exempt: <reason> */`; a marked site is not reported but still counts as a second home for `state-set-repeat` and `state-write`.
+`no-pwsh-stub` takes its marker on the hit's line or the line right above (see its section). In a web file the marker sits in that file's comment syntax (`<!-- ... -->`, `// ...`, `/* ... */`), on the hit's line or in the comment block right above it. The marker names one rule (`<rule>-exempt`) and needs text after it. A bare `# no-window-exempt` exempts nothing, and a marker for another rule does not cover this one. This is the same marker the scaffold's own `tests/unit/repo/test_no_window_convention.py` reads. The three state rules take the same marker in JavaScript and TypeScript, as `// <rule>-exempt: <reason>` or `/* <rule>-exempt: <reason> */`; a marked site is not reported but still counts as a second home for `state-set-repeat` and `state-write`.
 
 ## Scope
 

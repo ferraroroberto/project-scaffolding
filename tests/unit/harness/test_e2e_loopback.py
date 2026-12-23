@@ -17,7 +17,7 @@ import pytest
 from src.no_window import NO_WINDOW
 from tests.e2e import _loopback
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture()

@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _fakes import SECRET, FakeCredentials, FakeService, HttpError, write_token
 
 from src.google_oauth import (
     GMAIL_READONLY,
@@ -23,6 +22,7 @@ from src.google_oauth import (
     normalize_message,
 )
 from src.google_oauth.token_store import read_last_use
+from tests.unit.google_oauth._fakes import SECRET, FakeCredentials, FakeService, HttpError, write_token
 
 
 def _message(message_id: str, when: int, html: str = "<style>x</style><p>Hello</p>") -> dict[str, Any]:

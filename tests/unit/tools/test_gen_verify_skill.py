@@ -28,7 +28,7 @@ import pytest
 from scripts.tools import gen_verify_skill as gen
 from src.no_window import NO_WINDOW
 
-FIXTURES = Path(__file__).resolve().parent / "fixtures" / "verify_skill"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "verify_skill"
 FIXTURE_REPO = FIXTURES / "repo"
 EXPECTED = FIXTURES / "expected"
 APP = "jobs-app"

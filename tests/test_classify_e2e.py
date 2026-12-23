@@ -198,7 +198,7 @@ def test_real_rules_route_representative_paths() -> None:
 
     # Backend / tooling / docs -> skip.
     assert tier("src/pipeline/example.py") == "skip"
-    assert tier("tests/test_config.py") == "skip"
+    assert tier("tests/unit/core/test_config.py") == "skip"
     assert tier("docs/e2e-routing.md") == "skip"
     assert tier("README.md") == "skip"
     assert tier("scripts/classify_e2e.py") == "skip"

@@ -1,4 +1,4 @@
-# Synthetic adopter for tests/test_gen_verify_skill.py. Public-safe, not a real app.
+# Synthetic adopter for tests/unit/tools/test_gen_verify_skill.py. Public-safe, not a real app.
 layer       = "working-web"
 port        = ":8123"
 description = "fixture"

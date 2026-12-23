@@ -36,7 +36,7 @@ from pathlib import Path
 from scripts.vendored_catalog import load_catalog
 from src import no_window
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 #: Trees that ship code. `data/`, `docs/` and `.venv/` are not scanned.
 SCANNED_DIRS = ("app", "src", "scripts", "tests")

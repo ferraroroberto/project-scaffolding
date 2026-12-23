@@ -90,7 +90,7 @@ def mypy_targets(catalog: dict[str, dict[str, str]], repo_root: Path | None = No
     former hardcoded list spelled `src/notify/`. A component with no Python in
     it (every `_vendored/` UI folder) is skipped -- mypy has nothing to say
     about CSS. A declared `src` that does not exist on disk is NOT silently
-    skipped: `tests/test_vendored_catalog.py` fails on it, and passing the
+    skipped: `tests/unit/repo/test_vendored_catalog.py` fails on it, and passing the
     missing path to mypy would fail the gate loudly too, which is the point.
     """
     root = repo_root or REPO_ROOT

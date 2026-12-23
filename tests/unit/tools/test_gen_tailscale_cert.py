@@ -21,7 +21,7 @@ from cryptography.x509.oid import NameOID
 from scripts import gen_tailscale_cert as gtc
 from src.no_window import NO_WINDOW
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 #: Scripts an app's launcher runs before binding its port; a hang here is a hung app.
 STARTUP_PATH_SCRIPTS = ("scripts/gen_tailscale_cert.py",)

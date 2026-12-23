@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 E2E_DIR = REPO_ROOT / "tests" / "e2e"
 README = REPO_ROOT / "README.md"
 

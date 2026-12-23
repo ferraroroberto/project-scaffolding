@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _fakes import SECRET, FakeCredentials, FakeService, HttpError, RefreshError, TransportError, write_token
 
 from src.google_oauth import (
     CALENDAR_EVENTS,
@@ -22,6 +21,15 @@ from src.google_oauth import (
     connection_status,
 )
 from src.google_oauth.token_store import UseRecorder, last_use_path
+from tests.unit.google_oauth._fakes import (
+    SECRET,
+    FakeCredentials,
+    FakeService,
+    HttpError,
+    RefreshError,
+    TransportError,
+    write_token,
+)
 
 PROFILE = {"users.getProfile": {"emailAddress": "someone@example.com"}}
 

@@ -48,4 +48,4 @@ prints every path with its source and reason, and exits 0 when all resolve, 3 wh
 
 The order is `FLEET_ROOT`, then `~/.fleet/fleet.toml`, both through `fleet_paths`; then the older `~/.config/fleet/fleet.toml` key `root`; then `fleet_paths`' marker walk; then the nearest `.git` above the module. Where `fleet_paths` reports `unknown`, `fleet_root` raises `FleetRootError` with its reason, but only when a variable or a `fleet.toml` was there to read, so a set-but-wrong value never falls through to a later step. A new caller uses `fleet_paths` directly.
 
-Tests: `tests/locations/test_fleet_paths.py`, `tests/locations/test_fleet_root.py`.
+Tests: `tests/unit/locations/test_fleet_paths.py`, `tests/unit/locations/test_fleet_root.py`.

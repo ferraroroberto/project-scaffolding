@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _fakes import SECRET, FakeCredentials, RefreshError, TransportError, write_token
 
 from src.google_oauth import (
     CALENDAR_EVENTS,
@@ -25,6 +24,7 @@ from src.google_oauth import (
 )
 from src.google_oauth.consent import main
 from src.google_oauth.token_store import write_atomically
+from tests.unit.google_oauth._fakes import SECRET, FakeCredentials, RefreshError, TransportError, write_token
 
 
 def _load(token: Path, credentials: FakeCredentials, sleeps: list[float] | None = None) -> Any:

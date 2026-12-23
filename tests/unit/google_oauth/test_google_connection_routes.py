@@ -6,13 +6,20 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _fakes import SECRET, FakeCredentials, FakeService, RefreshError, TransportError, write_token
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
 from src.google_connection_routes import GoogleConnection, google_connection_router
 from src.google_oauth import GMAIL_READONLY
 from src.google_oauth.token_store import UseRecorder
+from tests.unit.google_oauth._fakes import (
+    SECRET,
+    FakeCredentials,
+    FakeService,
+    RefreshError,
+    TransportError,
+    write_token,
+)
 
 COMMAND = "python -m src.google_oauth --token data/token.json --scope gmail.readonly"
 PROFILE = {"users.getProfile": {"emailAddress": "someone@example.com"}}

@@ -276,7 +276,7 @@ def git_diff_names(repo: Path) -> list[str]:
 def test_scaffold_adopts_the_stage_and_catalogs_both_halves() -> None:
     from scripts.vendored_catalog import load_catalog
 
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[3]
     cfg = sb.load_config(root)
     assert cfg is not None and (root / cfg.shots_dir).is_dir()
     catalog = load_catalog()

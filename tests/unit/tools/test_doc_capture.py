@@ -7,7 +7,7 @@ Covers the contract guarantees that travel with the vendored component:
 * reach-adapter dispatch — manifest ``app.kind`` selects the adapter, unknown
   kinds fail loud, and the ``url`` adapter honors the reach/wait contract.
 
-Run: & .\\.venv\\Scripts\\python.exe -m pytest tests/test_doc_capture.py -v
+Run: & .\\.venv\\Scripts\\python.exe -m pytest tests/unit/tools/test_doc_capture.py -v
 """
 
 from __future__ import annotations

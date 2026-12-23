@@ -32,7 +32,7 @@ from tests._ratchet_not_confirmed import (
     assert_unlistable_git_not_confirmed,
     assert_unreadable_file_not_confirmed,
 )
-from tests.helpers._fake_helpers import install_fake_helpers
+from tests.unit.helpers._fake_helpers import install_fake_helpers
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ALL = ut.Config(ut.DEFAULT_BASELINE, ut.RULES)

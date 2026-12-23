@@ -51,7 +51,7 @@ def resolve_tray_lifecycle_path() -> Path:
     `TRAY_LIFECYCLE_PS1_OVERRIDE` names another copy (a fleet-config worktree
     with an unmerged change to the master); otherwise the scaffold's own
     vendored copy, so the suite needs no fleet-config install and proves the
-    bytes adopters receive. `tests/test_tray_lifecycle.py` holds that copy equal
+    bytes adopters receive. `tests/unit/tray/test_tray_lifecycle.py` holds that copy equal
     to fleet-config's master.
     """
     override = os.environ.get("TRAY_LIFECYCLE_PS1_OVERRIDE")

@@ -594,7 +594,7 @@ follows will fail and the reader needs to know why:
 ```
 
 Reference implementation: this repo's `tests/e2e/_browser_sweep.py`
-(stdlib-only, `mypy --strict`, proven by `tests/test_browser_sweep.py`),
+(stdlib-only, `mypy --strict`, proven by `tests/unit/harness/test_browser_sweep.py`),
 vendorable byte-identical in the same shape as `_e2e_live_guard.py` — the
 scope path is the only call-site argument. It also runs standalone, which is
 the thing to reach for when `git worktree remove` fails as busy:
@@ -1271,7 +1271,7 @@ the repo is.
 `[vendored]` table; add `[shot_baseline]` with `enabled = true` and a
 `capture` argv that runs only the capture tests; write one test that calls
 `capture_screen` per screen; run it, review the PNGs, commit them; add the
-gate stage. Proven here by `tests/test_shot_baseline.py` (the bands, every
+gate stage. Proven here by `tests/unit/tools/test_shot_baseline.py` (the bands, every
 exit state, restore, the capture modes) and `tests/e2e/test_shot_capture.py`
 on the component gallery: two captures of the same commit compare clean, and
 a deliberate one-rule change fails and is restored.

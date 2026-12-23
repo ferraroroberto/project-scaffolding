@@ -10,7 +10,7 @@ from src.fleet_paths import config_home, repo
 from src.no_window import NO_WINDOW
 from tests.e2e._tray_harness import VENDORED_TRAY_LIFECYCLE, make_stub_venv, resolve_tray_lifecycle_path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 # Fleet convention: always the absolute PowerShell 5.1 path, never `shutil.which`
 # (global-CLAUDE.md "Windows PowerShell in spawned commands"; matches
 # tests/e2e/_tray_harness.py's own POWERSHELL constant).

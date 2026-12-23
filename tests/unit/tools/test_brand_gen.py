@@ -13,7 +13,7 @@ import pytest
 from scripts.tools.brand_gen import _glyph_paths, _render_tile
 from src.no_window import NO_WINDOW
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 BRAND_DIR = ROOT / "brand"
 CATALOG = json.loads((BRAND_DIR / "catalog.json").read_text(encoding="utf-8"))
 ICONS = CATALOG["icons"]
