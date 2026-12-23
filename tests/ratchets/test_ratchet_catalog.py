@@ -33,7 +33,7 @@ from scripts.ratchets import (
     usage_track_ratchet,
     windows_only_ratchet,
 )
-from scripts.ratchets.security_rules import security_categories
+from scripts.ratchets.security_rules import security_categories, streamlit_config
 
 CATALOG = Path(__file__).resolve().parents[2] / "docs" / "ratchets" / "general" / "ratchet-catalog.md"
 TEXT = CATALOG.read_text(encoding="utf-8")
@@ -74,6 +74,7 @@ def expected_rules() -> list[str]:
         *untrack_pull_ratchet.RULES,
         *security_ratchet.DEFAULT_RUFF_RULES,
         *security_categories.custom_rules(security_ratchet.RULES_DIR),
+        *streamlit_config.RULES,
         # `bare-exempt` is one rule shared with the request budget and port host rows.
         *(r for r in personal_data_ratchet.RULES if r != "bare-exempt"),
         *instruction_ratchet.RULES,

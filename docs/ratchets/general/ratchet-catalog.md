@@ -2427,6 +2427,145 @@ AutoModel.from_pretrained(name, trust_remote_code=True)
 AutoModel.from_pretrained(name)
 ```
 
+#### `streamlit-xsrf-off`
+
+A `.streamlit/config.toml` switches cross-site request protection off, so a page from another site can act as the signed-in user. High. **Except** `security-exempt: <reason>` in a comment on or above the line.
+
+```toml
+# bad
+[server]
+enableXsrfProtection = false
+
+# fixed: the line is gone; protection is on by default
+[server]
+headless = true
+```
+
+#### `streamlit-cors-off`
+
+A `.streamlit/config.toml` lets any site read the app's answers. Medium. **Except** `security-exempt: <reason>`.
+
+```toml
+# bad
+[server]
+enableCORS = false
+
+# fixed
+[server]
+corsAllowedOrigins = ["https://app.example.invalid"]
+```
+
+#### `streamlit-wildcard-address`
+
+A `.streamlit/config.toml` binds every interface (`0.0.0.0`, `::`, `*`). An `address` that is not set is not reported. Medium. **Except** `security-exempt: <reason>` for an app behind a sign-in.
+
+```toml
+# bad
+[server]
+address = "0.0.0.0"
+
+# fixed
+[server]
+address = "127.0.0.1"
+```
+
+#### `access-by-forwarded-address`
+
+An access decision reads the caller's address from a header the caller writes (`X-Forwarded-For`, `X-Real-IP`...). Logging it, or asking only whether it is there, is left alone. Medium. **Except** `security-exempt: <reason>` when a proxy the app names always overwrites the header.
+
+```python
+# bad
+if request.headers.get("X-Forwarded-For") == "127.0.0.1":
+    return allow()
+
+# fixed
+if request.client.host == "127.0.0.1":
+    return allow()
+```
+
+#### `ws-origin-unchecked`
+
+A WebSocket route accepts the connection and no code in it names the `Origin`, so a page from another site can open the socket with the user's cookies. Medium. **Except** `security-exempt: <reason>` when the gate it calls refuses other origins.
+
+```python
+# bad
+@router.websocket("/feed")
+async def feed(websocket: WebSocket):
+    await websocket.accept()
+
+# fixed
+@router.websocket("/feed")
+async def feed(websocket: WebSocket):
+    if not same_origin(websocket):
+        await websocket.close(code=4403)
+        return
+    await websocket.accept()
+```
+
+#### `sql-variable-built-from-values`
+
+`sql-built-from-values` for a statement built in a variable first and executed later in the same function. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+sql = f"SELECT * FROM t WHERE name = '{user}'"
+conn.execute(sql)
+
+# fixed
+sql = "SELECT * FROM t WHERE name = ?"
+conn.execute(sql, (user,))
+```
+
+#### `shell-command-from-data`
+
+A shell (`bash -c`, `powershell -Command`, `cmd /c`) runs a command string that is not a constant, so text in it can add a command. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+subprocess.run(["bash", "-c", f"ls {name}"])
+
+# fixed
+subprocess.run(["ls", "--", name])
+```
+
+#### `dynamic-import-of-variable`
+
+A module is imported by a name that is not a constant, so whoever sets the name picks the code that runs. A table entry, a name checked with `in` first and a module of the code's own package are left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+importlib.import_module(name)
+
+# fixed
+importlib.import_module(PLUGINS[name])
+```
+
+#### `config-model-accepts-unknown-keys`
+
+A pydantic settings model drops a key it does not know, so a misspelled security setting keeps its default without a word. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+class ServerConfig(BaseModel):
+    port: int = 0
+
+# fixed
+class ServerConfig(BaseModel, extra="forbid"):
+    port: int = 0
+```
+
+#### `getattr-dispatch-from-input`
+
+A name from a request, a parsed message or the command line picks the method to call through `getattr`. A name checked with `in` first, or behind a fixed prefix, is left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+getattr(service, action)()
+
+# fixed
+ACTIONS[action]()
+```
+
 ## Untracking a file
 
 ### Untrack pull ratchet

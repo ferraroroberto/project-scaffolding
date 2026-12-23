@@ -11,6 +11,7 @@ import pytest
 
 from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules import security_categories as cats
+from scripts.ratchets.security_rules import streamlit_config
 from tests.ratchets.security.test_security_ratchet import check, collector, git
 
 BROKEN = "import subprocess\ndef f(:\n    return ((\n"
@@ -86,6 +87,7 @@ def test_every_shipped_rule_has_exactly_one_category() -> None:
     assert custom and set(custom.values()) <= set(cats.CATEGORIES)
     assert set(cats.RUFF_CATEGORY) == set(sr.DEFAULT_RUFF_RULES)
     assert set(cats.TOOL_CATEGORY) | {"ruff", "semgrep"} == set(sr.TOOLS)
+    assert cats.STREAMLIT_READER == {streamlit_config.CATEGORY: len(streamlit_config.RULES)}
     assert {*cats.RUFF_CATEGORY.values(), *cats.TOOL_CATEGORY.values(), *cats._CWE_CATEGORY} <= set(cats.CATEGORIES)
     numbers = [n for listed in cats._CWE_CATEGORY.values() for n in listed]
     assert len(numbers) == len(set(numbers)), "a CWE sits in two categories"
@@ -105,16 +107,16 @@ def test_a_rule_file_with_a_wrong_name_or_a_repeated_id_is_refused(tmp_path: Pat
 
 def test_the_report_tells_clean_from_not_checked_not_confirmed_and_not_applicable(
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    root = repo(tmp_path, 'tools = ["ruff"]\nruff_rules = ["S104", "S501"]\nnot_applicable = { formula = "no exports" }')
+    root = repo(tmp_path, 'tools = ["ruff"]\nruff_rules = ["S104", "S501"]\nnot_applicable = { config = "no settings" }')
     out = check(root, capsys, init=True)[1]
-    assert line(out, "access").startswith("access: 1 open, 0 baselined (ruff S104); NOT CHECKED by semgrep")
+    assert line(out, "access").startswith("access: 1 open, 0 baselined (ruff S104, streamlit-config 3 rules); NOT CHECKED by semgrep")
     code, out = check(root, capsys)
     assert code == sr.EXIT_PASS
     assert line(out, "access").startswith("access: 0 open, 1 baselined")
     assert line(out, "transport").startswith("transport: 0 open, 0 baselined (ruff S501)")
     assert line(out, "secrets") == "secrets: NOT CHECKED: gitleaks not listed in tools"
-    assert line(out, "config") == "config: NOT CHECKED: no rule of this ratchet reads it"
-    assert line(out, "formula") == "formula: does not apply: no exports"
+    assert line(out, "formula") == "formula: NOT CHECKED: no rule of this ratchet reads it"
+    assert line(out, "config") == "config: does not apply: no settings"
     assert sum(out.count(f"\n  {c}: ") for c in cats.CATEGORIES) == 13
     assert "scanner versions: ruff " in out and "ruff unknown" not in out
 

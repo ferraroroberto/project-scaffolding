@@ -1,19 +1,15 @@
 """Baseline-and-ratchet security gate built on maintained open-source scanners.
 
-A finding type a scanner already covers is never re-implemented here. This stage
-is the glue: it runs the installed scanners, reduces their JSON to one finding
-list, compares it with a committed baseline that may only shrink, and adds a few
-Semgrep rules of its own (`security_rules/<category>.yaml`, beside this script) for patterns
-no scanner ships.
+A finding type a scanner already covers is never re-implemented here. This stage is the glue: it runs the
+installed scanners, reduces their JSON to one finding list, compares it with a committed baseline that may
+only shrink, and adds rules of its own (`security_rules/`, beside this script) for patterns no scanner ships.
 
-Tools, each listed in `tools` (default: the first four):
+Tools, each listed in `tools` (default: the first four; `.streamlit/config.toml` files are always read):
 
   * `ruff`        flake8-bandit `S` codes the static ratchet does not run (`DEFAULT_RUFF_RULES`)
-  * `semgrep`     Semgrep Community Edition: the registry packs in `semgrep_configs`
-                  plus the rules in `security_rules/`
-  * `pip-audit`   known-vulnerable Python dependencies in `requirements` (default:
-                  `requirements.txt` when it exists, else the site-packages of the
-                  interpreter running this script)
+  * `semgrep`     Semgrep Community Edition: the registry packs in `semgrep_configs` plus our own rules
+  * `pip-audit`   known-vulnerable Python dependencies in `requirements` (default: `requirements.txt`
+                  when it exists, else the site-packages of the interpreter running this script)
   * `gitleaks`    secrets in tracked and new files, reported by location only
   * `osv-scanner` dependency advisories from any lockfile (optional)
   * `npm-audit`   `npm audit` (default on when the root holds a `package.json`)
@@ -58,9 +54,8 @@ Exit codes (a state is never folded into a pass):
   3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`), could not parse or
      finish a file in scope (`not read`), or git could not name the touched files to judge a finding
 
-Modes: `check` (default), `--init`, `--update-baseline`, `--update-baseline --allow-additions`. Vendor-verbatim
-(manifest key `security_ratchet`, with `security_rules` and `ratchet_baseline`), stdlib-only. Full procedure
-and limits: docs/ratchets/safety/security-ratchet.md in project-scaffolding.
+Modes: `check` (default), `--init`, `--update-baseline [--allow-additions]`. Vendor-verbatim, stdlib-only (manifest key
+`security_ratchet`, with `security_rules` and `ratchet_baseline`). Procedure: docs/ratchets/safety/security-ratchet.md.
 """
 
 from __future__ import annotations
@@ -103,6 +98,7 @@ def _load_sibling(name: str) -> ModuleType:
 _baseline = _load_sibling("ratchet_baseline")
 _contract = _load_sibling("security_rules/security_contract_state")
 _report = _load_sibling("security_rules/security_categories")
+_streamlit = _load_sibling("security_rules/streamlit_config")
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
 #: One `<category>.yaml` per vulnerability category that has a rule of its own.
@@ -265,7 +261,7 @@ def load_config(root: Path) -> Config | None:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
     try:
         cfg = parse_config(text, (root / "package.json").is_file())
-        return cfg if cfg is None else replace(cfg, exclude=cfg.exclude + vendored_globs(text))
+        return cfg if cfg is None else replace(cfg, tools=(*cfg.tools, _streamlit.TOOL), exclude=cfg.exclude + vendored_globs(text))
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
 
@@ -508,10 +504,9 @@ def _run(cmd: list[str], cwd: Path, tool: str, env: dict[str, str] | None = None
             stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, timeout=TOOL_TIMEOUT_S, check=False,
             env={**os.environ, "PYTHONUTF8": "1", **(env or {})},
         )
-    except subprocess.TimeoutExpired as exc:
-        raise NotRun(f"{tool} timed out after {TOOL_TIMEOUT_S}s") from exc
-    except OSError as exc:
-        raise NotRun(f"{tool} could not start: {exc}") from exc
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        late = isinstance(exc, subprocess.TimeoutExpired)
+        raise NotRun(f"{tool} timed out after {TOOL_TIMEOUT_S}s" if late else f"{tool} could not start: {exc}") from exc
 
 
 def _tail(text: str) -> str:
@@ -530,11 +525,8 @@ def _json(proc: subprocess.CompletedProcess[str], tool: str, ok: tuple[int, ...]
 
 def find_exe(name: str) -> str | None:
     """A tool beside this interpreter (a venv's Scripts/bin, not on PATH when the venv is not active), else on PATH."""
-    for candidate in (name, f"{name}.exe"):
-        here = Path(sys.executable).parent / candidate
-        if here.is_file():
-            return str(here)
-    return shutil.which(name)
+    beside = (Path(sys.executable).parent / candidate for candidate in (name, f"{name}.exe"))
+    return next((str(here) for here in beside if here.is_file()), None) or shutil.which(name)
 
 
 def site_packages() -> list[str]:
@@ -597,15 +589,18 @@ def listed_files(root: Path) -> list[str] | None:
     return [p for p in proc.stdout.decode("utf-8", "replace").split("\0") if p]
 
 
+def _listed(root: Path) -> list[str]:
+    if (files := listed_files(root)) is None:
+        raise NotRun("git could not list the files to scan")
+    return files
+
+
 def run_gitleaks(root: Path, cfg: Config, col: _Collector) -> None:
     """Scan a copy of the listed files only: ignored files such as `.env` hold secrets by design."""
     exe = find_exe("gitleaks")
     if exe is None:
         raise NotRun("not installed")
-    files = listed_files(root)
-    if files is None:
-        raise NotRun("git could not list the files to scan")
-    listed = {f for f in files if not is_excluded(f, BUILTIN_EXCLUDES + cfg.exclude)}
+    listed = {f for f in _listed(root) if not is_excluded(f, BUILTIN_EXCLUDES + cfg.exclude)}
     with tempfile.TemporaryDirectory(prefix="security-ratchet-") as tmp:
         tree, report = Path(tmp) / "tree", Path(tmp) / "report.json"
         for rel in listed:
@@ -675,8 +670,12 @@ def run_npm_audit(root: Path, _cfg: Config, col: _Collector) -> None:
     parse_npm_audit(_json(proc, "npm-audit"), col, manifest)
 
 
+def run_streamlit_config(root: Path, _cfg: Config, col: _Collector) -> None:
+    _streamlit.scan(root, [f for f in _listed(root) if not is_excluded(f, CODE_TEST_GLOBS)], col)
+
+
 RUNNERS = {"ruff": run_ruff, "semgrep": run_semgrep, "pip-audit": run_pip_audit, "gitleaks": run_gitleaks,
-           "osv-scanner": run_osv, "npm-audit": run_npm_audit}
+           "osv-scanner": run_osv, "npm-audit": run_npm_audit, _streamlit.TOOL: run_streamlit_config}
 
 
 def tool_version(tool: str, root: Path) -> str:
@@ -708,7 +707,8 @@ def collect(root: Path, cfg: Config) -> Scan:
             continue
         scan.found.update({f.key: f for f in col.findings()})
         scan.exempted += col.exempted
-        scan.versions[tool] = tool_version(tool, root)
+        if tool in TOOLS:  # the Streamlit config reader is part of this script
+            scan.versions[tool] = tool_version(tool, root)
         if col.unread:
             scan.unread[tool] = sorted(col.unread)
         if col.skipped:

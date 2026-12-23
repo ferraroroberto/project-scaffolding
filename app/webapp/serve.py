@@ -80,6 +80,7 @@ def load_attr(target: str) -> Any:
     module_name, sep, attr = target.partition(":")
     if not sep or not module_name or not attr:
         raise ValueError(f"❌ {target!r} is not of the form 'package.module:attribute'")
+    # security-exempt: the operator's own --app or --loop argument names the module
     obj: Any = importlib.import_module(module_name)
     for part in attr.split("."):
         obj = getattr(obj, part)

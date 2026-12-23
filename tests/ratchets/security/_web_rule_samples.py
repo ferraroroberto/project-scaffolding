@@ -80,12 +80,14 @@ def sign_raw(key, body):
 
 @router.websocket("/ws")
 async def screen_socket(websocket):
+    refuse_other_origin(websocket)
     await websocket.accept()  # expect: ws-route-gate
     await websocket.send_text("hello")
 
 
 @router.websocket("/ws/auth")
 async def stream_auth(websocket):
+    refuse_other_origin(websocket)
     await websocket.accept()  # expect: ws-route-gate
     await websocket.send_text("hello")
     check_auth(websocket)
@@ -196,13 +198,14 @@ def verify_caller(websocket):
 
 @router.websocket("/ws")
 async def screen_socket(websocket):
-    if not await ws_terminal_gate(websocket):
+    if not await ws_terminal_gate(websocket) or not same_origin(websocket):
         return
     await websocket.accept()
 
 
 @router.websocket("/ws/screen")
 async def screen_stream(websocket):
+    refuse_other_origin(websocket)
     await websocket.accept()
     if ws_terminal_gate(websocket, label="screen"):
         return
