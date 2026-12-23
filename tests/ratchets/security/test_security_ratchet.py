@@ -19,6 +19,8 @@ from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules import security_categories as cats
 from scripts.ratchets.security_rules import security_contract_state as contract
 from src.no_window import NO_WINDOW
+from tests.unit.security._transport_rule_samples import MARSHAL_PY
+from tests.unit.security._transport_rule_samples import SAMPLES as TRANSPORT_SAMPLES
 from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
 
 POSITIVE = '''\
@@ -135,7 +137,7 @@ warnings.simplefilter("ignore", DeprecationWarning)
 def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path: Path) -> None:
     exe = sr.find_exe("semgrep")
     assert exe, "semgrep is in requirements.txt; install it into this .venv"
-    samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES}
+    samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES, **TRANSPORT_SAMPLES}
     for name, text in samples.items():
         (tmp_path / name).write_text(text, encoding="utf-8")
     configs = [arg for path in cats.rule_files(sr.RULES_DIR) for arg in ("--config", str(path))]
@@ -153,6 +155,14 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
                 for n, line in enumerate(text.splitlines(), 1) if (m := re.search(r"(?:#|//) expect: (\S+)", line))}
     assert got == expected
     assert {rule for _, _, rule in expected} == custom, "every rule in security_rules/ has a positive sample"
+
+
+def test_ruff_reports_a_marshal_load_and_not_a_dump(tmp_path: Path) -> None:
+    for name, text in zip(("load.py", "dump.py"), MARSHAL_PY, strict=True):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    col = collector(tmp_path)
+    sr.run_ruff(tmp_path, sr.Config(), col)
+    assert [(f.rule, f.file, f.severity, f.category) for f in col.findings()] == [("S302", "load.py", "medium", "deserialization")]
 
 
 # ------------------------------------------------------------- normalised list

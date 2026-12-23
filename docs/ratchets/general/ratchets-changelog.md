@@ -8,6 +8,8 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 - The security ratchet prints one line for each of 13 vulnerability categories (open and baselined counts, the rules that read it, `NOT CHECKED` when none does) and the version of each scanner. The new key `not_applicable` records why a category does not apply to a repo.
 - The security ratchet names the packages pip-audit could not look up.
 - Its Semgrep rules move from `security_rules.yaml` to the folder `security_rules/`, one file per category. Rule ids, severities and baseline keys are unchanged. **Migration:** a repo that still vendors the script replaces the file with the folder; a repo on the package does nothing.
+- The security ratchet gains 11 rules and one ruff code. TLS: `tls-verify-off` and `node-tls-verify-off` (High), `browser-ignores-tls-errors`, `node-browser-ignores-tls-errors`, `http-client-patched-globally`, `credential-sent-in-url-query`. SSRF: `browser-opens-unchecked-url`, and `outbound-http-without-safe-helper` reads `aiohttp`. Loaders: `cloudpickle-load` (High), `torch-load-without-weights-only`, `numpy-allow-pickle`, `model-trusts-remote-code`, and ruff's `S302` (`marshal`). **Migration:** fix each hit or give it a `security-exempt: <reason>`; a repo that sets `ruff_rules` adds `S302` itself.
+- The install standard ratchet carries the hash of an `installer_migrate.py` whose loopback TLS exception is marked. **Migration:** re-vendor `src/installer_migrate.py`.
 
 ## 2.0.0 (major)
 

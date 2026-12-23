@@ -15,3 +15,54 @@ rules:
             ...
             <... hashlib.$ALG(...) ...>
             ...
+  - id: cloudpickle-load
+    languages: [python]
+    severity: ERROR
+    message: >-
+      `cloudpickle` runs code from the bytes it loads. Store data in a format that holds only data (JSON,
+      Parquet, safetensors).
+    metadata: {cwe: "CWE-502"}
+    pattern-either:
+      - pattern: cloudpickle.load(...)
+      - pattern: cloudpickle.loads(...)
+  - id: torch-load-without-weights-only
+    languages: [python]
+    severity: WARNING
+    message: >-
+      `torch.load` can run code from the file unless `weights_only=True` is passed, and the default depends
+      on the installed version. Pass it, or load a safetensors file.
+    metadata: {cwe: "CWE-502"}
+    patterns:
+      - pattern: torch.load(...)
+      - pattern-not: torch.load(..., weights_only=True, ...)
+  - id: numpy-allow-pickle
+    languages: [python]
+    severity: WARNING
+    message: >-
+      `allow_pickle=True` lets a NumPy file run code when it is loaded. Save plain arrays and keep the
+      default, or store the objects as JSON.
+    metadata: {cwe: "CWE-502"}
+    pattern-either:
+      - pattern: numpy.load(..., allow_pickle=True, ...)
+      - pattern: numpy.lib.format.read_array(..., allow_pickle=True, ...)
+      - pattern: numpy.lib.npyio.NpzFile(..., allow_pickle=True, ...)
+  - id: model-trusts-remote-code
+    languages: [python]
+    severity: WARNING
+    message: >-
+      `trust_remote_code=True` runs Python from the model's or dataset's repository. Use one the library
+      supports itself; if its code is needed, review it and pin that commit with `revision=`.
+    metadata: {cwe: "CWE-502"}
+    pattern-either:
+      - pattern: $F(..., trust_remote_code=True, ...)
+      # Reported on the key, so a marker sits beside it in a dict of many lines.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  {..., $K: True, ...}
+              - pattern: |
+                  {..., **$BASE, ..., $K: True, ...}
+          - metavariable-regex:
+              metavariable: $K
+              regex: ^["']trust_remote_code["']$
+          - focus-metavariable: $K

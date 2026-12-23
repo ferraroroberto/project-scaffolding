@@ -101,7 +101,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 INSTALLER: dict[str, tuple[str, str]] = {
     "installer": ("src/installer.py", "44daf3cf0ebbbdf72d0597259dcf55d066aebac42b4b0ce34be169b99b90c5b2"),
     "installer_migrate": ("src/installer_migrate.py",
-                          "172487726ad839e102e8a8eb2fd8a71061856ac14856e7e904df716ca6e3d9d0"),
+                          "73c310a0dfdd020e48ac1a3b9a83587eb9867046625eb837933799aa0e0d6312"),
     "installer_declaration": ("src/installer_declaration.py",
                               "577ab5d98710636012fc9f08bfaba25147774ad00ff0875598fbd874c09059a2"),
     "installer_inplace": ("src/installer_inplace.py",

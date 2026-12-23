@@ -55,6 +55,7 @@ RUFF_CATEGORY = {
     "S104": "access",
     "S108": "paths",
     "S301": "deserialization",
+    "S302": "deserialization",
     "S323": "transport",
     "S403": "deserialization",
     "S501": "transport",

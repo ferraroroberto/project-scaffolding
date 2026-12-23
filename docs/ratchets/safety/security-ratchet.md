@@ -41,11 +41,11 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | Injection (SQL, shell) | 89, 78 | Semgrep registry, `sql-built-from-values`; shell (`S602`) stays in the static ratchet |
 | Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped` |
 | Path traversal | 22 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
-| TLS verification disabled | 295 | `S501`, `S323`, Semgrep registry |
-| SSRF | 918 | `outbound-http-without-safe-helper`, the vendored `safe_outbound`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
-| Reusable credentials in URLs (sockets, downloads, links) | 598 | `credential-from-url-query` |
+| TLS verification disabled | 295 | `S501`, `S323`, `tls-verify-off`, `node-tls-verify-off`, `browser-ignores-tls-errors`, `node-browser-ignores-tls-errors`, `http-client-patched-globally`, Semgrep registry |
+| SSRF | 918 | `outbound-http-without-safe-helper`, `browser-opens-unchecked-url`, the vendored `safe_outbound`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
+| Reusable credentials in URLs (sockets, downloads, links) | 598 | `credential-from-url-query`, `credential-sent-in-url-query` |
 | Webhook replay, socket ticket reuse | 294 | the vendored `webhook_replay`; the [contract tests](#safe-remote-control) (behaviour, not a pattern) |
-| Unsafe deserialization | 502 | `S301`, `S403`, `joblib-load-without-digest` |
+| Unsafe deserialization | 502 | `S301`, `S302`, `S403`, `joblib-load-without-digest`, `cloudpickle-load`, `torch-load-without-weights-only`, `numpy-allow-pickle`, `model-trusts-remote-code` |
 | Supply chain: vulnerable dependencies, remote scripts without SRI | 829, 1395 | pip-audit, osv-scanner, npm audit, the registry's `missing-integrity` HTML rule |
 | AI model safety filters switched off | 1327 | `ai-safety-filter-off` |
 | AI prompt trust | 1427 | a review checklist item only; no tool decides it |
@@ -87,6 +87,7 @@ A count covers the rules named on the line, never the whole category: a category
 | `S104` | binding every interface (`0.0.0.0`) | medium |
 | `S108` | a fixed path in the shared temp folder, which another user can create first | medium |
 | `S301` | `pickle` loads that run code from the bytes they read | high |
+| `S302` | a `marshal` load, which trusts the bytes it reads | medium |
 | `S323` | an unverified TLS context | high |
 | `S403` | importing `pickle` (the load itself is `S301`) | low |
 | `S501` | `verify=False` on an HTTP call | high |
@@ -106,6 +107,26 @@ The static ratchet leaves `S104` and `S608` out because of false hits: deliberat
 | `ai-safety-filter-off` | 1327 | `HarmBlockThreshold.BLOCK_NONE` or `.OFF`, a `threshold` of `"BLOCK_NONE"` or `"OFF"`, `disable_safety_checker=True` | medium |
 | `unbounded-image-decode` | 400 | `Image.MAX_IMAGE_PIXELS = None` or `0`, or the decompression-bomb warning silenced | medium |
 
+#### TLS, browser and loader rules
+
+These read Python, and the `node-*` rules and `browser-opens-unchecked-url` JavaScript and TypeScript. The self-signed certificate an app serves to its own PC is the usual justified TLS hit; anything that leaves the PC trusts the private CA instead.
+
+| Rule | CWE | Catches | Fix | Severity |
+|---|---|---|---|---|
+| `tls-verify-off` | 295 | `.verify = False` on a `requests.Session` made in the same scope or a receiver named `*session`, `*http` or `*http_client`; `verify_mode = ssl.CERT_NONE`, `check_hostname = False` (a pair is one finding, on `verify_mode`), `cert_reqs` set to `CERT_NONE`; Python that sets `NODE_TLS_REJECT_UNAUTHORIZED` to `"0"` for a child process | load the private CA (`session.verify = "<ca file>"`, `load_verify_locations`) | high |
+| `node-tls-verify-off` | 295 | `rejectUnauthorized: false`, `NODE_TLS_REJECT_UNAUTHORIZED` set to `0` | pass the CA in `ca` or `NODE_EXTRA_CA_CERTS` | high |
+| `browser-ignores-tls-errors` | 295 | `ignore_https_errors=True` as an argument or in a dict; a computed value is left alone | trust the CA on the machine | medium |
+| `node-browser-ignores-tls-errors` | 295 | `ignoreHTTPSErrors: true` | the same | medium |
+| `http-client-patched-globally` | 295 | a method of `requests.Session`, `HTTPAdapter`, `httpx.Client`, `httpx.AsyncClient` or `aiohttp.ClientSession`, or a verb of `requests` or `httpx`, replaced by assignment or `setattr` | subclass the session, or mount an adapter on one | medium |
+| `credential-sent-in-url-query` | 598 | a credential name (the list of `credential-from-url-query`) as a key of a `params=` dict, written in the call or bound just before it, or as `?name={value}` in an f-string; paging and CSRF tokens and literal values are left alone | send it in a header | medium |
+| `browser-opens-unchecked-url` | 918 | `goto` on a `*page`, `*tab`, `*popup` or `*frame`, or `get` on a `*driver`, with a URL that is not a literal, an UPPER_CASE constant, a constant origin followed by `/`, or a `.as_uri()` file | call `safe_outbound.check_url(url)` first in the same function | medium |
+| `cloudpickle-load` | 502 | `cloudpickle.load`, `cloudpickle.loads` | store data, not objects | high |
+| `torch-load-without-weights-only` | 502 | `torch.load` without a literal `weights_only=True` | pass it, or load safetensors | medium |
+| `numpy-allow-pickle` | 502 | `np.load` (and the readers under it) with `allow_pickle=True` | save plain arrays | medium |
+| `model-trusts-remote-code` | 502 | `trust_remote_code=True` as an argument or in a dict | use a natively supported model, or review its code and pin `revision=` | medium |
+
+`check_url` covers the first address only: the browser follows redirects and resolves the name again by itself, so a page that must not reach the network behind the PC needs `safe_outbound.fetch`, or a browser with no route to it.
+
 #### Web app rules
 
 These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(...)`, `FastAPI(...)`) and, for `html-sink-escaped`, JavaScript and TypeScript. A rule that looks for a guard accepts it by name, so it reads the same in every app. All are Medium: a new hit fails in a file the change touches and is listed elsewhere.
@@ -122,7 +143,7 @@ These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(.
 | `ws-route-gate` | 306 | `await ws.accept()` in a `@router.websocket` handler with no call whose name holds `gate`, `auth`, `credential`, `verify`, `authorize` or `require`, either before it or after it and before the first send or receive (accepting first lets the browser read the close reason) | call the app's socket gate before `accept()` | a pure-ASGI middleware gates every socket before the route runs |
 | `loopback-csrf` | 352 | a branch that admits by this PC's address (`loopback`, `is_local`, `client.host`, `127.0.0.1`...) with `return True` or `call_next`, and no origin check (`Origin`, `Sec-Fetch-Site`, a `cross_site` or `another_site` name) earlier in the function; an `is_*` address test itself is not reported | refuse unsafe methods and socket handshakes from another site before admitting by address | the branch admits reads only |
 | `credential-from-url-query` | 598 | a credential (`*token`, `*password`, `*secret`, `api_key`, `key`, `auth*`, `bearer`, `credential(s)`, `sig`, `signature`) read from `query_params`, Flask's `args` or `parse_qs`, from a name bound to one of those in the same function, or from a name that says it holds the query mapping (`query_params`, `query_args`, `query_dict`, `qparams`, `qs`, `query`) such as a parameter the request's query was passed in as, a FastAPI parameter declared with `Query(...)`, or a plain parameter of a `@router.websocket` route, which FastAPI fills from the query string; reported once, on the parameter | send it in a header or a cookie; a socket presents a single-use ticket (`ticket` is not reported) | the value is not a credential, or the link is single-use and short-lived |
-| `outbound-http-without-safe-helper` | 918 | `requests.get/post/put/patch/delete/head/options`, the same on `httpx`, `requests.request`, `httpx.request`, `httpx.stream`, `urllib.request.urlopen`, `urlopen` or the vendored `pooled_request` on a URL that is not a string literal or an UPPER_CASE module constant, and the same verbs, `request` and `stream` on a `requests.Session` or `httpx.Client` / `AsyncClient` made in the same scope or a `with` block, a parameter typed as one, or a receiver named `*session` / `*http_client`; a client with any other name is not read | `safe_outbound.fetch(url)`, with `allow_loopback=True` only for a sibling service on this PC | a destination the owner configured (a loopback sibling, a LAN device, a fixed API host), never one a request or a payload names |
+| `outbound-http-without-safe-helper` | 918 | `requests.get/post/put/patch/delete/head/options`, the same on `httpx`, `requests.request`, `httpx.request`, `httpx.stream`, `urllib.request.urlopen`, `urlopen`, `aiohttp.request` or the vendored `pooled_request` on a URL that is not a string literal or an UPPER_CASE module constant, and the same verbs, `request` and `stream` on a `requests.Session`, `httpx.Client` / `AsyncClient` or `aiohttp.ClientSession` made in the same scope or a `with` block, a parameter typed as one, or a receiver named `*session` / `*http_client`; a client with any other name is not read | `safe_outbound.fetch(url)`, with `allow_loopback=True` only for a sibling service on this PC | a destination the owner configured (a loopback sibling, a LAN device, a fixed API host), never one a request or a payload names |
 | `security-headers` | 1021 | `FastAPI(...)` or `Starlette(...)` in a file that never sets `X-Frame-Options` or `frame-ancestors` and adds no layer whose name says security headers | add a header layer that sets the frame policy, `nosniff` and a `Referrer-Policy` | the app is a sub-app mounted inside a host app that has the layer |
 
 `secret-compare` is the [conventions ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/code/conventions-ratchet.md)'s rule, not this stage's: every `hmac.compare_digest` goes through the one helper the repo names in `secret_helpers`, which compares bytes. Turn it on there.
@@ -231,7 +252,7 @@ server = make_server("0.0.0.0", port, app)
    enabled         = true
    tools           = ["ruff", "semgrep", "pip-audit", "gitleaks"]   # the default
    semgrep_configs = ["p/python", "r/html.security.audit.missing-integrity.missing-integrity"]   # the default
-   # ruff_rules    = ["S104", "S108", "S301", "S323", "S403", "S501"]   # the default
+   # ruff_rules    = ["S104", "S108", "S301", "S302", "S323", "S403", "S501"]   # the default
    # requirements  = ["requirements.txt"]   # the default when it exists; [] audits the environment
    # severity      = { S104 = "high" }
    # exclude       = ["legacy/**"]
