@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
+## 1.1.0 (minor)
+
+- `request_timing` no longer times a request that is open by design as a slow one: a `text/event-stream` response, or a route declared with the new `long_polls=[LongPoll(method, matcher)]`, gets no slow or budget line and is counted in the new `long_lived` field of `RequestStats.snapshot()`. Nothing to edit on upgrade; a repo with long polls declares them to silence their lines.
+
 ## 1.0.1 (patch)
 
 - `fleet_paths` and `fleet_root` start their walk from the app's `src/`, not from the installed package. In a worktree whose `.venv` is linked from another checkout they answered for that checkout.

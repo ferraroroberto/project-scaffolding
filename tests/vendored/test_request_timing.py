@@ -182,3 +182,44 @@ def test_peaks_age_out_of_the_window() -> None:
     stats.entered(1)
     assert stats.max_inflight(60) == 1
     assert stats.max_inflight(300) == 5
+
+
+def _streaming_app(clock: FakeClock, seconds: float, content_type: bytes) -> rt.ASGIApp:
+    """An app whose response stays open for `seconds` after its headers."""
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        await send({"type": "http.response.start", "status": 200, "headers": [(b"content-type", content_type)]})
+        clock.now += seconds
+        await send({"type": "http.response.body", "body": b""})
+
+    return app
+
+
+def _wait(path: str, query: str) -> bool:
+    return path == "/api/pending" and "wait=" in query
+
+
+def test_a_stream_and_a_declared_long_poll_are_counted_but_never_slow(caplog: pytest.LogCaptureFixture) -> None:
+    clock = FakeClock()
+    everything = rt.BudgetClass("read", "GET", lambda p, q: True, rt.Budget(0.5, 1.5))
+    stream = rt.RequestTimingMiddleware(
+        _streaming_app(clock, 40.0, b"text/event-stream; charset=utf-8"), clock=clock, classes=[everything]
+    )
+    held = _middleware(clock, 25.0, classes=[everything], long_polls=[rt.LongPoll("GET", _wait)])
+    with caplog.at_level(logging.WARNING, logger="request_timing"):
+        _drive(stream, _scope("/api/events"))
+        _drive(held, _scope("/api/pending", query=b"wait=25"))
+    assert not caplog.records
+    for middleware, kind in ((stream, "stream"), (held, "long_poll")):
+        snapshot = middleware.stats.snapshot(60)
+        assert snapshot["long_lived"] == {**{"stream": 0, "long_poll": 0}, kind: 1}
+        assert snapshot["verdicts"] == {}
+
+
+def test_an_ordinary_slow_request_beside_a_long_poll_still_logs(caplog: pytest.LogCaptureFixture) -> None:
+    clock = FakeClock()
+    middleware = _middleware(clock, 4.0, long_polls=[rt.LongPoll("GET", _wait)])
+    with caplog.at_level(logging.WARNING, logger="request_timing"):
+        _drive(middleware, _scope("/api/pending"))  # no wait=: an ordinary read of the same route
+        _drive(middleware, _scope("/api/pending", method="POST", query=b"wait=25"))
+    assert caplog.text.count("slow request") == 2
