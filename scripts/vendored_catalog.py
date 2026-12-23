@@ -106,6 +106,8 @@ def mypy_targets(catalog: dict[str, dict[str, str]], repo_root: Path | None = No
         path = root / src
         if src.endswith(".py"):
             targets.append(src)
+        elif path.is_relative_to(packaged):
+            continue  # its modules are listed above, and mypy refuses a module named twice
         elif path.is_dir() and any(path.glob("*.py")):
             targets.append(src.rstrip("/") + "/")
     return sorted(targets)

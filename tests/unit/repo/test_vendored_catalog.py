@@ -130,6 +130,14 @@ def test_mypy_targets_picks_python_only(tmp_path: Path) -> None:
     assert mypy_targets(catalog, repo_root=tmp_path) == ["a/b.py", "pkg/"]
 
 
+def test_a_component_folder_among_the_ratchets_is_passed_to_mypy_once(tmp_path: Path) -> None:
+    folder = tmp_path / "scripts" / "ratchets" / "rules"
+    folder.mkdir(parents=True)
+    (folder / "report.py").write_text("", encoding="utf-8")
+    catalog = {"rules": {"src": "scripts/ratchets/rules"}}
+    assert mypy_targets(catalog, repo_root=tmp_path) == ["scripts/ratchets/rules/report.py"]
+
+
 # ------------------------------------------------- anti-drift over the real repo
 
 @pytest.fixture(scope="module")
