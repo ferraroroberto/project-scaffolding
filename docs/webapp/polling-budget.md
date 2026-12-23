@@ -44,6 +44,7 @@ Contract and vendoring steps: the component's [README](../../app/webapp/static/_
 `src/request_timing.py` (manifest key `request_timing`), lifted from a shipped app's instrumentation. Stdlib only, pure ASGI (it buffers nothing), Python 3.9+:
 
 - `RequestTimingMiddleware` adds `Server-Timing: queue, worker, app` to every response under `timed_prefix` (default `/api/`), logs a request slower than `slow_s` (default 3 s) with where its time went, logs a rate-limited line when more than `inflight_warn` (default 16) requests are in flight, and judges each request class the app declares against a soft and a hard limit ("over budget", "budget breach").
+- A request that is open by design is never "slow": a `text/event-stream` response, and a route declared with `long_polls=[LongPoll("GET", matcher)]`, get no slow line and no budget verdict. `RequestStats.snapshot()["long_lived"]` counts them.
 - `TimedExecutor(name, max_workers)` is a thread pool that charges queue and worker time to the request that submitted the work; `default_executor()` is a timed stand-in for the event loop's default pool. One named pool per class of work is how RB5 is met.
 - `RequestStats` keeps the in-flight peak over a window and the verdicts per class, for an endpoint that reads counters and starts no work.
 

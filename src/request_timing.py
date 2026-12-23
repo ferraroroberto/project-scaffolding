@@ -18,12 +18,18 @@ request under ``timed_prefix`` a ``Server-Timing: queue, worker, app`` header,
 logs a slow request with where its time went, holds each request class the app
 declares (:class:`BudgetClass`) to a soft and a hard limit, and keeps the
 in-flight peak and the verdicts in a :class:`RequestStats` an endpoint can
-read without starting work. The limits are the app's to expose as settings:
+read without starting work.
+
+A response that is open by design is not slow: an event stream (recognised by
+its content type) and a route the app declares as a long poll
+(:class:`LongPoll`) get no slow line and no budget verdict, and are counted in
+``RequestStats`` instead. The limits are the app's to expose as settings:
 ``budget_overrides`` is read on every request, so a change applies live.
 
 Wiring, in the app factory::
 
-    app.add_middleware(RequestTimingMiddleware, classes=BUDGETS, budget_overrides=settings.budgets)
+    app.add_middleware(RequestTimingMiddleware, classes=BUDGETS, budget_overrides=settings.budgets,
+                       long_polls=LONG_POLLS)
     loop.set_default_executor(default_executor())   # in the lifespan
     HOT_POLL = TimedExecutor("hot-poll", 4)          # one named pool per class of work
 
@@ -164,6 +170,14 @@ class BudgetClass:
     budget: Budget
 
 
+@dataclass(frozen=True)
+class LongPoll:
+    """A request the server holds open on purpose: HTTP method and a matcher over (path, query)."""
+
+    method: str
+    matches: Callable[[str, str], bool]
+
+
 def classify(classes: Sequence[BudgetClass], method: str, path: str, query: str = "") -> str | None:
     """The first class whose method and matcher accept the request; ``None`` when no budget covers it."""
     for cls in classes:
@@ -221,6 +235,7 @@ class RequestStats:
         self.inflight = 0
         self.started_at = clock()
         self._verdicts: dict[str, dict[str, int]] = {}
+        self._long_lived = {"stream": 0, "long_poll": 0}
 
     def entered(self, inflight: int) -> None:
         bucket = int(self._clock() // PEAK_BUCKET_S)
@@ -241,6 +256,11 @@ class RequestStats:
             counts = self._verdicts.setdefault(request_class, {"ok": 0, "over": 0, "breach": 0})
             counts[verdict] += 1
 
+    def held_open(self, kind: str) -> None:
+        """Count a finished ``stream`` or ``long_poll``, which is never judged for time."""
+        with self._lock:
+            self._long_lived[kind] += 1
+
     def max_inflight(self, window_s: float) -> int:
         """The highest in-flight count in the last ``window_s`` seconds (bucket-granular)."""
         floor = int((self._clock() - window_s) // PEAK_BUCKET_S)
@@ -251,16 +271,29 @@ class RequestStats:
         with self._lock:
             verdicts = {name: dict(counts) for name, counts in self._verdicts.items()}
             inflight = self.inflight
+            long_lived = dict(self._long_lived)
         return {
             "inflight": inflight,
             "max_inflight": self.max_inflight(window_s),
             "window_s": window_s,
             "uptime_s": round(self._clock() - self.started_at, 1),
             "verdicts": verdicts,
+            "long_lived": long_lived,
         }
 
 
 # ------------------------------------------------------------------ middleware
+
+
+def _is_event_stream(message: Message) -> bool:
+    return any(
+        name.lower() == b"content-type" and value.split(b";")[0].strip().lower() == b"text/event-stream"
+        for name, value in message.get("headers", [])
+    )
+
+
+def _query(scope: Scope) -> str:
+    return bytes(scope.get("query_string", b"")).decode("latin-1")
 
 
 def _with_server_timing(message: Message, total_s: float, timing: RequestTiming) -> Message:
@@ -287,9 +320,11 @@ class RequestTimingMiddleware:
         stats: RequestStats | None = None,
         clock: Callable[[], float] = time.monotonic,
         log: logging.Logger | None = None,
+        long_polls: Sequence[LongPoll] = (),
     ) -> None:
         self.app = app
         self.classes = tuple(classes)
+        self.long_polls = tuple(long_polls)
         self._overrides = budget_overrides
         self.slow_s = slow_s
         self.inflight_warn = inflight_warn
@@ -314,7 +349,7 @@ class RequestTimingMiddleware:
         self.stats.entered(len(self._inflight))
         self._maybe_log_inflight(start)
 
-        status: dict[str, Any] = {"code": 0}
+        status: dict[str, Any] = {"code": 0, "stream": False}
         timing = RequestTiming()
         token = current.set(timing)
         timed = path.startswith(self.timed_prefix)
@@ -322,6 +357,7 @@ class RequestTimingMiddleware:
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":
                 status["code"] = message.get("status", 0)
+                status["stream"] = _is_event_stream(message)
                 if timed:
                     message = _with_server_timing(message, self._clock() - start, timing)
             await send(message)
@@ -334,16 +370,28 @@ class RequestTimingMiddleware:
             self.stats.left(len(self._inflight))
             elapsed = self._clock() - start
             code = status["code"] or "?"
-            if elapsed >= self.slow_s:
-                self._log.warning(
-                    "🐢 slow request: %s %s → %s in %.1fs (%d still in flight) [%s]",
-                    method, path, code, elapsed, len(self._inflight), timing.log_fields(elapsed),
-                )
-            self._judge(method, path, scope, code, elapsed, timing)
+            held = self._held_open(method, path, scope, status["stream"])
+            if held is not None:
+                self.stats.held_open(held)
+            else:
+                if elapsed >= self.slow_s:
+                    self._log.warning(
+                        "🐢 slow request: %s %s → %s in %.1fs (%d still in flight) [%s]",
+                        method, path, code, elapsed, len(self._inflight), timing.log_fields(elapsed),
+                    )
+                self._judge(method, path, scope, code, elapsed, timing)
+
+    def _held_open(self, method: str, path: str, scope: Scope, stream: bool) -> str | None:
+        """``stream`` or ``long_poll`` for a request that is open by design, else ``None``."""
+        if stream:
+            return "stream"
+        query = _query(scope)
+        if any(poll.method == method and poll.matches(path, query) for poll in self.long_polls):
+            return "long_poll"
+        return None
 
     def _judge(self, method: str, path: str, scope: Scope, code: Any, elapsed: float, timing: RequestTiming) -> None:
-        query = bytes(scope.get("query_string", b"")).decode("latin-1")
-        name = classify(self.classes, method, path, query)
+        name = classify(self.classes, method, path, _query(scope))
         if name is None:
             return
         budget = resolve_budgets(self.classes, self._overrides() if self._overrides else None)[name]
