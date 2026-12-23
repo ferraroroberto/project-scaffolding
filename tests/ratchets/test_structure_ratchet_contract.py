@@ -418,7 +418,7 @@ def _pairs(cell: str) -> dict[str, str]:
 def test_every_shape_lists_src_and_tests_so_a_vendored_component_has_one_path(shape_id: str, tmp_path: Path) -> None:
     shape = layout.SHAPES[shape_id]
     assert {"src", "tests"} <= set(shape.required) | set(shape.allowed), shape_id
-    paths = [f"{name}/x.py" for name in shape.required] + ["src/safe_outbound.py", "tests/security/_security_contract.py"]
+    paths = [f"{name}/x.py" for name in shape.required] + ["src/safe_outbound.py", "tests/api/security/_security_contract.py"]
     assert layout.layout_findings(paths, shape_id, ()) == [], shape_id
 
 

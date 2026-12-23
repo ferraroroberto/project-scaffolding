@@ -2,6 +2,11 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (major)
+
+- The security ratchet reads its contract test from `tests/api/security/test_security_contract.py`; it no longer looks in `tests/security/`, so a repo with `require_contract = true` fails until the files move. **Migration:** move `_security_contract.py`, the template and the filled contract test to `tests/api/security/` and change `tests.security._security_contract` to `tests.api.security._security_contract` in the imports (or import `fleet_ratchets.security_contract`). Then sort the rest of `tests/security/`: code scanners and static checks to `tests/unit/security/`, tests that call endpoints to `tests/api/security/` ([security-ratchet.md](security-ratchet.md)).
+- The structure ratchet gains the warn-first rule `security-tests`: no `tests/security/`, and both `tests/unit/security/` and `tests/api/security/` present in a repo with tests; those two are exempt from `thin` ([structure-ratchet.md](structure-ratchet.md#folder-rules)).
+
 ## 1.3.0 (minor)
 
 - The structure ratchet gains two test-layout rules for `tests/<level>/<domain>/`: a folder under `tests/` that is not one of the levels `unit`, `api`, `e2e` (`test-level`), and a test file outside any domain folder (`test-domain`). Both are warn-first: they print until a repo lists them in `switch_on` ([structure-ratchet.md](structure-ratchet.md#folder-rules)). Nothing that passes today starts failing.

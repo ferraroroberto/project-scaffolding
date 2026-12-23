@@ -17,6 +17,7 @@ It reuses the shape of the [docs ratchet](https://github.com/ferraroroberto/proj
 | Init-only packages (warn-first) | A package keeps all its code in `__init__.py` | `init-only:<folder>` → `packages` |
 | Test level (warn-first) | A folder under `tests/` is not one of `unit`, `api`, `e2e` | `test-level:<folder>` → `files` |
 | Test domain (warn-first) | A test file in `tests/` or directly in a level, outside a domain folder | `test-domain:<folder>` → `files` |
+| Security tests (warn-first) | No `tests/security/`; `tests/unit/security/` and `tests/api/security/` exist | `security-tests:<folder>` → `folders` |
 | Layer contract | A Python file under `src/` that imports the `app` package fails | `layer:<path>:<module>` → `imports` |
 | Unmeasured | A JS function whose end the scanner cannot find is recorded, never passed | `unmeasured:<path>` → `functions` |
 | Near-limit band | The count of files at **900–1,000 lines** and of functions at **90–100 lines** may not rise | `band` → `files`, `functions` |
@@ -67,6 +68,7 @@ These rules judge a folder as a person sees it in a file browser, so **loose fil
 
 - **`test-level`**: a folder directly under `tests/` whose name is not in the [level list](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md#test-layout). The count is the files below it, so a disallowed folder does not grow.
 - **`test-domain`**: test files (`test_*`, `*_test.*`, `*.test.*`, `*.spec.*`, `*.Tests.ps1`) directly in `tests/` or in a level. Other files there (a `conftest.py`, a shared helper) are not counted.
+- **`security-tests`**: a `tests/security/` folder exists, or a repo that has test files lacks `tests/unit/security/` or `tests/api/security/`. Those two folders are exempt from `thin` ([test layout](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-layout.md#test-layout)).
 
 All but `loose` and `entries` leave out vendored files and `exclude` globs, because the repo cannot fix those.
 
@@ -77,7 +79,7 @@ All but `loose` and `entries` leave out vendored files and `exclude` globs, beca
 ```toml
 [structure_ratchet]
 enabled       = true
-switch_on     = ["loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain"]
+switch_on     = ["loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain", "security-tests"]
 asset_folders = ["docs/screenshots"]      # images or data only; default none
 ```
 

@@ -110,8 +110,8 @@ RATCHETS: tuple[Ratchet, ...] = (
             'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/security-ratchet.md\n',
             data=("security_rules.yaml",),
             extras=(("safe_outbound", "src/safe_outbound.py"), ("webhook_replay", "src/webhook_replay.py"),
-                    ("security_contract", "tests/security/_security_contract.py"),
-                    ("security_contract_template", "tests/security/test_security_contract.py.template"))),
+                    ("security_contract", "tests/api/security/_security_contract.py"),
+                    ("security_contract_template", "tests/api/security/test_security_contract.py.template"))),
     Ratchet("untrack_pull", (),
             "an in-app Pull vendored as src/self_update.py or src/self_restart.py (else it passes); the target "
             "branch fetched as origin/<default> (docs/untrack-pull-ratchet.md)"),
@@ -364,7 +364,7 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
     if any(r.name == "security" for r in usable):
         print("  security: not automatic -- route the outbound fetches, URL credentials, webhooks and socket tickets its "
               "rules flag through the copied helpers")
-        print("  security: fill the contract test -- rename tests/security/test_security_contract.py.template to "
+        print("  security: fill the contract test -- rename tests/api/security/test_security_contract.py.template to "
               "test_security_contract.py, fill each FILL: line, mark a control the app lacks "
               "`security-contract-exempt: <redirect|replay|ticket>: <reason>`, then set require_contract = true in "
               "[security_ratchet]; until then each run lists it as not filled (docs/security-ratchet.md, "

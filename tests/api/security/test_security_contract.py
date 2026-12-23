@@ -12,7 +12,7 @@ import pytest
 
 from src.safe_outbound import OutboundRefused, fetch
 from src.webhook_replay import ReplayGuard
-from tests.security._security_contract import (
+from tests.api.security._security_contract import (
     assert_redirect_to_metadata_refused,
     assert_replayed_delivery_refused,
     assert_ticket_single_use,

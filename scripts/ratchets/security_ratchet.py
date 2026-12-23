@@ -43,7 +43,7 @@ Opt-in, per repo, in `.fleet.toml`:
     require_contract = false                     # true: an unfilled contract test fails the stage
     fail_on_listed  = false                      # true: a listed (untouched-file) finding fails too
 
-Contract test: `tests/security/test_security_contract.py` must exist, hold no `FILL:` line, and for
+Contract test: `tests/api/security/test_security_contract.py` must exist, hold no `FILL:` line, and for
 each control (`redirect`, `replay`, `ticket`) call its check or carry
 `security-contract-exempt: <control>: <reason>`. Until `require_contract = true` an unfilled
 contract is reported and passes; from then on it fails.
@@ -126,10 +126,10 @@ BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**", "**/.git/
 #: Code findings in tests are the test's own fixture input; secrets in tests still count.
 CODE_TEST_GLOBS = ("**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py")
 EXEMPT_MARK = "security-exempt:"
-CONTRACT_FILE = "tests/security/test_security_contract.py"
+CONTRACT_FILE = "tests/api/security/test_security_contract.py"
 FAIL_LABEL = "security ratchet: FAIL (security baseline)"  # in every exit 1: tells it apart from other stages
 CONTRACT_TEMPLATE = CONTRACT_FILE + ".template"
-#: Each remote-control control and the check in tests/security/_security_contract.py that proves it.
+#: Each remote-control control and the check in tests/api/security/_security_contract.py that proves it.
 CONTRACT_CHECKS = {
     "redirect": "assert_redirect_to_metadata_refused",
     "replay": "assert_replayed_delivery_refused",

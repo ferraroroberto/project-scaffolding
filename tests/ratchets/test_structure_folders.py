@@ -208,6 +208,20 @@ def test_a_test_file_is_known_by_its_name(name: str, is_test: bool) -> None:
     assert ("test-domain:tests" in found([f"tests/{name}"])) is is_test
 
 
+def test_security_tests_split_under_unit_and_api() -> None:
+    def hits(paths: list[str]) -> dict[str, int]:
+        return {key: n for key, n in found(paths).items() if key.startswith(("security-tests", "thin"))}
+
+    old = ["tests/security/test_a.py", "tests/security/b.py", "tests/security/c.py"]
+    assert hits(old) == {"security-tests:tests/security": 3, "security-tests:tests/unit/security": 1,
+                         "security-tests:tests/api/security": 1}
+    new = ["tests/unit/security/test_a.py", "tests/api/security/README.md", "tests/unit/core/a.py",
+           "tests/unit/core/b.py", "tests/unit/core/c.py", "tests/api/core/a.py", "tests/api/core/b.py",
+           "tests/api/core/c.py"]
+    assert hits(new) == {}
+    assert hits(["tests/contract.py", "src/a.py"]) == {}
+
+
 def test_a_folder_of_only_vendored_files_is_no_level() -> None:
     paths = ["tests/security/_contract.py", "tests/security/b.py", "tests/security/c.py"]
     assert found(paths, own=[]) == {}

@@ -9,6 +9,8 @@
 - `init-only`: a package defines its functions or classes in `__init__.py` and has no other module.
 - `test-level`: a folder directly under `tests/` is not one of the `TEST_LEVELS`.
 - `test-domain`: a test file sits in `tests/` or directly in a level, outside any domain folder.
+- `security-tests`: a `tests/security/` folder exists, or a repo with tests lacks `tests/unit/security/` or
+  `tests/api/security/`. Those two are never `thin`: they exist however few tests they hold.
 
 Loose files and entries count every file, vendored ones included, because a reader scrolls past them all.
 The others leave out what the repo cannot fix: vendored files and the ratchet's excludes. Hidden folders
@@ -34,6 +36,8 @@ MIN_FILES = 3
 #: The closed list of test levels, the one place it is written: tests live at `tests/<level>/<domain>/`.
 TEST_LEVELS = ("unit", "api", "e2e")
 TESTS_ROOT = "tests"
+#: Security tests split by what they do: code scanners and static checks under `unit`, endpoint calls under `api`.
+SECURITY_FOLDERS = tuple(f"{TESTS_ROOT}/{level}/security" for level in ("unit", "api"))
 #: A test module by its name: pytest, Node and Pester forms.
 _TEST_FILE = re.compile(r"^test_.+\.(py|[cm]?js|ts|ps1)$|.+_test\.(py|[cm]?js|ts)$|.+\.(test|spec)\.([cm]?js|ts)$|.+\.tests\.ps1$",
                         re.IGNORECASE)
@@ -49,6 +53,7 @@ KINDS = {
     "init-only": ("packages", "init-only package", "init-only-packages"),
     "test-level": ("files", "test level", "test-layout"),
     "test-domain": ("files", "test domain", "test-layout"),
+    "security-tests": ("folders", "security tests", "test-layout"),
 }
 #: Files about the folder as a whole (package markers and entry files), lowercased: never loose.
 FOLDER_FILES = frozenset({
@@ -72,6 +77,8 @@ _ADVICE = {
     "test-level": f"the test levels are {', '.join(TEST_LEVELS)} and no other: move these files to "
                   f"{TESTS_ROOT}/<level>/<domain>/",
     "test-domain": f"move each into {TESTS_ROOT}/<level>/<domain>/, named for what it tests",
+    "security-tests": f"code scanners and static checks go in {SECURITY_FOLDERS[0]}/, tests that call "
+                      f"endpoints in {SECURITY_FOLDERS[1]}/; there is no {TESTS_ROOT}/security/",
 }
 
 
@@ -174,6 +181,19 @@ def _test_layout(own: dict[str, _Folder], assets: tuple[str, ...]) -> list[tuple
     return found
 
 
+def _security_tests(tree: dict[str, _Folder], own: dict[str, _Folder]) -> list[tuple[str, str, int, str, list[str]]]:
+    """(rule, folder, count, detail, members) for where the security tests sit."""
+    found: list[tuple[str, str, int, str, list[str]]] = []
+    top = _join(TESTS_ROOT, "security")
+    if top in own:
+        found.append(("security-tests", top, own[top].below, f"holds {own[top].below} file(s) outside a test level", []))
+    if not any(_TEST_FILE.match(name) for folder, shown in own.items()
+               if folder.startswith(TESTS_ROOT + "/") or folder == TESTS_ROOT for name in shown.files):
+        return found
+    found += [("security-tests", folder, 1, "is missing", []) for folder in SECURITY_FOLDERS if folder not in tree]
+    return found
+
+
 def findings(
     paths: list[str], own_paths: list[str], assets: tuple[str, ...], has_code: Callable[[str], bool],
 ) -> dict[str, tuple[int, str, str, tuple[str, ...]]]:
@@ -206,14 +226,14 @@ def findings(
                   if name.lower() not in FOLDER_FILES and (sub := claimed_by(name, shown.subs))]
         if claims:
             add("name-claim", folder, len(claims), f"holds {len(claims)} file(s) named after a sibling subfolder", claims)
-        thin = [f"{path}/" for sub in shown.subs if (path := _join(folder, sub)) in own
+        thin = [f"{path}/" for sub in shown.subs if (path := _join(folder, sub)) in own and path not in SECURITY_FOLDERS
                 and tree[path].below < MIN_FILES and not _is_asset(path, assets)]
         if thin:
             add("thin", folder, len(thin), f"has {len(thin)} subfolder(s) of fewer than {MIN_FILES} files", thin)
     for folder in _init_only(tree, own, has_code):
         if folder != "." and not _is_asset(folder, assets):
             add("init-only", folder, 1, "keeps all its code in __init__.py")
-    for rule, folder, count, detail, members in _test_layout(own, assets):
+    for rule, folder, count, detail, members in (*_test_layout(own, assets), *_security_tests(tree, own)):
         add(rule, folder, count, detail, members)
     return found
 
