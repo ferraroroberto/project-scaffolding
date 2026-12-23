@@ -166,7 +166,7 @@ WARN_FIRST + switch_on: a rule added after 1.0.0 warns until switched on"]
     PKG["pyproject.toml -> fleet-ratchets wheel (hatchling)
 scripts/ratchets/ as fleet_ratchets, security_rules.yaml,
 the security contract helper, the ratchet docs;
-released as tag ratchets-v<version> (docs/ratchets-package.md);
+released as tag ratchets-v<version> (docs/ratchets/general/ratchets-package.md);
 update_bot/: opens the bump pull request in a pinning repo,
 merges a passing patch/minor only where [ratchets_update] auto_merge is on;
 scripts/tools/ratchets_release.py: before the tag, the [ratchets_release]
@@ -193,7 +193,7 @@ adopt: copy chosen ratchets + siblings into any repo,
 declare them in its .fleet.toml, run --init
 run: every enabled ratchet in stage order on any OS,
 runtime write probe around --tests; exit 3 = not confirmed
-docs/adopting-ratchets.md"]
+docs/ratchets/general/adopting-ratchets.md"]
     SHOTBASE["shot_baseline.py (vendor-verbatim, Pillow)\ncompares recaptured screenshots with the committed\nbaseline (git index), raster + glyph jitter bands,\nrestores the tree; opt-in via .fleet.toml [shot_baseline]\nexit 1 = drift, exit 3 = not confirmed"]
     GENVERIFY["gen_verify_skill.py (#412, not vendored)\nstatic parse of an adopter's surface() calls, extra_steps,\nkey views + [verify] -> .claude/skills/verify-<app>/\nSKILL.md + features/*.md; --check = STATIC / MAINTAIN\n(clean|changed|blocked, exit 0/1/2)"]
     CATALOG["vendored_catalog.py (#230)\nreads .fleet.toml [components] -- the canonical\nkey -> src map of what this scaffold publishes"]
@@ -211,7 +211,7 @@ test_value_ratchet.py: new-test-value, spawn-budget, flake-ledger, hermetic
 (loads test_value/test_value_mutants.py: sole-kill evidence)
 vs .ratchets/test-value.json; exit 3 = not confirmed
 weekly_burst.py: weekly units, fresh-clone gate, coverage map, medians
-docs/test-value-ratchet.md"]
+docs/ratchets/testing/test-value-ratchet.md"]
   end
   TESTVALUE -.->|reads [test_value_ratchet] + [test_value_burst] from| FLEETTOML
   BOXLOCK -->|dot-sources, holds the shared box lock for the run| VERIFY
@@ -459,7 +459,7 @@ select job: scripts/ci/nightly_matrix.py reads the NIGHTLY_ADOPTERS repository v
 per adopter: unit + WebKit e2e (one retry) + scripts/ci/ios_sim_smoke.py
 results + READY stay on the runner host
 report job: red only for a scaffold cause or unknown; an adopter's red is reported per adopter"]
-  MACDOC["docs/mac-runner.md + scripts/ci/mac_runner_setup.sh
+  MACDOC["docs/testing/mac-runner.md + scripts/ci/mac_runner_setup.sh
 runner install, labels, safety settings
 scripts/ci/audio_latency_probe.py: speech-to-text p95 during a run
 scripts/tools/routing_audit.py: nightly audit of what per-change e2e routing skipped"]

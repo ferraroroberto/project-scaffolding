@@ -59,7 +59,7 @@ Exit codes (a state is never folded into a pass):
 
 Modes: `check` (default), `--init`, `--update-baseline`, `--update-baseline --allow-additions`. Vendor-verbatim
 (manifest key `security_ratchet`, with `security_rules` and `ratchet_baseline`), stdlib-only. Full procedure
-and limits: docs/security-ratchet.md in project-scaffolding.
+and limits: docs/ratchets/safety/security-ratchet.md in project-scaffolding.
 """
 
 from __future__ import annotations
@@ -303,7 +303,7 @@ def report_contract(root: Path, cfg: Config) -> bool:
         print(f"  {gap}")
     print(f"  Fill each FILL: line with this app's own code path, and mark a control the app does not have "
           f"`{CONTRACT_EXEMPT_MARK} <{'|'.join(CONTRACT_CHECKS)}>: <reason>` "
-          "(docs/security-ratchet.md, \"Safe remote control\").")
+          "(docs/ratchets/safety/security-ratchet.md, \"Safe remote control\").")
     return cfg.require_contract
 
 
@@ -862,7 +862,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         _print("BLOCKING (fail_on_listed) new finding(s), touched or not" if cfg.fail_on_listed
                else "BLOCKING new finding(s): High, or in a file this change touches", blocking)
         print("  Fix it, mark a reviewed false hit `security-exempt: <reason>`, or (reviewed) re-baseline with "
-              "`--update-baseline --allow-additions` (docs/security-ratchet.md).")
+              "`--update-baseline --allow-additions` (docs/ratchets/safety/security-ratchet.md).")
     if blocking or contract_blocks:
         print(f"{FAIL_LABEL}: {len(blocking)} blocking new finding(s), contract test filled: {not contract_blocks}")
         return EXIT_NEW

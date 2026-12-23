@@ -1,6 +1,6 @@
 """`st.set_page_config(...)` is the first Streamlit call in the entry point (#256).
 
-`docs/streamlit-conventions.md` requires it; prose alone could not hold it (#254
+`docs/webapp/streamlit-conventions.md` requires it; prose alone could not hold it (#254
 had to reword the rule as unenforced guidance), so it is checked here, the same
 way `tests/unit/repo/test_no_window_convention.py` enforces the `CREATE_NO_WINDOW` rule.
 Its sibling rule, the UI-import boundary, is enforced by ruff `TID251`
@@ -24,7 +24,7 @@ ENTRY_POINT = REPO_ROOT / "app" / "app.py"
 
 RULE = (
     "st.set_page_config(...) must be the first Streamlit call in the app entry "
-    "point; see docs/streamlit-conventions.md"
+    "point; see docs/webapp/streamlit-conventions.md"
 )
 
 _DEFERRED = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)

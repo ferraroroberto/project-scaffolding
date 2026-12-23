@@ -429,7 +429,7 @@ def test_each_failure_message_names_the_rule_the_limit_and_where_code_goes(
     assert f"[{title}]" in out
     assert limit in out
     assert where in out
-    assert f"docs/repo-layout.md#{anchor}" in out
+    assert f"docs/repo-standards/repo-layout.md#{anchor}" in out
 
 
 def test_a_baselined_unmeasured_function_passes_and_a_new_one_fails(repo: Path) -> None:
@@ -807,8 +807,8 @@ def test_the_scaffold_declares_its_shape_and_its_layout_passes() -> None:
 
 
 def _doc_shape_table() -> dict[str, tuple[set[str], set[str], str]]:
-    """The shape table of docs/structure-ratchet.md: id -> (required, allowed, layers cell)."""
-    text = (REPO_ROOT / "docs" / "structure-ratchet.md").read_text(encoding="utf-8")
+    """The shape table of docs/ratchets/code/structure-ratchet.md: id -> (required, allowed, layers cell)."""
+    text = (REPO_ROOT / "docs" / "ratchets" / "code" / "structure-ratchet.md").read_text(encoding="utf-8")
     rows = {}
     for line in text.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -820,7 +820,7 @@ def _doc_shape_table() -> dict[str, tuple[set[str], set[str], str]]:
 
 def test_the_doc_table_matches_the_presets_in_the_script() -> None:
     rows = _doc_shape_table()
-    assert set(rows) == set(sr.SHAPES), "every shape has a row in docs/structure-ratchet.md"
+    assert set(rows) == set(sr.SHAPES), "every shape has a row in docs/ratchets/code/structure-ratchet.md"
     for shape, preset in sr.SHAPES.items():
         required, allowed, layers = rows[shape]
         assert required == set(preset.required), shape
@@ -830,23 +830,23 @@ def test_the_doc_table_matches_the_presets_in_the_script() -> None:
 
 
 def test_every_shape_id_is_a_section_of_the_layout_doc() -> None:
-    text = (REPO_ROOT / "docs" / "repo-layout.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "docs" / "repo-standards" / "repo-layout.md").read_text(encoding="utf-8")
     headings = {m.group(1).strip() for m in re.finditer(r"^## (.+)$", text, re.MULTILINE)}
-    assert set(sr.SHAPES) <= headings, "the failure message links docs/repo-layout.md#<shape>"
+    assert set(sr.SHAPES) <= headings, "the failure message links docs/repo-standards/repo-layout.md#<shape>"
 
 
 def test_every_anchor_a_failure_message_names_exists_in_the_layout_doc() -> None:
-    text = (REPO_ROOT / "docs" / "repo-layout.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "docs" / "repo-standards" / "repo-layout.md").read_text(encoding="utf-8")
     headings = {
         re.sub(r"[^\w\- ]", "", m.group(1).strip().lower()).replace(" ", "-")
         for m in re.finditer(r"^#{2,4} (.+)$", text, re.MULTILINE)
     }
     for _field, _title, anchor in sr.KINDS.values():
-        assert anchor in headings, f"docs/repo-layout.md has no heading for #{anchor}"
+        assert anchor in headings, f"docs/repo-standards/repo-layout.md has no heading for #{anchor}"
 
 
 def test_the_layout_doc_states_the_limits_the_script_enforces() -> None:
-    text = (REPO_ROOT / "docs" / "repo-layout.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "docs" / "repo-standards" / "repo-layout.md").read_text(encoding="utf-8")
     assert f"**{sr.DEFAULT_MAX_FILE_LINES:,} lines**" in text
     assert f"**{sr.DEFAULT_MAX_FUNCTION_LINES} lines**" in text
     assert f"**{folders.MAX_LOOSE} loose files**" in text
@@ -854,7 +854,7 @@ def test_the_layout_doc_states_the_limits_the_script_enforces() -> None:
 
 
 def test_the_new_doc_carries_no_history_marker() -> None:
-    text = (REPO_ROOT / "docs" / "structure-ratchet.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "docs" / "ratchets" / "code" / "structure-ratchet.md").read_text(encoding="utf-8")
     assert docs_ratchet.scan_text(text) == []
 
 

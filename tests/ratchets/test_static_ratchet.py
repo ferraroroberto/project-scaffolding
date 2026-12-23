@@ -520,7 +520,7 @@ def ratchet(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 def test_real_tool_prerequisites_are_present() -> None:
     """Hard failure, not a skip: without these the ratchet proves nothing."""
-    assert shutil.which("npx"), "Node/npx is required by the duplication check (see docs/static-ratchet.md)"
+    assert shutil.which("npx"), "Node/npx is required by the duplication check (see docs/ratchets/code/static-ratchet.md)"
     out = subprocess.run([sys.executable, "-m", "ruff", "--version"], capture_output=True, text=True, check=False, creationflags=NO_WINDOW)
     assert out.returncode == 0, "ruff must be installed in the venv"
 

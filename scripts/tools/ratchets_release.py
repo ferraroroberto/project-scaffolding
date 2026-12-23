@@ -24,7 +24,7 @@ Prints one `RELEASE=<ready|hold> label=<kind|unknown>` line. Exit: 0 every gate 
 or a step did; 2 bad configuration; 3 a result could not be established.
 
 Run from a project-scaffolding checkout: `python scripts/tools/ratchets_release.py [--candidate <checkout>]
-[--fleet-root <folder>] [--exclude <repo>] [--record <file>] [--tag]`. Reference: docs/ratchets-package.md
+[--fleet-root <folder>] [--exclude <repo>] [--record <file>] [--tag]`. Reference: docs/ratchets/general/ratchets-package.md
 ("Release step").
 """
 

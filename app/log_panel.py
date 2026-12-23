@@ -4,7 +4,7 @@ Streamlit log panels
 UI-side renderers for the in-memory ring buffer that ``src/logger.py``
 fills. They live under ``app/`` because they import ``streamlit``, which the
 UI-import boundary keeps out of ``src/`` (ruff ``TID251``, see
-``docs/streamlit-conventions.md``).
+``docs/webapp/streamlit-conventions.md``).
 
 In a Streamlit page that runs a pipeline:
 

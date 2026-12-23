@@ -6,7 +6,7 @@ tracked text file, counts findings per file and rule against a committed
 baseline, and fails only when a count rises. A finding is reported as file,
 line and rule, never as the matched text: gate logs are copied and published.
 
-Pattern rules (docs/personal-data-ratchet.md), which need no setup:
+Pattern rules (docs/ratchets/safety/personal-data-ratchet.md), which need no setup:
 
   * `user-path` -- an absolute local user or checkout path: a drive letter
     followed by a users or projects root, or its POSIX form (`/home/<you>`,
@@ -704,7 +704,7 @@ def _check(run: Run) -> int:
     if added:
         run.report_added(added)
         print("  Replace the value with a placeholder or move it to ignored machine-local config "
-              "(docs/personal-data-ratchet.md). A hit that must stay carries `<rule>-exempt: <reason>`; or "
+              "(docs/ratchets/safety/personal-data-ratchet.md). A hit that must stay carries `<rule>-exempt: <reason>`; or "
               "(reviewed) raise the baseline with `--update-baseline --allow-additions`.")
         run.report_context()
         return EXIT_RISE

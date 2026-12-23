@@ -3,7 +3,7 @@
 # registry packs. Each rule has a positive and a negative sample in the tests under
 # tests/ratchets/security/ in project-scaffolding. Severity: ERROR is High
 # (always fails when new), WARNING is Medium, INFO is Low. Reference:
-# docs/security-ratchet.md. Vendor-verbatim (manifest key `security_rules`).
+# docs/ratchets/safety/security-ratchet.md. Vendor-verbatim (manifest key `security_rules`).
 rules:
   - id: auth-fail-open
     languages: [python]

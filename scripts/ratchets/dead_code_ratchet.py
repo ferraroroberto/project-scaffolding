@@ -45,7 +45,7 @@ read) -- the gate fails on it. Modes: `check`, `--init`, `--update-baseline`
 (shrink only), `--update-baseline --allow-additions` (shows in review).
 
 Vendor-verbatim (manifest key `dead_code_ratchet`), stdlib-only. Procedure and
-limits: docs/dead-code-ratchet.md.
+limits: docs/ratchets/code/dead-code-ratchet.md.
 """
 
 from __future__ import annotations
@@ -746,7 +746,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         _report_added(added, found)
         print("  Delete the definition, or call it. An entry point something outside Python runs (a route, a "
               "callback named in a template) goes in [dead_code_ratchet] entry_decorators or allow; or (reviewed) "
-              "raise the baseline with `--update-baseline --allow-additions` (docs/dead-code-ratchet.md).")
+              "raise the baseline with `--update-baseline --allow-additions` (docs/ratchets/code/dead-code-ratchet.md).")
         return EXIT_RISE
     print(f"dead code ratchet: PASS ({_total(current)} baselined dead definition(s) in {len(current)} file(s), "
           f"none new; min_confidence {cfg.min_confidence})")

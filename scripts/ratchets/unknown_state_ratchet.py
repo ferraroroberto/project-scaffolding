@@ -4,7 +4,7 @@ A scan, a listener read or a status query that fails and returns `[]`, `{}`, `""
 hands its caller a result it cannot tell apart from a real, successful empty read: "no
 listeners", "no sessions", "nothing changed". The caller then acts on a fact nobody
 established. The fix is a distinct unknown state: `None`, a sentinel, a raised error,
-or a result object that carries a status (docs/unknown-state-ratchet.md).
+or a result object that carries a status (docs/ratchets/safety/unknown-state-ratchet.md).
 
 The rules, all on Python source:
 
@@ -472,7 +472,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if rose:
         _report(rose, counts, baseline, hits)
         print("  A read that failed returns an unknown state (None, a sentinel, a raised error or a result "
-              "with a status), never the empty value a real read returns (docs/unknown-state-ratchet.md). "
+              "with a status), never the empty value a real read returns (docs/ratchets/safety/unknown-state-ratchet.md). "
               "A real exception carries `# <rule>-exempt: <reason>`; or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`.")
         return EXIT_RISE

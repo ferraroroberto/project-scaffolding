@@ -503,7 +503,7 @@ def test_scaffold_adopts_the_stage_and_commits_a_parseable_baseline() -> None:
 def test_the_stage_doc_has_no_dangling_reference() -> None:
     cfg, vendored, port = dr.load_config(REPO_ROOT)
     assert cfg is not None
-    assert "docs/doc-refs-ratchet.md" not in dr.dangling_tree(REPO_ROOT, cfg, vendored, port)
+    assert "docs/ratchets/writing/doc-refs-ratchet.md" not in dr.dangling_tree(REPO_ROOT, cfg, vendored, port)
 
 
 def test_gate_runs_the_stage_after_the_instruction_ratchet_and_before_mypy() -> None:

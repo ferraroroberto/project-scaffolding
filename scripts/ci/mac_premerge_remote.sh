@@ -1,6 +1,6 @@
 #!/bin/bash
 # The Mac half of the pre-merge check, sent by scripts/ci/mac_premerge.py over
-# `ssh <host> bash -s -- <args>` (docs/mac-runner.md, "Pre-merge check").
+# `ssh <host> bash -s -- <args>` (docs/testing/mac-runner.md, "Pre-merge check").
 # It runs a branch's e2e tests on the Mac's WebKit with the nightly's settings
 # and ends on one line: MAC_PREMERGE=pass|fail|unknown [flaky=N] [reason=...].
 #

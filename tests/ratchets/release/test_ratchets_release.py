@@ -108,7 +108,7 @@ def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
     cand = tmp_path / "candidate"
     _init(cand)
     write(cand, "pyproject.toml", '[project]\nname = "fleet-ratchets"\nversion = "1.1.0"\n')
-    write(cand, "docs/ratchets-changelog.md", CHANGELOG)
+    write(cand, "docs/ratchets/general/ratchets-changelog.md", CHANGELOG)
     write(cand, ".fleet.toml", '[ratchets_release]\nconsumers = ["good", "bad"]\n')
     git(cand, "commit", "-q", "-m", "candidate")
     fleet = tmp_path / "fleet"

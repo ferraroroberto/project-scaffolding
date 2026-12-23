@@ -6,7 +6,7 @@ The register of every standing architecture decision in the fleet. Read it befor
 
 An architecture decision record (ADR) here is one GitHub issue in this repo labelled `adr`, written as Context / Decision / Consequences / Status. The issue holds the full reasoning; this page holds the decision in force, in a sentence or two, with its why and a link to the issue.
 
-- **When one is offered:** only a decision that passes all [three tests](owner-decisions.md#when-a-decision-is-offered-as-an-adr).
+- **When one is offered:** only a decision that passes all [three tests](repo-standards/owner-decisions.md#when-a-decision-is-offered-as-an-adr).
 - **Add one:** file the issue with the `adr` label, then add its entry below in the same PR that applies the decision.
 - **Supersede one:** file the new `adr` issue, comment on the old one linking the new, close the old one as not planned, and replace the entry here in the same PR. A superseded decision does not stay listed.
 - **Keep it present tense:** an entry says what is true now. History lives in the issue and in `git log`.
@@ -34,7 +34,7 @@ A new convention arrives as a ratchet PR here, then a `fleet-ratchets` release t
 
 Why: prose rules and review steps drift, while a ratchet is deterministic, baselines existing debt instead of blocking on it, and fails the ship the moment a measure rises. Shipping the one explanation with the script keeps the two from drifting apart in an adopter, and stops each repo re-telling the rule in its own words.
 
-Enforcement: a convention that is one pattern joins the [conventions ratchet](conventions-ratchet.md) as an opt-in rule, even when it reads text files rather than Python (`no-pwsh-stub` refuses the 0-byte `pwsh` stub run as a command in `.md`, `.ps1`, `.bat`, `.toml`, `.yml` and `.py` files; `subprocess-timeout` refuses a blocking `subprocess` call with no `timeout=`); one that needs its own perimeter, baseline semantics or size measure becomes a new ratchet. A convention that gives a job one home (a pooled HTTP session, one connection dependency, one static-file class) is a `[[conventions_ratchet.must_use]]` entry in the adopting repo's `.fleet.toml`: the `must-use` rule fails a call to the primitive made outside the declared helper, so a new single-home helper needs a data entry, not new code in the scaffold. A name a repo removes (a flag, a skill, an environment variable, a config key) is a `retired` entry in the [doc references ratchet](doc-refs-ratchet.md), added in the PR that removes it, so the name cannot return in prose. A `CLAUDE.md` that re-tells a rule doc is held by the [instruction ratchet](instruction-ratchet.md)'s S-04 rule (`repeated_text_words = 12`), which fails a run of shared words with a tracked `docs/` file above its shrink-only baseline; a vendored rule doc that links a relative path an adopter lacks fails `test_no_published_file_links_what_an_adopter_lacks`.
+Enforcement: a convention that is one pattern joins the [conventions ratchet](ratchets/code/conventions-ratchet.md) as an opt-in rule, even when it reads text files rather than Python (`no-pwsh-stub` refuses the 0-byte `pwsh` stub run as a command in `.md`, `.ps1`, `.bat`, `.toml`, `.yml` and `.py` files; `subprocess-timeout` refuses a blocking `subprocess` call with no `timeout=`); one that needs its own perimeter, baseline semantics or size measure becomes a new ratchet. A convention that gives a job one home (a pooled HTTP session, one connection dependency, one static-file class) is a `[[conventions_ratchet.must_use]]` entry in the adopting repo's `.fleet.toml`: the `must-use` rule fails a call to the primitive made outside the declared helper, so a new single-home helper needs a data entry, not new code in the scaffold. A name a repo removes (a flag, a skill, an environment variable, a config key) is a `retired` entry in the [doc references ratchet](ratchets/writing/doc-refs-ratchet.md), added in the PR that removes it, so the name cannot return in prose. A `CLAUDE.md` that re-tells a rule doc is held by the [instruction ratchet](ratchets/writing/instruction-ratchet.md)'s S-04 rule (`repeated_text_words = 12`), which fails a run of shared words with a tracked `docs/` file above its shrink-only baseline; a vendored rule doc that links a relative path an adopter lacks fails `test_no_published_file_links_what_an_adopter_lacks`.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1215
 
@@ -44,7 +44,7 @@ The unit of a test suite's value is the whole unit: a check function or a test f
 
 Why: suites only grow and their cost lands on every change of every lane; the process spawn count is a cost proxy that does not flake under box load, and a capped flake ledger stops red-then-green reruns from becoming normal, while deleting tests on coverage alone would lose fault detection.
 
-Enforcement: the [test value ratchet](test-value-ratchet.md) and its siblings (`unit_ledger`, `spawn_probe`, `unit_ledger_pytest`, `test_value_mutants`, `weekly_burst`), each a vendored component that is off until a repo enables `[test_value_ratchet]` and `[test_value_burst]`; a stale coverage map or a run with no report is exit 3, never a pass.
+Enforcement: the [test value ratchet](ratchets/testing/test-value-ratchet.md) and its siblings (`unit_ledger`, `spawn_probe`, `unit_ledger_pytest`, `test_value_mutants`, `weekly_burst`), each a vendored component that is off until a repo enables `[test_value_ratchet]` and `[test_value_burst]`; a stale coverage map or a run with no report is exit 3, never a pass.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/858
 
@@ -54,7 +54,7 @@ A test never reads the machine's account name, home folder or interpreter path. 
 
 Why: on the developer's machine the real value is the expected one, so a host-reading test passes there and fails first on another host (the macOS nightly), a day late and one repo at a time.
 
-Enforcement: the [conventions ratchet](conventions-ratchet.md)'s test-only `host-identity` rule flags direct reads (`getpass.getuser()`, `os.getlogin()`, `pwd`, `Path.home()`, `~` expansion, account and home variables read through `os.environ`/`os.getenv`). A deliberate privacy check or live-install guard carries `# host-identity-exempt: <reason>`.
+Enforcement: the [conventions ratchet](ratchets/code/conventions-ratchet.md)'s test-only `host-identity` rule flags direct reads (`getpass.getuser()`, `os.getlogin()`, `pwd`, `Path.home()`, `~` expansion, account and home variables read through `os.environ`/`os.getenv`). A deliberate privacy check or live-install guard carries `# host-identity-exempt: <reason>`.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/912
 
@@ -64,7 +64,7 @@ Every feature that touches the UX is tracked in the app's `usage-log` and ingest
 
 Why: the owner judges UX from usage statistics and time-spent figures, and untracked controls or views make both wrong.
 
-Enforcement: the [usage track ratchet](usage-track-ratchet.md) fails the ship on a new untracked control, an untracked `<dialog>`, a tracking id built at run time, or a web app that does not vendor, start and mount its usage log; existing gaps sit in each app's baseline and only shrink. The client records a `data-track-view` sheet on open and hands back the view on close, and `tests/usage_log/test_usage_log_time_spent.py` holds the time-spent minutes exact through the real client and server.
+Enforcement: the [usage track ratchet](ratchets/web/usage-track-ratchet.md) fails the ship on a new untracked control, an untracked `<dialog>`, a tracking id built at run time, or a web app that does not vendor, start and mount its usage log; existing gaps sit in each app's baseline and only shrink. The client records a `data-track-view` sheet on open and hands back the view on close, and `tests/usage_log/test_usage_log_time_spent.py` holds the time-spent minutes exact through the real client and server.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/561
 
@@ -74,17 +74,17 @@ Every fleet web app keeps one [UX surface map](ux-surface-map.md) as a structure
 
 Why: a layout change or a design review can only check every surface when there is a complete list of them, and a list kept by memory drifts; tying it to the code makes it stay true. One structured source keeps the prose and the diagrams from drifting apart, lets an agent read an entry without parsing paragraphs, and keeps each area's diagram small enough to read.
 
-Enforcement: the [UX surface ratchet](ux-surface-ratchet.md) fails the ship on a surface root with no id, an id with no entry, an entry no element carries, a duplicated id, a link to no entry, a map the page cannot be generated from, or a change that commits the page; existing gaps sit in each app's baseline and only shrink. The design-review and e2e walk reports a surface it opened that carries no id.
+Enforcement: the [UX surface ratchet](ratchets/web/ux-surface-ratchet.md) fails the ship on a surface root with no id, an id with no entry, an entry no element carries, a duplicated id, a link to no entry, a map the page cannot be generated from, or a change that commits the page; existing gaps sit in each app's baseline and only shrink. The design-review and e2e walk reports a surface it opened that carries no id.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/838
 
 ### Polling web apps keep a request budget
 
-Every fleet web app that polls its own API holds to a [request budget](polling-budget.md), so it stays responsive on a slower computer with several sessions open: polls are self-scheduling and single-flight (the vendored `poll` helper), a hidden tab makes no requests and returns with one catch-up read, unchanged files cost a stat, work runs in bounded pools by class, fleet-wide scans are capped and run only while viewed, and every request reports `queue_ms`/`worker_ms`/`total_ms` through the vendored request-timing middleware. Every limit (poll intervals, pool sizes, scan TTLs, concurrency caps) is an owner setting in the app's Settings with sensible defaults, never a constant only code can change.
+Every fleet web app that polls its own API holds to a [request budget](webapp/polling-budget.md), so it stays responsive on a slower computer with several sessions open: polls are self-scheduling and single-flight (the vendored `poll` helper), a hidden tab makes no requests and returns with one catch-up read, unchanged files cost a stat, work runs in bounded pools by class, fleet-wide scans are capped and run only while viewed, and every request reports `queue_ms`/`worker_ms`/`total_ms` through the vendored request-timing middleware. Every limit (poll intervals, pool sizes, scan TTLs, concurrency caps) is an owner setting in the app's Settings with sensible defaults, never a constant only code can change.
 
 Why: on a slower computer one app reached 10–37 s per request with 17+ in flight, from repeated directory walks, re-parses of unchanged files, overlapping browser polls and one shared thread pool. The same shapes exist in other fleet apps; a faster computer hides the waste rather than removing it.
 
-Enforcement: the [request budget ratchet](request-budget-ratchet.md) fails the ship on a new fixed-rate fetch poll, a poll under the 2 s floor, an undeclared fast server loop, a directory walk in a request handler, a submit to the shared default pool, or a web app without the timing middleware; existing gaps sit in each repo's baseline and only shrink. In the browser tests, the vendored request-budget probe counts requests for a minute visible and a minute hidden on a fake clock.
+Enforcement: the [request budget ratchet](ratchets/web/request-budget-ratchet.md) fails the ship on a new fixed-rate fetch poll, a poll under the 2 s floor, an undeclared fast server loop, a directory walk in a request handler, a submit to the shared default pool, or a web app without the timing middleware; existing gaps sit in each repo's baseline and only shrink. In the browser tests, the vendored request-budget probe counts requests for a minute visible and a minute hidden on a fake clock.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/914
 
@@ -112,11 +112,11 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/567
 
 ### One machine-local hub address, read by one vendored resolver
 
-Every hub client finds a local LLM hub through the vendored [hub endpoint resolver](hub-endpoint.md), `src/hub_endpoint.py`, and never writes the hub's address. The lookup order: the app's own saved setting, then the environment variable `FLEET_<NAME>_URL`, then the machine-local, never-committed `~/.fleet/endpoints.toml`, then (only for a caller that asks for it, such as the lite launcher) `/healthz` detection of the well-known hub ports, then the committed default (`127.0.0.1:8000` for the hub, `:8020` for the hub-lite). A value that is set but wrong, or detection that finds no hub, is `unknown` with the reason, never a quiet default. Reaching satellites and routing between machines stay the hub's job.
+Every hub client finds a local LLM hub through the vendored [hub endpoint resolver](processes/hub-endpoint.md), `src/hub_endpoint.py`, and never writes the hub's address. The lookup order: the app's own saved setting, then the environment variable `FLEET_<NAME>_URL`, then the machine-local, never-committed `~/.fleet/endpoints.toml`, then (only for a caller that asks for it, such as the lite launcher) `/healthz` detection of the well-known hub ports, then the committed default (`127.0.0.1:8000` for the hub, `:8020` for the hub-lite). A value that is set but wrong, or detection that finds no hub, is `unknown` with the reason, never a quiet default. Reaching satellites and routing between machines stay the hub's job.
 
 Why: the hub address is one fact about the whole machine, yet each app found it by its own setting, some of them tracked; running the hub-lite on 8000 on another computer meant editing a tracked file that the next pull discarded. With one resolver, changing a hub port is one edit to one ignored file plus app restarts.
 
-Enforcement: the [port host ratchet](port-host-ratchet.md)'s `hub-literal` rule counts a loopback hub address in scripts and code outside the resolver, the samples and the tests. Existing hits sit in each repo's baseline and burn down app by app, one rollout PR per adopter.
+Enforcement: the [port host ratchet](ratchets/machine/port-host-ratchet.md)'s `hub-literal` rule counts a loopback hub address in scripts and code outside the resolver, the samples and the tests. Existing hits sit in each repo's baseline and burn down app by app, one rollout PR per adopter.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1178
 
@@ -158,13 +158,13 @@ Updating any fleet app on any machine is exactly a clean `git pull --ff-only` fo
 
 Why: a machine running a second launcher beside another under AllSigned needed its ports and signatures edited into tracked files, so every update meant discarding local edits before the pull and re-applying them after, the opposite of an app that can be exported to another machine.
 
-Enforcement: the [port host ratchet](port-host-ratchet.md) fails a new port or machine-local host literal in scripts and code outside the declared config resolvers and the samples. The [clean tree ratchet](clean-tree-ratchet.md) is the second: it runs the repo's declared start smoke in the gate on a free port and a scratch data dir, and fails when `git status --porcelain` shows a path the run wrote. The lite family adopts both first, then every other repo through the scaffold.
+Enforcement: the [port host ratchet](ratchets/machine/port-host-ratchet.md) fails a new port or machine-local host literal in scripts and code outside the declared config resolvers and the samples. The [clean tree ratchet](ratchets/machine/clean-tree-ratchet.md) is the second: it runs the repo's declared start smoke in the gate on a free port and a scratch data dir, and fails when `git status --porcelain` shows a path the run wrote. The lite family adopts both first, then every other repo through the scaffold.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/891
 
 ### An app runs without fleet-config, through vendored fallbacks
 
-An app's runtime never requires a file that only a `fleet-config` install provides without a vendored fallback in the app's own repo. Where `fleet-config` is installed its shared copy is preferred, so a fix there is live at once; everywhere else the app runs its own copy, a scaffold `[components]` entry byte-identical to the master, declared under `[vendored]` and re-vendored by `/propagate-vendored`. The tray lifecycle helper is the first: `tray.bat` runs the shared `~/.claude/tray/tray_lifecycle.ps1`, else the vendored `scripts/tray_lifecycle.ps1` ([windows-tray.md](windows-tray.md)). Dev-only tools (gates, skills, hooks) are out of scope.
+An app's runtime never requires a file that only a `fleet-config` install provides without a vendored fallback in the app's own repo. Where `fleet-config` is installed its shared copy is preferred, so a fix there is live at once; everywhere else the app runs its own copy, a scaffold `[components]` entry byte-identical to the master, declared under `[vendored]` and re-vendored by `/propagate-vendored`. The tray lifecycle helper is the first: `tray.bat` runs the shared `~/.claude/tray/tray_lifecycle.ps1`, else the vendored `scripts/tray_lifecycle.ps1` ([windows-tray.md](processes/windows-tray.md)). Dev-only tools (gates, skills, hooks) are out of scope.
 
 Why: a computer with a fleet app but no `fleet-config` install could not restart the app, because its `tray.bat` needed a helper only that install provides.
 
@@ -174,11 +174,11 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1189
 
 ### Every app installs, reinstalls and migrates through the scaffold installer
 
-Every fleet app that has an install vendors the scaffold [installer](installer.md) and runs all three from it: `setup.bat` for a fresh install, `setup.bat -MigrateFrom <folder>` into a fresh clone, and `setup.bat -Replace` (run from a fresh clone, so an install of any age qualifies; `-InPlace` from an install new enough to have it), the reinstall into the same folder path that keeps the replaced copy as `<folder>.bak-YYYYMMDD-N` until the owner deletes it. What moves is declared in `.fleet.toml` (`[install.endpoint]`, `[install.migrate]` with `copy`, `secrets`, `shared`), never as a machine path. Each app keeps one playbook, `docs/install.md`, with Install, Update and Migrate sections, the Migrate section being only the installer call plus the steps only the owner can take. Updating in place stays the clean pull plus restart above; this decision covers reinstalling from scratch.
+Every fleet app that has an install vendors the scaffold [installer](shared-code/installer.md) and runs all three from it: `setup.bat` for a fresh install, `setup.bat -MigrateFrom <folder>` into a fresh clone, and `setup.bat -Replace` (run from a fresh clone, so an install of any age qualifies; `-InPlace` from an install new enough to have it), the reinstall into the same folder path that keeps the replaced copy as `<folder>.bak-YYYYMMDD-N` until the owner deletes it. What moves is declared in `.fleet.toml` (`[install.endpoint]`, `[install.migrate]` with `copy`, `secrets`, `shared`), never as a machine path. Each app keeps one playbook, `docs/install.md`, with Install, Update and Migrate sections, the Migrate section being only the installer call plus the steps only the owner can take. Updating in place stays the clean pull plus restart above; this decision covers reinstalling from scratch.
 
 Why: moving the toolbox to another PC meant each app improvising its own steps (finding the old copy, copying files by hand, stopping the old process, checking which copy serves the port, repointing the launcher at suffixed folders); one installer that stops only the old folder's processes, keeps a working backup and proves the new clone serves its own commit makes a migration one repeatable call, and the unchanged path means the launcher's settings never need editing.
 
-Enforcement: the [install standard ratchet](install-standard-ratchet.md) fails an adopter's gate when an installer module is missing, undeclared or not at the scaffold's current content, when `[install.migrate]` does not parse, when the playbook lacks one of the three sections, or when `setup.bat` does not offer `-MigrateFrom`, `-Replace` and `-InPlace`. The scaffold holds its templates, `docs/templates/install-playbook.md` and `scripts/templates/setup.bat`, to the same rules.
+Enforcement: the [install standard ratchet](ratchets/machine/install-standard-ratchet.md) fails an adopter's gate when an installer module is missing, undeclared or not at the scaffold's current content, when `[install.migrate]` does not parse, when the playbook lacks one of the three sections, or when `setup.bat` does not offer `-MigrateFrom`, `-Replace` and `-InPlace`. The scaffold holds its templates, `docs/templates/install-playbook.md` and `scripts/templates/setup.bat`, to the same rules.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1014
 
@@ -193,7 +193,7 @@ A fleet path (the config repo, the folder holding the app repos, a sibling repo,
 
 Why: the fleet runs as more than one configuration (fleet-config with its launcher, a fleet-config-lite clone with the lite launcher), on different drive roots and under four harnesses. A hard-coded path works only where it was written, and one writer per machine keeps two installers from disagreeing about the answer. Rendering the hook wiring removes the one place where an unknown hook shell would have to expand `~`, and one resolver replaces the separate fleet-root guesses that already disagreed.
 
-Enforcement: a `machine-path` rule in the [conventions ratchet](conventions-ratchet.md) flags a drive-letter root or a home folder by name in a text file, honours `machine-path-exempt: <reason>`, and leaves test fixtures to the `host-identity` rule; repos adopt it on a baseline that shrinks to zero as each repo's literals are rewritten. The rollout runs in stages tracked from https://github.com/ferraroroberto/project-scaffolding/issues/1031: write the resolver (old paths keep working), rewrite the literals one repo per PR, turn on the rule, then drop the old fallbacks; until the rule ships this entry is held by review.
+Enforcement: a `machine-path` rule in the [conventions ratchet](ratchets/code/conventions-ratchet.md) flags a drive-letter root or a home folder by name in a text file, honours `machine-path-exempt: <reason>`, and leaves test fixtures to the `host-identity` rule; repos adopt it on a baseline that shrinks to zero as each repo's literals are rewritten. The rollout runs in stages tracked from https://github.com/ferraroroberto/project-scaffolding/issues/1031: write the resolver (old paths keep working), rewrite the literals one repo per PR, turn on the rule, then drop the old fallbacks; until the rule ships this entry is held by review.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1020
 
@@ -235,7 +235,7 @@ Every console-tool spawn from a Windows process without its own console passes `
 
 Why: each unsuppressed child flashes a console window, and `DETACHED_PROCESS` was measured to show one anyway and not to escape a subtree kill.
 
-Enforcement: the [conventions ratchet](conventions-ratchet.md)'s `no-window` rule.
+Enforcement: the [conventions ratchet](ratchets/code/conventions-ratchet.md)'s `no-window` rule.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/640
 
@@ -245,7 +245,7 @@ Each public repo's `main` is checked nightly on the self-hosted Mac runner (`nig
 
 Why: one engine, one result format and no hosted minutes for the whole fleet, running only where something changed, with flakes counted rather than hidden.
 
-Enforcement: `tests/ci/test_nightly_mac_workflow.py` (the safety rules) and `scripts/ci/nightly_matrix.py` (the table contract, selection and retry); contract in [mac-runner.md](mac-runner.md).
+Enforcement: `tests/ci/test_nightly_mac_workflow.py` (the safety rules) and `scripts/ci/nightly_matrix.py` (the table contract, selection and retry); contract in [mac-runner.md](testing/mac-runner.md).
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/661
 
@@ -255,7 +255,7 @@ A change that touches process, port or listener probing ships a test that pins e
 
 Why: lanes gate on Windows only, so a probe that reads macOS differently reached `main` and turned the Mac nightly red a day later, one repo at a time; a fake per platform moves that discovery into the gate at the cost of a test, not a machine.
 
-Enforcement: the [probe fake ratchet](probe-fake-ratchet.md) counts each declared probe module and platform that no test fakes, in a shrink-only baseline; fails any branch whose probe edits leave every test of that probe untouched, a hit no baseline can hold; and prints the Mac nightly's `unverified` line whenever probes moved.
+Enforcement: the [probe fake ratchet](ratchets/testing/probe-fake-ratchet.md) counts each declared probe module and platform that no test fakes, in a shrink-only baseline; fails any branch whose probe edits leave every test of that probe untouched, a hit no baseline can hold; and prints the Mac nightly's `unverified` line whenever probes moved.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1018
 
@@ -271,11 +271,11 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1202
 
 ### One fleet glossary plus a glossary per repo
 
-Every thing has one name across the fleet, in code, UI text, docs and issue titles. Two glossaries hold the names: the [fleet glossary](fleet-glossary.md), a vendored component (`fleet_glossary`) for the words every repo shares, and one `GLOSSARY.md` per repo for the app's own words, which never defines a fleet term again. Each entry is a bold term, a definition of one or two sentences, and optional `_Avoid_` (rejected synonyms) and `_Spellings_` lines; casing variants of a term are one term ([glossary.md](glossary.md)). Agents read both before naming anything, through one pointer line in `CLAUDE.md`, with no glossary text in always-on context. Terms are written in as decisions settle them, in the PR that applies them, and the owner reviews them there.
+Every thing has one name across the fleet, in code, UI text, docs and issue titles. Two glossaries hold the names: the [fleet glossary](fleet-glossary.md), a vendored component (`fleet_glossary`) for the words every repo shares, and one `GLOSSARY.md` per repo for the app's own words, which never defines a fleet term again. Each entry is a bold term, a definition of one or two sentences, and optional `_Avoid_` (rejected synonyms) and `_Spellings_` lines; casing variants of a term are one term ([glossary.md](repo-standards/glossary.md)). Agents read both before naming anything, through one pointer line in `CLAUDE.md`, with no glossary text in always-on context. Terms are written in as decisions settle them, in the PR that applies them, and the owner reviews them there.
 
 Why: the same thing had several names across repos and inside one repo, so an agent arriving cold coined another and a reader could not tell whether two words meant one thing.
 
-Enforcement: the [glossary ratchet](glossary-ratchet.md) counts avoided words per file in a shrink-only baseline and fails, with no baseline, a malformed entry, an avoided word that is also defined, and a repo glossary that defines a fleet term. A word used in the wrong sense, a wrong definition or an unlisted synonym is left to review and the weekly audit.
+Enforcement: the [glossary ratchet](ratchets/writing/glossary-ratchet.md) counts avoided words per file in a shrink-only baseline and fails, with no baseline, a malformed entry, an avoided word that is also defined, and a repo glossary that defines a fleet term. A word used in the wrong sense, a wrong definition or an unlisted synonym is left to review and the weekly audit.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1021
 
@@ -285,7 +285,7 @@ Every fleet app that calls a local LLM hub (the main hub or its lite sibling) se
 
 Why: a hub logged repeated `400` errors for a model it does not serve, and nobody could trace them because the hard-coded caller sent no identity; the main hub already reads the header for attribution, but no app sent it and no rule said to.
 
-Enforcement: the [conventions ratchet](conventions-ratchet.md)'s opt-in `hub-client-id` rule flags an SDK client given a hub `base_url`, or a request to a hub path, that sends no `X-Client-Id` (a hub probing a hub's liveness and a benchmark carry `# hub-client-id-exempt: <reason>`). Each caller repo adopts it through its own issue and adds the header until its baseline reaches zero. Which model a hub serves stays a review matter, since a static scan cannot know it. The hub usage guide in `fleet-config` points here.
+Enforcement: the [conventions ratchet](ratchets/code/conventions-ratchet.md)'s opt-in `hub-client-id` rule flags an SDK client given a hub `base_url`, or a request to a hub path, that sends no `X-Client-Id` (a hub probing a hub's liveness and a benchmark carry `# hub-client-id-exempt: <reason>`). Each caller repo adopts it through its own issue and adds the header until its baseline reaches zero. Which model a hub serves stays a review matter, since a static scan cannot know it. The hub usage guide in `fleet-config` points here.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1206
 
@@ -329,7 +329,7 @@ An app reached from other devices, or that fetches on someone's behalf, keeps si
 
 Why: a static scan cannot prove redirect, replay or ticket behaviour, and six apps each inventing a fix would give six partial versions. So the controls sit in three layers: scanner rules for the shapes, vendored helpers for the shared code, and contract tests each adopter runs against its own code path.
 
-Enforcement: the security ratchet's `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/api/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](security-ratchet.md) ("Safe remote control").
+Enforcement: the security ratchet's `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/api/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](ratchets/safety/security-ratchet.md) ("Safe remote control").
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1309
 
@@ -339,7 +339,7 @@ A folder with subfolders holds its package marker and entry files plus at most 7
 
 Why: judges classed about 15% of loose files as belonging to the folder as a whole, about seven a folder. Five leaves no room for an entry file and its wiring, ten lets the half-split return, and 20 entries fit one screen and one unfiltered listing.
 
-Enforcement: both rules are mechanical, so a ratchet checks them and a folder that fails today is fixed by a folder pull request. The structure ratchet's `loose` and `entries` rules do, warn-first until a repo switches them on: [structure-ratchet.md](structure-ratchet.md#folder-rules).
+Enforcement: both rules are mechanical, so a ratchet checks them and a folder that fails today is fixed by a folder pull request. The structure ratchet's `loose` and `entries` rules do, warn-first until a repo switches them on: [structure-ratchet.md](ratchets/code/structure-ratchet.md#folder-rules).
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1351
 
@@ -349,7 +349,7 @@ The 20-entry rule is the only folder-size rule; asset folders stay exempt. There
 
 Why: a numeric limit is met one file at a time (42 folders hold exactly 40 modules), and the 26 folders that show more than 40 modules pass only because vendored files are not counted.
 
-Enforcement: the structure ratchet counts no modules; its folder rules replace the limit ([structure-ratchet.md](structure-ratchet.md#folder-rules)).
+Enforcement: the structure ratchet counts no modules; its folder rules replace the limit ([structure-ratchet.md](ratchets/code/structure-ratchet.md#folder-rules)).
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1352
 
@@ -379,7 +379,7 @@ The ratchet scripts and the `src/` helpers are each published as a versioned pac
 
 Why: a pinned package removes the copies from every folder at once (1,553 loose files are vendored copies) and makes an update a one-line change.
 
-The helpers keep their `src.<name>` import names through a shim in the app's `src/__init__.py` ([helpers-package.md](helpers-package.md)).
+The helpers keep their `src.<name>` import names through a shim in the app's `src/__init__.py` ([helpers-package.md](shared-code/helpers-package.md)).
 
 Enforcement: the vendored manifest and the hand-run propagation waves are retired for packaged components as each package ships.
 

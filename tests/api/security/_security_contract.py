@@ -10,7 +10,7 @@ code path it ships (see `test_security_contract.py.template` beside this file):
 - `assert_replayed_delivery_refused(deliver)`: the same signed webhook delivery is accepted once;
 - `assert_ticket_single_use(mint, redeem)`: a socket ticket opens one connection, never two.
 
-Reference: docs/security-ratchet.md ("Safe remote control"). Vendor-verbatim (manifest key
+Reference: docs/ratchets/safety/security-ratchet.md ("Safe remote control"). Vendor-verbatim (manifest key
 `security_contract`): copy byte-identical into the adopter's `tests/api/security/`.
 """
 

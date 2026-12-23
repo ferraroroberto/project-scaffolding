@@ -77,7 +77,7 @@ def _check_cold_start_serves_declared_sha(env: harness.TrayEnv) -> None:
 def _check_idempotent_second_launch_does_not_duplicate_process(env: harness.TrayEnv) -> None:
     """Re-running `tray.bat` (no `--restart`) while one is up must no-op, not
     spawn a second process -- the "idempotent start" claim in
-    docs/windows-tray.md and tray.bat.template's own header comment."""
+    docs/processes/windows-tray.md and tray.bat.template's own header comment."""
     first = harness.run_tray_bat(env.tray_bat, [])
     assert first.returncode == 0, first.stdout + first.stderr
     pids_before = harness.wait_for_tray_pids(env.venv_dir, env.tray_match)

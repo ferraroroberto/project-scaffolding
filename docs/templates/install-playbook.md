@@ -3,7 +3,7 @@
 <!-- Template: copy to docs/install.md in the app, replace every <ANGLE BRACKET> placeholder, and delete
      the lines that do not apply. Keep the three sections Install, Update and Migrate: the install standard
      ratchet fails a playbook without them. The installer and its [install] table: project-scaffolding
-     docs/installer.md. -->
+     docs/shared-code/installer.md. -->
 
 <APP NAME> installs, updates and migrates the way any app in the toolbox does: clone it and run one `setup.bat`. An update is a pull plus a restart. A migration, onto a fresh clone of the same PC or of another one, is one `setup.bat` call. None of them ever resets or overwrites what a PC has configured.
 

@@ -50,7 +50,7 @@ Worst wins: blocked over changed over clean.
 
 Never writes outside `--out`. Never edits `.gitignore`: it prints the narrow
 allowlist from `docs/agents/project-skills.md` instead. Not vendored: adopters run
-this from the scaffold checkout. Procedure and limits: `docs/verify-skill.md`.
+this from the scaffold checkout. Procedure and limits: `docs/testing/verify-skill.md`.
 """
 
 from __future__ import annotations

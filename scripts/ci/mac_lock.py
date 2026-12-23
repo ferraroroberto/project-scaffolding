@@ -4,7 +4,7 @@ The nightly's per-adopter job (``.github/workflows/nightly-mac.yml``) and the
 pre-merge check (``scripts/ci/mac_premerge.py``) both drive WebKit on the same
 Mac, which is also a speech-to-text host. GitHub's ``concurrency`` group
 serialises nightly runs only, so both sides take this lock as well
-(``docs/mac-runner.md``, "Pre-merge check"):
+(``docs/testing/mac-runner.md``, "Pre-merge check"):
 
 * ``acquire --lock DIR --owner LABEL --wait S --stale S`` creates *DIR* with
   ``mkdir`` (atomic: exactly one caller wins) and writes its owner file. A held

@@ -6,7 +6,7 @@ The same flow as the app's own ``<app>.incoming\\setup.bat -Replace <app>``, run
 ``src/installer_inplace.py`` rather than the copy vendored into the app, so an installer fix reaches
 every app with a ``git pull`` of the scaffold, before any app is re-vendored. The app's own
 ``.fleet.toml`` declaration still decides what moves, and its own ``setup.bat -MigrateFrom`` still does
-the install. Docs: ``docs/installer.md``.
+the install. Docs: ``docs/shared-code/installer.md``.
 
 A ``<root>\\<app>.incoming`` that is already there is used as the fresh clone. Otherwise the run clones
 the origin of ``<root>\\<app>``, or of the one sibling copy named after the app's repository when that

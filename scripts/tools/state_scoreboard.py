@@ -13,7 +13,7 @@ byte-identical output, and nothing is ever written to a repo.
 A repo or section that cannot be read is `unknown` (`?`), never zero; one the repo has not opted
 into is `not-enrolled` (`-`); one whose history does not reach `--at` is `absent`. Exit codes: 0 all
 readable, 2 bad arguments, 3 at least one repo unknown. The metrics and which are targets:
-docs/implicit-state-machines.md, "Scoreboard".
+docs/processes/implicit-state-machines.md, "Scoreboard".
 """
 
 from __future__ import annotations

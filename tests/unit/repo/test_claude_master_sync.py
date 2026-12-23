@@ -19,6 +19,8 @@ from __future__ import annotations
 import difflib
 from pathlib import Path
 
+from scripts.tools.adopt_ratchets import rule_doc
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CLAUDE_MD = REPO_ROOT / "CLAUDE.md"
 MASTER_MD = REPO_ROOT / "docs" / "agents" / "CLAUDE.master.md"
@@ -75,9 +77,9 @@ def test_claude_md_points_at_every_ratchet_in_one_line() -> None:
 
     lines = CLAUDE_MD.read_text(encoding="utf-8").splitlines()
     wrong = [
-        f"- `[{key}]`: `docs/{stem}.md`"
+        f"- `[{key}]`: `{rule_doc(key.removesuffix('_ratchet'))}`"
         for key, stem in sorted(ratchets.items())
-        if sum(line.startswith(f"- `[{key}]`: `docs/{stem}.md`") for line in lines) != 1
+        if sum(line.startswith(f"- `[{key}]`: `{rule_doc(key.removesuffix('_ratchet'))}`") for line in lines) != 1
     ]
     assert not wrong, "CLAUDE.md 'Gate ratchets' needs exactly one of each line:\n" + "\n".join(wrong)
 

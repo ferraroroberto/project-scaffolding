@@ -21,7 +21,7 @@ Two halves, split by trust:
 
 Routing is judged with the adopter's current `[e2e]` table over each commit's
 changed files, a shared stylesheet counting as full: that leans toward fewer
-misses, never false ones. Docs: docs/mac-runner.md, "Routing audit".
+misses, never false ones. Docs: docs/testing/mac-runner.md, "Routing audit".
 """
 
 from __future__ import annotations

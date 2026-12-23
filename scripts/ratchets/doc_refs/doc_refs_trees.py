@@ -6,7 +6,7 @@ something inside, that the tree does not name. An unmarked tree is never read fo
 routinely partial on purpose.
 
 Vendor-verbatim (manifest key `doc_refs_trees`), stdlib-only, no import of the ratchet. It sits in its own
-folder beside `doc_refs_ratchet.py`. The exact rules: docs/doc-refs-ratchet.md.
+folder beside `doc_refs_ratchet.py`. The exact rules: docs/ratchets/writing/doc-refs-ratchet.md.
 """
 
 from __future__ import annotations

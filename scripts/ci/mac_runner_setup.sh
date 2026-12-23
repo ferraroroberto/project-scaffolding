@@ -2,7 +2,7 @@
 # Install, check or remove the fleet's self-hosted GitHub Actions runner on a
 # Mac. Run it as the runner user, in that user's GUI session (the iOS
 # Simulator needs one). Guide, prerequisites and safety settings:
-# docs/mac-runner.md.
+# docs/testing/mac-runner.md.
 #
 #   scripts/ci/mac_runner_setup.sh install   # download, verify, register, start
 #   scripts/ci/mac_runner_setup.sh status    # service state + GitHub's view of it
@@ -44,7 +44,7 @@ token() {
     printf '%s' "$RUNNER_TOKEN"
     return
   fi
-  command -v gh >/dev/null || die "gh is not installed; set RUNNER_TOKEN instead (docs/mac-runner.md)"
+  command -v gh >/dev/null || die "gh is not installed; set RUNNER_TOKEN instead (docs/testing/mac-runner.md)"
   gh api -X POST "repos/$REPO/actions/runners/$1" --jq .token
 }
 

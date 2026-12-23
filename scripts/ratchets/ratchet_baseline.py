@@ -17,7 +17,7 @@ And it answers which shared `src/` helpers the repo takes from the pinned `fleet
 instead of holding a copy, for the ratchets that would otherwise look for the copy.
 
 Vendor-verbatim (manifest key `ratchet_baseline`), stdlib-only, no import of any ratchet.
-Mechanism: docs/ratchet-catalog.md in project-scaffolding.
+Mechanism: docs/ratchets/general/ratchet-catalog.md in project-scaffolding.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from pathlib import Path, PurePosixPath
 FOLDER = ".ratchets"
 #: The `[<name>_ratchet]` key a repo lists a warn-first rule under to make it fail like any other.
 SWITCH_ON = "switch_on"
-#: The package `src/__init__.py` puts on the app's own `src` path (docs/helpers-package.md in project-scaffolding).
+#: The package `src/__init__.py` puts on the app's own `src` path (docs/shared-code/helpers-package.md in project-scaffolding).
 HELPERS_PACKAGE = "fleet-helpers"
 #: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
 #: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.

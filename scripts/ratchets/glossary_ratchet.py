@@ -4,7 +4,7 @@ Two glossaries name things: the fleet glossary (`docs/fleet-glossary.md`,
 vendored from project-scaffolding) holds the words every repo shares, and the
 repo's own `GLOSSARY.md` holds the app's words. An entry is a bold term, a
 one- or two-sentence definition and optional `_Avoid_:` and `_Spellings_:`
-lines (docs/glossary.md). This stage reads both and checks four rules:
+lines (docs/repo-standards/glossary.md). This stage reads both and checks four rules:
 
   * `avoided-word` -- a word a glossary lists under `_Avoid_` used in a tracked
     text file (docs, UI strings, identifiers). Every casing of it counts:
@@ -551,11 +551,11 @@ def _check(run: Run) -> int:
     code = EXIT_PASS
     if run.strict:
         run.report_strict()
-        print("  Fix the glossary entry (docs/glossary.md); these rules have no baseline.")
+        print("  Fix the glossary entry (docs/repo-standards/glossary.md); these rules have no baseline.")
         code = EXIT_RISE
     if added:
         run.report_added(added)
-        print("  Use the glossary's term instead (docs/glossary-ratchet.md). A use that must stay carries "
+        print("  Use the glossary's term instead (docs/ratchets/writing/glossary-ratchet.md). A use that must stay carries "
               "`glossary-exempt: <reason>`; or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`.")
         code = EXIT_RISE

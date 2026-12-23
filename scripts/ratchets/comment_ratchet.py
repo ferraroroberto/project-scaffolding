@@ -8,7 +8,7 @@ count *rises*. Existing debt never blocks work, but it cannot grow.
 
 What is counted: comment text only, from a real scanner per language (`.py`, `.js`/`.mjs`/`.cjs`, `.css`,
 `.ps1`/`.psm1`, `.yml`/`.yaml`), never by grepping lines; a file the scanner cannot finish is NOT CONFIRMED,
-never skipped. What a reference is and the per-language limits: docs/comment-ratchet.md.
+never skipped. What a reference is and the per-language limits: docs/ratchets/code/comment-ratchet.md.
 
 Opt-in rules, each under its own baseline key so a removal under one rule never pays for an addition under
 another: `docstrings` (`#NNN` in Python docstrings, `<path>::docstring`), `history_phrases` (the curated
@@ -31,7 +31,7 @@ entry is not a valid regex), which the gate fails on.
 Modes: `check` (default; what the gate runs), `--init`, `--update-baseline` (shrink only) and
 `--update-baseline --allow-additions` (raises or adds; shows in review). The baseline lives in `.ratchets/`.
 
-Vendor-verbatim (manifest key `comment_ratchet`, sibling `ratchet_baseline`), stdlib-only. Full procedure: docs/comment-ratchet.md.
+Vendor-verbatim (manifest key `comment_ratchet`, sibling `ratchet_baseline`), stdlib-only. Full procedure: docs/ratchets/code/comment-ratchet.md.
 """
 
 from __future__ import annotations
@@ -901,7 +901,7 @@ def _report_rose(rose: list[str], current: dict[str, list[Ref]], baseline: dict[
         print(f"  {path}: {len(current[path])} (baseline {was if was is not None else 'none -- not baselined'})")
         for ref in current[path]:
             print(f"      line {ref.line}: {ref.text}")
-    print("  What a reference is and how to clear one: docs/comment-ratchet.md")
+    print("  What a reference is and how to clear one: docs/ratchets/code/comment-ratchet.md")
 
 
 def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:

@@ -1,7 +1,7 @@
 """Many isolated cases inside one e2e test, every failure reported.
 
 The suite keeps one collected test per vendored component contract or user
-flow (the fleet's small-suite target in `docs/playwright-ui-testing.md`), but a
+flow (the fleet's small-suite target in `docs/testing/playwright-ui-testing.md`), but a
 contract still has several independent checks. Each check runs as a *case*:
 the caller gives it its own fresh setup (a new browser context, a new tray
 environment), and a case that fails or errors is recorded and the next case

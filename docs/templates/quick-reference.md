@@ -1,7 +1,7 @@
 # Quick reference: how <APP NAME> works
 
 <!-- Template: copy to docs/quick-reference.md in the app, replace every <ANGLE BRACKET> placeholder, delete this
-     comment and the lines that do not apply. Convention: project-scaffolding docs/readme-and-docs.md
+     comment and the lines that do not apply. Convention: project-scaffolding docs/repo-standards/readme-and-docs.md
      ("Start here and quick reference"). One page. A fact with a deeper home is one line plus a link. -->
 
 <ONE PARAGRAPH: what the app does and who uses it.> Installing it: [start-here.md](start-here.md).

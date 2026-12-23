@@ -3,7 +3,7 @@
 The workflow runs on a self-hosted Mac registered on a public repo. Anything
 that lets an outsider's code start it (a pull-request trigger, a fork event, a
 write token, an uploaded artifact holding a rendered page) turns the Mac into
-someone else's machine. Each rule in docs/mac-runner.md -> "Safety" is
+someone else's machine. Each rule in docs/testing/mac-runner.md -> "Safety" is
 asserted here, so a later edit cannot quietly loosen one.
 
 Line-based on the executable body (comments stripped), like

@@ -6,7 +6,7 @@ refuses a new one at ship time, per file and per rule, against a committed basel
 a count *rises*.
 
 It counts the audit's lint-tier rules (`RULES`; what each one catches is tabled in
-docs/instruction-ratchet.md "What is counted") over the root `CLAUDE.md` and `AGENTS.md`, `.claude/rules/*.md`,
+docs/ratchets/writing/instruction-ratchet.md "What is counted") over the root `CLAUDE.md` and `AGENTS.md`, `.claude/rules/*.md`,
 `<skill_dir>/*/SKILL.md`, `extra_files` and the `.md` files a skill references (scope is `git ls-files
 --cached --others --exclude-standard`). Only hits that reach *violation* for the file's reader count: a
 single-vendor rule is advisory in an agent-neutral file. R-14 is the size cap (`SIZE_CAPS`); an over-cap
@@ -15,7 +15,7 @@ file is baselined at its size and may only shrink. `NOT_ENFORCED` names the rule
 Opt-in per adopter: `[instruction_ratchet]` in its `.fleet.toml`. Exit 0 pass or not enabled; 1 a count
 rose or the baseline is missing; 2 bad configuration; 3 NOT CONFIRMED (never folded into a pass). Modes:
 `check`, `--init`, `--update-baseline`, `--update-baseline --allow-additions`. Vendor-verbatim (manifest
-key `instruction_ratchet`), stdlib-only; limits and procedure: docs/instruction-ratchet.md.
+key `instruction_ratchet`), stdlib-only; limits and procedure: docs/ratchets/writing/instruction-ratchet.md.
 """
 
 from __future__ import annotations
@@ -959,7 +959,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
 
     if rose:
         _report_rose(rose, scan, current, baseline)
-        print("  What an R-rule catches: docs/instruction-ratchet.md \"What is counted\"; an S-rule's line names "
+        print("  What an R-rule catches: docs/ratchets/writing/instruction-ratchet.md \"What is counted\"; an S-rule's line names "
               "its fix. Over a size cap, move scoped detail into a skill, rule or referenced doc (an @import does not "
               "shrink it); or (reviewed) raise the baseline with `--update-baseline --allow-additions`.")
         return EXIT_RISE

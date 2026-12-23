@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 PACKAGE = REPO_ROOT / "scripts" / "helpers_package"
 SHIM = (PACKAGE / "helpers_shim.py").read_text(encoding="utf-8")
 MANIFEST = tomllib.loads((REPO_ROOT / "config" / "helpers_package" / "pyproject.toml").read_text(encoding="utf-8"))
-# Kept as copies in an app; the reasons are in docs/helpers-package.md ("What stays a copy").
+# Kept as copies in an app; the reasons are in docs/shared-code/helpers-package.md ("What stays a copy").
 STAYS_VENDORED = {"installer", "installer_migrate", "installer_declaration", "installer_inplace", "ports_scan",
                   "usage_log_worker"}
 

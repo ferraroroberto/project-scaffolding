@@ -360,6 +360,6 @@ def test_gate_runs_the_stage_after_the_ux_surface_ratchet_and_before_mypy() -> N
 
 
 def test_every_rule_is_documented() -> None:
-    doc = (REPO_ROOT / "docs" / "request-budget-ratchet.md").read_text(encoding="utf-8")
+    doc = (REPO_ROOT / "docs" / "ratchets" / "web" / "request-budget-ratchet.md").read_text(encoding="utf-8")
     for rule in rb.RULES:
         assert f"`{rule}`" in doc and f"`{rule}`" in (rb.__doc__ or ""), rule

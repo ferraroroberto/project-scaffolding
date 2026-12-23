@@ -8,7 +8,7 @@ installer, with what moves declared in `.fleet.toml` and one playbook,
 stage reads the repo and fails when it lacks a piece the committed baseline
 does not already list.
 
-The rules (docs/install-standard-ratchet.md):
+The rules (docs/ratchets/machine/install-standard-ratchet.md):
 
   * `installer-vendored` -- one of the five installer modules
     (`src/installer.py`, `src/installer_migrate.py`, `src/installer_declaration.py`,
@@ -413,7 +413,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if added:
         _report(added, hits)
         print("  Every app installs, reinstalls and migrates through the scaffold installer "
-              "(docs/install-standard-ratchet.md). Or (reviewed) raise the baseline with "
+              "(docs/ratchets/machine/install-standard-ratchet.md). Or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`.")
         return EXIT_RISE
     print(f"{LABEL}: PASS ({len(hits)} baselined hit(s), none new)")

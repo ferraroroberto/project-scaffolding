@@ -4,7 +4,7 @@ A probe that reads processes, ports or listeners behaves differently on each
 operating system (macOS framework Python changes its image path after launch,
 a listener scan can be refused or partial, a listener may be bound to another
 address). The gate runs on Windows only, so the macOS shape is found a night
-later, on the Mac nightly. The rule (docs/probe-fake-ratchet.md): each probe
+later, on the Mac nightly. The rule (docs/ratchets/testing/probe-fake-ratchet.md): each probe
 module the repo declares has a test that feeds it each supported platform's
 probe output through a seam, with a fake, and a change to a probe module ships
 with a change to such a test.
@@ -471,7 +471,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if added:
         _report(added, hits)
         print("  A probe change ships a test that pins each platform's probe output with a fake "
-              "(docs/probe-fake-ratchet.md). Or (reviewed) raise the baseline with "
+              "(docs/ratchets/testing/probe-fake-ratchet.md). Or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`; a diff hit is never baselined.")
         return EXIT_RISE
     print(f"{LABEL}: PASS ({len(hits)} baselined hit(s), none new)")

@@ -3,7 +3,7 @@
 `scripts/conventions_ratchet.py` loads this sibling from beside itself (manifest key
 `conventions_state`). An implicit state machine is a concept with real modes (stopped,
 loading, ready, failed) that the code never declares as one type; the modes are re-derived
-from status strings and flags spread across modules (docs/implicit-state-machines.md). The
+from status strings and flags spread across modules (docs/processes/implicit-state-machines.md). The
 rules flag suspects; an agent confirms each one before anything is declared:
 
   * `state-literal` -- a lifecycle string (`"running"`, `"failed"`) compared with `==`/`!=`/`in`
@@ -383,7 +383,7 @@ def cross_module(per_path: dict[str, Facts], reported: set[str]) -> dict[str, li
 # rather than a syntax tree: a stdlib tokenizer (comments, strings, template literals with their
 # `${...}` code, regex literals) plus bracket matching is enough for these patterns, and keeps the
 # vendored scripts free of Node. What a token stream cannot tell apart is listed in
-# docs/conventions-ratchet.md, "State rules in JavaScript and TypeScript".
+# docs/ratchets/code/conventions-ratchet.md, "State rules in JavaScript and TypeScript".
 
 JS_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx")
 

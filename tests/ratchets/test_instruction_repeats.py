@@ -74,7 +74,7 @@ def test_case_markdown_marks_and_wrapping_do_not_hide_a_copy() -> None:
 
 
 def test_two_links_to_the_same_page_are_not_a_copy() -> None:
-    url = "https://github.com/some-owner/some-project/blob/main/docs/repo-layout.md#where-code-goes"
+    url = "https://github.com/some-owner/some-project/blob/main/docs/repo-standards/repo-layout.md#where-code-goes"
     index = rep.index_sources({"docs/a.md": lines_of(f"The layout ([repo layout]({url})) says so.")}, 12)
     assert rep.repeated_runs(lines_of(f"Read it first ([repo layout]({url})): four rules."), index, 12) == []
 

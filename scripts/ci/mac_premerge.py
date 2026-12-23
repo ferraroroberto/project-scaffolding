@@ -3,7 +3,7 @@
 The nightly (``.github/workflows/nightly-mac.yml``) checks what already landed
 on ``main``; this checks a pushed branch before it lands, so an iPhone-Safari
 failure blocks the merge instead of turning the next night red
-(``docs/mac-runner.md``, "Pre-merge check"). The self-hosted runner never runs
+(``docs/testing/mac-runner.md``, "Pre-merge check"). The self-hosted runner never runs
 on a pull request in this public repo, so this runs from the lane's own
 ``/issue-finish`` over the existing passwordless SSH instead:
 

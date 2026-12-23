@@ -1,7 +1,7 @@
 # Start here: install and run <APP NAME>
 
 <!-- Template: copy to docs/start-here.md in the app, replace every <ANGLE BRACKET> placeholder, delete this
-     comment and the lines that do not apply. Convention: project-scaffolding docs/readme-and-docs.md
+     comment and the lines that do not apply. Convention: project-scaffolding docs/repo-standards/readme-and-docs.md
      ("Start here and quick reference"). Run every command once on a clean checkout so each success check is
      observed. Use the repo's .venv interpreter by path, never an activated shell. -->
 

@@ -68,7 +68,7 @@ coverage run when the ratchet runs outside the gate's environment.
     test_value_ratchet.py --update-baseline [--allow-additions] --ledger L
     test_value_ratchet.py --build-map REPORT --out M --tree WTREE
 
-stdlib only. Contract and adoption: docs/test-value-ratchet.md in project-scaffolding.
+stdlib only. Contract and adoption: docs/ratchets/testing/test-value-ratchet.md in project-scaffolding.
 """
 from __future__ import annotations
 
@@ -763,7 +763,7 @@ def _check(args: argparse.Namespace, root: Path, cfg: Config, baseline: Row, now
             print(f"    {line}")
     states = {v.state for v in verdicts}
     if FAIL in states:
-        print("Each rule and how to clear it: docs/test-value-ratchet.md")
+        print("Each rule and how to clear it: docs/ratchets/testing/test-value-ratchet.md")
     return 1 if FAIL in states else 3 if UNKNOWN in states else 0
 
 

@@ -276,6 +276,6 @@ def test_gate_runs_the_stage_after_the_windows_only_ratchet_and_before_mypy() ->
 
 
 def test_every_rule_is_documented() -> None:
-    doc = (REPO_ROOT / "docs" / "port-host-ratchet.md").read_text(encoding="utf-8")
+    doc = (REPO_ROOT / "docs" / "ratchets" / "machine" / "port-host-ratchet.md").read_text(encoding="utf-8")
     for rule in ph.RULES:
         assert f"`{rule}`" in doc and f"`{rule}`" in (ph.__doc__ or ""), rule

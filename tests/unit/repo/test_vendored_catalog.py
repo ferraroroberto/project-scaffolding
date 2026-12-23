@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pytest
 
+from scripts.tools.adopt_ratchets import rule_doc
 from scripts.vendored_catalog import (
     CatalogError,
     load_catalog,
@@ -208,8 +209,8 @@ def _ratchet_entries() -> dict[str, dict[str, object]]:
 
 
 def _doc_path(script_src: str) -> str:
-    """`scripts/ratchets/doc_refs_ratchet.py` -> `docs/doc-refs-ratchet.md`."""
-    return f"docs/{Path(script_src).stem.removesuffix('_ratchet').replace('_', '-')}-ratchet.md"
+    """`scripts/ratchets/doc_refs_ratchet.py` -> `docs/ratchets/writing/doc-refs-ratchet.md`."""
+    return rule_doc(Path(script_src).stem.removesuffix("_ratchet"))
 
 
 def test_every_ratchet_carries_its_rule_doc() -> None:

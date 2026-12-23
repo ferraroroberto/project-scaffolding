@@ -20,7 +20,7 @@ git repository of its own whose `origin` points nowhere, so a unit that pushes c
 unless the unit already has its sole kill.
 
 Vendor-verbatim (manifest key `test_value_mutants`), stdlib-only, no import of the ratchet that loads it.
-Contract: docs/test-value-ratchet.md in project-scaffolding.
+Contract: docs/ratchets/testing/test-value-ratchet.md in project-scaffolding.
 """
 
 from __future__ import annotations

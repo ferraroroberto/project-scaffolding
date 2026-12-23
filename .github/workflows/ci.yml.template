@@ -4,11 +4,11 @@
 # `.github/workflows/ci.yml` in the adopting repo and change only the lines
 # marked `# ADAPT:`. The `.template` suffix keeps it inert here: GitHub Actions
 # only loads `.yml`/`.yaml` under `.github/workflows/`. Adoption steps and how
-# to make tests CI-safe: docs/ci-conventions.md -> "Web-app CI template".
+# to make tests CI-safe: docs/testing/ci-conventions.md -> "Web-app CI template".
 #
 # Derived from the e2e workflows that run green on the hosted runner in three
 # fleet apps. It follows every rule in
-# docs/ci-conventions.md: dated runner, Node-24 action majors, one run per
+# docs/testing/ci-conventions.md: dated runner, Node-24 action majors, one run per
 # commit (push:[main] + pull_request:[main]), a timeout that caps a wedge.
 #
 # CI IS ADVISORY. The local gate (scripts/verify-before-ship.ps1, or pytest +
@@ -104,7 +104,7 @@ jobs:
       - name: E2E suite (phone, webkit)
         # Phone projection only for tests where the engine or the viewport
         # matters (layout, touch targets, nav): mark them `@pytest.mark.phone`
-        # (docs/playwright-ui-testing.md -> "Mobile projection"). Delete this
+        # (docs/testing/playwright-ui-testing.md -> "Mobile projection"). Delete this
         # step for a repo with no phone-first surface.
         run: |
           .\.venv\Scripts\python.exe -m pytest tests/e2e -m phone --browser webkit --device "iPhone 13" --tracing retain-on-failure --screenshot only-on-failure --output test-results-phone

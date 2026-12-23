@@ -6,7 +6,7 @@ Three layers:
 2. **Ratchet behaviour** on throwaway git repos: each check is recorded by `--init`, a new finding fails
    naming its doc anchor, `--update-baseline` never adds and `--allow-additions` does, and a baseline
    written before the contract existed passes, records, then ratchets.
-3. **Docs**: each shape's contract table in docs/repo-layout.md, the common sets and the type table match the script.
+3. **Docs**: each shape's contract table in docs/repo-standards/repo-layout.md, the common sets and the type table match the script.
 """
 
 from __future__ import annotations
@@ -234,7 +234,7 @@ def test_a_new_loose_root_file_fails_by_name_and_allow_additions_records_it(
     assert run(tmp_path) == sr.EXIT_RISE
     out = capsys.readouterr().out
     assert "[root file] build_report.py is a root file outside the streamlit tree (is not declared); not baselined" in out
-    assert "docs/repo-layout.md#root-files" in out
+    assert "docs/repo-standards/repo-layout.md#root-files" in out
     assert run(tmp_path, update=True) == sr.EXIT_RISE
     fleet_toml(tmp_path, "streamlit", extra_files=("build_report.py",))
     capsys.readouterr()
@@ -264,7 +264,7 @@ def test_a_mistyped_file_fails_naming_its_folder_and_type_and_a_second_one_raise
     assert run(tmp_path) == sr.EXIT_RISE
     out = capsys.readouterr().out
     assert "[folder type] docs/ holds 2 file(s) of a type its folder (doc) does not take: .ps1, .py; baseline 1" in out
-    assert "docs/repo-layout.md#folder-types" in out
+    assert "docs/repo-standards/repo-layout.md#folder-types" in out
     assert run(tmp_path, update=True, allow=True) == sr.EXIT_PASS
     assert contract(tmp_path)["folder_types"] == {"docs": 2}
 
@@ -311,7 +311,7 @@ def test_a_new_redundant_entry_fails_and_deleting_it_passes(tmp_path: Path, caps
     out = capsys.readouterr().out
     assert "[redundant exception] webapp/ is declared in `extra_roots`, but the webapp-tray preset already allows it" in out
     assert "delete it from `extra_roots` in .fleet.toml" in out
-    assert "docs/repo-layout.md#extra-roots" in out
+    assert "docs/repo-standards/repo-layout.md#extra-roots" in out
     fleet_toml(tmp_path, "webapp-tray")
     assert run(tmp_path) == sr.EXIT_PASS
 
@@ -391,11 +391,11 @@ def test_a_contract_kind_inside_entries_is_a_baseline_error(tmp_path: Path) -> N
 # --------------------------------------------------------------------- docs
 
 def _layout_doc() -> str:
-    return (REPO_ROOT / "docs" / "repo-layout.md").read_text(encoding="utf-8")
+    return (REPO_ROOT / "docs" / "repo-standards" / "repo-layout.md").read_text(encoding="utf-8")
 
 
 def _contract_rows(shape: str) -> dict[str, str]:
-    """The contract table of a shape's section in docs/repo-layout.md: row title -> cell."""
+    """The contract table of a shape's section in docs/repo-standards/repo-layout.md: row title -> cell."""
     section = re.split(r"^## ", _layout_doc(), flags=re.MULTILINE)
     body = next(part for part in section if part.split("\n", 1)[0].strip() == shape)
     rows = {}

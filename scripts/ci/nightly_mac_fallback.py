@@ -4,7 +4,7 @@ GitHub's ``schedule`` trigger for ``nightly-mac.yml`` has not created a run on
 any night, so a scheduled PC job runs this once a night. It dispatches
 ``nightly-mac.yml`` on ``main`` through ``gh`` -- unless a run of that workflow
 was already created for today's UTC date, so a schedule that starts working
-never doubles up (``docs/mac-runner.md``, "Fallback trigger").
+never doubles up (``docs/testing/mac-runner.md``, "Fallback trigger").
 
 Each path ends in one log line and its own exit code:
 
