@@ -119,6 +119,7 @@ DEFAULT_RUFF_RULES = {
     "S104": "medium",  # binding every interface: a deliberate LAN bind behind real auth takes `security-exempt:`
     "S108": "medium",  # a fixed path in the shared temp folder another user can pre-create
     "S301": "high",  # pickle runs code from the bytes it loads
+    "S302": "medium",  # marshal reads bytes it cannot trust
     "S323": "high",  # an unverified TLS context
     "S403": "low",  # importing pickle (the load itself is S301)
     "S501": "high",  # `verify=False` on an HTTP call

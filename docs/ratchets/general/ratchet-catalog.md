@@ -2023,6 +2023,7 @@ The ruff codes it runs, the ones the static ratchet leaves out:
 | `S104` | binding every interface; a deliberate LAN bind behind real auth takes the marker | medium |
 | `S108` | a fixed path in the shared temp folder | medium |
 | `S301` | a `pickle` load | high |
+| `S302` | a `marshal` load | medium |
 | `S323` | an unverified TLS context | high |
 | `S403` | importing `pickle` | low |
 | `S501` | `verify=False` on an HTTP call | high |
@@ -2281,7 +2282,7 @@ async def term(websocket: WebSocket, ticket: str = ""):
 
 #### `outbound-http-without-safe-helper`
 
-A `requests`, `httpx` or `urllib` call, a call on a `requests.Session` or `httpx.Client` / `AsyncClient`, or the vendored `pooled_request` fetches a URL that is not a string literal or an UPPER_CASE module constant, outside the vendored `safe_outbound` helper. A caller, a stored setting or a parsed message can then point it at this PC, the LAN or a cloud metadata address, directly or through a redirect. A session or client counts when it is made in the same scope or a `with` block, is a parameter typed as one, or has a name ending in `session` or `http_client` (`self._session`); one with any other name is not read. Medium. **Except** `security-exempt: <reason>` for a destination the owner configured (a loopback sibling, a LAN device, a fixed API host).
+A `requests`, `httpx`, `aiohttp` or `urllib` call, a call on a `requests.Session`, `httpx.Client` / `AsyncClient` or `aiohttp.ClientSession`, or the vendored `pooled_request` fetches a URL that is not a string literal or an UPPER_CASE module constant, outside the vendored `safe_outbound` helper. A caller, a stored setting or a parsed message can then point it at this PC, the LAN or a cloud metadata address, directly or through a redirect. A session or client counts when it is made in the same scope or a `with` block, is a parameter typed as one, or has a name ending in `session` or `http_client` (`self._session`); one with any other name is not read. Medium. **Except** `security-exempt: <reason>` for a destination the owner configured (a loopback sibling, a LAN device, a fixed API host).
 
 ```python
 # bad
@@ -2289,6 +2290,141 @@ requests.get(body.callback_url, timeout=5)
 
 # fixed
 safe_outbound.fetch(body.callback_url)
+```
+
+#### `browser-opens-unchecked-url`
+
+An automated browser opens a URL that is not a constant (`page.goto`, a web driver's `get`), so a caller, a stored setting or scraped text can point it at this PC, the LAN or a cloud metadata address. A constant origin followed by `/`, and a `.as_uri()` file, are left alone. Medium. **Except** `security-exempt: <reason>` for a URL the owner configured.
+
+```python
+# bad
+page.goto(link)
+
+# fixed
+safe_outbound.check_url(link)
+page.goto(link)
+```
+
+#### `tls-verify-off`
+
+Certificate or host name checks are switched off: `.verify = False` on an HTTP session, `CERT_NONE`, `check_hostname = False`, or `NODE_TLS_REJECT_UNAUTHORIZED` set to `"0"` for a child process. High. **Except** `security-exempt: <reason>` for this PC's own self-signed certificate.
+
+```python
+# bad
+session.verify = False
+
+# fixed
+session.verify = "private-ca.pem"
+```
+
+#### `node-tls-verify-off`
+
+The same in JavaScript or TypeScript: `rejectUnauthorized: false`, or `NODE_TLS_REJECT_UNAUTHORIZED` set to `0`. High. **Except** `security-exempt: <reason>`.
+
+```js
+// bad
+new https.Agent({ rejectUnauthorized: false });
+
+// fixed
+new https.Agent({ ca: privateCa });
+```
+
+#### `browser-ignores-tls-errors`
+
+An automated browser context accepts any certificate, for every site it opens. A computed value is left alone. Medium. **Except** `security-exempt: <reason>` for a context that only opens this PC.
+
+```python
+# bad
+browser.new_context(ignore_https_errors=True)
+
+# fixed
+browser.new_context()  # the private CA is trusted on the machine
+```
+
+#### `node-browser-ignores-tls-errors`
+
+The same in JavaScript or TypeScript. Medium. **Except** `security-exempt: <reason>`.
+
+```js
+// bad
+await browser.newContext({ ignoreHTTPSErrors: true });
+
+// fixed
+await browser.newContext();
+```
+
+#### `http-client-patched-globally`
+
+A method of the HTTP library itself is replaced, so every request in the process takes the new path, other modules' included. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+requests.Session.request = patched
+
+# fixed
+class RetrySession(requests.Session):
+    def request(self, *args, **kwargs):
+        ...
+```
+
+#### `credential-sent-in-url-query`
+
+An outbound call puts a credential in the query string, in `params=` or an f-string URL, where every log on the way keeps it. Paging and CSRF tokens are left alone. Medium. **Except** `security-exempt: <reason>` for an API that takes it no other way.
+
+```python
+# bad
+session.get(API, params={"api_key": key})
+
+# fixed
+session.get(API, headers={"Authorization": f"Bearer {key}"})
+```
+
+#### `cloudpickle-load`
+
+`cloudpickle.load` and `loads` run code from the bytes they read. High. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+state = cloudpickle.loads(raw)
+
+# fixed
+state = json.loads(raw)
+```
+
+#### `torch-load-without-weights-only`
+
+`torch.load` without `weights_only=True` can run code from the file, depending on the installed version. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+torch.load(path)
+
+# fixed
+torch.load(path, weights_only=True)
+```
+
+#### `numpy-allow-pickle`
+
+A NumPy file loaded with `allow_pickle=True` can run code. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+np.load(path, allow_pickle=True)
+
+# fixed
+np.load(path)
+```
+
+#### `model-trusts-remote-code`
+
+`trust_remote_code=True` runs Python from the model's or dataset's repository. Medium. **Except** `security-exempt: <reason>` with the reviewed commit pinned in `revision=`.
+
+```python
+# bad
+AutoModel.from_pretrained(name, trust_remote_code=True)
+
+# fixed
+AutoModel.from_pretrained(name)
 ```
 
 ## Untracking a file

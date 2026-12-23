@@ -95,6 +95,7 @@ class UrlAdapter(ReachAdapter):
         path = reach.get("path") or "/"
         if not path.startswith("/"):
             path = "/" + path
+        # security-exempt: the app's own base URL, named by the operator who runs the capture
         page.goto(base_url.rstrip("/") + path, wait_until="load", timeout=NAV_TIMEOUT_MS)
         page.add_style_tag(content=DOC_CAPTURE_SETTLE_CSS)
         _wait_common(page, entry)
@@ -117,6 +118,7 @@ class StreamlitAdapter(ReachAdapter):
     """The pilot's proven Streamlit adapter."""
 
     def open(self, page: Any, base_url: str, name: str, entry: dict[str, Any]) -> list[str]:
+        # security-exempt: the app's own base URL, named by the operator who runs the capture
         page.goto(base_url, wait_until="load", timeout=NAV_TIMEOUT_MS)
         page.wait_for_selector(_APP_SHELL, timeout=SELECTOR_TIMEOUT_MS)
         page.add_style_tag(content=DOC_CAPTURE_SETTLE_CSS)

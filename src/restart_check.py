@@ -79,9 +79,9 @@ Identity = dict[str, Any]
 
 def fetch_version(port: int, path: str = DEFAULT_VERSION_PATH) -> Identity | None:
     """``GET <path>`` on the loopback webapp (https, then http), or ``None``."""
-    # Loopback only, and a self-signed fleet cert is the normal case.
     insecure = ssl.create_default_context()
     insecure.check_hostname = False
+    # security-exempt: loopback only, where a self-signed certificate is the normal case
     insecure.verify_mode = ssl.CERT_NONE
     for scheme in ("https", "http"):
         url = f"{scheme}://127.0.0.1:{port}{path}"

@@ -14,6 +14,7 @@ import datetime
 import json
 import os
 import shutil
+import ssl
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -758,3 +759,24 @@ def test_in_place_refuses_when_an_incoming_clone_is_already_there(tmp_path: Path
     _, folder, _ = _pair(tmp_path)
     report = _replace(folder, None, what_if=True)
     assert report.failed and _states(report, "guard")["incoming clone"] == "refused"
+
+
+@pytest.mark.parametrize("self_signed", [True, False])
+def test_an_unverified_certificate_is_accepted_from_loopback_only(monkeypatch: pytest.MonkeyPatch,
+                                                                  self_signed: bool) -> None:
+    seen: list[tuple[str, int, ssl.VerifyMode]] = []
+
+    class Refused:
+        def __init__(self, host: str, port: int, *, timeout: float, context: ssl.SSLContext) -> None:
+            seen.append((host, port, context.verify_mode))
+
+        def request(self, *_args: object) -> None:
+            raise ConnectionRefusedError
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(m.http.client, "HTTPSConnection", Refused)
+    endpoint = m.Endpoint(scheme="https", port=8453, version_path="/api/version", self_signed=self_signed)
+    assert m.fetch_version(endpoint) is None
+    assert seen == [("127.0.0.1", 8453, ssl.CERT_NONE if self_signed else ssl.CERT_REQUIRED)]

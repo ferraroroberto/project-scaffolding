@@ -606,7 +606,8 @@ def probe_live(base_url: str, ready_path: str) -> tuple[bool, str]:
         return False, f"{url} is not an http(s) URL"
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE  # a disposable loopback instance; never a remote host
+    # security-exempt: the disposable loopback instance the operator named; never a remote host
+    ctx.verify_mode = ssl.CERT_NONE
     try:
         # security-exempt: the disposable loopback instance the operator named for this run
         with urllib.request.urlopen(url, timeout=5, context=ctx) as resp:  # noqa: S310 - scheme checked above
