@@ -24,6 +24,8 @@ These rules hold in every shape. The structure ratchet enforces all but the test
 
 *Enforced where switched on, a warning elsewhere.* Any folder shows at most **20 entries**, files and subfolders together, counted as a person sees them, so vendored files count. A split aims for 12 and is done by meaning, all at once: moving one file to get under the count only hides the problem. New code goes in a domain subpackage (`src/<domain>/`, `tests/unit/<domain>/`). Asset folders are exempt.
 
+**Split by meaningful type, never into arbitrary buckets.** This holds for every folder over its limit: code, tests, scripts, docs and assets alike. A subfolder is named for what its files are about (`gates/`, `jobs/`, `security/`), so a person or an agent can tell where a file is from the names alone, without listing the folders. Numbered, alphabetical, date-cut or catch-all names (`part1/`, `a-m/`, `misc/`, `other/`, `more/`) are not a split, and neither is moving just enough files to get under the number. Where several repos carry the same files, as with vendored pages, every repo uses the same subfolder names.
+
 ### Name claims
 
 *Enforced where switched on, a warning elsewhere.* A loose file named after a sibling subfolder (`board_lane.py` beside `board/`) goes inside that subfolder, or gets a name that says why it does not.
