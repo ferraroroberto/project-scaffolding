@@ -1,0 +1,17 @@
+# Semgrep rules of the `deserialization` category (the file name is the category). Reference:
+# docs/ratchets/safety/security-ratchet.md. Severity: ERROR is High, WARNING Medium, INFO Low.
+rules:
+  - id: joblib-load-without-digest
+    languages: [python]
+    severity: WARNING
+    message: >-
+      `joblib.load` runs code from the file it reads. Check the file's digest against a
+      known value with `hashlib` in the same function before loading it.
+    metadata: {cwe: "CWE-502"}
+    patterns:
+      - pattern: joblib.load(...)
+      - pattern-not-inside: |
+          def $F(...):
+            ...
+            <... hashlib.$ALG(...) ...>
+            ...

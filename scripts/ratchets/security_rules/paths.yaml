@@ -1,0 +1,30 @@
+# Semgrep rules of the `paths` category (the file name is the category). Reference:
+# docs/ratchets/safety/security-ratchet.md. Severity: ERROR is High, WARNING Medium, INFO Low.
+rules:
+  - id: path-route-local-only
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A route opens, lists or creates a file or folder named by the request. Any caller the app admits can
+      then probe or write the PC's disk, or make it fetch a network share. Call `require_local` first, so
+      only this PC can name a path.
+    metadata: {cwe: "CWE-73"}
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              @$R.$M(...)
+              def $H(..., $B, ...):
+                ...
+          - pattern-inside: |
+              @$R.$M(...)
+              async def $H(..., $B, ...):
+                ...
+      - metavariable-regex:
+          metavariable: $M
+          regex: ^(get|post|put|patch|delete|api_route)$
+      - pattern: $SINK(<... $B ...>, ...)
+      - metavariable-regex:
+          metavariable: $SINK
+          regex: ^(Path|pathlib\.Path|open|io\.open|os\.startfile|os\.listdir|os\.scandir|shutil\.\w+)$
+      # `require_local` in the decorator's dependencies or earlier in the handler.
+      - pattern-not-regex: (?s)\brequire_local\b[^@]*

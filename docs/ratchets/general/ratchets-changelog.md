@@ -2,6 +2,13 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (major)
+
+- The security ratchet reports a file a scanner could not parse or finish (a syntax error, a timeout) as `NOT READ` and exits 3; it used to scan on without the file and pass. **Migration:** fix the file, or name that one file in `exclude` when the scanner does not support its syntax.
+- The security ratchet prints one line for each of 13 vulnerability categories (open and baselined counts, the rules that read it, `NOT CHECKED` when none does) and the version of each scanner. The new key `not_applicable` records why a category does not apply to a repo.
+- The security ratchet names the packages pip-audit could not look up.
+- Its Semgrep rules move from `security_rules.yaml` to the folder `security_rules/`, one file per category. Rule ids, severities and baseline keys are unchanged. **Migration:** a repo that still vendors the script replaces the file with the folder; a repo on the package does nothing.
+
 ## 2.0.0 (major)
 
 - The ratchet pages move from `docs/` to `docs/ratchets/<group>/` (`code`, `writing`, `web`, `safety`, `testing`, `machine`, `general`), in the package and in every repo; ratchet messages name the new paths, and the groups are exempt from the `thin` rule. **Migration:** move the repo's own copies of these pages and its links to them, and point `[vendored]` `dest` lines at the new paths.

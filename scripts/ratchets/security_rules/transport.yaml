@@ -1,0 +1,83 @@
+# Semgrep rules of the `transport` category (the file name is the category). Reference:
+# docs/ratchets/safety/security-ratchet.md. Severity: ERROR is High, WARNING Medium, INFO Low.
+rules:
+  - id: credential-from-url-query
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A credential is read from the URL's query string. A URL lands in logs, browser history, proxy records
+      and Referer headers, so the credential leaks and stays reusable. Send it in a header or a cookie; a
+      WebSocket presents a short-lived single-use ticket instead.
+    metadata: {cwe: "CWE-598"}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $R.query_params.get($K, ...)
+              - pattern: $R.query_params[$K]
+              - pattern: $R.args.get($K, ...)
+              - pattern: $R.args[$K]
+              - pattern: parse_qs(...)[$K]
+              - pattern: parse_qs(...).get($K, ...)
+          - metavariable-regex:
+              metavariable: $K
+              regex: (?i)^["'](\w*token|\w*password|passwd|\w*secret|api_?key|key|auth\w*|bearer|credentials?|sig|signature)["']$
+      # The query mapping held in a name bound from a query-string source earlier in the same scope.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $Q = $R.query_params
+                  ...
+              - pattern-inside: |
+                  $Q = $R.args
+                  ...
+              - pattern-inside: |
+                  $Q = parse_qs(...)
+                  ...
+              - pattern-inside: |
+                  $Q = dict(<... $R.query_params ...>)
+                  ...
+              - pattern-inside: |
+                  $Q = dict(<... parse_qsl(...) ...>)
+                  ...
+          - pattern-either:
+              - pattern: $Q.get($K, ...)
+              - pattern: $Q[$K]
+          - metavariable-regex:
+              metavariable: $K
+              regex: (?i)^["'](\w*token|\w*password|passwd|\w*secret|api_?key|key|auth\w*|bearer|credentials?|sig|signature)["']$
+      # The query mapping in a name that says it is one, such as a parameter `request.query_params` was
+      # passed in as, where the binding sits in the caller.
+      - patterns:
+          - pattern-either:
+              - pattern: $Q.get($K, ...)
+              - pattern: $Q[$K]
+          - metavariable-regex:
+              metavariable: $Q
+              regex: ^_?(query_params|query_args|query_dict|qparams|qs|query)$
+          - metavariable-regex:
+              metavariable: $K
+              regex: (?i)^["'](\w*token|\w*password|passwd|\w*secret|api_?key|key|auth\w*|bearer|credentials?|sig|signature)["']$
+      # A FastAPI query parameter: declared with `Query(...)`, or any plain parameter of a socket route,
+      # which FastAPI fills from the query string. Reported on the parameter, once per route.
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  @$R.$M(...)
+                  def $H(..., $P: $T = Query(...), ...):
+                    ...
+              - pattern: |
+                  @$R.$M(...)
+                  async def $H(..., $P: $T = Query(...), ...):
+                    ...
+              - pattern: |
+                  @$R.websocket(...)
+                  async def $H(..., $P: $T, ...):
+                    ...
+              - pattern: |
+                  @$R.websocket(...)
+                  async def $H(..., $P: $T = $D, ...):
+                    ...
+          - focus-metavariable: $P
+          - metavariable-regex:
+              metavariable: $P
+              regex: (?i)^(\w*token|\w*password|passwd|\w*secret|api_?key|key|auth\w*|bearer|credentials?)$

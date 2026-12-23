@@ -1,0 +1,70 @@
+# Semgrep rules of the `rendering` category (the file name is the category). Reference:
+# docs/ratchets/safety/security-ratchet.md. Severity: ERROR is High, WARNING Medium, INFO Low.
+rules:
+  - id: streamlit-unsafe-html
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Streamlit renders this value as raw HTML (`unsafe_allow_html=True`), so text that
+      reaches it can inject script. Escape it with `html.escape`, or pass a literal.
+    metadata: {cwe: "CWE-79"}
+    patterns:
+      - pattern-either:
+          - pattern: $ST.markdown($X, ..., unsafe_allow_html=True, ...)
+          - pattern: $ST.write($X, ..., unsafe_allow_html=True, ...)
+          - pattern: $ST.caption($X, ..., unsafe_allow_html=True, ...)
+      - pattern-not: $ST.$F("...", ...)
+      - pattern-not: $ST.$F(html.escape(...), ...)
+
+  - id: public-listener-headers
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This header layer sets a frame policy but not the rest of the set. Send `X-Content-Type-Options:
+      nosniff` and a `Referrer-Policy` from the same layer, so every listener answers with all three.
+    metadata: {cwe: "CWE-693"}
+    patterns:
+      - pattern-either:
+          - pattern: |
+              "=~/(?i)^x-frame-options$|frame-ancestors/"
+          - pattern: |
+              b"=~/(?i)^x-frame-options$|frame-ancestors/"
+      # The file that names the frame policy names the other two headers as well.
+      - pattern-not-regex: (?si)\A(?=.*x-content-type-options)(?=.*referrer-policy).*\z
+
+  - id: html-sink-escaped
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: >-
+      A value is put into HTML (`innerHTML`, `outerHTML`, `insertAdjacentHTML`) without escaping, so text
+      that reaches it can inject script. Wrap it in `esc(...)`, or set `textContent` instead.
+    metadata: {cwe: "CWE-79"}
+    patterns:
+      - pattern-either:
+          - pattern: $EL.innerHTML = `...${$X}...`
+          - pattern: $EL.outerHTML = `...${$X}...`
+          - pattern: $EL.innerHTML += `...${$X}...`
+          - pattern: $EL.insertAdjacentHTML($P, `...${$X}...`)
+          - pattern: $EL.innerHTML = $A + $X
+          - pattern: $EL.innerHTML = $X + $A
+      # A value read straight from a variable or a property: a call (`esc(...)`, `icon(...)`, a builder), a
+      # ternary of literals or a `.map(...).join(...)` is code that made its own markup, and is left alone.
+      - metavariable-regex:
+          metavariable: $X
+          regex: ^[A-Za-z_$][\w$]*(\??\.[A-Za-z_$][\w$]*|\[[\w$.'"]*\])*$
+
+  - id: security-headers
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This module builds a web app and adds no security-header layer, so its pages can be framed by another
+      site and sniffed. Add one that sets `X-Frame-Options` (or CSP `frame-ancestors`), `X-Content-Type-Options:
+      nosniff` and a `Referrer-Policy`.
+    metadata: {cwe: "CWE-1021"}
+    patterns:
+      - pattern-either:
+          - pattern: $APP = FastAPI(...)
+          - pattern: $APP = Starlette(...)
+      # A header layer named after the app is built: an X-Frame-Options or frame-ancestors header, or a
+      # middleware or wrapper whose name says security headers.
+      - pattern-not-regex: (?si)\w+\s*=\s*(FastAPI|Starlette)\(.*(x-frame-options|frame-ancestors|security_?headers)

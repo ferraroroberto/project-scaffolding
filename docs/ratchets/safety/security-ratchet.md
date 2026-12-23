@@ -8,12 +8,12 @@ Security findings regrow however often an audit re-finds them, and each scanner 
 
 ## The tools
 
-Each tool runs only when it is listed in `tools`. A listed tool that is not installed, or that does not answer (a crash, no JSON, no network for the registry or the advisory database), is reported as `NOT RUN` and the stage exits 3: never a pass.
+Each tool runs only when it is listed in `tools`. A listed tool that is not installed, or that does not answer (a crash, no JSON, no network for the registry or the advisory database), is reported as `NOT RUN` and the stage exits 3: never a pass. The same holds for a file `ruff` or `semgrep` could not parse or finish (a syntax error, a rule timeout): the scanner itself only warns and scans on, so the stage names the file as `NOT READ` and exits 3. Findings in the other files are still judged. Fix the file, or name that one file in `exclude` when the scanner does not support its syntax. A test file is out of scope for the code rules, so a broken one is ignored.
 
 | Tool | What it finds | Install | Listed by default |
 |---|---|---|---|
 | `ruff` | the flake8-bandit codes the [static ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/code/static-ratchet.md) leaves out (table below) | `pip install ruff` | yes |
-| `semgrep` | Semgrep Community Edition: the registry packs in `semgrep_configs` plus `security_rules.yaml` | `uv tool install semgrep` (or `pipx install semgrep`) | yes |
+| `semgrep` | Semgrep Community Edition: the registry packs in `semgrep_configs` plus the rules in `security_rules/` | `uv tool install semgrep` (or `pipx install semgrep`) | yes |
 | `pip-audit` | known-vulnerable Python dependencies | `uv tool install pip-audit` (or `pipx`) | yes |
 | `gitleaks` | secrets in tracked files and files not yet added | a release binary from the gitleaks project on `PATH` | yes |
 | `osv-scanner` | advisories for any lockfile OSV reads (npm, Go, Cargo, Poetry...) | a release binary from the OSV project on `PATH` | no |
@@ -26,6 +26,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 - **ruff** checks the whole tree with the repo's own ruff configuration (excludes, `per-file-ignores`, `# noqa`).
 - **semgrep** scans `.` with the files `.gitignore` and Semgrep's own default ignore list leave (that list skips `tests/`). The registry packs are fetched on each run, so the scan needs network.
 - **pip-audit** audits `requirements.txt` when it exists, else the running environment. A requirements file gives every machine the same answer; the environment would also hold the scanners' own packages, and differ from one machine to the next. `requirements = [...]` names other files, `requirements = []` audits the environment.
+- **pip-audit** cannot look up a package that is not on the package index (one installed from a repository URL). The stage names each one and does not fail on it.
 - **gitleaks** scans a temporary copy of the files `git ls-files --cached --others --exclude-standard` lists, so an ignored `.env` that holds real secrets by design is never read. Files over 2 MB are skipped. It scans the working tree, not the history; a history audit is a separate one-off job.
 
 ## Coverage
@@ -50,6 +51,35 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | AI prompt trust | 1427 | a review checklist item only; no tool decides it |
 | Decompression bomb, unbounded image decode | 400 | `unbounded-image-decode` |
 
+### The category report
+
+Every run prints one line per vulnerability category, so a repo sees what was looked for and not only what was found, and then the version of each scanner that ran.
+
+| Category | Covers |
+|---|---|
+| `access` | authentication, authorization and exposure |
+| `secrets` | secrets, personal and sensitive data |
+| `injection` | SQL, shell and code injection |
+| `rendering` | cross-site scripting and unsafe rendering |
+| `paths` | path, file and archive safety |
+| `transport` | TLS, and credentials in URLs |
+| `ssrf` | server-side request forgery |
+| `deserialization` | unsafe deserialization |
+| `supply-chain` | dependency and download integrity |
+| `config` | configuration and validation hardening |
+| `ai-trust` | AI prompt and content trust |
+| `resources` | resource exhaustion |
+| `formula` | spreadsheet formula injection |
+
+| State on the line | Meaning |
+|---|---|
+| `N open, M baselined (...)` | read by the tools and rules in brackets; a zero means looked and found none |
+| `NOT CHECKED` | no rule of this ratchet reads it, or the tool that does is not in `tools` |
+| `NOT CONFIRMED` | a tool that reads it did not run or did not read every file |
+| `does not apply: <reason>` | the repo says so in `not_applicable`; a finding in the category still counts and blocks |
+
+A count covers the rules named on the line, never the whole category: a category with one rule is read by one rule. A registry finding is counted in the category of its CWE, or under `other` when that belongs to none. `config` and `formula` have no rule here. The static ratchet's own codes (`eval`, `shell=True`, unsafe YAML) are not counted.
+
 ### The ruff codes
 
 | Code | What it catches | Severity |
@@ -65,7 +95,7 @@ The static ratchet leaves `S104` and `S608` out because of false hits: deliberat
 
 ### The custom rules
 
-`scripts/security_rules.yaml`, beside the script, holds the rules no scanner ships. Each has a positive and a negative sample in the scaffold's tests, and every positive must match and every negative must not. The rules match code shapes, not data flow: each one names what it reads, and a hit it cannot see past is a reviewed `security-exempt:` reason.
+`scripts/security_rules/`, beside the script, holds the rules no scanner ships, one `<category>.yaml` per category that has one: the file a rule sits in is its category in the report. Each has a positive and a negative sample in the scaffold's tests, and every positive must match and every negative must not. The rules match code shapes, not data flow: each one names what it reads, and a hit it cannot see past is a reviewed `security-exempt:` reason.
 
 | Rule | CWE | Catches | Severity |
 |---|---|---|---|
@@ -140,9 +170,9 @@ A repo at zero can drift back above zero through listed findings without any gat
 - **`fail_on_listed = false`** (the default): listed findings pass, as above. Every adopter starts here, so the key changes no gate until a repo sets it.
 - **`fail_on_listed = true`**: set it once the repo is at zero (empty baseline, nothing listed). The scaffold sets it.
 
-The trade-off: a strict repo can turn red on an unrelated change. A registry pack update, an advisory published overnight or a new custom rule in a re-vendored `security_rules.yaml` lands a finding in a file nobody touched, and every change fails until that finding is fixed, carries `security-exempt: <reason>`, or (reviewed) is baselined with `--update-baseline --allow-additions`. Turn it on only where someone fixes such a finding the day it appears; a repo that cannot keeps the default and reads the `listed, not blocking` section instead.
+The trade-off: a strict repo can turn red on an unrelated change. A registry pack update, an advisory published overnight or a new custom rule in `security_rules/` lands a finding in a file nobody touched, and every change fails until that finding is fixed, carries `security-exempt: <reason>`, or (reviewed) is baselined with `--update-baseline --allow-additions`. Turn it on only where someone fixes such a finding the day it appears; a repo that cannot keeps the default and reads the `listed, not blocking` section instead.
 
-Every exit 1 prints a `security ratchet: FAIL (security baseline)` line naming why, so a gate log tells a security failure apart from any other stage's. The scanners and their rules are never pinned, and a rule a scanner, the registry or `security_rules.yaml` adds is never warn-first: unlike the other ratchets' new rules ([ratchets-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/ratchets-package.md)), it is judged like any new finding at once.
+Every exit 1 prints a `security ratchet: FAIL (security baseline)` line naming why, so a gate log tells a security failure apart from any other stage's. The scanners and their rules are never pinned, and a rule a scanner, the registry or `security_rules/` adds is never warn-first: unlike the other ratchets' new rules ([ratchets-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/ratchets-package.md)), it is judged like any new finding at once.
 
 When git cannot name the touched files (no `base_ref`, a shallow clone without the merge base), a new Medium or Low finding cannot be judged and the stage exits 3, never a pass; under `fail_on_listed` it fails with exit 1 instead, since touching no longer decides. A finding that is in the baseline passes wherever it is. A baselined finding that is gone passes with a hint to shrink the baseline.
 
@@ -177,7 +207,7 @@ server = make_server("0.0.0.0", port, app)
 | `0` | Pass, or the stage is not enabled | passes |
 | `1` | `FAIL (security baseline)`: a blocking new finding, any new finding under `fail_on_listed = true` (`BLOCKING (fail_on_listed)`), an unfilled contract test under `require_contract = true`, the baseline file is missing, or `--update-baseline` refused new findings | fails |
 | `2` | A configuration, baseline or argument error | fails |
-| `3` | Not confirmed: a listed tool was not run, or a new finding could not be judged (never under `fail_on_listed`, where it is exit 1) | fails |
+| `3` | Not confirmed: a listed tool was not run or did not read a file in scope, or a new finding could not be judged (never under `fail_on_listed`, where it is exit 1) | fails |
 
 ## The baseline file
 
@@ -192,7 +222,7 @@ server = make_server("0.0.0.0", port, app)
 
 ## Adopting it (opt-in per repo)
 
-1. Run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`, or copy by hand: `scripts/security_ratchet.py`, `scripts/security_rules.yaml` and `scripts/ratchet_baseline.py` into the repo's `scripts/`, this page to `docs/ratchets/safety/security-ratchet.md`, and the [safe remote control](#safe-remote-control) files to the same paths: `src/safe_outbound.py`, `src/webhook_replay.py`, `tests/api/security/_security_contract.py` and `tests/api/security/test_security_contract.py.template`, each with its `[vendored]` line. These paths are the same in every repo shape: every shape in [repo-layout.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#extra-roots) lists `src/` and `tests/` among its root folders, so no adopter picks a destination, declares either folder in `extra_roots` or grows its structure baseline for them.
+1. Run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`, or copy by hand: `scripts/security_ratchet.py`, the folder `scripts/security_rules/` and `scripts/ratchet_baseline.py` into the repo's `scripts/`, this page to `docs/ratchets/safety/security-ratchet.md`, and the [safe remote control](#safe-remote-control) files to the same paths: `src/safe_outbound.py`, `src/webhook_replay.py`, `tests/api/security/_security_contract.py` and `tests/api/security/test_security_contract.py.template`, each with its `[vendored]` line. These paths are the same in every repo shape: every shape in [repo-layout.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#extra-roots) lists `src/` and `tests/` among its root folders, so no adopter picks a destination, declares either folder in `extra_roots` or grows its structure baseline for them.
 2. Install the tools you will list: `pip install ruff` into the repo's environment, `uv tool install semgrep` and `uv tool install pip-audit` (or `pipx`) on `PATH`, and gitleaks on `PATH`.
 3. Add the table to `.fleet.toml`:
 
@@ -208,6 +238,7 @@ server = make_server("0.0.0.0", port, app)
    # base_ref      = "origin/main"           # the default
    # require_contract = true                 # once the contract test is filled: an unfilled one fails
    # fail_on_listed = true                   # once the repo is at zero: a listed finding fails too
+   # not_applicable = { formula = "exports no spreadsheet" }   # a category this repo does not have, and why
    ```
 
 4. Run `python scripts/security_ratchet.py --init`, review `.ratchets/security.json`, commit it with the scripts and the table, and wire the script into the gate (`scripts/run_ratchets.py` runs it with the other stages).
@@ -225,4 +256,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.

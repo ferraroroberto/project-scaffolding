@@ -1,6 +1,6 @@
 # fleet-ratchets package
 
-The gate ratchets of project-scaffolding as one versioned package. Each ratchet measures one kind of debt, records today's count in a committed baseline under `.ratchets/`, and fails the gate only when the count rises. The package holds every ratchet script, `security_rules.yaml` as package data, the security contract helper (`fleet_ratchets.security_contract`) with the contract test template, and the ratchet docs under `fleet_ratchets/docs/`. It is standard library only and needs Python 3.11 or newer.
+The gate ratchets of project-scaffolding as one versioned package. Each ratchet measures one kind of debt, records today's count in a committed baseline under `.ratchets/`, and fails the gate only when the count rises. The package holds every ratchet script, the security rules (`security_rules/`) as package data, the security contract helper (`fleet_ratchets.security_contract`) with the contract test template, and the ratchet docs under `fleet_ratchets/docs/`. It is standard library only and needs Python 3.11 or newer.
 
 ## Pin it
 
@@ -118,4 +118,4 @@ enabled   = true
 switch_on = ["<rule>"]
 ```
 
-The security ratchet is the one exception. Its scanners (ruff's bandit codes, Semgrep with its registry packs, pip-audit, gitleaks) and their rules are not pinned by the package, and `security_rules.yaml` is never warn-first: a rule a scanner or the package adds is judged like any new finding, so a new High finding, or one in a file the change touches, fails at once. Every such failure prints a `security ratchet: FAIL (security baseline)` line, so a gate log tells it apart from any other stage's failure.
+The security ratchet is the one exception. Its scanners (ruff's bandit codes, Semgrep with its registry packs, pip-audit, gitleaks) and their rules are not pinned by the package, and the rules in `security_rules/` are never warn-first: a rule a scanner or the package adds is judged like any new finding, so a new High finding, or one in a file the change touches, fails at once. Every such failure prints a `security ratchet: FAIL (security baseline)` line, so a gate log tells it apart from any other stage's failure.

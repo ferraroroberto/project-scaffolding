@@ -47,9 +47,10 @@ def test_a_rule_added_to_the_security_rules_fails_and_names_the_security_baselin
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert sr.find_exe("semgrep"), "semgrep is in requirements.txt; install it into this .venv"
-    rules = tmp_path / "security_rules.yaml"
+    rules = tmp_path / "security_rules" / "injection.yaml"
+    rules.parent.mkdir()
     rules.write_text("rules:\n" + RULE_KEPT, encoding="utf-8")
-    monkeypatch.setattr(sr, "RULES_FILE", rules)
+    monkeypatch.setattr(sr, "RULES_DIR", rules.parent)
     root = tmp_path / "repo"
     root.mkdir()
     git(root, "init", "-q", "-b", "main")

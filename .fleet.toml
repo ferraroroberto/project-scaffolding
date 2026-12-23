@@ -579,7 +579,8 @@ allow_refs = [
     "scripts/ux_surface_map.py",
     "scripts/request_budget_scan.py",
     "scripts/runtime_write_resolve.py",
-    "scripts/security_rules.yaml",
+    "scripts/security_rules",
+    "scripts/security_rules/*",
     "scripts/unit_ledger*.py",
     "scripts/weekly_burst.py",
     "scripts/spawn_probe/*",
@@ -924,11 +925,10 @@ enabled = true
 # ---------------------------------------------------------------------------
 # Security ratchet. scripts/verify-before-ship.ps1 runs
 # scripts/ratchets/security_ratchet.py, which runs maintained scanners (ruff's
-# bandit codes, Semgrep with the registry packs and security_rules.yaml,
-# pip-audit), keys their findings into one list and fails on a new High finding
+# bandit codes, Semgrep with the registry packs and security_rules/,
+# pip-audit, gitleaks), keys their findings into one list and fails on a new High finding
 # or a new finding in a file the change touches, beyond the committed baseline.
-# A listed tool that is not installed is exit 3 (not run), never a pass. gitleaks
-# joins `tools` once its binary is installed on the machines that run this gate.
+# A listed tool that is not installed, or a file one cannot parse, is exit 3, never a pass.
 # The custom rules' own fixtures live inside the rule tests, never in the tree.
 # require_contract: tests/api/security/test_security_contract.py is filled here, so an
 # unfilled one fails the stage instead of being reported. fail_on_listed: the
@@ -936,7 +936,7 @@ enabled = true
 # Mechanism + limits: docs/ratchets/safety/security-ratchet.md.
 [security_ratchet]
 enabled          = true
-tools            = ["ruff", "semgrep", "pip-audit"]
+tools            = ["ruff", "semgrep", "pip-audit", "gitleaks"]
 require_contract = true
 fail_on_listed   = true
 
@@ -1151,7 +1151,8 @@ join_background = { src = "tests/background/_join_background.py" }
 security_tests_readme = { src = "tests/unit/security/README.md" }
 security_contract = { src = "tests/api/security/_security_contract.py", requires = ["safe_outbound", "webhook_replay"] }
 security_contract_template = { src = "tests/api/security/test_security_contract.py.template", requires = ["security_contract"] }
-security_rules  = { src = "scripts/ratchets/security_rules.yaml", dest = "scripts/security_rules.yaml" }
+# The Semgrep rules, one file per vulnerability category, and the two modules that report on them.
+security_rules  = { src = "scripts/ratchets/security_rules", dest = "scripts/security_rules" }
 
 # Scripts + library modules copied byte-for-byte into adopters.
 classify_e2e    = { src = "scripts/classify_e2e.py" }

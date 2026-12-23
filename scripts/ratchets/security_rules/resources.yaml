@@ -1,0 +1,15 @@
+# Semgrep rules of the `resources` category (the file name is the category). Reference:
+# docs/ratchets/safety/security-ratchet.md. Severity: ERROR is High, WARNING Medium, INFO Low.
+rules:
+  - id: unbounded-image-decode
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Pillow's decompression-bomb limit is removed, so one small file can exhaust memory.
+      Keep `Image.MAX_IMAGE_PIXELS`, or lower it.
+    metadata: {cwe: "CWE-400"}
+    pattern-either:
+      - pattern: $IMG.MAX_IMAGE_PIXELS = None
+      - pattern: $IMG.MAX_IMAGE_PIXELS = 0
+      - pattern: warnings.simplefilter("ignore", $IMG.DecompressionBombWarning)
+      - pattern: warnings.filterwarnings("ignore", category=$IMG.DecompressionBombWarning)
