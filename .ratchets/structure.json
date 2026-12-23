@@ -19,7 +19,7 @@
     {"key": "loose:app/webapp/static/_vendored", "files": 12},
     {"key": "loose:docs", "files": 8},
     {"key": "loose:scripts", "files": 13},
-    {"key": "loose:scripts/ratchets", "files": 41},
+    {"key": "loose:scripts/ratchets", "files": 40},
     {"key": "loose:src", "files": 40},
     {"key": "loose:tests", "files": 13},
     {"key": "loose:tests/e2e", "files": 39},

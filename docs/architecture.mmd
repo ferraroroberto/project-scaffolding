@@ -164,7 +164,7 @@ every ratchet's sibling: its baseline lives in .ratchets/<name>.json;
 an old root .<name>-ratchet-baseline.json moves there once;
 WARN_FIRST + switch_on: a rule added after 1.0.0 warns until switched on"]
     PKG["pyproject.toml -> fleet-ratchets wheel (hatchling)
-scripts/ratchets/ as fleet_ratchets, security_rules.yaml,
+scripts/ratchets/ as fleet_ratchets, security_rules/,
 the security contract helper, the ratchet docs;
 released as tag ratchets-v<version> (docs/ratchets/general/ratchets-package.md);
 update_bot/: opens the bump pull request in a pinning repo,
@@ -336,10 +336,10 @@ opt-in via .fleet.toml [start_here_ratchet]; exit 3 = not confirmed"]
   VERIFY -->|runs, opt-in, after the unknown state ratchet| SHRATCHET
   SHRATCHET -.->|reads [start_here_ratchet] from| FLEETTOML
   ADOPTKIT -->|copies into an outside repo + runs there| SHRATCHET
-  SECRATCHET["security_ratchet.py (vendor-verbatim) + security_rules.yaml
+  SECRATCHET["security_ratchet.py (vendor-verbatim) + security_rules/ (one file per category)
 ruff bandit codes, Semgrep, pip-audit, gitleaks findings: a new High
 or a new one in a touched file may not rise vs .ratchets/security.json
-opt-in via .fleet.toml [security_ratchet]; a listed tool not run = exit 3"]
+opt-in via .fleet.toml [security_ratchet]; a listed tool not run or a file not read = exit 3"]
   VERIFY -->|runs, opt-in, after the start here ratchet| SECRATCHET
   SECRATCHET -.->|reads [security_ratchet] from| FLEETTOML
   ADOPTKIT -->|copies into an outside repo + runs there| SECRATCHET

@@ -1,0 +1,26 @@
+# Semgrep rules of the `ai-trust` category (the file name is the category). Reference:
+# docs/ratchets/safety/security-ratchet.md. Severity: ERROR is High, WARNING Medium, INFO Low.
+rules:
+  - id: ai-safety-filter-off
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A model safety filter is switched off. Keep the provider default, or record the
+      reason with a `security-exempt:` comment.
+    metadata: {cwe: "CWE-1327"}
+    pattern-either:
+      # `.OFF` alone is too wide: only the harm-threshold enum counts.
+      - patterns:
+          - pattern-either:
+              - pattern: $T.BLOCK_NONE
+              - pattern: $T.OFF
+          - metavariable-regex:
+              metavariable: $T
+              regex: (^|.*\.)HarmBlockThreshold$
+      - pattern: |
+          {..., "threshold": "BLOCK_NONE", ...}
+      - pattern: |
+          {..., "threshold": "OFF", ...}
+      - pattern: $S(..., threshold="BLOCK_NONE", ...)
+      - pattern: $S(..., threshold="OFF", ...)
+      - pattern: $S(..., disable_safety_checker=True, ...)

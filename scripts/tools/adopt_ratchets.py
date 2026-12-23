@@ -49,7 +49,7 @@ class Ratchet:
     siblings: tuple[str, ...]  # modules the script loads from beside itself
     needs: str  # prerequisites beyond Python 3.11 and git
     starter: str = ""  # extra lines the table needs before `--init` can run
-    data: tuple[str, ...] = ()  # non-module files the script reads from beside itself, copied with it
+    folders: tuple[str, ...] = ()  # folders of rules and modules beside the script, each one component copied whole
     # (manifest key, path) of the components the ratchet's rules send code to, copied to the same path
     extras: tuple[tuple[str, str], ...] = ()
 
@@ -58,8 +58,12 @@ class Ratchet:
         return f"{self.name}_ratchet"
 
     @property
+    def data(self) -> tuple[str, ...]:
+        return tuple(f"{d}/{p.name}" for d in self.folders for p in sorted((SCRIPTS / d).iterdir()) if p.is_file())
+
+    @property
     def files(self) -> tuple[str, ...]:
-        return (f"{self.table}.py", *(f"{s}.py" for s in self.siblings), *self.data)
+        return tuple(dict.fromkeys((f"{self.table}.py", *(f"{s}.py" for s in self.siblings), *self.data)))
 
     @property
     def doc(self) -> str:
@@ -121,11 +125,11 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("start_here", ("ratchet_baseline",),
             "docs/start-here.md, docs/quick-reference.md and a README link (docs/ratchets/writing/start-here-ratchet.md)",
             '# exempt = "a library with nothing to install"  # a reason; docs/ratchets/writing/start-here-ratchet.md\n'),
-    Ratchet("security", ("ratchet_baseline",),
+    Ratchet("security", ("security_rules/security_categories", "security_rules/security_contract_state", "ratchet_baseline"),
             "the scanners listed in `tools`: ruff (pip install), semgrep and pip-audit (uv tool install, isolated on PATH), "
             "gitleaks (a release binary on PATH); a listed tool that is missing is exit 3 (docs/ratchets/safety/security-ratchet.md)",
             'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/ratchets/safety/security-ratchet.md\n',
-            data=("security_rules.yaml",),
+            folders=("security_rules",),
             extras=(("safe_outbound", "src/safe_outbound.py"), ("webhook_replay", "src/webhook_replay.py"),
                     ("security_tests_readme", "tests/unit/security/README.md"),
                     ("security_contract", "tests/api/security/_security_contract.py"),
@@ -250,7 +254,9 @@ def plan_toml(target: Path, chosen: list[Ratchet], files: list[str], sha: str | 
             tables.append(table_lines(r, npx=npx))
         elif isinstance(existing, dict) and existing.get("enabled") is not True:
             notes.append(f"{r.name}: [{r.table}] exists but is not enabled -- left as is; set enabled = true")
-    vendored = [vendored_line(f, sha) for f in files if vendored_key(f) not in vendored_table]
+    whole = {name: folder for r in chosen for folder in r.folders for name in r.data if name.startswith(f"{folder}/")}
+    components = dict.fromkeys(whole.get(f, f) for f in files)
+    vendored = [vendored_line(c, sha) for c in components if vendored_key(c) not in vendored_table]
     vendored += [doc_vendored_line(r, sha) for r in chosen if f"{r.table}_doc" not in vendored_table]
     vendored += [extra_vendored_line(key, path, sha) for r in chosen for key, path in r.extras if key not in vendored_table]
     new = merge_toml(text, tables, vendored)

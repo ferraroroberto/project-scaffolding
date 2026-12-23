@@ -16,6 +16,8 @@ from pathlib import Path
 import pytest
 
 from scripts.ratchets import security_ratchet as sr
+from scripts.ratchets.security_rules import security_categories as cats
+from scripts.ratchets.security_rules import security_contract_state as contract
 from src.no_window import NO_WINDOW
 from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
 
@@ -136,20 +138,21 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES}
     for name, text in samples.items():
         (tmp_path / name).write_text(text, encoding="utf-8")
+    configs = [arg for path in cats.rule_files(sr.RULES_DIR) for arg in ("--config", str(path))]
     proc = subprocess.run(
-        [exe, "scan", "--config", str(sr.RULES_FILE), "--json", "--metrics=off", "--disable-version-check", "--quiet",
+        [exe, "scan", *configs, "--json", "--metrics=off", "--disable-version-check", "--quiet",
          *samples],
         cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=600,
         creationflags=NO_WINDOW, check=False, env={**os.environ, "PYTHONUTF8": "1"},
     )
     report = json.loads(proc.stdout)
     assert not report["errors"], report["errors"]
-    custom = sr.rule_ids(sr.RULES_FILE.read_text(encoding="utf-8"))
+    custom = set(cats.custom_rules(sr.RULES_DIR))
     got = {(r["path"], r["start"]["line"], r["check_id"].rsplit(".", 1)[-1]) for r in report["results"]}
     expected = {(name, n, m.group(1)) for name, text in samples.items() if name.startswith("positive")
                 for n, line in enumerate(text.splitlines(), 1) if (m := re.search(r"(?:#|//) expect: (\S+)", line))}
     assert got == expected
-    assert {rule for _, _, rule in expected} == custom, "every rule in security_rules.yaml has a positive sample"
+    assert {rule for _, _, rule in expected} == custom, "every rule in security_rules/ has a positive sample"
 
 
 # ------------------------------------------------------------- normalised list
@@ -165,7 +168,7 @@ def test_each_scanner_lands_in_one_keyed_list(tmp_path: Path) -> None:
                     "message": "bind"}], col)
     sr.parse_semgrep({"results": [{"check_id": "scripts.ratchets.sql-built-from-values", "path": "app.py",
                                    "start": {"line": 2}, "extra": {"severity": "ERROR", "message": "m"}}],
-                      "errors": []}, col, {"sql-built-from-values"})
+                      "errors": []}, col, {"sql-built-from-values": "injection"})
     dep = {"name": "pkg", "version": "1.0", "vulns": [{"id": "PYSEC-1", "fix_versions": ["1.1"]}]}
     sr.parse_pip_audit({"dependencies": [dep, dep]}, col, "requirements.txt")  # one advisory listed twice
     sr.parse_osv({"results": [{"source": {"path": "poetry.lock"}, "packages": [
@@ -351,13 +354,13 @@ def contract_repo(tmp_path: Path, capsys: pytest.CaptureFixture[str], *, require
         toml.write_text(toml.read_text(encoding="utf-8") + "require_contract = true\n", encoding="utf-8")
     check(root, capsys, init=True)
     (root / "tests" / "api" / "security").mkdir(parents=True)
-    template = Path(sr.__file__).resolve().parents[2] / sr.CONTRACT_TEMPLATE
-    (root / sr.CONTRACT_TEMPLATE).write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+    template = Path(sr.__file__).resolve().parents[2] / contract.CONTRACT_TEMPLATE
+    (root / contract.CONTRACT_TEMPLATE).write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
     return root
 
 
 def write_contract(root: Path, text: str) -> None:
-    (root / sr.CONTRACT_FILE).write_text(text, encoding="utf-8")
+    (root / contract.CONTRACT_FILE).write_text(text, encoding="utf-8")
 
 
 def test_an_unfilled_contract_is_reported_and_passes_until_required(tmp_path: Path,
@@ -365,7 +368,7 @@ def test_an_unfilled_contract_is_reported_and_passes_until_required(tmp_path: Pa
     root = contract_repo(tmp_path, capsys, required=False)
     code, out = check(root, capsys)
     assert code == sr.EXIT_PASS and "contract test NOT FILLED (reported, not blocking" in out
-    assert f"{sr.CONTRACT_FILE} is missing: rename {sr.CONTRACT_TEMPLATE}" in out and "security-contract-exempt:" in out
+    assert f"{contract.CONTRACT_FILE} is missing: rename {contract.CONTRACT_TEMPLATE}" in out and "security-contract-exempt:" in out
     toml = root / ".fleet.toml"
     toml.write_text(toml.read_text(encoding="utf-8") + "require_contract = true\n", encoding="utf-8")
     code, out = check(root, capsys)
@@ -375,7 +378,7 @@ def test_an_unfilled_contract_is_reported_and_passes_until_required(tmp_path: Pa
 def test_a_renamed_template_left_unfilled_blocks_once_required(tmp_path: Path,
                                                                capsys: pytest.CaptureFixture[str]) -> None:
     root = contract_repo(tmp_path, capsys, required=True)
-    write_contract(root, (root / sr.CONTRACT_TEMPLATE).read_text(encoding="utf-8"))
+    write_contract(root, (root / contract.CONTRACT_TEMPLATE).read_text(encoding="utf-8"))
     code, out = check(root, capsys)
     assert code == sr.EXIT_NEW and "still holds a FILL: line" in out
 
@@ -386,14 +389,14 @@ def test_a_filled_or_exempted_contract_passes_and_gaps_are_named(tmp_path: Path,
     write_contract(root, FILLED_CONTRACT)
     code, out = check(root, capsys)
     assert code == sr.EXIT_PASS and "contract test filled" in out
-    write_contract(root, "".join(f"# security-contract-exempt: {c}: the app has no such path\n" for c in sr.CONTRACT_CHECKS))
-    assert sr.contract_gaps(root) == []
+    write_contract(root, "".join(f"# security-contract-exempt: {c}: the app has no such path\n" for c in contract.CONTRACT_CHECKS))
+    assert contract.contract_gaps(root) == []
     write_contract(root, FILLED_CONTRACT.replace("replay: the app serves no webhook route", "replay:"))
-    assert sr.contract_gaps(root) == [f"{sr.CONTRACT_FILE}:12 exempts replay with no reason",
-                                      f"{sr.CONTRACT_FILE} neither calls assert_replayed_delivery_refused nor carries "
+    assert contract.contract_gaps(root) == [f"{contract.CONTRACT_FILE}:12 exempts replay with no reason",
+                                      f"{contract.CONTRACT_FILE} neither calls assert_replayed_delivery_refused nor carries "
                                       "`security-contract-exempt: replay: <reason>`"]
     write_contract(root, FILLED_CONTRACT.replace("replay:", "webhooks:"))
-    assert any("unknown control 'webhooks'" in gap for gap in sr.contract_gaps(root))
+    assert any("unknown control 'webhooks'" in gap for gap in contract.contract_gaps(root))
     code, out = check(root, capsys)
     assert code == sr.EXIT_NEW and "BLOCKING" in out
 
@@ -438,7 +441,7 @@ def test_a_listed_finding_passes_by_default_and_fails_under_fail_on_listed(
 def test_an_exempt_hit_passes_with_or_without_fail_on_listed(
         tmp_path: Path, capsys: pytest.CaptureFixture[str], strict: bool) -> None:
     code, out = check(strict_repo(tmp_path, capsys, strict=strict, exempt=True), capsys)
-    assert code == sr.EXIT_PASS and "1 exempted" in out and "S108" not in out
+    assert code == sr.EXIT_PASS and "1 exempted" in out and " ruff S108" not in out
 
 
 def test_fail_on_listed_blocks_a_finding_whose_touch_is_unknown(tmp_path: Path,

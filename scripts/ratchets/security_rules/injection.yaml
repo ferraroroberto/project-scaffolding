@@ -1,0 +1,32 @@
+# Semgrep rules of the `injection` category (the file name is the category). Reference:
+# docs/ratchets/safety/security-ratchet.md. Severity: ERROR is High, WARNING Medium, INFO Low.
+rules:
+  - id: sql-built-from-values
+    languages: [python]
+    severity: ERROR
+    message: >-
+      SQL text is built from a value with an f-string, `+`, `%` or `.format`, then
+      executed. Bind the value as a parameter (`?` or `%s`) instead; a table or column
+      name goes through a `quote_identifier` helper.
+    metadata: {cwe: "CWE-89"}
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$EXEC(f"...{$X}...", ...)
+          - pattern: $DB.$EXEC("..." + $X, ...)
+          - pattern: $DB.$EXEC("..." % $X, ...)
+          - pattern: $DB.$EXEC("...".format(..., $X, ...), ...)
+      - metavariable-regex:
+          metavariable: $EXEC
+          regex: ^(execute|executemany|executescript|exec_driver_sql)$
+      # A placeholder list or a column list is SQL the code wrote itself, not a value.
+      - pattern-not: $DB.$EXEC(f"...{$S.join(...)}...", ...)
+      - metavariable-regex:
+          metavariable: $X
+          regex: (?i)^(?!.*(placeholder|marks|cols|columns|fields|params_sql)).*$
+      # An identifier cannot be bound as a parameter, so code that builds one says so by quoting it.
+      # This clears that one value only; any other value in the same statement is still reported.
+      - metavariable-pattern:
+          metavariable: $X
+          patterns:
+            - pattern-not: quote_identifier(...)
+            - pattern-not: $O.quote_identifier(...)

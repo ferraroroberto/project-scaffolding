@@ -3,14 +3,14 @@
 A finding type a scanner already covers is never re-implemented here. This stage
 is the glue: it runs the installed scanners, reduces their JSON to one finding
 list, compares it with a committed baseline that may only shrink, and adds a few
-Semgrep rules of its own (`security_rules.yaml`, beside this script) for patterns
+Semgrep rules of its own (`security_rules/<category>.yaml`, beside this script) for patterns
 no scanner ships.
 
 Tools, each listed in `tools` (default: the first four):
 
   * `ruff`        flake8-bandit `S` codes the static ratchet does not run (`DEFAULT_RUFF_RULES`)
   * `semgrep`     Semgrep Community Edition: the registry packs in `semgrep_configs`
-                  plus `security_rules.yaml`
+                  plus the rules in `security_rules/`
   * `pip-audit`   known-vulnerable Python dependencies in `requirements` (default:
                   `requirements.txt` when it exists, else the site-packages of the
                   interpreter running this script)
@@ -42,6 +42,7 @@ Opt-in, per repo, in `.fleet.toml`:
     base_ref        = "origin/main"              # default
     require_contract = false                     # true: an unfilled contract test fails the stage
     fail_on_listed  = false                      # true: a listed (untouched-file) finding fails too
+    not_applicable  = { formula = "exports no spreadsheet" }  # a category this repo does not have, with its reason
 
 Contract test: `tests/api/security/test_security_contract.py` must exist, hold no `FILL:` line, and for
 each control (`redirect`, `replay`, `ticket`) call its check or carry
@@ -54,8 +55,8 @@ Exit codes (a state is never folded into a pass):
   1  FAIL (security baseline): a blocking new finding (any under `fail_on_listed`; a new rule is never
      a warning), an unfilled contract test under `require_contract`, a missing baseline, a refused mode
   2  bad configuration, baseline or arguments
-  3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`),
-     or a new finding could not be judged because git could not name the touched files
+  3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`), could not parse or
+     finish a file in scope (`not read`), or git could not name the touched files to judge a finding
 
 Modes: `check` (default), `--init`, `--update-baseline`, `--update-baseline --allow-additions`. Vendor-verbatim
 (manifest key `security_ratchet`, with `security_rules` and `ratchet_baseline`), stdlib-only. Full procedure
@@ -84,25 +85,28 @@ from types import ModuleType
 
 
 def _load_sibling(name: str) -> ModuleType:
-    """A sibling module, loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
+    """A sibling (`x` or `folder/x`), loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
     try:
         if __package__:  # imported as a package member (the tests)
-            return importlib.import_module(f"{__package__}.{name}")
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+            return importlib.import_module(f"{__package__}.{name.replace('/', '.')}")
+        spec = importlib.util.spec_from_file_location(name.rpartition("/")[2], Path(__file__).parent / f"{name}.py")
         assert spec is not None and spec.loader is not None
         module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
     except (ImportError, OSError, SyntaxError):
-        print(f"security ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor both "
-              "(manifest keys security_ratchet and ratchet_baseline)")
+        print(f"security ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor all three "
+              "(manifest keys security_ratchet, ratchet_baseline and security_rules)")
         sys.exit(3)
 
 
 _baseline = _load_sibling("ratchet_baseline")
+_contract = _load_sibling("security_rules/security_contract_state")
+_report = _load_sibling("security_rules/security_categories")
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
-RULES_FILE = Path(__file__).with_name("security_rules.yaml")
+#: One `<category>.yaml` per vulnerability category that has a rule of its own.
+RULES_DIR = Path(__file__).with_name("security_rules")
 
 BASELINE_VERSION = 1
 DEFAULT_BASELINE = ".ratchets/security.json"
@@ -110,7 +114,7 @@ TOOLS = ("ruff", "semgrep", "pip-audit", "gitleaks", "osv-scanner", "npm-audit")
 DEFAULT_TOOLS = ("ruff", "semgrep", "pip-audit", "gitleaks")
 DEFAULT_SEMGREP_CONFIGS = ("p/python", "r/html.security.audit.missing-integrity.missing-integrity")
 #: Bandit codes the static ratchet leaves to this one, with their severity. S608 (SQL from strings) is
-#: replaced by the sharper `sql-built-from-values` rule in security_rules.yaml.
+#: replaced by the sharper `sql-built-from-values` rule in security_rules/injection.yaml.
 DEFAULT_RUFF_RULES = {
     "S104": "medium",  # binding every interface: a deliberate LAN bind behind real auth takes `security-exempt:`
     "S108": "medium",  # a fixed path in the shared temp folder another user can pre-create
@@ -126,16 +130,7 @@ BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**", "**/.git/
 #: Code findings in tests are the test's own fixture input; secrets in tests still count.
 CODE_TEST_GLOBS = ("**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py")
 EXEMPT_MARK = "security-exempt:"
-CONTRACT_FILE = "tests/api/security/test_security_contract.py"
 FAIL_LABEL = "security ratchet: FAIL (security baseline)"  # in every exit 1: tells it apart from other stages
-CONTRACT_TEMPLATE = CONTRACT_FILE + ".template"
-#: Each remote-control control and the check in tests/api/security/_security_contract.py that proves it.
-CONTRACT_CHECKS = {
-    "redirect": "assert_redirect_to_metadata_refused",
-    "replay": "assert_replayed_delivery_refused",
-    "ticket": "assert_ticket_single_use",
-}
-CONTRACT_EXEMPT_MARK = "security-contract-exempt:"
 #: A file bigger than this is not copied for the secret scan (generated data, not code).
 SECRET_SCAN_MAX_BYTES = 2_000_000
 TOOL_TIMEOUT_S = 900
@@ -146,10 +141,7 @@ EXIT_PASS, EXIT_NEW, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _KEYS = {"enabled", "baseline", "tools", "semgrep_configs", "ruff_rules", "requirements", "severity", "exclude", "base_ref",
-         "require_contract", "fail_on_listed"}
-#: A template line left unfilled: a `# FILL:` comment or a `"FILL: ..."` placeholder string.
-_FILL_LINE = re.compile(r"#\s*FILL:|[\"']FILL:")
-_CONTRACT_EXEMPT = re.compile(r"security-contract-exempt:\s*([a-z]+)\s*:\s*(\S.*)?")
+         "require_contract", "fail_on_listed", "not_applicable"}
 _RULE_CODE = re.compile(r"S[0-9]{3}\Z")
 
 
@@ -173,6 +165,7 @@ class Config:
     base_ref: str = "origin/main"
     require_contract: bool = False
     fail_on_listed: bool = False
+    not_applicable: dict[str, str] = field(default_factory=dict)  # category -> why this repo does not have it
 
 
 @dataclass(frozen=True)
@@ -184,6 +177,18 @@ class Finding:
     severity: str
     line: int = 0  # for the report only; never part of the key
     message: str = ""
+    category: str = _report.OTHER
+
+
+@dataclass
+class Scan:
+    """What one run over every listed tool established, and what it could not."""
+    found: dict[str, Finding] = field(default_factory=dict)
+    not_run: dict[str, str] = field(default_factory=dict)  # tool -> why
+    unread: dict[str, list[str]] = field(default_factory=dict)  # tool -> what it could not parse or finish
+    skipped: dict[str, list[str]] = field(default_factory=dict)  # tool -> packages it could not look up
+    versions: dict[str, str] = field(default_factory=dict)
+    exempted: int = 0
 
 
 # ----------------------------------------------------------------- config
@@ -227,9 +232,14 @@ def parse_config(toml_text: str, has_package_json: bool = False) -> Config | Non
     base_ref = table.get("base_ref", "origin/main")
     if not isinstance(base_ref, str) or not base_ref:
         raise ConfigError("[security_ratchet] base_ref must be a non-empty string")
+    not_applicable = table.get("not_applicable", {})
+    if not isinstance(not_applicable, dict) or not all(
+            k in _report.CATEGORIES and isinstance(v, str) and v.strip() for k, v in not_applicable.items()):
+        raise ConfigError("[security_ratchet] not_applicable must map a category to its reason "
+                          f"(categories: {', '.join(_report.CATEGORIES)})")
     return Config(baseline, tools, _str_list(table, "semgrep_configs", DEFAULT_SEMGREP_CONFIGS), rules,
                   _str_list(table, "requirements", ()) if "requirements" in table else None, dict(severity), _str_list(table, "exclude", ()), base_ref,
-                  flags["require_contract"], flags["fail_on_listed"])
+                  flags["require_contract"], flags["fail_on_listed"], not_applicable)
 
 
 def vendored_globs(toml_text: str) -> tuple[str, ...]:
@@ -257,54 +267,6 @@ def load_config(root: Path) -> Config | None:
         return cfg if cfg is None else replace(cfg, exclude=cfg.exclude + vendored_globs(text))
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
-
-
-# ---------------------------------------------------------------- contract
-
-def contract_gaps(root: Path) -> list[str]:
-    """What keeps the contract test from proving this app's controls; empty when it is filled."""
-    path = root / CONTRACT_FILE
-    if not path.is_file():
-        source = CONTRACT_TEMPLATE if (root / CONTRACT_TEMPLATE).is_file() else f"{CONTRACT_TEMPLATE} (vendor it first)"
-        return [f"{CONTRACT_FILE} is missing: rename {source} to it and fill it"]
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError) as exc:
-        return [f"{CONTRACT_FILE} cannot be read: {exc}"]
-    gaps = [f"{CONTRACT_FILE}:{n} still holds a FILL: line" for n, line in enumerate(lines, 1) if _FILL_LINE.search(line)]
-    exempt: set[str] = set()
-    for n, line in enumerate(lines, 1):
-        match = _CONTRACT_EXEMPT.search(line)
-        if not match:
-            continue
-        control, reason = match.group(1), match.group(2)
-        if control not in CONTRACT_CHECKS:
-            gaps.append(f"{CONTRACT_FILE}:{n} exempts an unknown control {control!r} (one of {', '.join(CONTRACT_CHECKS)})")
-        elif not reason:
-            gaps.append(f"{CONTRACT_FILE}:{n} exempts {control} with no reason")
-        else:
-            exempt.add(control)
-    text = "\n".join(lines)
-    for control, check in CONTRACT_CHECKS.items():
-        if control not in exempt and not re.search(rf"\b{check}\(", text):
-            gaps.append(f"{CONTRACT_FILE} neither calls {check} nor carries `{CONTRACT_EXEMPT_MARK} {control}: <reason>`")
-    return gaps
-
-
-def report_contract(root: Path, cfg: Config) -> bool:
-    """Print the contract test's state; True when it blocks (unfilled under `require_contract`)."""
-    gaps = contract_gaps(root)
-    if not gaps:
-        print(f"security ratchet: contract test filled ({CONTRACT_FILE})")
-        return False
-    label = "BLOCKING" if cfg.require_contract else "reported, not blocking until require_contract = true"
-    print(f"security ratchet: contract test NOT FILLED ({label}):")
-    for gap in gaps:
-        print(f"  {gap}")
-    print(f"  Fill each FILL: line with this app's own code path, and mark a control the app does not have "
-          f"`{CONTRACT_EXEMPT_MARK} <{'|'.join(CONTRACT_CHECKS)}>: <reason>` "
-          "(docs/ratchets/safety/security-ratchet.md, \"Safe remote control\").")
-    return cfg.require_contract
 
 
 # ------------------------------------------------------------------- globs
@@ -386,9 +348,17 @@ class _Collector:
     cache: dict[str, list[str]] = field(default_factory=dict)
     raw: list[tuple[str, int, Finding]] = field(default_factory=list)
     exempted: int = 0
+    unread: set[str] = field(default_factory=set)
+    skipped: set[str] = field(default_factory=set)
+
+    def not_read(self, path: str) -> None:
+        """A file the tool could not parse or finish: its findings are unknown, unless the file is out of scope."""
+        rel = norm_path(path, self.root)
+        if not is_excluded(rel, self.excludes + CODE_TEST_GLOBS):
+            self.unread.add(rel)
 
     def code(self, tool: str, rule: str, path: str, row: int, severity: str, message: str,
-             *, with_text: bool = True) -> None:
+             *, with_text: bool = True, category: str = _report.OTHER) -> None:
         rel = norm_path(path, self.root)
         if is_excluded(rel, self.excludes):
             return
@@ -399,13 +369,14 @@ class _Collector:
         text = lines[row - 1] if with_text and 1 <= row <= len(lines) else ""
         key = f"{tool}:{rule}:{rel}" + (f":{_digest(text)}" if with_text else "")
         sev = self.overrides.get(rule, severity)
-        self.raw.append((key, row, Finding(key, tool, rule, rel, sev, row, message)))
+        self.raw.append((key, row, Finding(key, tool, rule, rel, sev, row, message, category)))
 
     def dependency(self, tool: str, vuln: str, package: str, manifest: str, severity: str, message: str) -> None:
         key = f"{tool}:{vuln}:{package}"
         if any(k == key for k, _, _ in self.raw):  # a scanner may list one package twice: one advisory, one finding
             return
-        self.raw.append((key, 0, Finding(key, tool, vuln, manifest, self.overrides.get(vuln, severity), 0, message)))
+        self.raw.append((key, 0, Finding(key, tool, vuln, manifest, self.overrides.get(vuln, severity), 0, message,
+                                         "supply-chain")))
 
     def findings(self) -> list[Finding]:
         seen: Counter[str] = Counter()
@@ -430,22 +401,27 @@ def parse_ruff(items: object, col: _Collector) -> None:
             message = str(item["message"])
         except (KeyError, TypeError, ValueError) as exc:
             raise NotRun(f"ruff output entry is malformed: {exc!r}") from exc
+        if not _RULE_CODE.match(rule):  # `invalid-syntax` (null in older ruff): the file was not checked
+            col.not_read(path)
+            continue
         if is_excluded(norm_path(path, col.root), CODE_TEST_GLOBS):
             continue
-        col.code("ruff", rule, path, row, DEFAULT_RUFF_RULES.get(rule, "medium"), message)
+        col.code("ruff", rule, path, row, DEFAULT_RUFF_RULES.get(rule, "medium"), message,
+                 category=_report.RUFF_CATEGORY.get(rule, _report.OTHER))
 
 
-def rule_ids(rules_text: str) -> set[str]:
-    """The ids in security_rules.yaml: Semgrep prefixes a local rule's id with its config path."""
-    return set(re.findall(r"^\s*- id:\s*(\S+)", rules_text, flags=re.MULTILINE))
-
-
-def parse_semgrep(report: object, col: _Collector, custom: set[str]) -> None:
+def parse_semgrep(report: object, col: _Collector, custom: dict[str, str]) -> None:
+    """Semgrep JSON -> findings; `custom` maps each of our own rules to its category."""
     _need(isinstance(report, dict) and isinstance(report.get("results"), list), "semgrep", "no `results` list")
     assert isinstance(report, dict)
-    fatal = [e for e in report.get("errors", []) if isinstance(e, dict) and e.get("level") == "error"]
+    errors = report.get("errors", [])
+    _need(isinstance(errors, list) and all(isinstance(e, dict) for e in errors), "semgrep", "`errors` is not a list of objects")
+    fatal = [e for e in errors if e.get("level") == "error" and not e.get("path")]
     if fatal:
         raise NotRun(f"semgrep reported {len(fatal)} error(s): {str(fatal[0].get('message', fatal[0]))[:200]}")
+    for error in errors:  # a syntax error or a timeout is only a warning to Semgrep: it scans on without the file
+        if error.get("level") != "info":
+            col.not_read(str(error.get("path") or f"(no file named: {str(error.get('message'))[:120]})"))
     for item in report["results"]:
         try:
             check, path, row = str(item["check_id"]), str(item["path"]), int(item["start"]["line"])
@@ -457,7 +433,8 @@ def parse_semgrep(report: object, col: _Collector, custom: set[str]) -> None:
         rule = tail if tail in custom else check
         if is_excluded(norm_path(path, col.root), CODE_TEST_GLOBS):
             continue
-        col.code("semgrep", rule, path, row, severity, message[:200])
+        category = custom.get(tail) or _report.category_of_cwe(item["extra"].get("metadata"))
+        col.code("semgrep", rule, path, row, severity, message[:200], category=category)
 
 
 def parse_gitleaks(items: object, col: _Collector, listed: set[str]) -> None:
@@ -470,7 +447,8 @@ def parse_gitleaks(items: object, col: _Collector, listed: set[str]) -> None:
         except (KeyError, TypeError, ValueError) as exc:
             raise NotRun(f"gitleaks entry is malformed: {exc!r}") from exc
         if norm_path(path, col.root) in listed:
-            col.code("gitleaks", rule, path, row, "high", "possible secret (value not shown)", with_text=False)
+            col.code("gitleaks", rule, path, row, "high", "possible secret (value not shown)",
+                     with_text=False, category="secrets")
 
 
 def parse_pip_audit(report: object, col: _Collector, manifest: str) -> None:
@@ -479,6 +457,8 @@ def parse_pip_audit(report: object, col: _Collector, manifest: str) -> None:
     for dep in report["dependencies"]:
         if not isinstance(dep, dict):
             continue
+        if dep.get("skip_reason"):  # not on the index (a package installed from a repository URL): no advisory lookup
+            col.skipped.add(str(dep.get("name")))
         for vuln in dep.get("vulns", []) or []:
             fixes = ", ".join(vuln.get("fix_versions", []) or []) or "none yet"
             # pip-audit carries no severity: an advisory is High until a person judges it.
@@ -592,10 +572,10 @@ def run_semgrep(root: Path, cfg: Config, col: _Collector) -> None:
     if exe is None:
         raise NotRun("not installed")
     try:
-        custom = rule_ids(RULES_FILE.read_text(encoding="utf-8"))
-    except OSError as exc:
-        raise NotRun(f"security_rules.yaml is missing beside this script ({exc}) -- vendor it") from exc
-    configs = [arg for c in (*cfg.semgrep_configs, str(RULES_FILE)) for arg in ("--config", c)]
+        custom = _report.custom_rules(RULES_DIR)
+    except (OSError, ValueError) as exc:
+        raise NotRun(f"the rules in security_rules/ beside this script are unusable ({exc}) -- vendor the folder") from exc
+    configs = [arg for c in (*cfg.semgrep_configs, *map(str, _report.rule_files(RULES_DIR))) for arg in ("--config", c)]
     # Semgrep already skips what .gitignore lists; excludes are applied to its results, because its own
     # `--exclude` aborts the whole scan on some globs (`**/.venv/**` on Windows).
     proc = _run([exe, "scan", *configs, "--json", "--metrics=off", "--disable-version-check",
@@ -698,21 +678,41 @@ RUNNERS = {"ruff": run_ruff, "semgrep": run_semgrep, "pip-audit": run_pip_audit,
            "osv-scanner": run_osv, "npm-audit": run_npm_audit}
 
 
-def collect(root: Path, cfg: Config) -> tuple[dict[str, Finding], dict[str, str], int]:
-    """(findings by key, {tool: why it did not run}, exempted count) over every listed tool."""
-    found: dict[str, Finding] = {}
-    not_run: dict[str, str] = {}
-    exempted = 0
+def tool_version(tool: str, root: Path) -> str:
+    """The version of a scanner that just ran, for the report; `unknown` when it does not say."""
+    if tool == "ruff":
+        cmd = [sys.executable, "-m", "ruff", "--version"]
+    elif tool == "pip-audit":
+        cmd = [*(_module_or_exe("pip_audit", "pip-audit") or [tool]), "--version"]
+    else:
+        exe = find_exe("npm" if tool == "npm-audit" else tool) or tool
+        cmd = [exe, "version" if tool == "gitleaks" else "--version"]
+    try:
+        proc = _run(cmd, root, tool)
+    except NotRun:
+        return "unknown"
+    match = re.search(r"\d+(?:\.\d+)+", proc.stdout) if proc.returncode == 0 else None
+    return match.group(0) if match else "unknown"
+
+
+def collect(root: Path, cfg: Config) -> Scan:
+    """Every listed tool, run once: its findings, or why they are unknown."""
+    scan = Scan()
     for tool in cfg.tools:
         col = _Collector(root, BUILTIN_EXCLUDES + cfg.exclude, cfg.severity)
         try:
             RUNNERS[tool](root, cfg, col)
         except NotRun as exc:
-            not_run[tool] = f"{exc} ({INSTALL_HINT[tool]})" if str(exc) == "not installed" else str(exc)
+            scan.not_run[tool] = f"{exc} ({INSTALL_HINT[tool]})" if str(exc) == "not installed" else str(exc)
             continue
-        found.update({f.key: f for f in col.findings()})
-        exempted += col.exempted
-    return found, not_run, exempted
+        scan.found.update({f.key: f for f in col.findings()})
+        scan.exempted += col.exempted
+        scan.versions[tool] = tool_version(tool, root)
+        if col.unread:
+            scan.unread[tool] = sorted(col.unread)
+        if col.skipped:
+            scan.skipped[tool] = sorted(col.skipped)
+    return scan
 
 
 # ---------------------------------------------------------------- touched
@@ -826,14 +826,12 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
             print(f"security ratchet: BASELINE ERROR: {exc}")
             return EXIT_CONFIG
 
-    current, not_run, exempted = collect(root, cfg)
-    for tool, why in not_run.items():
-        print(f"security ratchet: {tool}: NOT RUN -- {why} (not checked, not clean)")
-    off = [t for t in TOOLS if t not in cfg.tools]
-    if off:
-        print(f"security ratchet: not listed in tools, not checked: {', '.join(off)}")
-    if (init or update) and not_run:
-        print("security ratchet: NOT CONFIRMED: nothing written while a listed tool did not run")
+    scan = collect(root, cfg)
+    current, not_run = scan.found, scan.not_run
+    counts = Counter((f.category, k in baseline) for k, f in current.items())
+    print("\n".join(_report.scan_lines(scan, cfg, [t for t in TOOLS if t not in cfg.tools], RULES_DIR, counts)))
+    if (init or update) and (not_run or scan.unread):
+        print("security ratchet: NOT CONFIRMED: nothing written while a listed tool did not run or did not read a file")
         return EXIT_NOT_CONFIRMED
     if init:
         _write(path, {k: f.file for k, f in current.items()})
@@ -841,7 +839,8 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         return EXIT_PASS
 
     new = [current[k] for k in sorted(current.keys() - baseline.keys())]
-    gone = sorted(k for k in baseline.keys() - current.keys() if tool_of(k) not in not_run and tool_of(k) in cfg.tools)
+    gone = sorted(k for k in baseline.keys() - current.keys() if tool_of(k) not in not_run and tool_of(k) in cfg.tools
+                  and baseline[k] not in scan.unread.get(tool_of(k), ()))
     if update:
         if new and not allow_additions:
             _print("NEW finding(s) not in the baseline", new)
@@ -854,7 +853,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
 
     touched = touched_files(root, cfg.base_ref) if new and not cfg.fail_on_listed else set()
     blocking, listed, unjudged = classify(new, touched, cfg.fail_on_listed)
-    contract_blocks = report_contract(root, cfg)
+    contract_blocks = _contract.report_contract(root, cfg.require_contract)
     if listed:
         _print("new finding(s) in untouched files (a scanner or advisory update): listed, not blocking", listed)
         print("  baseline them with `--update-baseline --allow-additions`, or fix them")
@@ -868,10 +867,10 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         return EXIT_NEW
     if unjudged:
         _print(f"new finding(s) NOT JUDGED: git could not name the files touched since {cfg.base_ref}", unjudged)
-    if not_run or unjudged:
-        print("security ratchet: NOT CONFIRMED (a tool did not run, or a finding could not be judged)")
+    if not_run or scan.unread or unjudged:
+        print("security ratchet: NOT CONFIRMED (a tool did not run or did not read a file, or a finding could not be judged)")
         return EXIT_NOT_CONFIRMED
-    print(f"security ratchet: PASS ({len(current)} baselined finding(s), none blocking, {exempted} exempted; "
+    print(f"security ratchet: PASS ({len(current)} baselined finding(s), none blocking, {scan.exempted} exempted; "
           f"tools: {', '.join(cfg.tools)})")
     if gone:
         print(f"  {len(gone)} baselined finding(s) are gone -- run "

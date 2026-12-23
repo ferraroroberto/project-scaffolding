@@ -125,7 +125,10 @@ def test_security_brings_its_helpers_and_contract_tests(tmp_path: Path, monkeypa
     for key, rel in ar.BY_NAME["security"].extras:
         assert (target / rel).read_bytes() == (REPO_ROOT / rel).read_bytes(), rel
         assert vendored[key]["dest"] == rel
-    assert (target / "scripts" / "security_rules.yaml").is_file()
+    for name in ar.BY_NAME["security"].data:
+        assert (target / "scripts" / name).read_bytes() == (REPO_ROOT / "scripts" / "ratchets" / name).read_bytes(), name
+    assert vendored["security_rules"]["dest"] == "scripts/security_rules"  # the folder is one component
+    assert "access" not in vendored
     assert "not automatic" in capsys.readouterr().out
     helper = target / "src" / "safe_outbound.py"
     helper.write_text("# mine\n", encoding="utf-8")

@@ -181,13 +181,13 @@
      12m. security ratchet — scripts/ratchets/security_ratchet.py: runs the
                          maintained scanners listed in its `tools` (ruff's
                          bandit codes, Semgrep with the registry packs and
-                         scripts/ratchets/security_rules.yaml, pip-audit,
+                         scripts/ratchets/security_rules/, pip-audit,
                          gitleaks) and fails on a new High finding, or a new
                          finding in a file the change touches, beyond the
                          committed baseline; opt-in via .fleet.toml
                          [security_ratchet]; a listed tool that is not
-                         installed or does not answer is "exit 3, not
-                         confirmed": a failure, never a pass
+                         installed, does not answer or cannot parse a
+                         file is "exit 3, not confirmed": a failure, never a pass
                          (docs/ratchets/safety/security-ratchet.md)
      12n. untrack pull ratchet — scripts/ratchets/untrack_pull_ratchet.py:
                          when the branch stops tracking a file its ignore
