@@ -6,7 +6,7 @@ changelog section) goes stale while git, the PRs and the issues already hold it.
 A doc states what is true and why, in the present tense. This stage enforces
 that structurally, per file, against a committed baseline: it fails only when a
 count *rises*. Existing debt never blocks work, but it cannot grow. Convention:
-docs/readme-and-docs.md.
+docs/repo-standards/readme-and-docs.md.
 
 Two measures, both per file:
 
@@ -70,7 +70,7 @@ exits 1 and writes nothing while anything rose), `--update-baseline
 --allow-additions` (the explicit flag that raises or adds -- shows in review).
 
 Vendor-verbatim: copied byte-for-byte into adopters (manifest key
-`docs_ratchet`), stdlib-only. Full procedure and limits: docs/docs-ratchet.md.
+`docs_ratchet`), stdlib-only. Full procedure and limits: docs/ratchets/writing/docs-ratchet.md.
 """
 
 from __future__ import annotations
@@ -635,7 +635,7 @@ def _report_rose(
             print(f"  {path}: {cur.markers} history marker(s) (baseline {base.markers if base else 'none -- not baselined'})")
             for marker in scan.markers.get(path, []):
                 print(f"      line {marker.line}: {marker.kind}: {marker.text}")
-    print("  What counts as a marker and how to clear one: docs/docs-ratchet.md")
+    print("  What counts as a marker and how to clear one: docs/ratchets/writing/docs-ratchet.md")
 
 
 def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
@@ -699,7 +699,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if rose:
         _report_rose(rose, scan, current, baseline, cfg.readme_max_bytes)
         print("  A doc states what is true and why, in the present tense; how it got here belongs in git, the PR "
-              "and the issue (docs/readme-and-docs.md). Reword it, or move the detail to docs/<topic>.md for a "
+              "and the issue (docs/repo-standards/readme-and-docs.md). Reword it, or move the detail to docs/<topic>.md for a "
               "README; or (reviewed) raise the baseline with `--update-baseline --allow-additions`.")
         if any(m.kind == "bare-command" for path in rose for m in scan.markers.get(path, [])):
             print("  A fenced command calls the .venv interpreter by path (`.venv/Scripts/python.exe -m pytest`, "

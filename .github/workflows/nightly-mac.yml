@@ -10,7 +10,7 @@
 # owner/repo allowed to run this. Each adopter's settings are the `[ci.nightly]`
 # table in its own .fleet.toml, read by scripts/ci/nightly_matrix.py. Setup,
 # variables, labels, the table contract and the safety settings:
-# docs/mac-runner.md. The per-change contract stays each repo's local gate; this
+# docs/testing/mac-runner.md. The per-change contract stays each repo's local gate; this
 # checks what landed on `main`.
 #
 # WHAT MAKES THE RUN RED. Each adopter's job is `continue-on-error`: an adopter's
@@ -41,7 +41,7 @@
 # owner is pull-only: a trusted host reads a finished run folder (marked READY)
 # over SSH. The runner holds no delivery credential, gets no write-back, and the
 # only outbound calls are anonymous read-only fetches of public adopters
-# (docs/mac-runner.md, "Delivering results").
+# (docs/testing/mac-runner.md, "Delivering results").
 name: nightly-mac
 
 on:
@@ -52,7 +52,7 @@ on:
     # delays or drops scheduled runs at the start of the hour, its high-load slot.
     - cron: "23 1 * * *"
   # A manual run outside the quiet hours slows the Mac's speech-to-text for the
-  # seconds its WebKit suite runs (docs/mac-runner.md, "Speech-to-text latency").
+  # seconds its WebKit suite runs (docs/testing/mac-runner.md, "Speech-to-text latency").
   workflow_dispatch:
     inputs:
       full:
@@ -237,7 +237,7 @@ jobs:
       # setup-python on macOS ignores AGENT_TOOLSDIRECTORY and always installs
       # user-path-exempt: the fixed folder setup-python installs into on macOS
       # into /Users/runner/hostedtoolcache, so that folder must exist and be
-      # writable for the runner user (docs/mac-runner.md, prerequisite 6).
+      # writable for the runner user (docs/testing/mac-runner.md, prerequisite 6).
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
@@ -318,7 +318,7 @@ jobs:
           # Exit 3 is "could not establish a result", its own failing state.
           exit "$code"
 
-      # Audits what per-change routing skipped (docs/mac-runner.md, "Routing audit").
+      # Audits what per-change routing skipped (docs/testing/mac-runner.md, "Routing audit").
       # Reads the checkout, the junit file and a state file on the runner; writes
       # audit.json in the run folder for the trusted host to file from. No network.
       - name: Routing audit (counts only; node ids stay in the run folder)

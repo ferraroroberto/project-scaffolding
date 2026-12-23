@@ -47,4 +47,4 @@ mypy>=1.10.0
 # Security ratchet (scripts/ratchets/security_ratchet.py): semgrep and pip-audit
 # are installed as isolated tools on PATH (`uv tool install`), not here, because
 # Semgrep pins shared libraries; ruff above is the one it runs from this venv.
-# docs/security-ratchet.md says where to get each tool.
+# docs/ratchets/safety/security-ratchet.md says where to get each tool.

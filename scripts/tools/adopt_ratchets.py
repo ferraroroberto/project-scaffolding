@@ -14,7 +14,7 @@ Idempotent: an identical copy, an existing table or an existing baseline is
 left alone and reported. A copy that differs from this scaffold's is refused,
 never overwritten -- the adopter decides. Needs Python 3.11+ (`tomllib`) and
 `git`; no other dependency. The procedure it automates, and what each ratchet
-checks, is docs/adopting-ratchets.md.
+checks, is docs/ratchets/general/adopting-ratchets.md.
 
 Exit codes: 0 every chosen ratchet adopted and its baseline written or
 already present; 1 a ratchet was refused or its `--init` failed (each line
@@ -64,7 +64,24 @@ class Ratchet:
     @property
     def doc(self) -> str:
         """The rule doc, kept at the same path in the adopter so the script's failure output is right there too."""
-        return f"docs/{self.name.replace('_', '-')}-ratchet.md"
+        return rule_doc(self.name)
+
+
+#: The `docs/ratchets/<group>/` a rule doc sits in: the same names in every repo.
+DOC_GROUPS: dict[str, tuple[str, ...]] = {
+    "code": ("structure", "comment", "static", "dead_code", "conventions"),
+    "writing": ("docs", "doc_refs", "instruction", "glossary", "start_here"),
+    "web": ("usage_track", "ux_surface", "design_lint", "request_budget"),
+    "safety": ("security", "personal_data", "runtime_write", "unknown_state", "untrack_pull"),
+    "testing": ("windows_only", "probe_fake", "test_value"),
+    "machine": ("port_host", "clean_tree", "install_standard"),
+}
+
+
+def rule_doc(name: str) -> str:
+    """Where the rule doc of ratchet `name` sits, here and in an adopter."""
+    group = next(g for g, names in DOC_GROUPS.items() if name in names)
+    return f"docs/ratchets/{group}/{name.replace('_', '-')}-ratchet.md"
 
 
 #: Every ratchet, in gate stage order (scripts/verify-before-ship.ps1, run_ratchets.py).
@@ -77,10 +94,10 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("doc_refs", ("doc_refs/doc_refs_trees", "ratchet_baseline"), "-"),
     Ratchet("dead_code", ("ratchet_baseline",), "-"),
     Ratchet("conventions", ("conventions_readers", "conventions_state", "conventions_hub", "ratchet_baseline"), "-",
-            'rules = ["subprocess-timeout"]  # pick more: docs/conventions-ratchet.md\n'),
+            'rules = ["subprocess-timeout"]  # pick more: docs/ratchets/code/conventions-ratchet.md\n'),
     Ratchet("runtime_write", ("runtime_write_resolve", "ratchet_baseline"), "-"),
     Ratchet("usage_track", ("usage_track_scan", "ratchet_baseline"), "a web UI (HTML/JS) to scan",
-            'rules = ["untracked-control", "untracked-sheet", "dynamic-id"]  # docs/usage-track-ratchet.md\n'),
+            'rules = ["untracked-control", "untracked-sheet", "dynamic-id"]  # docs/ratchets/web/usage-track-ratchet.md\n'),
     Ratchet("ux_surface", ("usage_track_scan", "ux_surface_map", "ratchet_baseline"),
             "a web UI (HTML/JS) to scan and its docs/ux-surfaces.yaml; the page generated from it is git-ignored"),
     Ratchet("design_lint", ("ratchet_baseline",),
@@ -88,37 +105,38 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("request_budget", ("request_budget_scan", "ratchet_baseline"), "-"),
     Ratchet("windows_only", ("ratchet_baseline",), "pytest tests marked windows_only for the Mac nightly ([ci.nightly])"),
     Ratchet("probe_fake", ("ratchet_baseline",), "the process, port and listener probe modules, listed in `probes`",
-            '# probes = ["src/ports.py"]  # required before --init: docs/probe-fake-ratchet.md\n'),
+            '# probes = ["src/ports.py"]  # required before --init: docs/ratchets/testing/probe-fake-ratchet.md\n'),
     Ratchet("port_host", ("ratchet_baseline",), "ports and hosts read from the repo's config resolver (declare it in `resolvers`)"),
     Ratchet("install_standard", ("ratchet_baseline",),
             "the scaffold installer (src/installer.py, installer_migrate.py, installer_declaration.py, installer_inplace.py, ports_scan.py) and docs/install.md"),
     Ratchet("clean_tree", ("ratchet_baseline",), "a disposable start smoke declared in `smoke` (a free `{port}`, a scratch `{data_dir}`)",
             '# smoke = ["{python}", "-m", "myapp", "--port", "{port}"]  # required before --init: '
-            'docs/clean-tree-ratchet.md\n'),
+            'docs/ratchets/machine/clean-tree-ratchet.md\n'),
     Ratchet("personal_data", ("ratchet_baseline",),
-            "a machine-local term list for the term rules, else narrow `rules` (docs/personal-data-ratchet.md)"),
+            "a machine-local term list for the term rules, else narrow `rules` (docs/ratchets/safety/personal-data-ratchet.md)"),
     Ratchet("glossary", ("ratchet_baseline",),
             "the vendored fleet glossary docs/fleet-glossary.md (manifest key fleet_glossary), copied first "
-            "(docs/glossary-ratchet.md)"),
+            "(docs/ratchets/writing/glossary-ratchet.md)"),
     Ratchet("unknown_state", ("ratchet_baseline",), "-"),
     Ratchet("start_here", ("ratchet_baseline",),
-            "docs/start-here.md, docs/quick-reference.md and a README link (docs/start-here-ratchet.md)",
-            '# exempt = "a library with nothing to install"  # a reason; docs/start-here-ratchet.md\n'),
+            "docs/start-here.md, docs/quick-reference.md and a README link (docs/ratchets/writing/start-here-ratchet.md)",
+            '# exempt = "a library with nothing to install"  # a reason; docs/ratchets/writing/start-here-ratchet.md\n'),
     Ratchet("security", ("ratchet_baseline",),
             "the scanners listed in `tools`: ruff (pip install), semgrep and pip-audit (uv tool install, isolated on PATH), "
-            "gitleaks (a release binary on PATH); a listed tool that is missing is exit 3 (docs/security-ratchet.md)",
-            'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/security-ratchet.md\n',
+            "gitleaks (a release binary on PATH); a listed tool that is missing is exit 3 (docs/ratchets/safety/security-ratchet.md)",
+            'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/ratchets/safety/security-ratchet.md\n',
             data=("security_rules.yaml",),
             extras=(("safe_outbound", "src/safe_outbound.py"), ("webhook_replay", "src/webhook_replay.py"),
+                    ("security_tests_readme", "tests/unit/security/README.md"),
                     ("security_contract", "tests/api/security/_security_contract.py"),
                     ("security_contract_template", "tests/api/security/test_security_contract.py.template"))),
     Ratchet("untrack_pull", (),
             "an in-app Pull vendored as src/self_update.py or src/self_restart.py (else it passes); the target "
-            "branch fetched as origin/<default> (docs/untrack-pull-ratchet.md)"),
+            "branch fetched as origin/<default> (docs/ratchets/safety/untrack-pull-ratchet.md)"),
 )
 BY_NAME = {r.name: r for r in RATCHETS}
 #: Ratchets that read a recorded test run, so they run after the tests and are wired by hand
-#: (docs/test-value-ratchet.md); this kit copies pre-test stages only.
+#: (docs/ratchets/testing/test-value-ratchet.md); this kit copies pre-test stages only.
 POST_RUN = ("test_value",)
 #: Python-only, no choices to make: what `--ratchets` defaults to.
 RECOMMENDED = ("comment", "docs", "structure", "instruction", "doc_refs", "dead_code", "runtime_write")
@@ -367,10 +385,10 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
         print("  security: fill the contract test -- rename tests/api/security/test_security_contract.py.template to "
               "test_security_contract.py, fill each FILL: line, mark a control the app lacks "
               "`security-contract-exempt: <redirect|replay|ticket>: <reason>`, then set require_contract = true in "
-              "[security_ratchet]; until then each run lists it as not filled (docs/security-ratchet.md, "
+              "[security_ratchet]; until then each run lists it as not filled (docs/ratchets/safety/security-ratchet.md, "
               "\"Safe remote control\")")
     print("next: review and commit scripts/, the docs/*-ratchet.md copies, .fleet.toml and the .ratchets/ baseline files; "
-          f"then wire `python scripts/{RUNNER}` into the gate (docs/adopting-ratchets.md)")
+          f"then wire `python scripts/{RUNNER}` into the gate (docs/ratchets/general/adopting-ratchets.md)")
     return EXIT_FAILED if failed else EXIT_OK
 
 

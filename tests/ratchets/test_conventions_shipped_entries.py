@@ -1,6 +1,6 @@
 """The `must_use` entries the scaffold recommends, read from the docs an adopter copies them from.
 
-`docs/conventions-ratchet.md` ("Entries worth declaring") is the source an adopting repo pastes into its
+`docs/ratchets/code/conventions-ratchet.md` ("Entries worth declaring") is the source an adopting repo pastes into its
 own `.fleet.toml`. These tests parse that exact text, so an entry that stops parsing, or stops catching
 the call it names, fails here instead of in an adopter. The scaffold's own table is held to the same two
 entries.
@@ -15,7 +15,7 @@ from pathlib import Path
 from scripts.ratchets import conventions_ratchet as cr
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DOC = REPO_ROOT / "docs" / "conventions-ratchet.md"
+DOC = REPO_ROOT / "docs" / "ratchets" / "code" / "conventions-ratchet.md"
 REQUESTS_VERBS = ("get", "post", "put", "patch", "delete", "head", "request")
 
 

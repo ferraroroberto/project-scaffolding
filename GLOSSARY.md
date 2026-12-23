@@ -1,6 +1,6 @@
 # Glossary
 
-project-scaffolding's own words. Read it, and the [fleet glossary](docs/fleet-glossary.md), before naming anything. A fleet term is used as the fleet glossary defines it and never defined here again. Format: [docs/glossary.md](docs/glossary.md).
+project-scaffolding's own words. Read it, and the [fleet glossary](docs/fleet-glossary.md), before naming anything. A fleet term is used as the fleet glossary defines it and never defined here again. Format: [docs/repo-standards/glossary.md](docs/repo-standards/glossary.md).
 
 **Component catalog**: The `[components]` table in this repo's `.fleet.toml`, one row for each component it publishes for vendoring.
 

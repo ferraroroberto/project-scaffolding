@@ -199,7 +199,7 @@ def test_real_rules_route_representative_paths() -> None:
     # Backend / tooling / docs -> skip.
     assert tier("src/pipeline/example.py") == "skip"
     assert tier("tests/unit/core/test_config.py") == "skip"
-    assert tier("docs/e2e-routing.md") == "skip"
+    assert tier("docs/testing/e2e-routing.md") == "skip"
     assert tier("README.md") == "skip"
     assert tier("scripts/classify_e2e.py") == "skip"
     assert tier(".fleet.toml") == "skip"
@@ -800,8 +800,8 @@ def test_shared_or_imported_or_deleted_modules_keep_the_whole_suite(tmp_path: Pa
 # ------------------------------------------------- the static-site table in the doc
 
 def test_the_documented_static_site_table_routes_on_the_build_output(tmp_path: Path) -> None:
-    """docs/e2e-routing.md's built-static-site block parses and routes as its prose says."""
-    doc = (REPO_ROOT / "docs" / "e2e-routing.md").read_text(encoding="utf-8")
+    """docs/testing/e2e-routing.md's built-static-site block parses and routes as its prose says."""
+    doc = (REPO_ROOT / "docs" / "testing" / "e2e-routing.md").read_text(encoding="utf-8")
     section = doc.split("### A built static site's table", 1)[1]
     block = re.search(r"```toml\n(.*?)```", section, re.S)
     assert block is not None, "the static-site section lost its TOML block"

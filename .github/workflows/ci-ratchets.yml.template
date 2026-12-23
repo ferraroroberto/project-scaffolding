@@ -2,10 +2,10 @@
 #
 # COPY-TO-ADAPT TEMPLATE. Copy this file to `ci-ratchets.yml` in the adopting
 # repo's `.github/workflows/` and change only the lines marked `# ADAPT:`. The
-# `.template` suffix keeps it inert here. Procedure: docs/adopting-ratchets.md.
+# `.template` suffix keeps it inert here. Procedure: docs/ratchets/general/adopting-ratchets.md.
 #
 # ubuntu-latest on purpose: this template is for repos outside the fleet, which
-# do not share the fleet's Windows runner pin (docs/ci-conventions.md). A fleet
+# do not share the fleet's Windows runner pin (docs/testing/ci-conventions.md). A fleet
 # repo uses ci.yml.template and its own local gate instead.
 #
 # The ratchets need Python 3.11+ and git only. The static ratchet also needs

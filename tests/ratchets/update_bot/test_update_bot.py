@@ -82,7 +82,7 @@ def test_the_changelog_entry_is_read_by_version() -> None:
 
 def test_the_changelog_link_anchors_the_entry_on_github() -> None:
     link = bot.changelog_link("https://github.com/o/r", "1.1.0", "minor")
-    assert link == "https://github.com/o/r/blob/ratchets-v1.1.0/docs/ratchets-changelog.md#110-minor"
+    assert link == "https://github.com/o/r/blob/ratchets-v1.1.0/docs/ratchets/general/ratchets-changelog.md#110-minor"
 
 
 def test_a_local_release_source_is_never_named_in_the_public_body() -> None:
@@ -136,7 +136,7 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     _init(src)
     for ver in ("1.0.0", "1.0.1", "1.1.0", "2.0.0"):
         log = CHANGELOG if ver != "2.0.0" else "## 2.0.0 (major)\n\nDrops a stage.\n\n" + CHANGELOG
-        write(src, "docs/ratchets-changelog.md", log)
+        write(src, "docs/ratchets/general/ratchets-changelog.md", log)
         _commit(src, f"release {ver}")
         git(src, "tag", f"ratchets-v{ver}")
     git(src, "tag", "ratchets-sandbox")  # not a version: ignored

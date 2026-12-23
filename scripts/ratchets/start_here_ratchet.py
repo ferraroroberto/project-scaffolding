@@ -6,7 +6,7 @@ repeating it, so a person or an agent can be told "install my app from docs/star
 else. This stage reads the repo and fails when it lacks a piece the committed baseline does not already
 list. It reads files only.
 
-The rules (docs/start-here-ratchet.md):
+The rules (docs/ratchets/writing/start-here-ratchet.md):
 
   * `pages-present` -- `docs/start-here.md` or `docs/quick-reference.md` is missing.
   * `readme-link` -- the README is missing, or has no Markdown link to the start-here page outside code.
@@ -388,7 +388,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if added:
         _report(added, hits)
         print("  Every app carries docs/start-here.md and docs/quick-reference.md "
-              "(docs/start-here-ratchet.md). Or (reviewed) raise the baseline with "
+              "(docs/ratchets/writing/start-here-ratchet.md). Or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`, or declare `exempt` with a reason.")
         return EXIT_RISE
     print(f"{LABEL}: PASS ({len(hits)} baselined hit(s), none new)")

@@ -609,7 +609,7 @@ def test_scaffold_adopts_the_stage_and_commits_a_parseable_baseline() -> None:
 
 
 def test_the_new_docs_follow_their_own_rule() -> None:
-    for rel in ("docs/readme-and-docs.md", "docs/docs-ratchet.md"):
+    for rel in ("docs/repo-standards/readme-and-docs.md", "docs/ratchets/writing/docs-ratchet.md"):
         text = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert dr.scan_text(text) == [], f"{rel} must carry no history marker"
 

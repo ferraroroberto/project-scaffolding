@@ -9,7 +9,7 @@ Pull that machine runs *now*, not the one in the branch. If that Pull refuses
 the untrack, no copy can update itself any more, and the fix that would let it
 can only arrive through the Pull that refuses it.
 
-So the rule (docs/untrack-pull-ratchet.md) is two releases: first ship, and
+So the rule (docs/ratchets/safety/untrack-pull-ratchet.md) is two releases: first ship, and
 land everywhere, a Pull that handles the untrack; only then merge the untrack.
 This stage enforces it on the branch:
 
@@ -338,7 +338,7 @@ def run(root: Path, base_override: str | None) -> int:
     print("  Every copy still running that Pull would be stuck on this update. Ship first a release whose Pull "
           f"keeps an untracked live file (re-vendor self_restart at scaffold {FIRST_KEEPING_RELEASE} or later; it "
           "requires self_update), "
-          "land it on every machine, then merge the untrack (docs/untrack-pull-ratchet.md).")
+          "land it on every machine, then merge the untrack (docs/ratchets/safety/untrack-pull-ratchet.md).")
     return EXIT_FAIL
 
 

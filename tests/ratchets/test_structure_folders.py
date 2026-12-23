@@ -159,7 +159,7 @@ def test_switching_on_absorbs_what_exists_then_only_shrinks(repo: Path, capsys: 
     assert run_mode(repo) == sr.EXIT_RISE
     out = capsys.readouterr().out
     assert "[folder entries] lib/ shows 22 entries (limit 20); baseline 21" in out
-    assert "docs/repo-layout.md#folder-entries" in out
+    assert "docs/repo-standards/repo-layout.md#folder-entries" in out
 
     for name in ("extra.md", "m0.py", "m1.py"):
         (repo / "lib" / name).unlink()  # deleted and not staged: no longer shown
@@ -247,18 +247,18 @@ def test_the_test_layout_warns_until_switched_on_then_only_shrinks(
     write(repo, "tests/test_new.py", "")
     capsys.readouterr()
     assert run_mode(repo) == sr.EXIT_RISE
-    assert "docs/repo-layout.md#test-layout" in capsys.readouterr().out
+    assert "docs/repo-standards/repo-layout.md#test-layout" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("doc", ["repo-layout.md", "structure-ratchet.md"])
+@pytest.mark.parametrize("doc", ["repo-standards/repo-layout.md", "ratchets/code/structure-ratchet.md"])
 def test_the_docs_quote_the_one_level_list(doc: str) -> None:
     text = (Path(__file__).resolve().parents[2] / "docs" / doc).read_text(encoding="utf-8")
     assert ", ".join(f"`{level}`" for level in sf.TEST_LEVELS) in text
 
 
 def test_the_documented_level_and_domain_table_routes_the_new_paths(tmp_path: Path) -> None:
-    """A repo on tests/<level>/<domain>/ (docs/e2e-routing.md's block) keeps the same routing."""
-    doc = (Path(__file__).resolve().parents[2] / "docs" / "e2e-routing.md").read_text(encoding="utf-8")
+    """A repo on tests/<level>/<domain>/ (docs/testing/e2e-routing.md's block) keeps the same routing."""
+    doc = (Path(__file__).resolve().parents[2] / "docs" / "testing" / "e2e-routing.md").read_text(encoding="utf-8")
     section = doc.split("### Tests at `tests/<level>/<domain>/`", 1)[1]
     block = re.search(r"```toml\n(.*?)```", section, re.S)
     assert block is not None, "the test-layout section lost its TOML block"

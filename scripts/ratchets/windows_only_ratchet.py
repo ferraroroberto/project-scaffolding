@@ -6,7 +6,7 @@ written and fails on the Mac a night later. This stage reads the test modules,
 finds tests that touch Windows-only APIs without the marker, counts them per
 file against a committed baseline, and fails only when a count rises.
 
-The rules (docs/windows-only-ratchet.md):
+The rules (docs/ratchets/testing/windows-only-ratchet.md):
 
   * `win-module` -- an import of a Windows-only module (`winreg`, `msvcrt`,
     `winsound`, `pywintypes`, `pythoncom`, `wmi`, `comtypes`, any `win32*`);
@@ -739,7 +739,7 @@ def _check(cfg: Config, tree: Tree, current: Counts, baseline: Counts) -> int:
     if added:
         _report_added(added, tree.found, baseline)
         print(f"  Mark the test @pytest.mark.{cfg.marker} (or the module's pytestmark) so the Mac nightly leaves it "
-              "out, or fake the platform instead of using it (docs/windows-only-ratchet.md). A hit that must stay "
+              "out, or fake the platform instead of using it (docs/ratchets/testing/windows-only-ratchet.md). A hit that must stay "
               "carries `windows-only-exempt: <reason>`; or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`.")
         _report_context(tree)

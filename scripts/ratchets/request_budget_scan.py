@@ -14,7 +14,7 @@ baseline and the report. This module turns one file's text into findings,
 
 Vendor-verbatim (manifest key `request_budget_scan`) beside
 `request_budget_ratchet.py`, stdlib-only. Rules and limits:
-docs/request-budget-ratchet.md.
+docs/ratchets/web/request-budget-ratchet.md.
 """
 
 from __future__ import annotations

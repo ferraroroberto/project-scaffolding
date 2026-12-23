@@ -5,7 +5,7 @@ The global instructions carry a handful of rules that each repo used to guard wi
 in one vendored place: stdlib `ast` rules, each opted into per repo, counted per file and rule against a
 committed baseline. It fails only when a count rises; existing debt never blocks work, but cannot grow.
 
-The rules (each one quotes its global-instruction line in docs/conventions-ratchet.md):
+The rules (each one quotes its global-instruction line in docs/ratchets/code/conventions-ratchet.md):
 
   * `no-window` -- a `subprocess.run/Popen/call/check_call/check_output` or
     `asyncio.create_subprocess_*` call with no `creationflags=` keyword;
@@ -55,7 +55,7 @@ web file `<!-- ... -->`, `// ...` or `/* ... */`); a marker with no reason exemp
 
 Opt-in, per adopter, in its own `.fleet.toml` (`[conventions_ratchet]`: `enabled`, `baseline`, `rules`,
 `exclude`, `exclude_by_rule`, `print_paths`, `secret_helpers`, `git_wrappers`, `[[must_use]]`); the one
-rule on without being named is `static-mount`. Every key is shown in docs/conventions-ratchet.md.
+rule on without being named is `static-mount`. Every key is shown in docs/ratchets/code/conventions-ratchet.md.
 
 Exit codes: 0 pass or not enabled; 1 a count rose, or the baseline is missing /
 a mode was refused; 2 bad configuration, baseline or arguments; 3 NOT CONFIRMED
@@ -67,7 +67,7 @@ only), `--update-baseline --allow-additions` (shows in review).
 Vendor-verbatim (manifest key `conventions_ratchet`), stdlib-only, with its siblings
 `conventions_readers.py` and `conventions_state.py` (manifest keys `conventions_readers`,
 `conventions_state`, and `conventions_hub` while `hub-client-id` is on) loaded from beside it.
-Procedure and limits: docs/conventions-ratchet.md.
+Procedure and limits: docs/ratchets/code/conventions-ratchet.md.
 """
 
 from __future__ import annotations
@@ -864,7 +864,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
 
     if added:
         _report_added(added, found, baseline)
-        print("  Follow the convention (docs/conventions-ratchet.md quotes each rule). A call that must break it "
+        print("  Follow the convention (docs/ratchets/code/conventions-ratchet.md quotes each rule). A call that must break it "
               "carries `# <rule>-exempt: <reason>`; or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`.")
         return EXIT_RISE

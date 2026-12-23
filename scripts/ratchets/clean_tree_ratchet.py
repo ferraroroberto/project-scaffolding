@@ -8,7 +8,7 @@ repo's declared start smoke -- a short, disposable boot -- records the status
 again, and fails when the smoke added, modified or deleted a path that the
 committed baseline does not list.
 
-The rule (docs/clean-tree-ratchet.md):
+The rule (docs/ratchets/machine/clean-tree-ratchet.md):
 
   * `tree-write` -- a path whose `git status` entry or content differs after
     the smoke: a new untracked file, a tracked file modified or deleted, a
@@ -579,7 +579,7 @@ def _check(written: dict[str, str], baseline: list[str], summary: str) -> int:
         _report_added(added, written)
         print("  A start or restart must leave `git status` unchanged: send runtime output to an ignored "
               "state dir (or the runtime data root), never into a tracked file or an unignored path "
-              "(docs/clean-tree-ratchet.md). Or (reviewed) raise the baseline with "
+              "(docs/ratchets/machine/clean-tree-ratchet.md). Or (reviewed) raise the baseline with "
               "`--update-baseline --allow-additions`.")
         print(f"  smoke: {summary}")
         return EXIT_RISE

@@ -1,6 +1,6 @@
 # Layout
 
-Where code goes in this repo. `scripts/structure_ratchet.py` enforces it (shape `streamlit`, declared in `.fleet.toml`, no extra roots); the rules themselves are in [repo-layout.md](repo-layout.md) and the mechanism in [structure-ratchet.md](structure-ratchet.md).
+Where code goes in this repo. `scripts/structure_ratchet.py` enforces it (shape `streamlit`, declared in `.fleet.toml`, no extra roots); the rules themselves are in [repo-layout.md](repo-standards/repo-layout.md) and the mechanism in [structure-ratchet.md](ratchets/code/structure-ratchet.md).
 
 This repo is the scaffold: it is both a working Streamlit starter and the publisher of the vendor-verbatim components every fleet repo copies. A derived project keeps the folders it uses and deletes the rest.
 
@@ -24,8 +24,8 @@ The root holds the instructions (`CLAUDE.md`, `AGENTS.md`, `README.md`), the pro
 - New logic: `src/<domain>/`: `src/` is over the folder limits and its baseline takes no new loose file. A pipeline job is `src/pipelines/<job>.py` with one `run()`.
 - A new vendor-verbatim component: its source in the folder its adopters will carry it in, plus a line in the `[components]` table of `.fleet.toml` in the same change. UI components go under `app/webapp/static/_vendored/<component>/`.
 - A new ratchet or a module one loads: `scripts/ratchets/` (the unit ledger's files: `scripts/ledger/`), with its `[components]` row carrying `dest = "scripts/<file>"`. Another ops script: `scripts/` if adopters vendor it (with its `[components]` row), else `scripts/ci/` or `scripts/tools/`. A helper the app imports belongs in `src/`.
-- Test data a test reads: `tests/fixtures/`. A new test goes in `tests/<level>/<domain>/` ([test layout](repo-layout.md#test-layout)): level `unit`, `api` or `e2e`, domain the module or view it covers. The folders `tests/` still has under other names are recorded in the structure baseline until the folder sort moves them.
+- Test data a test reads: `tests/fixtures/`. A new test goes in `tests/<level>/<domain>/` ([test layout](repo-standards/repo-layout.md#test-layout)): level `unit`, `api` or `e2e`, domain the module or view it covers. The folders `tests/` still has under other names are recorded in the structure baseline until the folder sort moves them.
 
 ## Exceptions
 
-None. `extra_roots` and `extra_root_files` are empty, and the structure baseline records no root file, folder type, placement or redundant entry. The folders over the [folder rules](structure-ratchet.md#folder-rules)' limits are recorded there and may only shrink. A new exception needs its reason in this file and in `.fleet.toml`.
+None. `extra_roots` and `extra_root_files` are empty, and the structure baseline records no root file, folder type, placement or redundant entry. The folders over the [folder rules](ratchets/code/structure-ratchet.md#folder-rules)' limits are recorded there and may only shrink. A new exception needs its reason in this file and in `.fleet.toml`.

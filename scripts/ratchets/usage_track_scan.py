@@ -9,7 +9,7 @@ out of the brace stack, so a `createElement` tie can be held to its block. JS
 that does not close raises `NotConfirmed`.
 
 Vendor-verbatim beside its ratchet (manifest key `usage_track_scan`), stdlib-only.
-Rules and limits: docs/usage-track-ratchet.md.
+Rules and limits: docs/ratchets/web/usage-track-ratchet.md.
 """
 
 from __future__ import annotations

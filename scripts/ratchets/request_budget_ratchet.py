@@ -6,7 +6,7 @@ request, one shared thread pool. This stage reads the source, counts each
 rule's hits per file against a committed baseline, and fails only when a count
 rises. Existing debt never blocks work, but it cannot grow.
 
-The rules (docs/request-budget-ratchet.md; the reasons: docs/polling-budget.md):
+The rules (docs/ratchets/web/request-budget-ratchet.md; the reasons: docs/webapp/polling-budget.md):
 
   * `fixed-rate-poll` (RB1) -- a `setInterval` (or a declared `poll_wrappers`
     name built on one) in browser code whose callback reaches a server call, or
@@ -508,7 +508,7 @@ def _check(cfg: Config, tree: Tree, current: Counts, baseline: Counts) -> int:
     if added:
         _report_added(added, tree.found, baseline)
         print("  Poll through the vendored startPoll, declare a background loop, read through the stat cache, use a "
-              "named pool (docs/polling-budget.md; the rules: docs/request-budget-ratchet.md). A hit that must stay carries `request-budget-exempt: <reason>`; "
+              "named pool (docs/webapp/polling-budget.md; the rules: docs/ratchets/web/request-budget-ratchet.md). A hit that must stay carries `request-budget-exempt: <reason>`; "
               "or (reviewed) raise the baseline with `--update-baseline --allow-additions`.")
         _report_context(cfg, tree)
         return EXIT_RISE

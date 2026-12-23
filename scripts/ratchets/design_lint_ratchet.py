@@ -39,7 +39,7 @@ answer) -- the gate fails on it. Modes: `check`, `--init`, `--update-baseline`
 (shrink only), `--update-baseline --allow-additions` (shows in review).
 
 Vendor-verbatim (manifest key `design_lint_ratchet`), stdlib-only.
-Mechanism and limits: docs/design-lint-ratchet.md in project-scaffolding.
+Mechanism and limits: docs/ratchets/web/design-lint-ratchet.md in project-scaffolding.
 """
 
 from __future__ import annotations
@@ -470,7 +470,7 @@ def _verdict(path: Path, name: str, found: list[Finding], baseline: dict[str, Co
     if rose:
         _report(rose, baseline)
         print("  Fix it here: follow design.md for a contract; change a vendored component in "
-              "project-scaffolding and re-vendor it, never in the app (docs/design-lint-ratchet.md). A real "
+              "project-scaffolding and re-vendor it, never in the app (docs/ratchets/web/design-lint-ratchet.md). A real "
               "exception is a [[design.accepted]] or [vendored_forks] entry with its reason; or (reviewed) "
               "raise the baseline with `--update-baseline --allow-additions`.")
         return EXIT_RISE

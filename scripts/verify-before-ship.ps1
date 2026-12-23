@@ -17,60 +17,60 @@
                          (ruff B/S) or unsorted import block (ruff I001) NEW relative to the committed baseline;
                          opt-in via .fleet.toml [static_ratchet]; exit 3 =
                          "not confirmed" (Node/ruff unusable), a failure, never
-                         a pass (docs/static-ratchet.md)
+                         a pass (docs/ratchets/code/static-ratchet.md)
       4. comment ratchet — scripts/ratchets/comment_ratchet.py: fails only when a file's
                          count of #NNN issue references inside comments (py, js,
                          css, ps1) rises above the committed baseline; opt-in via
                          .fleet.toml [comment_ratchet]; exit 3 = "not confirmed"
                          (git/scanner unusable), a failure, never a pass
-                         (docs/comment-ratchet.md)
+                         (docs/ratchets/code/comment-ratchet.md)
       5. docs ratchet  — scripts/ratchets/docs_ratchet.py: fails only when the root
                          README passes its byte budget or a file's count of
                          history markers (issue references, dated and changelog
                          headings) in README.md / docs/**/*.md rises above the
                          committed baseline; opt-in via .fleet.toml
                          [docs_ratchet]; exit 3 = "not confirmed", a failure,
-                         never a pass (docs/docs-ratchet.md)
+                         never a pass (docs/ratchets/writing/docs-ratchet.md)
       6. structure ratchet — scripts/ratchets/structure_ratchet.py: fails when a file
                          passes 1,000 lines, a Python/JS function 100 lines, a
                          folder its folder rules, or a src/ module imports app/,
                          beyond the committed baseline, or a root folder falls
                          outside the declared shape; opt-in via .fleet.toml
                          [structure_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/structure-ratchet.md)
+                         failure, never a pass (docs/ratchets/code/structure-ratchet.md)
       7. instruction ratchet — scripts/ratchets/instruction_ratchet.py: fails when an
                          instruction file (CLAUDE.md, AGENTS.md, rules, SKILL.md,
                          a skill's reference docs) gains a hit of a deterministic
                          prompt-audit lint rule, or passes its size cap, beyond
                          the committed baseline; opt-in via .fleet.toml
                          [instruction_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/instruction-ratchet.md)
+                         failure, never a pass (docs/ratchets/writing/instruction-ratchet.md)
       8. doc refs ratchet — scripts/ratchets/doc_refs_ratchet.py: fails on a README.md,
                          CLAUDE.md or docs/**/*.md reference to a repo path,
                          python -m module or port that does not exist, beyond the
                          committed baseline; opt-in via .fleet.toml
                          [doc_refs_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/doc-refs-ratchet.md)
+                         failure, never a pass (docs/ratchets/writing/doc-refs-ratchet.md)
       9. dead code ratchet — scripts/ratchets/dead_code_ratchet.py: fails when a tracked
                          Python file gains a function, class or method nothing
                          references (entry points excepted), beyond the
                          committed baseline; opt-in via .fleet.toml
                          [dead_code_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/dead-code-ratchet.md)
+                         failure, never a pass (docs/ratchets/code/dead-code-ratchet.md)
      10. conventions ratchet — scripts/ratchets/conventions_ratchet.py: fails when a
                          tracked Python file gains a hit of an enabled
                          fleet-convention rule (no-window spawns, print in app
                          code, drive paths, raw secret compare, raw git), beyond
                          the committed baseline; opt-in per rule via .fleet.toml
                          [conventions_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/conventions-ratchet.md)
+                         failure, never a pass (docs/ratchets/code/conventions-ratchet.md)
      11. runtime write ratchet — scripts/ratchets/runtime_write_ratchet.py: fails when a
                          tracked Python file gains a write target whose path
                          resolves under a code folder, beyond the committed
                          baseline; a new unresolvable target is exit 3 = "not
                          confirmed", a failure, never a pass; opt-in via
                          .fleet.toml [runtime_write_ratchet]
-                         (docs/runtime-write-ratchet.md)
+                         (docs/ratchets/safety/runtime-write-ratchet.md)
      12. usage track ratchet — scripts/ratchets/usage_track_ratchet.py: fails when a web
                          app's HTML or JS gains a control with no constant
                          data-track id, a <dialog> with no data-track-view, or
@@ -78,7 +78,7 @@
                          baseline, or (never baselined) when the app does not
                          reach its usage log; opt-in per rule via .fleet.toml
                          [usage_track_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/usage-track-ratchet.md)
+                         failure, never a pass (docs/ratchets/web/usage-track-ratchet.md)
      12b. ux surface ratchet — scripts/ratchets/ux_surface_ratchet.py: fails when a web
                          app's HTML or JS gains a surface root with no
                          data-surface id, an id with no entry in
@@ -88,7 +88,7 @@
                          that does not render, and a change that commits the
                          generated docs/ux-surface-map.md; opt-in via .fleet.toml
                          [ux_surface_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/ux-surface-ratchet.md)
+                         failure, never a pass (docs/ratchets/web/ux-surface-ratchet.md)
      12bb. design lint ratchet — scripts/ratchets/design_lint_ratchet.py: where the
                          design spec applies, runs fleet-config's design_lint
                          contracts and vendored-byte compare and fails on a
@@ -96,7 +96,7 @@
                          committed baseline does not hold; a copy only behind
                          the scaffold never blocks; opt-in via .fleet.toml
                          [design_lint_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/design-lint-ratchet.md)
+                         failure, never a pass (docs/ratchets/web/design-lint-ratchet.md)
      12c. request budget ratchet — scripts/ratchets/request_budget_ratchet.py: fails when
                          a fixed-rate fetch poll, a poll under the 2 s floor,
                          an undeclared fast server loop, a directory walk in a
@@ -104,13 +104,13 @@
                          web app without the timing middleware is new beyond
                          the committed baseline; opt-in via .fleet.toml
                          [request_budget_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/request-budget-ratchet.md)
+                         failure, never a pass (docs/ratchets/web/request-budget-ratchet.md)
      12d. windows only ratchet — scripts/ratchets/windows_only_ratchet.py: fails when a
                          test that touches a Windows-only API lacks the
                          windows_only marker the Mac nightly filters on,
                          beyond the committed baseline; opt-in via .fleet.toml
                          [windows_only_ratchet]; exit 3 = "not confirmed", a
-                         failure, never a pass (docs/windows-only-ratchet.md)
+                         failure, never a pass (docs/ratchets/testing/windows-only-ratchet.md)
      12e. probe fake ratchet — scripts/ratchets/probe_fake_ratchet.py: fails when a
                          declared process, port or listener probe module lacks
                          a test faking each platform's probe output beyond the
@@ -119,14 +119,14 @@
                          `MAC_NIGHTLY: unverified` for a probe-touching diff;
                          opt-in via .fleet.toml [probe_fake_ratchet]; exit 3 =
                          "not confirmed", a failure, never a pass
-                         (docs/probe-fake-ratchet.md)
+                         (docs/ratchets/testing/probe-fake-ratchet.md)
      12f. port host ratchet — scripts/ratchets/port_host_ratchet.py: fails when a script
                          or code file gains a port literal or a machine-local
                          host outside the declared config resolvers and the
                          samples, beyond the committed baseline; opt-in via
                          .fleet.toml [port_host_ratchet]; exit 3 = "not
                          confirmed", a failure, never a pass
-                         (docs/port-host-ratchet.md)
+                         (docs/ratchets/machine/port-host-ratchet.md)
      12g. install standard ratchet — scripts/ratchets/install_standard_ratchet.py: fails
                          when the repo lacks a piece of the install standard
                          (the installer modules at the scaffold's content,
@@ -136,7 +136,7 @@
                          committed baseline; opt-in via .fleet.toml
                          [install_standard_ratchet]; exit 3 = "not confirmed",
                          a failure, never a pass
-                         (docs/install-standard-ratchet.md)
+                         (docs/ratchets/machine/install-standard-ratchet.md)
      12h. clean tree ratchet — scripts/ratchets/clean_tree_ratchet.py: records `git
                          status --porcelain`, runs the repo's declared start
                          smoke once (a free port, a scratch data dir), and
@@ -144,7 +144,7 @@
                          baseline; opt-in via .fleet.toml [clean_tree_ratchet];
                          a smoke that did not start, or git unusable, is an
                          "exit 3, not confirmed": a failure, never a pass
-                         (docs/clean-tree-ratchet.md)
+                         (docs/ratchets/machine/clean-tree-ratchet.md)
      12i. personal data ratchet — scripts/ratchets/personal_data_ratchet.py: fails when
                          a tracked file gains an absolute local path, a personal
                          email, the owner's handle used as a value or a term
@@ -152,7 +152,7 @@
                          baseline; opt-in via .fleet.toml
                          [personal_data_ratchet]; a term rule with no list is
                          unknown, "exit 3, not confirmed": a failure, never a
-                         pass (docs/personal-data-ratchet.md)
+                         pass (docs/ratchets/safety/personal-data-ratchet.md)
      12j. glossary ratchet — scripts/ratchets/glossary_ratchet.py: fails when a tracked
                          file gains a word the fleet glossary or GLOSSARY.md
                          lists under _Avoid_ beyond the committed baseline, or
@@ -160,7 +160,7 @@
                          glossary entry (never baselined); opt-in via
                          .fleet.toml [glossary_ratchet]; a missing fleet
                          glossary is "exit 3, not confirmed": a failure, never
-                         a pass (docs/glossary-ratchet.md)
+                         a pass (docs/ratchets/writing/glossary-ratchet.md)
      12k. unknown state ratchet — scripts/ratchets/unknown_state_ratchet.py: fails
                          when a Python function gains an empty return
                          ([], {}, "", 0) from an except branch or on a
@@ -168,7 +168,7 @@
                          opt-in via .fleet.toml [unknown_state_ratchet]; a
                          file that does not parse is "exit 3, not
                          confirmed": a failure, never a pass
-                         (docs/unknown-state-ratchet.md)
+                         (docs/ratchets/safety/unknown-state-ratchet.md)
      12l. start here ratchet — scripts/ratchets/start_here_ratchet.py: fails when
                          docs/start-here.md or docs/quick-reference.md is
                          missing, the README does not link the start page,
@@ -177,7 +177,7 @@
                          template text, beyond the committed baseline;
                          opt-in via .fleet.toml [start_here_ratchet]; a page
                          that cannot be read is "exit 3, not confirmed": a
-                         failure, never a pass (docs/start-here-ratchet.md)
+                         failure, never a pass (docs/ratchets/writing/start-here-ratchet.md)
      12m. security ratchet — scripts/ratchets/security_ratchet.py: runs the
                          maintained scanners listed in its `tools` (ruff's
                          bandit codes, Semgrep with the registry packs and
@@ -188,7 +188,7 @@
                          [security_ratchet]; a listed tool that is not
                          installed or does not answer is "exit 3, not
                          confirmed": a failure, never a pass
-                         (docs/security-ratchet.md)
+                         (docs/ratchets/safety/security-ratchet.md)
      12n. untrack pull ratchet — scripts/ratchets/untrack_pull_ratchet.py:
                          when the branch stops tracking a file its ignore
                          rules ignore, replays that untrack against the
@@ -198,7 +198,7 @@
                          no baseline; opt-in via .fleet.toml
                          [untrack_pull_ratchet]; a replay that cannot run is
                          "exit 3, not confirmed": a failure, never a pass
-                         (docs/untrack-pull-ratchet.md)
+                         (docs/ratchets/safety/untrack-pull-ratchet.md)
      13. mypy --strict — the vendor-verbatim primitives only; the list is
                          derived from .fleet.toml's [components] catalog via
                          scripts/vendored_catalog.py, never hand-maintained here
@@ -207,17 +207,17 @@
                          fails on 3.10+ syntax, an `X | Y` 3.9 evaluates, or a newer
                          standard-library use in the google_oauth modules;
                          an unestablished result is "not confirmed", a failure,
-                         never a pass (docs/components.md "Python 3.9 floor")
+                         never a pass (docs/shared-code/components.md "Python 3.9 floor")
      14. pytest (non-e2e) — unit suite, tests/e2e excluded; run through
                          scripts/ratchets/temp_leak_guard.py, which gives the stage a private
                          temp folder and lists every folder the tests leave in it
                          (.fleet.toml [temp_leak_guard]; report-only unless mode =
                          "enforce"; exit 3 = "not confirmed", a failure;
-                         docs/temp-leak-guard.md)
+                         docs/ratchets/testing/temp-leak-guard.md)
      15. pytest (e2e)  — diff-proportionate: the browser slice is routed by
                          scripts/classify_e2e.py against the .fleet.toml [e2e]
                          rules (skip / static / full), fail-safe to full
-                         (docs/e2e-routing.md). Auto-boots Streamlit per
+                         (docs/testing/e2e-routing.md). Auto-boots Streamlit per
                          its fixture, through the same temp leak guard. A full-tier run writes the JUnit XML
                          .fleet.toml [e2e] junit_xml names, and a green one is
                          copied to the primary checkout.
@@ -227,14 +227,14 @@
                          WebKit not installed, no budget test, or no pytest
                          --browser option, prints [NOT RUN], never a pass; exit 3 = "not
                          confirmed" and exit 7 = no test passed (all skipped or none
-                         collected) are failures (docs/polling-budget.md)
+                         collected) are failures (docs/webapp/polling-budget.md)
      16. shot baseline — scripts/shot_baseline.py: compares the screenshots the
                          e2e slice recaptured (phone + desktop, light + dark)
                          with the committed baseline, fails on a visible change,
                          restores the tree; runs the capture itself when the
                          slice did not; skipped with the browser suite; exit 3 =
                          "not confirmed", a failure, never a pass
-                         (docs/playwright-ui-testing.md "Screenshot baseline")
+                         (docs/testing/playwright-ui-testing.md "Screenshot baseline")
      17. runtime write probe — scripts/ratchets/runtime_write_ratchet.py --probe: fails
                          on any untracked or ignored file the test stages left
                          under a code folder (snapshot taken before stage 14);
@@ -326,7 +326,7 @@ function Publish-E2eJunit([string]$Report) {
 Set-Location (Join-Path $PSScriptRoot "..")
 
 $py = ".\.venv\Scripts\python.exe"
-# Runs a test command under a private temp folder and names what it leaves (docs/temp-leak-guard.md).
+# Runs a test command under a private temp folder and names what it leaves (docs/ratchets/testing/temp-leak-guard.md).
 $tempGuard = "scripts/ratchets/temp_leak_guard.py"
 if (-not (Test-Path $py)) {
     Write-Host "[FAIL] .venv not found at $py" -ForegroundColor Red
@@ -395,7 +395,7 @@ try {
     Invoke-Stage "pytest (unit, non-e2e)"             { & $py $tempGuard -- $py -m pytest --ignore=tests/e2e }
 
     # ---------------------------------------------------------------- e2e routing
-    # Diff-proportionate e2e routing (docs/e2e-routing.md). Instead of always
+    # Diff-proportionate e2e routing (docs/testing/e2e-routing.md). Instead of always
     # running the whole tests/e2e suite, classify the branch's changed files vs
     # main and run a browser slice proportionate to the diff: backend/docs-only ->
     # skip the browser suite, static assets -> the narrow smoke target, real

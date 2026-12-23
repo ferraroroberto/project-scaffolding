@@ -1,6 +1,6 @@
 """The ``fleet_helpers`` package: the shared ``src/`` helpers of project-scaffolding, pinned by version.
 
-An app adds :data:`MODULES` to its own ``src`` package's path (the shim in docs/helpers-package.md) and
+An app adds :data:`MODULES` to its own ``src`` package's path (the shim in docs/shared-code/helpers-package.md) and
 keeps importing ``src.<name>``. The modules are not importable as ``fleet_helpers.<name>`` on purpose:
 two names for one module would mean two copies of its state.
 """

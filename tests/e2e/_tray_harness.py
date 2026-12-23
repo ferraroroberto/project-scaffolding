@@ -122,7 +122,7 @@ def make_stub_venv(venv_dir: Path) -> None:
     No `Lib/site-packages` needed -- the dummy app uses only the stdlib + a
     `git` subprocess, and the venv launcher redirects to the base
     interpreter's stdlib regardless. This reproduces the exact "pythoncore"
-    venv shape documented in docs/windows-tray.md: a venv-launched
+    venv shape documented in docs/processes/windows-tray.md: a venv-launched
     `pythonw.exe` re-execs the base interpreter, so only the process
     CommandLine -- never the image path -- carries the `.venv` path. That is
     precisely the condition `tray_lifecycle.ps1`'s CommandLine-scoped
@@ -315,7 +315,7 @@ def wait_for_tray_pids(venv_dir: Path, tray_match: str, timeout: float = 15.0) -
 
     On this box's Python 3.14 "pythoncore" venv shape, a single logical tray
     shows up as TWO PIDs -- the venv launcher stub and the re-exec'd base
-    interpreter child it hands off to (docs/windows-tray.md, "the cascade
+    interpreter child it hands off to (docs/processes/windows-tray.md, "the cascade
     caveat") -- both matching TrayMatch/Test-UnderVenv. So "one tray running"
     is not "exactly one PID"; it is one *stable* PID set. Requiring two
     consecutive identical reads is what distinguishes "still spawning" from

@@ -1,6 +1,6 @@
 # `google-connection` — the Google connection in Settings
 
-Every app that holds a Google grant shows it the same way: a **Settings group "Google"** with one row per connection, each opening a detail sheet with the state, the masked account, the permissions, the last successful use and how to reconnect. The state comes from the vendored [`google_oauth`](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/google-oauth.md) status function, so it means the same thing in every app.
+Every app that holds a Google grant shows it the same way: a **Settings group "Google"** with one row per connection, each opening a detail sheet with the state, the masked account, the permissions, the last successful use and how to reconnect. The state comes from the vendored [`google_oauth`](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/shared-code/google-oauth.md) status function, so it means the same thing in every app.
 
 ## Files
 
@@ -13,7 +13,7 @@ Every app that holds a Google grant shows it the same way: a **Settings group "G
 
 ## How to vendor
 
-1. Vendor `google_oauth` first and run its consent once ([`docs/google-oauth.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/google-oauth.md)).
+1. Vendor `google_oauth` first and run its consent once ([`docs/shared-code/google-oauth.md`](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/shared-code/google-oauth.md)).
 2. Copy `src/google_connection_routes.py` into your `src/` and this `google-connection/` folder **verbatim** into your static dir (`app/webapp/static/_vendored/google-connection/`). It needs the vendored `settings-group`, `card`, `modal`, `button`, `icon-button`, `page-foot` and `icons` folders beside it.
 3. Declare the app's connections and mount the router behind the dependency your private routes use:
    ```python

@@ -12,7 +12,7 @@ target, and a loopback port when `.fleet.toml` declares the app's own `port`. A 
 tracked, a folder holding a tracked file, or ignored by git; `trees = true` reads fenced layout trees too,
 and `trees_missing = true` also reports what a tree marked as a complete listing leaves out; `allow_refs`
 lists intentional pointers. Placeholders, absolute paths, URLs and other repos' trees are not checked. The
-exact rules: docs/doc-refs-ratchet.md.
+exact rules: docs/ratchets/writing/doc-refs-ratchet.md.
 
 A repo can also list names it has retired (`retired`: a removed `--flag`, a `/skill`, an env var, a config
 key); each occurrence, in prose, code spans and fenced blocks alike, is a hit that prints its `why`, and
@@ -35,7 +35,7 @@ unclosed fence or comment), which the gate fails on. Modes: `check`, `--init`, `
 only), `--update-baseline --allow-additions` (shows in review).
 
 Vendor-verbatim (manifest key `doc_refs_ratchet`, siblings `ratchet_baseline` and `doc_refs/doc_refs_trees`),
-stdlib-only. Procedure: docs/doc-refs-ratchet.md.
+stdlib-only. Procedure: docs/ratchets/writing/doc-refs-ratchet.md.
 """
 
 from __future__ import annotations
@@ -859,7 +859,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         print("  Point the reference at what exists now, drop it, or list what a complete tree omits. An intentional "
               "pointer or omission goes in [doc_refs_ratchet] allow_refs (`retired:<term>` for a retired "
               "name); or (reviewed) raise the baseline "
-              "with `--update-baseline --allow-additions` (docs/doc-refs-ratchet.md).")
+              "with `--update-baseline --allow-additions` (docs/ratchets/writing/doc-refs-ratchet.md).")
         return EXIT_RISE
     ports = f"; port :{port}" if port is not None else "; no port declared, ports unchecked"
     trees = (f"; {tree_stats['checked']} layout tree(s) checked, {tree_stats['unanchored']} not anchored, skipped"

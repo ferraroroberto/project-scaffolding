@@ -21,7 +21,7 @@ Exit codes (a state is never folded into a pass):
   3  NOT CONFIRMED: the per-run folder could not be made or listed, so leaks are unknown
   any other code is the command's own failing exit code, passed through; leftovers are still listed
 
-Vendor-verbatim, stdlib-only, Python 3.11+. Procedure and limits: docs/temp-leak-guard.md.
+Vendor-verbatim, stdlib-only, Python 3.11+. Procedure and limits: docs/ratchets/testing/temp-leak-guard.md.
 """
 
 from __future__ import annotations
@@ -171,7 +171,7 @@ def _report(run_root: Path, leftovers: list[str], cfg: Config, code: int) -> int
     for name in leftovers:
         print(f"  {name}  [{_peek(run_root / name)}]")
     print("  Create test folders with `tmp_path`, `TemporaryDirectory` or a read-only-safe `atexit` removal; "
-          "docs/temp-leak-guard.md")
+          "docs/ratchets/testing/temp-leak-guard.md")
     if cfg.mode != "enforce":
         print('  (mode = "report": listed, not failed; set mode = "enforce" once the repo is clean)')
         return code

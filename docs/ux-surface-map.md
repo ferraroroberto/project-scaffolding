@@ -125,7 +125,7 @@ menu.dataset.surface = 'today.row-menu';
 
 A change that adds, removes, renames or reshapes a user-visible surface updates the map in the same PR, including the entry's `why` when the choice was deliberate, and adds or removes the matching `data-surface`. A surface's entry and its attribute appear and disappear together.
 
-The gate holds this deterministically: the [UX surface ratchet](ux-surface-ratchet.md) fails a change that adds a surface root with no `data-surface`, an id with no entry, an entry no element carries, one id on two surfaces or a link to no entry, beyond the app's committed baseline; it also fails a map the page cannot be generated from, and a change that commits the page. It sees what the markup and the JS declare; a screen or state built with no id at all is caught by the design-review and e2e walk, which reports every surface it opened that carries no `data-surface`.
+The gate holds this deterministically: the [UX surface ratchet](ratchets/web/ux-surface-ratchet.md) fails a change that adds a surface root with no `data-surface`, an id with no entry, an entry no element carries, one id on two surfaces or a link to no entry, beyond the app's committed baseline; it also fails a map the page cannot be generated from, and a change that commits the page. It sees what the markup and the JS declare; a screen or state built with no id at all is caught by the design-review and e2e walk, which reports every surface it opened that carries no `data-surface`.
 
 ## Starting a map
 

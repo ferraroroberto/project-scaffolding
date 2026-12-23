@@ -230,7 +230,7 @@ def test_the_scaffold_adopts_its_own_guard() -> None:
     from scripts.vendored_catalog import load_catalog
 
     catalog = load_catalog(root)
-    assert catalog["temp_leak_guard_doc"] == {"src": "docs/temp-leak-guard.md"}
+    assert catalog["temp_leak_guard_doc"] == {"src": "docs/ratchets/testing/temp-leak-guard.md"}
     gate = (root / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     assert "$tempGuard -- $py -m pytest --ignore=tests/e2e" in gate
     assert "$tempGuard -- $py -m pytest @e2eArgs" in gate

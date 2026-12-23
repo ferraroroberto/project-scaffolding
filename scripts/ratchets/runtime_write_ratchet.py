@@ -2,7 +2,7 @@
 
 Runtime output (logs, run records, caches, databases) belongs under `data/` or
 the machine's runtime root (`src/runtime_data.py`), never next to the code that
-writes it (docs/repo-layout.md, `data/`). This stage finds every write target in
+writes it (docs/repo-standards/repo-layout.md, `data/`). This stage finds every write target in
 the repo's Python source and resolves its path statically:
 
   * resolved under a code folder (`src/`, `app/`, `scripts/`, `hooks/`,
@@ -43,7 +43,7 @@ read) -- the gate fails on it. Modes: `check`, `--init`, `--update-baseline`
 `--snapshot FILE`, `--probe FILE`.
 
 Vendor-verbatim (manifest key `runtime_write_ratchet`, plus its path resolver, sibling
-`runtime_write_resolve.py`), stdlib-only. Procedure and limits: docs/runtime-write-ratchet.md.
+`runtime_write_resolve.py`), stdlib-only. Procedure and limits: docs/ratchets/safety/runtime-write-ratchet.md.
 """
 
 from __future__ import annotations
@@ -490,7 +490,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         _report_added(added, found, baseline)
         print("  Write runtime output under data/ or the runtime root (src/runtime_data.py), make the path "
               "resolvable, or mark a deliberate write `# runtime-write-exempt: <reason>`; or (reviewed) raise "
-              "the baseline with `--update-baseline --allow-additions` (docs/runtime-write-ratchet.md).")
+              "the baseline with `--update-baseline --allow-additions` (docs/ratchets/safety/runtime-write-ratchet.md).")
         if _total(added, "code-folder"):
             return EXIT_RISE
         print("runtime write ratchet: NOT CONFIRMED: the new target(s) above are unresolved -- unknown, not clean")

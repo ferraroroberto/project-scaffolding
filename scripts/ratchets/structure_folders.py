@@ -5,7 +5,8 @@
 - `loose`: a folder with subfolders holds more than `MAX_LOOSE` files that are not about the folder as a whole.
 - `entries`: any folder shows more than `MAX_ENTRIES` files and subfolders.
 - `name-claim`: a loose file is named after a sibling subfolder, so it belongs inside it.
-- `thin`: a subfolder holds fewer than `MIN_FILES` files, everything below it included.
+- `thin`: a subfolder holds fewer than `MIN_FILES` files, everything below it included. The groups under
+  `docs/ratchets/` are exempt: their names are the same in every repo.
 - `init-only`: a package defines its functions or classes in `__init__.py` and has no other module.
 - `test-level`: a folder directly under `tests/` is not one of the `TEST_LEVELS`.
 - `test-domain`: a test file sits in `tests/` or directly in a level, outside any domain folder.
@@ -17,7 +18,7 @@ The others leave out what the repo cannot fix: vendored files and the ratchet's 
 and dependency folders are never counted. Asset folders (`asset_folders`) are declared, never guessed, and
 exempt from every rule. All of them are warn-first (`WARN_FIRST` in `ratchet_baseline.py`).
 
-Vendor-verbatim, stdlib-only, no import of the ratchet. Rules and fixes: docs/structure-ratchet.md.
+Vendor-verbatim, stdlib-only, no import of the ratchet. Rules and fixes: docs/ratchets/code/structure-ratchet.md.
 """
 
 from __future__ import annotations
@@ -41,10 +42,12 @@ SECURITY_FOLDERS = tuple(f"{TESTS_ROOT}/{level}/security" for level in ("unit", 
 #: A test module by its name: pytest, Node and Pester forms.
 _TEST_FILE = re.compile(r"^test_.+\.(py|[cm]?js|ts|ps1)$|.+_test\.(py|[cm]?js|ts)$|.+\.(test|spec)\.([cm]?js|ts)$|.+\.tests\.ps1$",
                         re.IGNORECASE)
+#: Ratchet pages are grouped under the same names in every repo, so a repo may hold one or two of a group.
+RATCHET_DOCS = "docs/ratchets"
 #: How many findings per rule the warning lists before it says how many are left.
 WARNED_SHOWN = 5
 
-#: Rule -> (baseline field, failure title, docs/repo-layout.md anchor), the shape of the ratchet's `KINDS`.
+#: Rule -> (baseline field, failure title, docs/repo-standards/repo-layout.md anchor), the shape of the ratchet's `KINDS`.
 KINDS = {
     "loose": ("files", "loose files", "loose-files"),
     "entries": ("entries", "folder entries", "folder-entries"),
@@ -226,7 +229,7 @@ def findings(
                   if name.lower() not in FOLDER_FILES and (sub := claimed_by(name, shown.subs))]
         if claims:
             add("name-claim", folder, len(claims), f"holds {len(claims)} file(s) named after a sibling subfolder", claims)
-        thin = [f"{path}/" for sub in shown.subs if (path := _join(folder, sub)) in own and path not in SECURITY_FOLDERS
+        thin = [f"{path}/" for sub in shown.subs if (path := _join(folder, sub)) in own and path not in SECURITY_FOLDERS and folder != RATCHET_DOCS
                 and tree[path].below < MIN_FILES and not _is_asset(path, assets)]
         if thin:
             add("thin", folder, len(thin), f"has {len(thin)} subfolder(s) of fewer than {MIN_FILES} files", thin)

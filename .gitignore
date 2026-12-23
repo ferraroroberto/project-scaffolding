@@ -54,7 +54,7 @@ data/input/*
 
 # Runtime log files, including the tray's webapp/watchdog.log breadcrumb trail
 # (app/tray/watchdog.py's BreadcrumbLog + its rotated .log.1). See
-# docs/windows-tray.md gotcha #5 — these are per-machine diagnostics, never
+# docs/processes/windows-tray.md gotcha #5 — these are per-machine diagnostics, never
 # committed.
 *.log
 *.log.1

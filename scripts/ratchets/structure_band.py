@@ -20,7 +20,7 @@ import math
 
 #: Where a split should land: low enough that both halves start well clear of the near-limit band.
 SPLIT_TARGET_RATIO = 0.75
-#: Ratcheted band -> (unit counted, failure title, docs/repo-layout.md anchor, advice, unit measured).
+#: Ratcheted band -> (unit counted, failure title, docs/repo-standards/repo-layout.md anchor, advice, unit measured).
 BANDS = {
     "files": ("file(s)", "near-limit file", "file-size",
               "split it to about {target:,} lines, moving code into a new module beside it named for what it does",

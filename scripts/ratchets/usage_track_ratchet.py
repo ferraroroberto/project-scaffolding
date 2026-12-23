@@ -7,7 +7,7 @@ contract. This stage reads a web app's HTML and JS, counts each rule's hits per
 file against a committed baseline, and fails only when a count rises. Existing
 debt never blocks work, but it cannot grow.
 
-The rules (docs/usage-track-ratchet.md quotes the convention each one holds):
+The rules (docs/ratchets/web/usage-track-ratchet.md quotes the convention each one holds):
 
   * `untracked-control` -- a control (`<button>`, `<summary>`, `<select>`, an
     `<input>` of type button/submit/reset/checkbox/radio/image, an element whose
@@ -58,7 +58,7 @@ fails on it. Modes: `check`, `--init`, `--update-baseline` (shrink only),
 
 Vendor-verbatim (manifest key `usage_track_ratchet`) with its sibling reader
 `usage_track_scan.py` (manifest key `usage_track_scan`), stdlib-only. Procedure
-and limits: docs/usage-track-ratchet.md.
+and limits: docs/ratchets/web/usage-track-ratchet.md.
 """
 
 from __future__ import annotations
@@ -500,13 +500,13 @@ def _check(cfg: Config, tree: Tree, current: Counts, baseline: Counts, vendored_
     health = health_problems(tree, vendored_keys) if HEALTH_WIRED in cfg.rules else []
     if health:
         print(f"usage track ratchet: [{HEALTH_WIRED}] the app does not serve the standard health routes "
-              "(mount the vendored `src/health_routes.py`, docs/webapp-pwa-conventions.md):")
+              "(mount the vendored `src/health_routes.py`, docs/webapp/webapp-pwa-conventions.md):")
         for message in health:
             print(f"  {message}")
     if added:
         _report_added(added, tree.found, baseline)
         print("  Give each control a constant `data-track` id and each <dialog> a `data-track-view` "
-              "(docs/usage-track-ratchet.md). A hit that must stay carries `<rule>-exempt: <reason>`; "
+              "(docs/ratchets/web/usage-track-ratchet.md). A hit that must stay carries `<rule>-exempt: <reason>`; "
               "or (reviewed) raise the baseline with `--update-baseline --allow-additions`.")
     if added or problems or health:
         return EXIT_RISE

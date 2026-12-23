@@ -24,7 +24,7 @@ and does nothing more, so a daily job never opens a second one. Every run prints
 repo. Exit: 0 nothing to do, or a pull request left as the rules say; 1 the gate failed or a step
 failed; 2 bad configuration; 3 a result could not be established (gate unknown, merge not confirmed).
 
-Standard library only. Reference: docs/ratchets-package.md ("Update bot") in project-scaffolding.
+Standard library only. Reference: docs/ratchets/general/ratchets-package.md ("Update bot") in project-scaffolding.
 """
 
 from __future__ import annotations
@@ -68,6 +68,7 @@ class Package:
     slug: str  # names its tags, bump branches and tables: ratchets | helpers
     folder: str  # where its pyproject.toml sits in the source repo
     default_gate: tuple[str, ...]  # empty: the repo must name one
+    changelog_path: str  # in the release repo, read at the new tag
 
     @property
     def tag_prefix(self) -> str:
@@ -79,7 +80,7 @@ class Package:
 
     @property
     def changelog(self) -> str:
-        return f"docs/{self.slug}-changelog.md"
+        return self.changelog_path
 
     @property
     def table(self) -> str:
@@ -95,8 +96,9 @@ class Package:
         return re.compile(rf"^\s*{name}\s*@\s*\S*{re.escape(self.tag_prefix)}(\d+\.\d+\.\d+)", re.MULTILINE)
 
 
-RATCHETS = Package("fleet-ratchets", "ratchets", ".", ("{python}", "-m", "fleet_ratchets.run_ratchets"))
-HELPERS = Package("fleet-helpers", "helpers", "config/helpers_package", ())
+RATCHETS = Package("fleet-ratchets", "ratchets", ".", ("{python}", "-m", "fleet_ratchets.run_ratchets"),
+                   "docs/ratchets/general/ratchets-changelog.md")
+HELPERS = Package("fleet-helpers", "helpers", "config/helpers_package", (), "docs/shared-code/helpers-changelog.md")
 PACKAGES = (RATCHETS, HELPERS)
 
 

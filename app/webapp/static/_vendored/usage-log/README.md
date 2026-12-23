@@ -1,6 +1,6 @@
 # `usage-log` — local-only view, tap and device-class log
 
-Records which views and controls a fleet web app's owner actually uses, and on which device class, so a design review reads data instead of asking "how often do you use X?". Two vendored halves, both local-only: this client module, which batches events and posts them to the app's **own origin**, and the server helper `src/usage_log.py` (manifest key `usage_log`), a FastAPI router that stores them in the app's runtime-data SQLite file. `scripts/usage_summary.py` in `project-scaffolding` reads that file for a review. Convention and rationale: `docs/webapp-pwa-conventions.md` → "Usage log" (`project-scaffolding#349`).
+Records which views and controls a fleet web app's owner actually uses, and on which device class, so a design review reads data instead of asking "how often do you use X?". Two vendored halves, both local-only: this client module, which batches events and posts them to the app's **own origin**, and the server helper `src/usage_log.py` (manifest key `usage_log`), a FastAPI router that stores them in the app's runtime-data SQLite file. `scripts/usage_summary.py` in `project-scaffolding` reads that file for a review. Convention and rationale: `docs/webapp/webapp-pwa-conventions.md` → "Usage log" (`project-scaffolding#349`).
 
 ## Privacy is the contract
 

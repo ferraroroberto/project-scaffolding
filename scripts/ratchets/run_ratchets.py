@@ -33,7 +33,7 @@ Exit codes (a state is never folded into a pass):
 unusable) or 3 (`unknown`: a stage could not answer for a file).
 
 Copied into adopters by scripts/adopt_ratchets.py; stdlib-only, Python 3.11+.
-Procedure: docs/adopting-ratchets.md in project-scaffolding.
+Procedure: docs/ratchets/general/adopting-ratchets.md in project-scaffolding.
 """
 
 from __future__ import annotations

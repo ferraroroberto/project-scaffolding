@@ -668,10 +668,10 @@ def test_gate_runs_the_stage_after_the_runtime_write_ratchet_and_before_mypy() -
 
 
 def test_every_rule_is_documented() -> None:
-    doc = (REPO_ROOT / "docs" / "usage-track-ratchet.md").read_text(encoding="utf-8")
+    doc = (REPO_ROOT / "docs" / "ratchets" / "web" / "usage-track-ratchet.md").read_text(encoding="utf-8")
     spec = " ".join((ut.__doc__ or "").split())
     for rule in ut.RULES:
-        assert f"### `{rule}`" in doc, f"docs/usage-track-ratchet.md has no section for {rule}"
+        assert f"### `{rule}`" in doc, f"docs/ratchets/web/usage-track-ratchet.md has no section for {rule}"
         assert f"`{rule}`" in spec, f"the module docstring omits {rule}"
 
 

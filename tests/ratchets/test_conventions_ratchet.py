@@ -857,9 +857,9 @@ def test_gate_runs_the_stage_after_the_dead_code_ratchet_and_before_mypy() -> No
 
 
 def test_every_rule_is_documented_with_the_line_it_enforces() -> None:
-    doc = (REPO_ROOT / "docs" / "conventions-ratchet.md").read_text(encoding="utf-8")
+    doc = (REPO_ROOT / "docs" / "ratchets" / "code" / "conventions-ratchet.md").read_text(encoding="utf-8")
     for rule in cr.RULES:
-        assert f"### `{rule}`" in doc, f"docs/conventions-ratchet.md has no section for {rule}"
+        assert f"### `{rule}`" in doc, f"docs/ratchets/code/conventions-ratchet.md has no section for {rule}"
 
 
 def test_an_untracked_file_with_a_violation_fails(repo: Path) -> None:

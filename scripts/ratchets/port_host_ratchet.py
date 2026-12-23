@@ -8,7 +8,7 @@ tracked scripts and code, finds port and host literals written outside the
 resolver and the samples, counts them per file against a committed baseline,
 and fails only when a count rises.
 
-The rules (docs/port-host-ratchet.md):
+The rules (docs/ratchets/machine/port-host-ratchet.md):
 
   * `port-literal` -- a port number written next to a host
     (`127.0.0.1:8445`, `localhost:8501`, `{host}:8445`, `%HOST%:8445`) or
@@ -553,7 +553,7 @@ def _check(cfg: Config, tree: Tree, current: Counts, baseline: Counts) -> int:
         _report_added(added, tree.found, baseline)
         print("  Read the value from the repo's config resolver (an ignored config file with a tracked sample "
               "default) instead of writing it here, so a machine never edits a tracked file to run the app "
-              "(docs/port-host-ratchet.md). A hit that must stay carries `port-host-exempt: <reason>`; or "
+              "(docs/ratchets/machine/port-host-ratchet.md). A hit that must stay carries `port-host-exempt: <reason>`; or "
               "(reviewed) raise the baseline with `--update-baseline --allow-additions`.")
         _report_context(tree, cfg)
         return EXIT_RISE

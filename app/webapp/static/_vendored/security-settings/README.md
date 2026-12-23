@@ -4,7 +4,7 @@ The fleet's one place to change an app's password: a **Security** group in Setti
 
 It replaces running `python -m src.password set` in a terminal for everyday use. The script stays as the fallback: both write the same hash file through `src/password.py`, so each accepts what the other set.
 
-The conventions ratchet's `password-input-vendored` rule ([docs/conventions-ratchet.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/conventions-ratchet.md)) allows a password input only in this folder and in `_vendored/sign-in/`.
+The conventions ratchet's `password-input-vendored` rule ([docs/ratchets/code/conventions-ratchet.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/code/conventions-ratchet.md)) allows a password input only in this folder and in `_vendored/sign-in/`.
 
 ## Files
 

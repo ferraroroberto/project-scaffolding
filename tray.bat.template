@@ -7,7 +7,7 @@ REM  CANONICAL TEMPLATE. Copy to `tray.bat` in a tray-resident app, then replace
 REM  the four __PLACEHOLDER__ tokens (marked `=== ADAPT ===`). Everything else is
 REM  the orphan-proof reclaim-then-start machinery and is copied verbatim, so a
 REM  filled-in copy is byte-identical to every sister tray. Full reasoning:
-REM  scaffold docs/windows-tray.md + project-scaffolding#29.
+REM  scaffold docs/processes/windows-tray.md + project-scaffolding#29.
 REM
 REM  Launch this on login (Startup folder) for an always-on service.
 REM
@@ -71,7 +71,7 @@ REM  character anywhere in that pre-fetched window gets misparsed and throws
 REM  spurious `'X' is not recognized as an internal or external command` errors
 REM  on unrelated later lines (project-scaffolding#183). Write prose docs with
 REM  em-dashes elsewhere; keep this file plain ASCII, same rule as the shared
-REM  tray_lifecycle.ps1 (docs/windows-tray.md, "Platform gotcha") for a
+REM  tray_lifecycle.ps1 (docs/processes/windows-tray.md, "Platform gotcha") for a
 REM  different underlying reason (PS 5.1 parsing, not cmd.exe read-ahead).
 REM ============================================================================
 

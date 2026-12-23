@@ -18,10 +18,10 @@ layer       = "governance"
 icon        = "📐"
 description = "Canonical master — the scaffold &amp; CLAUDE.md every project derives from."
 
-# Which canonical tree the root layout is held to (docs/repo-layout.md). A root
+# Which canonical tree the root layout is held to (docs/repo-standards/repo-layout.md). A root
 # folder the shape does not list goes in `extra_roots = [...]`, with its reason in
 # docs/layout.md. Read by scripts/ratchets/structure_ratchet.py; ids and presets:
-# docs/structure-ratchet.md. The scaffold is a streamlit repo with no extra roots.
+# docs/ratchets/code/structure-ratchet.md. The scaffold is a streamlit repo with no extra roots.
 # A root file the shape does not list goes in `extra_root_files`, each with its reason.
 shape            = "streamlit"
 extra_roots      = []
@@ -44,7 +44,7 @@ check  = "desktop-measure"
 detail = "no desktop content cap found — spec: centered max-width 772px"
 reason = "component gallery harness, no app shell; demo.html is deliberately a 480px phone-width probe that the e2e overflow and ellipsis assertions depend on"
 
-# Nightly CI on the self-hosted Mac (docs/mac-runner.md, "The [ci.nightly] table"). A
+# Nightly CI on the self-hosted Mac (docs/testing/mac-runner.md, "The [ci.nightly] table"). A
 # public repo opts in with this table plus its name in project-scaffolding's
 # NIGHTLY_ADOPTERS repository variable; scripts/ci/nightly_matrix.py reads it from `main`
 # and refuses unknown keys or values outside a safe character set. The scaffold
@@ -63,7 +63,7 @@ reason = "component gallery harness, no app shell; demo.html is deliberately a 4
 # before-ship.ps1's browser phase classifies the branch's changed files
 # against the rules below (first match wins, in this order) instead of
 # always running the whole tests/e2e suite. Schema + rationale:
-# docs/e2e-routing.md. Mechanism: scripts/classify_e2e.py. A path matching no
+# docs/testing/e2e-routing.md. Mechanism: scripts/classify_e2e.py. A path matching no
 # rule below -- or a repo with no [e2e] table at all -- fails safe to the
 # full suite (the classifier's `_NEVER_UI` paths excepted); this table only
 # ever narrows what an *already-covered* diff runs, never what an unmatched
@@ -453,7 +453,7 @@ pytest_targets = ["tests/e2e/test_shot_capture.py"]
 # bug/security pattern (B/S, `ruff_rules`) that is NEW relative to the committed
 # baseline. Opt-in per repo through this table: absent or
 # `enabled = false` is the declared "not enabled" skip, so re-vendoring the
-# script never breaks an adopter. Procedure + limits: docs/static-ratchet.md.
+# script never breaks an adopter. Procedure + limits: docs/ratchets/code/static-ratchet.md.
 # This scaffold owns the vendored copies, so it does not exclude `_vendored/`
 # (an adopter does: its copies are duplicates by design).
 # The ratchet scripts are the exception: each is stdlib-only and vendored on its
@@ -469,7 +469,7 @@ exclude = ["scripts/ratchets/*_ratchet.py"]
 # scripts/ratchets/comment_ratchet.py, which fails when a file's count of `#NNN` issue
 # references inside comments (Python, JS, CSS, PowerShell) rises above the
 # committed baseline. Opt-in per repo through this table, like [static_ratchet].
-# The rule text is fleet-config#1517; procedure + limits: docs/comment-ratchet.md.
+# The rule text is fleet-config#1517; procedure + limits: docs/ratchets/code/comment-ratchet.md.
 # This scaffold owns the vendored copies, so it does not exclude `_vendored/`
 # (an adopter's `[vendored]` table excludes its copies automatically).
 # Two further rules are opt-in per adopter, each under its own baseline key:
@@ -488,8 +488,8 @@ history_phrases = true
 # `readme_max_bytes` says otherwise) or when a file's count of history markers
 # (issue references, dated headings, changelog headings) in README.md and
 # docs/**/*.md rises above the committed baseline. Opt-in per repo through this
-# table, like [comment_ratchet]. Convention: docs/readme-and-docs.md;
-# mechanism + limits: docs/docs-ratchet.md.
+# table, like [comment_ratchet]. Convention: docs/repo-standards/readme-and-docs.md;
+# mechanism + limits: docs/ratchets/writing/docs-ratchet.md.
 # docs/agents/CLAUDE.master.md is the byte mirror of CLAUDE.md (an instruction
 # file, outside this ratchet's scope), so its decision-record references are
 # excluded with it; tests/unit/repo/test_claude_master_sync.py keeps the two identical.
@@ -503,8 +503,8 @@ exclude    = ["docs/agents/CLAUDE.master.md"]
 # Python or JS function passes 100 lines, a folder passes a folder rule
 # listed in `switch_on`, or a src/ module imports app/, beyond the committed baseline. Opt-in per repo
 # through this table, like [docs_ratchet]; the defaults are the limits in
-# docs/repo-layout.md; `near_limit_ratio` (default 0.9) sets the shrink-only
-# near-limit band. Mechanism + limits: docs/structure-ratchet.md.
+# docs/repo-standards/repo-layout.md; `near_limit_ratio` (default 0.9) sets the shrink-only
+# near-limit band. Mechanism + limits: docs/ratchets/code/structure-ratchet.md.
 [structure_ratchet]
 enabled   = true
 switch_on = ["loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain"]
@@ -516,10 +516,10 @@ switch_on = ["loose", "entries", "name-claim", "thin", "init-only", "test-level"
 # references) gains a hit of one of the prompt audit's deterministic lint rules,
 # or passes its size cap, beyond the committed baseline. Opt-in per repo through
 # this table, like [structure_ratchet]; `skill_dirs` and `extra_files` widen the
-# scope. Mechanism + limits: docs/instruction-ratchet.md.
+# scope. Mechanism + limits: docs/ratchets/writing/instruction-ratchet.md.
 [instruction_ratchet]
 enabled = true
-# File-shape rules, each off until listed (docs/instruction-ratchet.md). This scaffold is not an app repo,
+# File-shape rules, each off until listed (docs/ratchets/writing/instruction-ratchet.md). This scaffold is not an app repo,
 # so it sets no claude_md_max_lines.
 ci_expectations = true
 agents_pointer = true
@@ -537,12 +537,12 @@ repeated_text_exclude = ["docs/agents/CLAUDE.master.md"]
 # committed baseline. Opt-in per repo through this table, like
 # [instruction_ratchet]. `allow_refs` lists intentional pointers: here, the files
 # an adopter creates from the scaffold's templates and instructions, and the
-# folders a shape's contract names in docs/repo-layout.md that this tree lacks. The
+# folders a shape's contract names in docs/repo-standards/repo-layout.md that this tree lacks. The
 # ratchet and ledger scripts are named by the flat path an adopter keeps them at
 # (CLAUDE.md is copied into adopters verbatim, and the docs are written for them);
 # here they sit in scripts/ratchets/ and scripts/ledger/.
 # `trees` also checks the fenced layout trees (off by default for adopters).
-# Mechanism + limits: docs/doc-refs-ratchet.md.
+# Mechanism + limits: docs/ratchets/writing/doc-refs-ratchet.md.
 [doc_refs_ratchet]
 enabled    = true
 trees      = true
@@ -595,7 +595,7 @@ allow_refs = [
 # beyond the committed baseline. Opt-in per repo through this table, like
 # [doc_refs_ratchet]. `allow` names the two functions adopters call from their
 # own tree: the scaffold never calls them itself.
-# Mechanism + limits: docs/dead-code-ratchet.md.
+# Mechanism + limits: docs/ratchets/code/dead-code-ratchet.md.
 [dead_code_ratchet]
 enabled = true
 allow   = [
@@ -617,7 +617,7 @@ allow   = [
 # secret compares live in the vendored password module, its `secret_helpers`; it
 # has no git wrapper, so `git-wrapper` stays off. Two must_use entries; `static-mount`
 # is on for every repo that enables the stage.
-# Mechanism + limits: docs/conventions-ratchet.md.
+# Mechanism + limits: docs/ratchets/code/conventions-ratchet.md.
 [conventions_ratchet]
 enabled = true
 rules   = ["no-window", "logging-not-print", "no-drive-path", "secret-compare", "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout",
@@ -642,7 +642,7 @@ why    = "CLAUDE.md: one get_db dependency owns the connection"
 paths  = ["app/", "src/"]
 
 # Declared implicit-state machines: the one module that owns each, so the state rules
-# stop reporting it. Mechanism: docs/conventions-ratchet.md; convention: docs/implicit-state-machines.md.
+# stop reporting it. Mechanism: docs/ratchets/code/conventions-ratchet.md; convention: docs/processes/implicit-state-machines.md.
 [[state_machines]]
 name   = "tray-watchdog"
 module = "app/tray/watchdog.py"
@@ -665,7 +665,7 @@ derive = "derive_restart_state"
 # (--snapshot before, --probe after) and fails on any untracked or ignored file
 # the run left under a code folder. Opt-in per repo through this table, like
 # [conventions_ratchet]; the defaults cover src, app, scripts, hooks, skills.
-# Mechanism + limits: docs/runtime-write-ratchet.md.
+# Mechanism + limits: docs/ratchets/safety/runtime-write-ratchet.md.
 [runtime_write_ratchet]
 enabled = true
 
@@ -678,7 +678,7 @@ enabled = true
 # vendor, start and mount its usage log. Opt-in per repo and per rule through this
 # table, like [conventions_ratchet]. The scaffold is not a web app, so it holds
 # its component tree to the three markup rules and does not claim the wiring.
-# Mechanism + limits: docs/usage-track-ratchet.md.
+# Mechanism + limits: docs/ratchets/web/usage-track-ratchet.md.
 [usage_track_ratchet]
 enabled = true
 rules   = ["untracked-control", "untracked-sheet", "dynamic-id"]
@@ -723,7 +723,7 @@ exclude = [
 # on a change that commits the generated page. Opt-in per repo through this table, like
 # [usage_track_ratchet]. Off here: the scaffold serves no web app, so it has no
 # surface map; its docs/ux-surface-map.md is the convention, not a generated page.
-# Mechanism + limits: docs/ux-surface-ratchet.md.
+# Mechanism + limits: docs/ratchets/web/ux-surface-ratchet.md.
 [ux_surface_ratchet]
 enabled = false
 
@@ -734,7 +734,7 @@ enabled = false
 # vendored UI file, that the committed baseline does not hold. Opt-in per repo
 # through this table. Off here: the scaffold's `## UX surface` block says no
 # design spec applies, and it is the publisher the vendored bytes are compared
-# with. Mechanism + limits: docs/design-lint-ratchet.md.
+# with. Mechanism + limits: docs/ratchets/web/design-lint-ratchet.md.
 [design_lint_ratchet]
 enabled = false
 
@@ -754,7 +754,7 @@ enabled = false
 # helper, four loops whose interval is a caller's argument are declared below with
 # their reason, and the usage-log adapter's sub-app is excluded because the host
 # app's own middleware times it. Mechanism + limits:
-# docs/request-budget-ratchet.md; the rules and why: docs/polling-budget.md.
+# docs/ratchets/web/request-budget-ratchet.md; the rules and why: docs/webapp/polling-budget.md.
 [request_budget_ratchet]
 enabled = true
 # The adapter builds the FastAPI sub-app its one Starlette route serves. The host
@@ -802,7 +802,7 @@ why        = "logs the process's thread, handle and memory counts every 5 minute
 # Mac nightly's unit leg filters on, beyond the committed baseline. Adopt it
 # alongside [ci.nightly]; opt-in per repo through this table. On here although
 # the scaffold's own [ci.nightly] is not declared: the scaffold dogfoods every
-# ratchet it publishes. Mechanism + limits: docs/windows-only-ratchet.md.
+# ratchet it publishes. Mechanism + limits: docs/ratchets/testing/windows-only-ratchet.md.
 [windows_only_ratchet]
 enabled = true
 
@@ -815,7 +815,7 @@ enabled = true
 # diff touches a probe prints `MAC_NIGHTLY: unverified`. Opt-in per repo through
 # this table; `probes` names the modules. A vendored probe is declared here, by
 # its publisher, never by an adopter. Mechanism + limits:
-# docs/probe-fake-ratchet.md.
+# docs/ratchets/testing/probe-fake-ratchet.md.
 [probe_fake_ratchet]
 enabled = true
 probes  = [
@@ -841,7 +841,7 @@ probes  = [
 # baselines its launcher and probe defaults; src/hub_endpoint.py is listed
 # because it is the source of the vendored hub resolver that owns the hub
 # address defaults (a vendored copy in an adopter is never scanned).
-# Mechanism + limits: docs/port-host-ratchet.md.
+# Mechanism + limits: docs/ratchets/machine/port-host-ratchet.md.
 [port_host_ratchet]
 enabled = true
 resolvers = ["src/hub_endpoint.py"]
@@ -855,7 +855,7 @@ resolvers = ["src/hub_endpoint.py"]
 # that offers its migrate entry points. Opt-in per repo through this table. The
 # scaffold is not an installable app: it holds its playbook and setup.bat
 # templates to the rules and baselines its missing [install.migrate].
-# Mechanism + limits: docs/install-standard-ratchet.md.
+# Mechanism + limits: docs/ratchets/machine/install-standard-ratchet.md.
 [install_standard_ratchet]
 enabled  = true
 playbook = "docs/templates/install-playbook.md"
@@ -869,7 +869,7 @@ setup    = "scripts/templates/setup.bat"
 # unchanged. A Streamlit server answers its health route before any page runs,
 # so the smoke runs the app's page headlessly through AppTest instead, with the
 # app folder on sys.path as `streamlit run` puts it; a page exception exits 1.
-# Opt-in per repo through this table. Mechanism + limits: docs/clean-tree-ratchet.md.
+# Opt-in per repo through this table. Mechanism + limits: docs/ratchets/machine/clean-tree-ratchet.md.
 [clean_tree_ratchet]
 enabled   = true
 smoke     = ["{python}", "-c", """import sys; sys.path.insert(0, 'app'); from streamlit.testing.v1 import AppTest; at = AppTest.from_file('app/app.py', default_timeout=30).run(); sys.exit(1 if at.exception else 0)"""]
@@ -883,7 +883,7 @@ timeout_s = 90
 # repo (~/.config/personal-data/terms.toml, never committed); the scaffold lists
 # the pattern rules only, so its gate needs no machine-local file and prints the
 # term rules as OFF. Opt-in per repo through this table.
-# Mechanism + limits: docs/personal-data-ratchet.md.
+# Mechanism + limits: docs/ratchets/safety/personal-data-ratchet.md.
 [personal_data_ratchet]
 enabled = true
 rules   = ["user-path", "personal-email", "handle-default", "bare-exempt"]
@@ -895,7 +895,7 @@ rules   = ["user-path", "personal-email", "handle-default", "bare-exempt"]
 # this repo's GLOSSARY.md, and fails when a tracked file gains a word either one
 # lists under _Avoid_ beyond the committed baseline, or on any malformed,
 # self-contradicting or fleet-redefining entry. Opt-in per repo through this
-# table. Format: docs/glossary.md; mechanism + limits: docs/glossary-ratchet.md.
+# table. Format: docs/repo-standards/glossary.md; mechanism + limits: docs/ratchets/writing/glossary-ratchet.md.
 [glossary_ratchet]
 enabled = true
 
@@ -906,7 +906,7 @@ enabled = true
 # returncode beyond the committed baseline: a read that failed must not look
 # like a read that found nothing. Opt-in per repo through this table; the
 # defaults scan every tracked .py outside tests/. Mechanism + limits:
-# docs/unknown-state-ratchet.md.
+# docs/ratchets/safety/unknown-state-ratchet.md.
 [unknown_state_ratchet]
 enabled = true
 
@@ -917,7 +917,7 @@ enabled = true
 # checked steps and closing "For an agent" block, or has template text left in either page,
 # beyond the committed baseline. A repo with nothing to install declares
 # exempt = "<reason>". Opt-in per repo through this table. Mechanism + limits:
-# docs/start-here-ratchet.md.
+# docs/ratchets/writing/start-here-ratchet.md.
 [start_here_ratchet]
 enabled = true
 
@@ -933,7 +933,7 @@ enabled = true
 # require_contract: tests/api/security/test_security_contract.py is filled here, so an
 # unfilled one fails the stage instead of being reported. fail_on_listed: the
 # scaffold is at zero, so a listed (untouched-file) finding fails too.
-# Mechanism + limits: docs/security-ratchet.md.
+# Mechanism + limits: docs/ratchets/safety/security-ratchet.md.
 [security_ratchet]
 enabled          = true
 tools            = ["ruff", "semgrep", "pip-audit"]
@@ -947,7 +947,7 @@ fail_on_listed   = true
 # the target (src/self_update.py, else src/self_restart.py, at the merge base) and
 # fails unless that Pull pulls and keeps every live file: an untrack is a
 # two-release change. No baseline. Opt-in per repo through this table.
-# Mechanism + limits: docs/untrack-pull-ratchet.md.
+# Mechanism + limits: docs/ratchets/safety/untrack-pull-ratchet.md.
 [untrack_pull_ratchet]
 enabled = true
 
@@ -958,7 +958,7 @@ enabled = true
 # it and the host's temp folder stays clean. `mode` defaults to "report" (lists leftovers and
 # passes); this repo is clean, so it enforces: a leftover folder fails the stage. `allow` lists
 # folder-name patterns that may stay. Opt-in per repo through this table.
-# Mechanism + limits: docs/temp-leak-guard.md.
+# Mechanism + limits: docs/ratchets/testing/temp-leak-guard.md.
 [temp_leak_guard]
 enabled = true
 mode    = "enforce"
@@ -975,7 +975,7 @@ allow   = ["e2e-synthetic-host"]
 # once a week. Unlike the stages above it reads the run's results, so it runs
 # after the tests, never as a pre-test stage. Off here: the scaffold's gate does
 # not record a unit ledger. Keys, steps and the gate wiring:
-# docs/test-value-ratchet.md.
+# docs/ratchets/testing/test-value-ratchet.md.
 [test_value_ratchet]
 enabled = false
 
@@ -989,7 +989,7 @@ enabled = false
 # committed PNGs under `shots_dir`, fails on any visible change, then restores
 # the tree. Opt-in per repo through this table, like [structure_ratchet];
 # `capture` is the argv after the interpreter that the --baseline and two-run
-# modes run. Contract + re-baseline steps: docs/playwright-ui-testing.md
+# modes run. Contract + re-baseline steps: docs/testing/playwright-ui-testing.md
 # ("Screenshot baseline").
 [shot_baseline]
 enabled   = true
@@ -999,7 +999,7 @@ capture   = ["-m", "pytest", "tests/e2e/test_shot_capture.py::test_gallery_shots
 # The fleet-ratchets release step's consumer sample: before `ratchets-v<version>`
 # is tagged, scripts/tools/ratchets_release.py runs each of these repos' gates
 # against the candidate; any failure makes the release a major for the owner.
-# Names are checkouts under the fleet root. Rule: docs/ratchets-package.md
+# Names are checkouts under the fleet root. Rule: docs/ratchets/general/ratchets-package.md
 # ("Release step").
 [ratchets_release]
 consumers = ["app-launcher", "app-launcher-lite", "fleet-config", "task-os", "local-llm-hub", "voice-transcriber"]
@@ -1115,14 +1115,14 @@ site-theme       = { src = "app/site/static/_vendored/site-theme" }
 # The one launch line of a web app: hypercorn over HTTP/2 with the uvicorn fallback, selector loop pinned.
 webapp_serve    = { src = "app/webapp/serve.py" }
 
-# Windows tray primitives -- docs/windows-tray.md (gotchas #4, #5).
+# Windows tray primitives -- docs/processes/windows-tray.md (gotchas #4, #5).
 single_instance = { src = "app/tray/single_instance.py" }
 tray_watchdog   = { src = "app/tray/watchdog.py" }
 # The lifecycle helper tray.bat runs when no fleet-config install provides the shared copy;
 # a byte copy of fleet-config's scripts/tray/tray_lifecycle.ps1, held equal by tests/unit/tray/test_tray_lifecycle.py.
 tray_lifecycle  = { src = "scripts/tray_lifecycle.ps1" }
 
-# e2e harness primitives -- docs/playwright-ui-testing.md.
+# e2e harness primitives -- docs/testing/playwright-ui-testing.md.
 geometry        = { src = "tests/e2e/_geometry.py" }
 e2e_live_guard  = { src = "tests/e2e/_e2e_live_guard.py" }
 browser_sweep   = { src = "tests/e2e/_browser_sweep.py" }
@@ -1138,16 +1138,17 @@ shot_capture    = { src = "tests/e2e/_shot.py", requires = ["synthetic_host"] }
 # The fake account name, home folder and interpreter path tests read instead of the real host's
 # (conventions_ratchet's host-identity rule); the adopter's tests/conftest.py imports its fixture.
 synthetic_host  = { src = "tests/host/_synthetic_host.py" }
-# Directory listings come back shuffled while a test body runs, so a sorted-order assumption fails on Windows before the Mac nightly sees it (docs/listing-shuffle.md in the scaffold).
+# Directory listings come back shuffled while a test body runs, so a sorted-order assumption fails on Windows before the Mac nightly sees it (docs/testing/listing-shuffle.md in the scaffold).
 listing_shuffle = { src = "tests/listing_shuffle/_listing_shuffle.py" }
 layout_lint     = { src = "tests/e2e/_layout_lint.py" }
-# A minute visible, a minute hidden on a fake clock, API requests counted by path (docs/polling-budget.md).
+# A minute visible, a minute hidden on a fake clock, API requests counted by path (docs/webapp/polling-budget.md).
 request_budget_probe = { src = "tests/e2e/budget/_request_budget.py" }
 # The resource soak (needs `resource_probe`); not a browser helper, so it lives in its own tests/soak/ folder.
 resource_soak   = { src = "tests/soak/_resource_soak.py" }
-# Joins a thread, future, pool or asyncio task before a test asserts on it (docs/join-not-poll.md in the scaffold).
+# Joins a thread, future, pool or asyncio task before a test asserts on it (docs/processes/join-not-poll.md in the scaffold).
 join_background = { src = "tests/background/_join_background.py" }
-# Redirect, replay and ticket checks an adopter runs against its own code, and the test it fills in (docs/security-ratchet.md).
+# Redirect, replay and ticket checks an adopter runs against its own code, and the test it fills in (docs/ratchets/safety/security-ratchet.md).
+security_tests_readme = { src = "tests/unit/security/README.md" }
 security_contract = { src = "tests/api/security/_security_contract.py", requires = ["safe_outbound", "webhook_replay"] }
 security_contract_template = { src = "tests/api/security/test_security_contract.py.template", requires = ["security_contract"] }
 security_rules  = { src = "scripts/ratchets/security_rules.yaml", dest = "scripts/security_rules.yaml" }
@@ -1159,85 +1160,85 @@ webkit_budget_check = { src = "scripts/tools/webkit_budget_check.py" }
 # Every ratchet loads this sibling to find its baseline in .ratchets/ and move an old root copy there once;
 # each ratchet's `requires` names it, so /propagate-vendored carries it.
 # Each ratchet's rule doc travels with its script: an adopter keeps it at the same docs/ path,
-# declared in its [vendored] table, and the failure output names that path (docs/components.md).
-static_ratchet_doc = { src = "docs/static-ratchet.md" }
-comment_ratchet_doc = { src = "docs/comment-ratchet.md" }
-docs_ratchet_doc = { src = "docs/docs-ratchet.md" }
-structure_ratchet_doc = { src = "docs/structure-ratchet.md" }
+# declared in its [vendored] table, and the failure output names that path (docs/shared-code/components.md).
+static_ratchet_doc = { src = "docs/ratchets/code/static-ratchet.md" }
+comment_ratchet_doc = { src = "docs/ratchets/code/comment-ratchet.md" }
+docs_ratchet_doc = { src = "docs/ratchets/writing/docs-ratchet.md" }
+structure_ratchet_doc = { src = "docs/ratchets/code/structure-ratchet.md" }
 # structure_ratchet loads these siblings (shape presets, extra roots, placement; the near-limit band
 # and its warning lines); `requires` makes /propagate-vendored carry all three.
-instruction_ratchet_doc = { src = "docs/instruction-ratchet.md" }
+instruction_ratchet_doc = { src = "docs/ratchets/writing/instruction-ratchet.md" }
 # instruction_ratchet loads this sibling (the SKILL.md frontmatter reader); `requires` makes /propagate-vendored carry it.
 # ...and, only when `repeated_text_words` is set (S-04), this one (the repeated-text finder).
-doc_refs_ratchet_doc = { src = "docs/doc-refs-ratchet.md" }
+doc_refs_ratchet_doc = { src = "docs/ratchets/writing/doc-refs-ratchet.md" }
 # doc_refs_ratchet loads this sibling (the layout-tree reader); `requires` makes /propagate-vendored carry it.
-dead_code_ratchet_doc = { src = "docs/dead-code-ratchet.md" }
-conventions_ratchet_doc = { src = "docs/conventions-ratchet.md" }
+dead_code_ratchet_doc = { src = "docs/ratchets/code/dead-code-ratchet.md" }
+conventions_ratchet_doc = { src = "docs/ratchets/code/conventions-ratchet.md" }
 # conventions_ratchet loads these siblings (the syntax-tree predicates and the web and text line rules; the
 # implicit-state-machine readers; the hub-client-id reader); `requires` makes /propagate-vendored carry all four.
-usage_track_ratchet_doc = { src = "docs/usage-track-ratchet.md" }
+usage_track_ratchet_doc = { src = "docs/ratchets/web/usage-track-ratchet.md" }
 # usage_track_ratchet loads this sibling (the HTML and JS readers); `requires` makes /propagate-vendored carry both.
 # ux_surface_ratchet reads JS through usage_track_scan's tokenizer and the YAML map through ux_surface_map (also
 # the page generator adopters run); `requires` makes /propagate-vendored carry all three.
-ux_surface_ratchet_doc = { src = "docs/ux-surface-ratchet.md" }
-design_lint_ratchet_doc = { src = "docs/design-lint-ratchet.md" }
-request_budget_ratchet_doc = { src = "docs/request-budget-ratchet.md" }
+ux_surface_ratchet_doc = { src = "docs/ratchets/web/ux-surface-ratchet.md" }
+design_lint_ratchet_doc = { src = "docs/ratchets/web/design-lint-ratchet.md" }
+request_budget_ratchet_doc = { src = "docs/ratchets/web/request-budget-ratchet.md" }
 # request_budget_ratchet loads this sibling (the JS and Python rule readers); `requires` makes /propagate-vendored carry both.
-windows_only_ratchet_doc = { src = "docs/windows-only-ratchet.md" }
-probe_fake_ratchet_doc = { src = "docs/probe-fake-ratchet.md" }
-port_host_ratchet_doc = { src = "docs/port-host-ratchet.md" }
+windows_only_ratchet_doc = { src = "docs/ratchets/testing/windows-only-ratchet.md" }
+probe_fake_ratchet_doc = { src = "docs/ratchets/testing/probe-fake-ratchet.md" }
+port_host_ratchet_doc = { src = "docs/ratchets/machine/port-host-ratchet.md" }
 # Pins the installer modules' content: re-vendor it with installer, installer_migrate, installer_declaration,
 # installer_inplace and ports_scan.
-install_standard_ratchet_doc = { src = "docs/install-standard-ratchet.md" }
-clean_tree_ratchet_doc = { src = "docs/clean-tree-ratchet.md" }
-personal_data_ratchet_doc = { src = "docs/personal-data-ratchet.md" }
-# The fleet's shared words (docs/glossary.md); glossary_ratchet reads it, so `requires` carries both.
+install_standard_ratchet_doc = { src = "docs/ratchets/machine/install-standard-ratchet.md" }
+clean_tree_ratchet_doc = { src = "docs/ratchets/machine/clean-tree-ratchet.md" }
+personal_data_ratchet_doc = { src = "docs/ratchets/safety/personal-data-ratchet.md" }
+# The fleet's shared words (docs/repo-standards/glossary.md); glossary_ratchet reads it, so `requires` carries both.
 fleet_glossary = { src = "docs/fleet-glossary.md" }
-glossary_ratchet_doc = { src = "docs/glossary-ratchet.md" }
-unknown_state_ratchet_doc = { src = "docs/unknown-state-ratchet.md" }
-start_here_ratchet_doc = { src = "docs/start-here-ratchet.md" }
+glossary_ratchet_doc = { src = "docs/ratchets/writing/glossary-ratchet.md" }
+unknown_state_ratchet_doc = { src = "docs/ratchets/safety/unknown-state-ratchet.md" }
+start_here_ratchet_doc = { src = "docs/ratchets/writing/start-here-ratchet.md" }
 # security_ratchet passes this file to Semgrep as its own rules; `requires` makes /propagate-vendored carry both,
 # and the contract template's chain carries the helpers its rules send code to (safe_outbound, webhook_replay).
-security_ratchet_doc = { src = "docs/security-ratchet.md" }
-untrack_pull_ratchet_doc = { src = "docs/untrack-pull-ratchet.md" }
+security_ratchet_doc = { src = "docs/ratchets/safety/security-ratchet.md" }
+untrack_pull_ratchet_doc = { src = "docs/ratchets/safety/untrack-pull-ratchet.md" }
 # Brackets a test command in a private temp folder and names what it leaves; not a stage, so adopt_ratchets.py does not copy it.
-temp_leak_guard_doc = { src = "docs/temp-leak-guard.md" }
-runtime_write_ratchet_doc = { src = "docs/runtime-write-ratchet.md" }
+temp_leak_guard_doc = { src = "docs/ratchets/testing/temp-leak-guard.md" }
+runtime_write_ratchet_doc = { src = "docs/ratchets/safety/runtime-write-ratchet.md" }
 # runtime_write_ratchet loads this sibling (the static path resolver); `requires` makes /propagate-vendored carry both.
-# The cross-platform ratchet runner adopt_ratchets.py copies into an outside repo (docs/adopting-ratchets.md).
+# The cross-platform ratchet runner adopt_ratchets.py copies into an outside repo (docs/ratchets/general/adopting-ratchets.md).
 # The test value family: the per-unit run ledger and its run wrapper, the spawn and coverage probe it puts on
-# PYTHONPATH, the pytest reporter, the ratchet over the ledger and the weekly burst (docs/test-value-ratchet.md).
+# PYTHONPATH, the pytest reporter, the ratchet over the ledger and the weekly burst (docs/ratchets/testing/test-value-ratchet.md).
 unit_ledger     = { src = "scripts/ledger/unit_ledger.py", dest = "scripts/unit_ledger.py", requires = ["spawn_probe"] }
 spawn_probe     = { src = "scripts/ledger/spawn_probe", dest = "scripts/spawn_probe" }
 unit_ledger_pytest = { src = "scripts/ledger/unit_ledger_pytest.py", dest = "scripts/unit_ledger_pytest.py", requires = ["unit_ledger"] }
-test_value_ratchet_doc = { src = "docs/test-value-ratchet.md" }
+test_value_ratchet_doc = { src = "docs/ratchets/testing/test-value-ratchet.md" }
 # test_value_ratchet loads this sibling (the sole-kill mutants); `requires` makes /propagate-vendored carry it.
 weekly_burst    = { src = "scripts/ledger/weekly_burst.py", dest = "scripts/weekly_burst.py", requires = ["unit_ledger"] }
 shot_baseline   = { src = "scripts/shot_baseline.py" }
 # Dot-sourced at the top of a gate script; holds the shared box load lock for the run.
 box_lock_gate   = { src = "scripts/box_lock_gate.ps1" }
 pooled_http     = { src = "src/pooled_http.py" }
-# A URL a caller or a setting named: public addresses only, every redirect hop re-checked, the address pinned (docs/security-ratchet.md).
+# A URL a caller or a setting named: public addresses only, every redirect hop re-checked, the address pinned (docs/ratchets/safety/security-ratchet.md).
 safe_outbound   = { src = "src/safe_outbound.py" }
-# One acceptance per webhook delivery id inside a freshness window, refusals with their own reasons (docs/security-ratchet.md).
+# One acceptance per webhook delivery id inside a freshness window, refusals with their own reasons (docs/ratchets/safety/security-ratchet.md).
 webhook_replay  = { src = "src/webhook_replay.py" }
-# Who listens on a TCP port; a refused, timed-out or partial scan is unknown, never an empty list (docs/listener-scan.md).
+# Who listens on a TCP port; a refused, timed-out or partial scan is unknown, never an empty list (docs/processes/listener-scan.md).
 ports_scan      = { src = "src/ports_scan.py" }
 no_window       = { src = "src/no_window.py" }
 # tray.bat starts the shared tray helper through it: -File, or a ScriptBlock under AllSigned / Restricted.
 # A re-vendor also re-copies tray.bat.template's launch lines (copy-to-adapt, so no hash shows it behind):
 # with no .venv they exit 1 naming setup.bat, with no plain -File fallback. That check comes before any
-# line that runs the .venv python, an adopter's own port read included (docs/windows-tray.md).
+# line that runs the .venv python, an adopter's own port read included (docs/processes/windows-tray.md).
 ps_script       = { src = "src/ps_script.py" }
 runtime_data    = { src = "src/runtime_data.py" }
-# The raising, Path-returning face of fleet_paths, kept for every caller of fleet_root() and FleetRootError (docs/fleet-paths.md).
+# The raising, Path-returning face of fleet_paths, kept for every caller of fleet_root() and FleetRootError (docs/shared-code/fleet-paths.md).
 fleet_root      = { src = "src/fleet_root.py", requires = ["fleet_paths"] }
-# The config repo, its Python, the fleet root and sibling repos: environment, then ~/.fleet/fleet.toml, else unknown (docs/fleet-paths.md).
+# The config repo, its Python, the fleet root and sibling repos: environment, then ~/.fleet/fleet.toml, else unknown (docs/shared-code/fleet-paths.md).
 fleet_paths     = { src = "src/fleet_paths.py" }
-# Where the local LLM hub is: saved setting, FLEET_<NAME>_URL, ~/.fleet/endpoints.toml, detection, default (docs/hub-endpoint.md).
+# Where the local LLM hub is: saved setting, FLEET_<NAME>_URL, ~/.fleet/endpoints.toml, detection, default (docs/processes/hub-endpoint.md).
 hub_endpoint    = { src = "src/hub_endpoint.py" }
 # One shared Google OAuth client, one token per app: consent, Gmail and Calendar clients, guarded delete, status
-# (docs/google-oauth.md). It finds the client through fleet_root; the Google libraries are the adopter's to install.
+# (docs/shared-code/google-oauth.md). It finds the client through fleet_root; the Google libraries are the adopter's to install.
 google_oauth    = { src = "src/google_oauth", requires = ["fleet_root"] }
 # GET /api/google/connection for the Google connection settings row: state and masked account, no secret.
 google_connection_routes = { src = "src/google_connection_routes.py", requires = ["google_oauth"] }
@@ -1250,9 +1251,9 @@ build_info      = { src = "src/build_info.py" }
 health_routes   = { src = "src/health_routes.py", requires = ["build_info", "local_caller"] }
 # Whether a request really comes from this PC: a loopback peer with no reverse-proxy or tunnel forwarding header.
 local_caller    = { src = "src/local_caller.py" }
-# The clone-and-setup installer setup.bat runs as `python -I src\installer.py` (docs/installer.md).
+# The clone-and-setup installer setup.bat runs as `python -I src\installer.py` (docs/shared-code/installer.md).
 installer       = { src = "src/installer.py" }
-# setup.bat -MigrateFrom / -InPlace / -Replace: copy, rebind, install, start, verify the clone serves (docs/installer.md).
+# setup.bat -MigrateFrom / -InPlace / -Replace: copy, rebind, install, start, verify the clone serves (docs/shared-code/installer.md).
 # -Replace and -InPlace run from a temporary folder that must hold every module this one loads, so a change to
 # what it loads re-vendors setup_bat in the same wave. Not in `requires`: that would reach a setup.bat an adopter
 # has not declared yet, and overwrite its own steps.
@@ -1261,7 +1262,7 @@ installer_migrate = { src = "src/installer_migrate.py", requires = ["installer",
 installer_declaration = { src = "src/installer_declaration.py" }
 installer_inplace = { src = "src/installer_inplace.py", requires = ["installer_migrate"] }
 # The launcher in front of the installer. An adopter declares dest = "setup.bat"; its own after-install step is
-# the repo-owned scripts/setup_after.bat, never an edit of the copy (docs/installer.md).
+# the repo-owned scripts/setup_after.bat, never an edit of the copy (docs/shared-code/installer.md).
 setup_bat       = { src = "scripts/templates/setup.bat", requires = ["installer", "installer_inplace"] }
 # One shell-neutral tray restart: runs tray.bat by absolute path, fails unless a new process serves HEAD.
 restart_check   = { src = "src/restart_check.py", requires = ["build_info"] }
@@ -1271,7 +1272,7 @@ self_restart    = { src = "src/self_restart.py", requires = ["self_update", "bui
 # so the untrack pull ratchet can load the deployed copy by path.
 self_update     = { src = "src/self_update.py" }
 usage_log       = { src = "src/usage_log.py" }
-# Server-Timing queue/worker split, slow and over-budget lines, timed named pools (docs/polling-budget.md).
+# Server-Timing queue/worker split, slow and over-budget lines, timed named pools (docs/webapp/polling-budget.md).
 request_timing  = { src = "src/request_timing.py" }
 # The usage log behind a Starlette app (route adapter + owner-only reads); imports usage_log.
 usage_log_starlette = { src = "src/usage_log_starlette.py" }
@@ -1299,7 +1300,7 @@ subject_text    = { src = "src/subject_text.py" }
 # The one ETag + bodiless-304 answer for the shell document (weak tag over the stamped HTML); needs starlette.
 shell_etag      = { src = "src/shell_etag.py" }
 # The entry's ES-module graph bundled by a pinned esbuild at start, and the shell's modulepreload markers
-# expanded to its chunks, so a deep import graph costs one round trip (docs/webapp-pwa-conventions.md).
+# expanded to its chunks, so a deep import graph costs one round trip (docs/webapp/webapp-pwa-conventions.md).
 js_bundle       = { src = "src/js_bundle.py" }
 # The one static-file mount: script, stylesheet and import URLs stamped with the build, an ETag over the bytes
 # sent and an immutable or no-cache policy the app picks; the conventions ratchet's static-mount rule holds an

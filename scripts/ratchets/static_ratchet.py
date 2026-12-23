@@ -17,7 +17,7 @@ Four detectors, one baseline file:
   * **Likely bugs and security patterns** (Python only) -- a curated set of
     ruff `B` (flake8-bugbear) and `S` (flake8-bandit) codes, `DEFAULT_RULES`,
     run in the same ruff call. Each code is one a reviewer fixes rather than
-    argues with; the codes left out, and why, are in docs/static-ratchet.md.
+    argues with; the codes left out, and why, are in docs/ratchets/code/static-ratchet.md.
   * **Import order** (Python only) -- ruff `I001`, in the same call: the global
     "stdlib, third-party, local" rule, auto-fixable with `ruff check --select
     I001 --fix`, so a repo can burn its baseline to zero in one pass.
@@ -69,7 +69,7 @@ and writes nothing while any new finding exists), `--update-baseline
 --allow-additions` (the explicit flag that adds entries -- shows in review).
 
 Vendor-verbatim: copied byte-for-byte into adopters (manifest key
-`static_ratchet`), stdlib-only. Full procedure and limits: docs/static-ratchet.md.
+`static_ratchet`), stdlib-only. Full procedure and limits: docs/ratchets/code/static-ratchet.md.
 """
 
 from __future__ import annotations
@@ -690,7 +690,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if new:
         _report_new(new)
         print("  Remove the duplication / unused name / flagged pattern, or (reviewed) re-baseline with "
-              "`--update-baseline --allow-additions` (docs/static-ratchet.md).")
+              "`--update-baseline --allow-additions` (docs/ratchets/code/static-ratchet.md).")
         return EXIT_NEW
     off = cfg.off_checks()
     scope = f"; {', '.join(off)} OFF" if off else ""

@@ -82,7 +82,7 @@ def test_a_new_file_in_the_band_fails_with_the_split_target(repo: Path, capsys: 
     assert "baseline 0" in out
     assert "- src/grown.py: 19 lines" in out
     assert "split it to about 15 lines" in out
-    assert "docs/repo-layout.md#file-size" in out
+    assert "docs/repo-standards/repo-layout.md#file-size" in out
 
 
 def test_a_new_function_in_the_band_fails_by_qualname(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -178,6 +178,6 @@ def test_the_scaffold_records_its_band() -> None:
 
 
 def test_the_doc_states_the_band_knob_and_split_target() -> None:
-    text = (REPO_ROOT / "docs" / "structure-ratchet.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "docs" / "ratchets" / "code" / "structure-ratchet.md").read_text(encoding="utf-8")
     assert f"near_limit_ratio   = {sr.DEFAULT_NEAR_LIMIT_RATIO}" in text
     assert f"{sr.SPLIT_TARGET_RATIO:.0%}" in text

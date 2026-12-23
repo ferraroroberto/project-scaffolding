@@ -7,7 +7,7 @@ marks and punctuation do not hide a copy. Overlapping windows merge into one run
 paragraph is one hit however long it is.
 
 Loaded by `instruction_ratchet.py` only when `repeated_text_words` is set (manifest key
-`instruction_repeats`), stdlib-only. Mechanism and limits: docs/instruction-ratchet.md.
+`instruction_repeats`), stdlib-only. Mechanism and limits: docs/ratchets/writing/instruction-ratchet.md.
 """
 
 from __future__ import annotations

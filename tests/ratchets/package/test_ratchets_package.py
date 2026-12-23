@@ -1,6 +1,6 @@
 """Tests for the fleet-ratchets package contract: the security-baseline label, warn-first, the release record.
 
-The package itself is built and installed by its release step (docs/ratchets-package.md); these tests hold the
+The package itself is built and installed by its release step (docs/ratchets/general/ratchets-package.md); these tests hold the
 behaviour every installed copy shares with the scripts in scripts/ratchets/.
 """
 
@@ -131,11 +131,11 @@ def test_every_warn_first_table_is_wired_and_security_is_never_warn_first() -> N
 
 def test_the_version_has_a_changelog_entry_naming_its_kind_and_the_pin_line_names_it() -> None:
     version = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    changelog = (REPO_ROOT / "docs" / "ratchets-changelog.md").read_text(encoding="utf-8")
+    changelog = (REPO_ROOT / "docs" / "ratchets" / "general" / "ratchets-changelog.md").read_text(encoding="utf-8")
     entries = re.findall(r"^## (\d+\.\d+\.\d+) \((major|minor|patch)\)$", changelog, re.M)
     assert entries and entries[0][0] == version, f"top changelog entry {entries[:1]} is not {version}"
     assert len({v for v, _ in entries}) == len(entries), "a version has two entries"
-    package = (REPO_ROOT / "docs" / "ratchets-package.md").read_text(encoding="utf-8")
+    package = (REPO_ROOT / "docs" / "ratchets" / "general" / "ratchets-package.md").read_text(encoding="utf-8")
     assert f"ratchets-v{version}/fleet_ratchets-{version}-py3-none-any.whl" in package
 
 

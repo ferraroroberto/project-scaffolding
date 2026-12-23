@@ -3,7 +3,7 @@
 A file, a function or a folder that only ever grows is how a repo ends up with a 20,000-line module
 that every agent then imitates. This stage stops that growth deterministically, against a committed
 baseline: existing offenders never block work, but they cannot grow, and a new offender fails by name.
-Where code goes instead is the canonical layout in project-scaffolding's docs/repo-layout.md; every
+Where code goes instead is the canonical layout in project-scaffolding's docs/repo-standards/repo-layout.md; every
 failure message points at the section it breaks.
 
 Baseline keys (`KINDS`): file size, function length (Python from `ast`, JS from a brace matcher), layer
@@ -19,7 +19,7 @@ contract; an undeclared root is never baselined.
 Opt-in per adopter (`[structure_ratchet] enabled = true`; keys `_CONFIG_KEYS`, defaults `DEFAULT_*`).
 Exit 0 pass or not enabled, 1 above the baseline or refused, 2 bad config, baseline or arguments, 3 NOT
 CONFIRMED (never a pass). Vendor-verbatim with its siblings (`structure_layout`, `structure_band`,
-`structure_folders`, `ratchet_baseline`), stdlib-only. Modes, limits and config: docs/structure-ratchet.md.
+`structure_folders`, `ratchet_baseline`), stdlib-only. Modes, limits and config: docs/ratchets/code/structure-ratchet.md.
 """
 
 from __future__ import annotations
@@ -93,7 +93,7 @@ _CONFIG_KEYS = {
 RETIRED_KEYS = frozenset({"max_dir_modules"})
 RETIRED_KINDS = frozenset({"dir"})
 
-#: Baseline key prefix -> (the field its count is stored under, rule title, docs/repo-layout.md anchor).
+#: Baseline key prefix -> (the field its count is stored under, rule title, docs/repo-standards/repo-layout.md anchor).
 KINDS = {
     "size": ("lines", "file size", "file-size"),
     "fn": ("lines", "function length", "function-length"),
@@ -849,7 +849,7 @@ def _report_rose(rose: list[str], found: dict[str, Finding], baseline: dict[str,
         for member in finding.members:
             print(f"      - {member}")
         print(f"      {finding.advice}. See {LAYOUT_DOC}#{anchor}")
-    print("  The limits and how the ratchet measures them: docs/structure-ratchet.md")
+    print("  The limits and how the ratchet measures them: docs/ratchets/code/structure-ratchet.md")
 
 
 def _read_or_refuse(path: Path, cfg: Config, init: bool) -> tuple[dict[str, int], dict[str, int] | None, frozenset[str]] | int:

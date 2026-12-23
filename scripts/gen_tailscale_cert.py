@@ -5,7 +5,7 @@ surface is the tailnet: `tailscale cert <host>.ts.net` issues a real Let's Encry
 certificate for the tailnet MagicDNS name, so every device already on the tailnet
 trusts it with **zero** per-device steps -- no CA install, no .mobileconfig, no
 Certificate-Trust toggle, no Chrome-restart gotcha. Use the self-signed CA generator
-(see docs/app-onboarding.md "LAN-only fallback") only for an app with no Tailscale.
+(see docs/webapp/app-onboarding.md "LAN-only fallback") only for an app with no Tailscale.
 
 Prerequisites:
   1. Enable HTTPS in the Tailscale admin console, once per tailnet:
@@ -47,7 +47,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
 
 # The scaffold's webapp serves its leaf from webapp/certificates/ (see
-# docs/app-onboarding.md). Keep this in sync with the --ssl-certfile path the
+# docs/webapp/app-onboarding.md). Keep this in sync with the --ssl-certfile path the
 # launcher passes to uvicorn.
 CERT_DIR = PROJECT_ROOT / "webapp" / "certificates"
 RENEW_WITHIN_DAYS = 30

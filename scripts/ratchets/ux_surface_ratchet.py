@@ -8,7 +8,7 @@ when a count rises. Existing debt never blocks work, but it cannot grow. It
 also renders the map on every run, so a map the page cannot be generated from
 fails; the page itself is a build output that is never committed.
 
-The rules (docs/ux-surface-ratchet.md quotes the convention each one holds):
+The rules (docs/ratchets/web/ux-surface-ratchet.md quotes the convention each one holds):
 
   * `unmarked-surface` -- an element that is a surface by its markup (a
     `<dialog>`, a `role` of dialog/alertdialog/menu/tabpanel, a `popover`
@@ -56,7 +56,7 @@ base to tell whether the change touches it) -- the gate fails on it. Modes:
 Vendor-verbatim (manifest key `ux_surface_ratchet`), stdlib-only; it reads JS
 through the usage track ratchet's tokenizer, `usage_track_scan.py` (manifest key
 `usage_track_scan`), and the map through `ux_surface_map.py` (manifest key
-`ux_surface_map`). Procedure and limits: docs/ux-surface-ratchet.md.
+`ux_surface_map`). Procedure and limits: docs/ratchets/web/ux-surface-ratchet.md.
 """
 
 from __future__ import annotations
@@ -725,7 +725,7 @@ def _check(cfg: Config, found: dict[str, list[Hit]], current: Counts, baseline: 
     if added:
         _report_added(added, found, baseline)
         print(f"  Give each surface root a constant {ATTR} id and one entry in {cfg.map} (docs/ux-surface-map.md; "
-              "the rules: docs/ux-surface-ratchet.md); remove an entry with its surface. A hit that must stay carries "
+              "the rules: docs/ratchets/web/ux-surface-ratchet.md); remove an entry with its surface. A hit that must stay carries "
               "`<rule>-exempt: <reason>`; or (reviewed) raise the baseline with `--update-baseline --allow-additions`.")
         return EXIT_RISE
     if page:

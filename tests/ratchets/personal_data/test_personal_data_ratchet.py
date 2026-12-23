@@ -503,6 +503,6 @@ def test_gate_runs_the_stage_after_the_clean_tree_ratchet_and_before_mypy() -> N
 
 
 def test_every_rule_is_documented() -> None:
-    doc = (REPO_ROOT / "docs" / "personal-data-ratchet.md").read_text(encoding="utf-8")
+    doc = (REPO_ROOT / "docs" / "ratchets" / "safety" / "personal-data-ratchet.md").read_text(encoding="utf-8")
     for rule in pd.RULES:
         assert f"`{rule}`" in doc and f"`{rule}`" in (pd.__doc__ or ""), rule

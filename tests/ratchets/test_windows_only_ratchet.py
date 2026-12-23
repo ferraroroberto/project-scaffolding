@@ -306,6 +306,6 @@ def test_gate_runs_the_stage_after_the_request_budget_ratchet_and_before_mypy() 
 
 
 def test_every_rule_is_documented() -> None:
-    doc = (REPO_ROOT / "docs" / "windows-only-ratchet.md").read_text(encoding="utf-8")
+    doc = (REPO_ROOT / "docs" / "ratchets" / "testing" / "windows-only-ratchet.md").read_text(encoding="utf-8")
     for rule in wo.RULES:
         assert f"`{rule}`" in doc and f"`{rule}`" in (wo.__doc__ or ""), rule

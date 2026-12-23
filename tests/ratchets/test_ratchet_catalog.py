@@ -1,6 +1,6 @@
 """The ratchet catalog lists every rule the vendored scripts enforce, once.
 
-`docs/ratchet-catalog.md` is derived from the scripts' own rule tables. A rule is listed once, as a
+`docs/ratchets/general/ratchet-catalog.md` is derived from the scripts' own rule tables. A rule is listed once, as a
 `####` heading or as the first cell of a table row. This test reads each registry from the script and
 fails when the catalog is missing a rule, lists one twice, or still lists one a script dropped.
 """
@@ -34,7 +34,7 @@ from scripts.ratchets import (
     windows_only_ratchet,
 )
 
-CATALOG = Path(__file__).resolve().parents[2] / "docs" / "ratchet-catalog.md"
+CATALOG = Path(__file__).resolve().parents[2] / "docs" / "ratchets" / "general" / "ratchet-catalog.md"
 TEXT = CATALOG.read_text(encoding="utf-8")
 
 # Rules the scripts do not keep in one table: the detectors of the comment, docs, doc-references,

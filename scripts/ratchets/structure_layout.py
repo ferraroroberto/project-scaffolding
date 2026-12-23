@@ -18,7 +18,7 @@ declared `shape`. The checks all read the repo's tracked paths:
 
 The baseline fields these are recorded in (`RECORD_GROUPS`) are read and written here too.
 Vendor-verbatim (manifest key `structure_layout`), stdlib-only, no import of the ratchet.
-The presets are mirrored in docs/structure-ratchet.md and docs/repo-layout.md; tests compare them.
+The presets are mirrored in docs/ratchets/code/structure-ratchet.md and docs/repo-standards/repo-layout.md; tests compare them.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import json
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-LAYOUT_DOC = "project-scaffolding docs/repo-layout.md"
+LAYOUT_DOC = "project-scaffolding docs/repo-standards/repo-layout.md"
 #: Root folders every shape allows, besides hidden ones (`.github`, `.claude`, ...).
 ALWAYS_ALLOWED = ("docs",)
 DEFAULT_LAYERS = (("src", "app"),)
@@ -106,7 +106,7 @@ class Shape:
         return dict(COMMON_FOLDER_TYPES + self.folder_types)
 
 
-#: The `.fleet.toml` `shape` ids, mirroring the trees in docs/repo-layout.md. Every shape lists `src` and
+#: The `.fleet.toml` `shape` ids, mirroring the trees in docs/repo-standards/repo-layout.md. Every shape lists `src` and
 #: `tests`, so a vendored helper or contract check installs at one path in every repo. A required folder
 #: cannot be waived (`extra_roots` only adds), so a set is required only where every repo of the
 #: shape has it. Root files, folder types and homes enter a preset only where more than one adopter

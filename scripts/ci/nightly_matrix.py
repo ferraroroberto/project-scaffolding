@@ -1,7 +1,7 @@
 """Matrix, selection, test legs and the READY marker for the nightly Mac run.
 
 `.github/workflows/nightly-mac.yml` calls each subcommand on the self-hosted
-Mac (docs/mac-runner.md):
+Mac (docs/testing/mac-runner.md):
 
 * ``build`` reads the adopter list, makes an anonymous, read-only shallow fetch
   of each adopter's ``main``, validates its ``[ci.nightly]`` table and keeps

@@ -39,8 +39,8 @@ The scaffold has no long-lived service of its own, so there is no build endpoint
 ## Go deeper
 
 - [layout.md](layout.md): where new code goes.
-- [readme-and-docs.md](readme-and-docs.md): what the README and `docs/` hold.
-- [ratchet-catalog.md](ratchet-catalog.md): every gate rule, with a fix for each.
-- [components.md](components.md): the vendor-verbatim components and how adopters take them.
-- [app-onboarding.md](app-onboarding.md): standing up a new app from the scaffold.
-- [long-lived-process-conventions.md](long-lived-process-conventions.md): the restart and self-heal rules for a derived app.
+- [readme-and-docs.md](repo-standards/readme-and-docs.md): what the README and `docs/` hold.
+- [ratchet-catalog.md](ratchets/general/ratchet-catalog.md): every gate rule, with a fix for each.
+- [components.md](shared-code/components.md): the vendor-verbatim components and how adopters take them.
+- [app-onboarding.md](webapp/app-onboarding.md): standing up a new app from the scaffold.
+- [long-lived-process-conventions.md](processes/long-lived-process-conventions.md): the restart and self-heal rules for a derived app.

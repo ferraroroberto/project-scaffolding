@@ -1,6 +1,6 @@
 # Start here: install and run Project Scaffolding
 
-This page takes the scaffold from a fresh clone to a running Streamlit app, one step at a time. Each step has a command, a check that it worked, and what to do if it did not. How the repo works behind the screens: [quick-reference.md](quick-reference.md). Turning the clone into your own app: [app-onboarding.md](app-onboarding.md).
+This page takes the scaffold from a fresh clone to a running Streamlit app, one step at a time. Each step has a command, a check that it worked, and what to do if it did not. How the repo works behind the screens: [quick-reference.md](quick-reference.md). Turning the clone into your own app: [app-onboarding.md](webapp/app-onboarding.md).
 
 ## 1. Check the prerequisites
 
@@ -43,7 +43,7 @@ On macOS or Linux: `./launch_app.sh`. To start it without opening a browser: `& 
 
 - How the repo works behind the screens: [quick-reference.md](quick-reference.md).
 - Checking a change before it ships: `scripts/verify-before-ship.ps1` runs the whole gate ([README](../README.md)).
-- Turning the clone into your own app: [app-onboarding.md](app-onboarding.md).
+- Turning the clone into your own app: [app-onboarding.md](webapp/app-onboarding.md).
 
 ## For an agent
 

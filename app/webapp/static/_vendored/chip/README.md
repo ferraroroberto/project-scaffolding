@@ -57,7 +57,7 @@ It is the "Bucket 3" toggle chip of the [`button` README's](https://github.com/f
 
 A badge left on `.chip` takes the toggle's height, minimum width, hit-area band and press scale the moment `chip.css` is linked, and its own `.chip` rules override the toggle's padding, fill and type size. The same holds for any other pill of your own, such as a link pill: name it for what it is.
 
-Rename in the same change that adds this folder, in your CSS, markup and scripts. Then add `"chip-class"` to `rules` in your `[conventions_ratchet]` table ([the rule](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/conventions-ratchet.md#chip-class)): once the repo carries `chip.css`, the gate fails on every selector of yours that starts at `.chip`. It reads stylesheets only, so search markup and scripts for a leftover `chip` class yourself. A selector that adjusts the toggle where it sits (`.usual-chips > .chip`) is not a hit.
+Rename in the same change that adds this folder, in your CSS, markup and scripts. Then add `"chip-class"` to `rules` in your `[conventions_ratchet]` table ([the rule](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/code/conventions-ratchet.md#chip-class)): once the repo carries `chip.css`, the gate fails on every selector of yours that starts at `.chip`. It reads stylesheets only, so search markup and scripts for a leftover `chip` class yourself. A selector that adjusts the toggle where it sits (`.usual-chips > .chip`) is not a hit.
 
 ## State, targets and contrast
 

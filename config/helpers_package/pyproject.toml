@@ -1,5 +1,5 @@
 # The manifest of the `fleet-helpers` package: the shared helpers in src/, published as a versioned
-# wheel and pinned by other repos (docs/helpers-package.md: shim, pin line, exceptions, versioning rule).
+# wheel and pinned by other repos (docs/shared-code/helpers-package.md: shim, pin line, exceptions, versioning rule).
 # Lint and type settings stay in the root pyproject.toml; the modules are read from ../../src at build time.
 
 [build-system]
@@ -8,7 +8,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "fleet-helpers"
-# Bumped only by a release: a changelog entry in docs/helpers-changelog.md names its kind and why.
+# Bumped only by a release: a changelog entry in docs/shared-code/helpers-changelog.md names its kind and why.
 version = "1.0.1"
 description = "Shared src/ helpers for fleet apps: build identity, restart, sign-in, binding, usage log and more."
 requires-python = ">=3.9"
