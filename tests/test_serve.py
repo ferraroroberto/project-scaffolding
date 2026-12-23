@@ -163,6 +163,32 @@ def test_idle_close_leaves_http11_alone_and_waits_out_an_accepted_h2_stream(monk
     assert closed == [http11], "closed under a request it had just accepted"
 
 
+def test_tls_shutdown_timeout_is_one_debug_line_and_other_timeouts_still_raise(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from types import SimpleNamespace
+
+    from hypercorn.asyncio.tcp_server import TCPServer
+
+    message = "SSL shutdown timed out"
+
+    async def timing_out_close(self: object) -> None:
+        raise TimeoutError(message)
+
+    monkeypatch.setattr(TCPServer, "_initiate_server_close", TCPServer._initiate_server_close)  # restored after
+    monkeypatch.setattr(TCPServer, "_close", timing_out_close)
+    serve.send_goaway_before_idle_close()
+    server = SimpleNamespace(protocol=SimpleNamespace(protocol=object()))  # http/1.1 times out too
+
+    with caplog.at_level("DEBUG", logger=serve.logger.name):
+        asyncio.run(TCPServer._close(server))  # type: ignore[arg-type]
+    assert [(r.levelname, r.exc_info) for r in caplog.records if r.name == serve.logger.name] == [("DEBUG", None)]
+
+    message = "database did not answer"
+    with pytest.raises(TimeoutError, match=message):
+        asyncio.run(TCPServer._close(server))  # type: ignore[arg-type]
+
+
 def test_wrap_app_trusts_forwarded_for_from_loopback_only() -> None:
     wrapped = serve.wrap_app(object())
     assert wrapped.trusted_hosts is not None
