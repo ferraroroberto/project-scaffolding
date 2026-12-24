@@ -2740,7 +2740,7 @@ link.href = safeUrl(item.url);
 
 #### `blank-target-without-rel`
 
-A tag opens a new tab and its `rel` has no `noreferrer`. Medium. **Except** `security-exempt: <reason>`.
+A tag opens a new tab and its `rel` has neither `noopener` nor `noreferrer`. Medium. **Except** `security-exempt: <reason>`.
 
 ```html
 <!-- bad -->

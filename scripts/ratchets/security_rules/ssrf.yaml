@@ -146,3 +146,5 @@ rules:
             - pattern-not-regex: ^`\$\{[A-Z][A-Z0-9_]*\}/
             # A file on disk, not a network address.
             - pattern-not-regex: \.as_uri\(\)$
+            # A command-line argument: the person at this PC typed it. `request.args.url` is still reported.
+            - pattern-not-regex: ^(self\._?)?args\.\w+$

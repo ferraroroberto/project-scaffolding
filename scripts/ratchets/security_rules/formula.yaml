@@ -90,6 +90,11 @@ rules:
                 "..."
             - pattern-not-regex: ^(-?[\d._]+|True|False|None)$
             - pattern-not: '["...", ...]'
+            # An empty row, a number, and text whose first character the code wrote and which starts no formula.
+            - pattern-not: '[]'
+            - pattern-not: int(...)
+            - pattern-not: len(...)
+            - pattern-not-regex: ^f("\w[^"]*"|'\w[^']*')$
             - pattern-not: safe_cell(...)
             - pattern-not: $M.safe_cell(...)
             - pattern-not: safe_row(...)

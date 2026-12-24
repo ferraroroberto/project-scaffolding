@@ -257,6 +257,9 @@ def as_workbook(rows, name):
     sheet.cell(row=1, column=3).value = name  # expect: worksheet-write-without-safe-export
     other = openpyxl.load_workbook("in.xlsx")["Data"]
     other.append([name, 1])  # expect: worksheet-write-without-safe-export
+    other["A2"] = f"{name} total"  # expect: worksheet-write-without-safe-export
+    other["A3"] = f"={name}"  # expect: worksheet-write-without-safe-export
+    other["A4"] = "none" if not name else name  # expect: worksheet-write-without-safe-export
 
 
 def fill(page: Worksheet, name):
@@ -302,6 +305,9 @@ def as_workbook(rows, name):
     sheet["A1"] = safe_cell(name)
     sheet["B9"] = "=SUM(B2:B8)"
     sheet["C1"] = 5
+    sheet["C2"] = len(rows)
+    sheet["C3"] = f"Total for {name}"
+    sheet.append([])
     sheet.cell(row=1, column=2, value=safe_cell(name))
     sheet.cell(row=1, column=3).value = safe_cell(name)
     sheet.column_dimensions["A"].width = 20

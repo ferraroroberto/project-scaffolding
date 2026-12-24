@@ -230,13 +230,13 @@ rules:
     languages: [regex]
     severity: WARNING
     message: >-
-      A link opens a new tab without `rel="noopener noreferrer"`, so the page it opens can see where the reader
-      came from, and an older browser lets it steer this page. Add the `rel`, or use `safe_markup.external_link`.
+      A link opens a new tab with neither `noopener` nor `noreferrer` in its `rel`, so an older browser lets the
+      page it opens steer this one. Add `rel="noopener noreferrer"`, or use `safe_markup.external_link`.
     metadata: {cwe: "CWE-1022"}
     paths:
       include: ["*.py", "*.js", "*.mjs", "*.ts", "*.html", "*.jinja", "*.j2"]
-    # `noreferrer` implies `noopener`. A `>` of an arrow function does not close the tag.
-    pattern-regex: <(?:a|area|form)\s(?=(?:[^>]|=>)*\btarget=\\?["']?_blank\b)(?!(?:[^>]|=>)*\brel=\\?["']?[^"'>]*\bnoreferrer\b)
+    # Either word cuts the opened page off from this one; `noreferrer` only hides the address too. A `>` of an arrow function does not close the tag.
+    pattern-regex: <(?:a|area|form)\s(?=(?:[^>]|=>)*\btarget=\\?["']?_blank\b)(?!(?:[^>]|=>)*\brel=\\?["']?[^"'>]*\bno(?:opener|referrer)\b)
 
   - id: dom-blank-target-without-rel
     languages: [javascript, typescript]
@@ -249,16 +249,16 @@ rules:
           - pattern: $EL.target = "_blank"
           - pattern: $EL.setAttribute("target", "_blank")
       - pattern-not-inside: |
-          $EL.rel = "=~/\bnoreferrer\b/"
+          $EL.rel = "=~/\bno(opener|referrer)\b/"
           ...
       - pattern-not-inside: |
           $EL.target = "_blank"
           ...
-          $EL.rel = "=~/\bnoreferrer\b/"
+          $EL.rel = "=~/\bno(opener|referrer)\b/"
       - pattern-not-inside: |
-          $EL.setAttribute("rel", "=~/\bnoreferrer\b/")
+          $EL.setAttribute("rel", "=~/\bno(opener|referrer)\b/")
           ...
       - pattern-not-inside: |
           $EL.setAttribute("target", "_blank")
           ...
-          $EL.setAttribute("rel", "=~/\bnoreferrer\b/")
+          $EL.setAttribute("rel", "=~/\bno(opener|referrer)\b/")

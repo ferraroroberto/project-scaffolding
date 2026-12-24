@@ -111,6 +111,8 @@ def query(conn, user, table, limit):
     conn.executemany(joined, [])  # expect: sql-variable-built-from-values
     percent = "SELECT * FROM t WHERE id = %s" % user
     conn.execute(percent)  # expect: sql-variable-built-from-values
+    partly = f"SELECT * FROM t WHERE name = '{user}' LIMIT {int(limit)}"
+    conn.execute(partly)  # expect: sql-variable-built-from-values
     formatted = "SELECT * FROM t WHERE id = {}".format(user)
     rows = conn.execute(formatted).fetchall()  # expect: sql-variable-built-from-values
     mixed = f"SELECT * FROM {quote_identifier(table)} WHERE name = '{user}'"
@@ -149,9 +151,13 @@ TABLE = "t"
 _SCHEMA = f"CREATE TABLE {TABLE} (id INTEGER)"
 
 
-def query(conn, user, ids, cols, table):
+def query(conn, user, ids, cols, table, limit):
     sql = "SELECT * FROM t WHERE name = ?"
     conn.execute(sql, (user,))
+    capped = "SELECT * FROM t"
+    capped += f" LIMIT {int(limit)}"
+    conn.execute(capped)
+    conn.execute(f"SELECT * FROM t LIMIT {int(limit)}")
     placeholders = ",".join("?" * len(ids))
     many = f"SELECT * FROM t WHERE id IN ({placeholders})"
     conn.execute(many, ids)

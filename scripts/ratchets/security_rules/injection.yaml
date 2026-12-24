@@ -30,6 +30,9 @@ rules:
           patterns:
             - pattern-not: quote_identifier(...)
             - pattern-not: $O.quote_identifier(...)
+            # A number carries no SQL.
+            - pattern-not: int(...)
+            - pattern-not: len(...)
 
   # `sql-built-from-values` for a statement built first and executed later. Medium: the text is followed through
   # variables, so the hit is less certain than one written inside the call.
@@ -62,6 +65,8 @@ rules:
                     "..."
                 - pattern-not: quote_identifier(...)
                 - pattern-not: $O.quote_identifier(...)
+                - pattern-not: int(...)
+                - pattern-not: len(...)
     pattern-sinks:
       - patterns:
           - pattern: $DB.$EXEC($SQL, ...)
