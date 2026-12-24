@@ -24,7 +24,7 @@ import secrets
 import traceback
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 HIDDEN = "[redacted]"
 
@@ -49,7 +49,7 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-def _home() -> Optional[str]:
+def _home() -> str | None:
     try:
         return str(Path.home())
     except RuntimeError:  # no home folder is set for this account
