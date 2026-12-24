@@ -104,10 +104,10 @@ def test_malformed_table_fails_loud(body: str) -> None:
 
 def test_vendored_dests_are_read_from_the_adopters_own_table() -> None:
     toml = (
-        '[vendored]\nnav = { src = "x", sha = "1", dest = "app/static/_vendored/nav/" }\n'
+        '[vendored]\nnav = { src = "x", sha = "1", dest = "app/static/_vendored/shell/nav/" }\n'
         'single = { src = "y", dest = "scripts\\\\docs_ratchet.py" }\nbare = { src = "z" }\n'
     )
-    assert sr.vendored_dests(toml) == ("app/static/_vendored/nav", "scripts/docs_ratchet.py")
+    assert sr.vendored_dests(toml) == ("app/static/_vendored/shell/nav", "scripts/docs_ratchet.py")
     assert sr.vendored_dests('layer = "x"\n') == ()
 
 
@@ -506,11 +506,11 @@ def test_malformed_table_or_toml_exits_two(tmp_path: Path) -> None:
 
 def test_vendored_destinations_are_excluded_automatically(repo: Path) -> None:
     run_mode(repo, init=True)
-    write(repo, "app/static/_vendored/nav/nav.js", js_function("initNav", 40) + "x;\n" * 20)
+    write(repo, "app/static/_vendored/shell/nav/nav.js", js_function("initNav", 40) + "x;\n" * 20)
     write(repo, "scripts/docs_ratchet.py", py_function("run", 30))
     assert run_mode(repo) == sr.EXIT_RISE
     (repo / ".fleet.toml").write_text(
-        CONFIG + '[vendored]\nnav = { src = "x", dest = "app/static/_vendored/nav" }\n'
+        CONFIG + '[vendored]\nnav = { src = "x", dest = "app/static/_vendored/shell/nav" }\n'
         'docs = { src = "y", dest = "scripts/docs_ratchet.py" }\n',
         encoding="utf-8",
     )

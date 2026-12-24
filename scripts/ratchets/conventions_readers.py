@@ -38,10 +38,12 @@ SYSTEM_DRIVE = re.compile(
 DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]?\Z")
 #: The folders a password input may live in, wherever an app copied them: the vendored sign-in
 #: sheet (the password asked for) and the Security settings sheet (the password set).
-PASSWORD_DIRS = ("_vendored/sign-in", "_vendored/security-settings")
+PASSWORD_DIRS = ("_vendored/access/sign-in", "_vendored/access/security-settings")
+#: The same two folders in a repo that has not grouped its components yet.
+_UNGROUPED_PASSWORD_DIRS = ("_vendored/sign-in", "_vendored/security-settings")
 CHIP_CLASS_RULE = "chip-class"
 #: Where a copy of the vendored toggle chip sits: only a repo that carries one owes it the class name.
-CHIP_STYLESHEET = "_vendored/chip/chip.css"
+CHIP_STYLESHEETS = ("_vendored/controls/chip/chip.css", "_vendored/chip/chip.css")
 #: The bare class, never a longer name that starts or ends with it (`.status-chip`, `.chip-row`).
 _BARE_CHIP = re.compile(r"\.chip(?![\w-])")
 #: A comment or a string: neither holds a selector or a block of its own.
@@ -649,14 +651,14 @@ def web_file_rules(path: str, rules: set[str]) -> set[str]:
         foreign = "_vendored" in path.split("/") or path.lower().endswith(".min.css")
         return set() if foreign else rules & {CHIP_CLASS_RULE}
     rules = rules - {CHIP_CLASS_RULE}
-    if any(path.startswith(folder + "/") or f"/{folder}/" in path for folder in PASSWORD_DIRS):
+    if any(path.startswith(folder + "/") or f"/{folder}/" in path for folder in PASSWORD_DIRS + _UNGROUPED_PASSWORD_DIRS):
         rules.discard("password-input-vendored")
     return rules
 
 
 def armed_rules(rules: frozenset[str], paths: list[str]) -> frozenset[str]:
     """`chip-class` binds only a repo that carries the chip: until then `.chip` is the app's own name."""
-    if CHIP_CLASS_RULE not in rules or any(f"/{p}".endswith(f"/{CHIP_STYLESHEET}") for p in paths):
+    if CHIP_CLASS_RULE not in rules or any(f"/{p}".endswith(f"/{sheet}") for p in paths for sheet in CHIP_STYLESHEETS):
         return rules
     return rules - {CHIP_CLASS_RULE}
 

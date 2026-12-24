@@ -106,9 +106,9 @@ def _is_events_post(base: str, resp: Response) -> bool:
 def _open_with_headers(page: Page, base: str) -> None:
     """Start a logger whose `headers` function reads `window.token` per send."""
     page.add_init_script(_COUNT_BEACONS)
-    page.goto(f"{base}/_vendored/usage-log/usage-log.js")
+    page.goto(f"{base}/_vendored/data/usage-log/usage-log.js")
     page.evaluate("""async () => {
-        const { initUsageLog } = await import('/_vendored/usage-log/usage-log.js');
+        const { initUsageLog } = await import('/_vendored/data/usage-log/usage-log.js');
         window.token = 'tok-1';
         window.usage = initUsageLog({ headers: () => ({ 'X-Usage-Token': window.token }) });
         window.usage.trackView('overview');
@@ -145,9 +145,9 @@ def _check_without_headers_the_page_hide_send_is_still_a_beacon(
 ) -> None:
     base, accepted = token_app
     page.add_init_script(_COUNT_BEACONS)
-    page.goto(f"{base}/_vendored/usage-log/usage-log.js")
+    page.goto(f"{base}/_vendored/data/usage-log/usage-log.js")
     page.evaluate("""async () => {
-        const { initUsageLog } = await import('/_vendored/usage-log/usage-log.js');
+        const { initUsageLog } = await import('/_vendored/data/usage-log/usage-log.js');
         window.usage = initUsageLog();
         window.usage.trackView('overview');
         window.dispatchEvent(new Event('pagehide'));
@@ -163,9 +163,9 @@ def _check_a_sheet_records_its_view_and_hands_it_back_on_close(tmp_path: Path, p
     app.include_router(usage_router(db))
     app.mount("/", StaticFiles(directory=STATIC_DIR))
     with _serve(app) as base:
-        page.goto(f"{base}/_vendored/usage-log/usage-log.js")
+        page.goto(f"{base}/_vendored/data/usage-log/usage-log.js")
         page.evaluate("""async () => {
-            const { initUsageLog } = await import('/_vendored/usage-log/usage-log.js');
+            const { initUsageLog } = await import('/_vendored/data/usage-log/usage-log.js');
             const settle = () => new Promise((done) => setTimeout(done, 0));
             const sheet = (id) => {
                 const el = document.createElement('dialog');
@@ -199,7 +199,7 @@ def _drive(page: Page, base: str) -> list[str]:
     every URL the page requested."""
     requested: list[str] = []
     page.on("request", lambda req: requested.append(req.url))
-    page.goto(f"{base}/_vendored/demo.html")
+    page.goto(f"{base}/_vendored/demo/demo.html")
     page.wait_for_selector("body[data-usage-ready='1']")
     page.click("#demoUsageViews [data-view='history']")
     page.click("#demoUsageTap")

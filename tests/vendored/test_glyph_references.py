@@ -14,8 +14,8 @@ import re
 from pathlib import Path
 
 _VENDORED = Path(__file__).resolve().parents[2] / "app" / "webapp" / "static" / "_vendored"
-_SPRITE = _VENDORED / "icons" / "icons-sprite.html"
-_EXCLUDED = {_VENDORED / "icons" / "icons.js"}
+_SPRITE = _VENDORED / "shell" / "icons" / "icons-sprite.html"
+_EXCLUDED = {_VENDORED / "shell" / "icons" / "icons.js"}
 _REFERENCE = re.compile(r"#i-([\w-]+)")
 _SYMBOL = re.compile(r'<symbol\s+id="i-([\w-]+)"')
 

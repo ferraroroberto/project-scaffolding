@@ -153,7 +153,7 @@ def test_the_perimeter_is_code_outside_resolvers_samples_and_tests(path: str, sc
 def test_include_tests_reads_tests_and_vendored_dests_are_never_read() -> None:
     cfg = ph.Config(ph.DEFAULT_BASELINE, ph.RULES, include_tests=True)
     assert ph.in_scope("tests/test_app.py", cfg, ())
-    assert not ph.in_scope("app/_vendored/nav/x.js", cfg, ("app/_vendored",))
+    assert not ph.in_scope("app/_vendored/shell/nav/x.js", cfg, ("app/_vendored",))
 
 
 # ------------------------------------------------- config

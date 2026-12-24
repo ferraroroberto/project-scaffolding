@@ -19,7 +19,7 @@ import pytest
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CLIENT = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "usage-log" / "usage-log.js"
+CLIENT = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "data" / "usage-log" / "usage-log.js"
 PROBE = Path(__file__).resolve().parent / "_usage_log_client_probe.mjs"
 
 

@@ -42,7 +42,7 @@ forgotten clients go first, then the one whose last failure is oldest. The
 log line on each lock names no client, address or password.
 
 Vendor-verbatim (manifest key ``login_lockout``), stdlib-only. Server side of
-``app/webapp/static/_vendored/sign-in/README.md``.
+``app/webapp/static/_vendored/access/sign-in/README.md``.
 """
 
 from __future__ import annotations

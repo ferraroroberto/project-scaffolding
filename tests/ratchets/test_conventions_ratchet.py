@@ -356,10 +356,10 @@ def test_a_line_that_only_mentions_passwords_is_not_a_hit(line: str) -> None:
 
 
 def test_the_vendored_component_tests_and_python_are_not_held_to_the_rule() -> None:
-    assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/sign-in/sign-in.js") == []
-    assert web_hits(_BESPOKE_MODAL, "_vendored/sign-in/sign-in.js") == []
-    assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/security-settings/security-settings.js") == []
-    assert web_hits(_BESPOKE_MODAL, "static/_vendored/security-settings/x.html") == []
+    assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/access/sign-in/sign-in.js") == []
+    assert web_hits(_BESPOKE_MODAL, "_vendored/access/sign-in/sign-in.js") == []
+    assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/access/security-settings/security-settings.js") == []
+    assert web_hits(_BESPOKE_MODAL, "static/_vendored/access/security-settings/x.html") == []
     assert web_hits(_BESPOKE_MODAL, "tests/e2e/fixtures/login.html") == []
     assert web_hits(_BESPOKE_MODAL, "app/webapp/static/_vendored/sign-in-old/x.html") == [
         "password-input-vendored:4"], "only the components' own folders are exempt"
@@ -393,7 +393,7 @@ def test_a_web_exempt_marker_needs_the_rule_and_a_reason() -> None:
 
 # ------------------------------------------------------------- nav-standalone-head
 
-_NAV_LINK = '<link rel="stylesheet" href="/static/_vendored/nav/nav-tabs.css?v=1">'
+_NAV_LINK = '<link rel="stylesheet" href="/static/_vendored/shell/nav/nav-tabs.css?v=1">'
 _STANDALONE_HEAD = (
     '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=auto">\n'
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
@@ -736,7 +736,7 @@ def test_a_bespoke_password_modal_fails_the_gate_beyond_its_baseline(
         '[conventions_ratchet]\nenabled = true\nrules = ["password-input-vendored"]\n', encoding="utf-8"
     )
     write(tmp_path, "app/webapp/static/index.html", _BESPOKE_MODAL)
-    write(tmp_path, "app/webapp/static/_vendored/sign-in/sign-in.js", "el.type = 'password';\n")
+    write(tmp_path, "app/webapp/static/_vendored/access/sign-in/sign-in.js", "el.type = 'password';\n")
     assert run_mode(tmp_path, init=True) == cr.EXIT_PASS
     assert baseline_text(tmp_path).count('"password-input-vendored": 1') == 1, "today's app is baselined, the component is not"
     assert run_mode(tmp_path) == cr.EXIT_PASS
@@ -745,7 +745,7 @@ def test_a_bespoke_password_modal_fails_the_gate_beyond_its_baseline(
     capsys.readouterr()
     assert run_mode(tmp_path) == cr.EXIT_RISE
     assert ("app/webapp/static/settings.html:4: [password-input-vendored] password input outside the vendored "
-            "password components (_vendored/sign-in/, _vendored/security-settings/)") in capsys.readouterr().out
+            "password components (_vendored/access/sign-in/, _vendored/access/security-settings/)") in capsys.readouterr().out
 
 
 def test_no_baseline_is_ever_read_as_evidence(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:

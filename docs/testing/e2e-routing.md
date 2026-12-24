@@ -150,7 +150,7 @@ A repo whose suite has grown past a handful of tests pays for the whole of it on
 ```toml
 [[e2e.surface]]
 name           = "nav"
-prefixes       = ["app/webapp/static/_vendored/nav/"]   # and/or exact `paths`
+prefixes       = ["app/webapp/static/_vendored/shell/nav/"]   # and/or exact `paths`
 paths          = ["tests/e2e/test_vendored_nav.py"]
 pytest_targets = ["tests/e2e/test_vendored_nav.py"]      # one or more test paths
 ```
@@ -221,7 +221,7 @@ A `surface` verdict adds one line and a space-separated target:
 E2E_TIER=surface
 E2E_BROWSERS=
 E2E_PYTEST_TARGET=tests/e2e/test_vendored_components.py tests/e2e/test_vendored_nav.py
-E2E_REASON=surface components: app/webapp/static/_vendored/card/card.css
+E2E_REASON=surface components: app/webapp/static/_vendored/surfaces/card/card.css
 E2E_SURFACE=components
 ```
 

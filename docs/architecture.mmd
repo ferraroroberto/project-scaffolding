@@ -99,7 +99,7 @@ vendor-verbatim: find every copy (root commit, siblings, port holder),
 stop them, rename <app> to <app>.bak-YYYYMMDD-N, move the incoming
 clone to <app>, then its -MigrateFrom the live copy"]
     RESTARTCHECK["restart_check.py\none shell-neutral tray restart: runs tray.bat by\nabsolute path, exits non-zero unless a new process\nserves HEAD (needs build_info.py)"]
-    SELFRESTART["self_restart.py\nGET/POST /api/restart behind the app's own guard\nruns only targets declared in code, runner detached\nvia cmd /c start, every ending recorded\nonce-per-start update check, opt-in auto pull\n(server half of _vendored/page-foot/restart-sheet.js)"]
+    SELFRESTART["self_restart.py\nGET/POST /api/restart behind the app's own guard\nruns only targets declared in code, runner detached\nvia cmd /c start, every ending recorded\nonce-per-start update check, opt-in auto pull\n(server half of _vendored/shell/page-foot/restart-sheet.js)"]
     SELFUPDATE["self_update.py\nupdate check + Pull: fast-forward a behind checkout,\nkeep a live file the update untracks, recovery on every refusal\nterminal pull: python -m src.self_update pull\nstdlib only (replayed by untrack_pull_ratchet)"]
     SELFRESTART -->|imports the update half| SELFUPDATE
     RESOURCEPROBE["resource_probe.py\nsample_process(pid): threads, handles, RSS\nstart_breadcrumb(logger) logs them on an interval\nvendor-verbatim; unreadable = SampleUnavailable, never 0"]
@@ -119,13 +119,13 @@ JsBundleHost: pinned esbuild bundle built on a thread,
 cached under the fleet hash, chunk imports stamped ?v=;
 render_shell expands modulepreload markers to the graph
 vendor-verbatim, stdlib; no Node = separate modules"]
-    LOGINLOCKOUT["login_lockout.py\nLoginLockout: retry_after / record_failure / reset\nvendor-verbatim, stdlib; 5 free, 2 s doubling to 300 s,\nforgotten after 1 h, bounded table, in memory\non_alert once per 3-failure streak, global cooldown\n(server half of _vendored/sign-in/)"]
+    LOGINLOCKOUT["login_lockout.py\nLoginLockout: retry_after / record_failure / reset\nvendor-verbatim, stdlib; 5 free, 2 s doubling to 300 s,\nforgotten after 1 h, bounded table, in memory\non_alert once per 3-failure streak, global cooldown\n(server half of _vendored/access/sign-in/)"]
     LOGINALERT["login_alert.py
 build_login_alert(app, get_notifier) -> on_alert
 vendor-verbatim; one alert text in every app,
 send on a thread, outcome sent / failed / unconfigured"]
     PASSWORD["password.py\ncheck_password / is_configured / set_password\nvendor-verbatim, stdlib; PBKDF2-SHA256 hash in\nconfig/app_password.json (APP_PASSWORD_FILE overrides)\nold plaintext value checked until the setter runs\npython -m src.password set | status"]
-    SECURITYROUTES["security_routes.py\nsecurity_router(guard, restart_needed, legacy, access-token pair)\nvendor-verbatim; GET/POST /api/security/password\nwrites through password.set_password, never logs it\nmakes the access token when none exists\n(server half of _vendored/security-settings/)"]
+    SECURITYROUTES["security_routes.py\nsecurity_router(guard, restart_needed, legacy, access-token pair)\nvendor-verbatim; GET/POST /api/security/password\nwrites through password.set_password, never logs it\nmakes the access token when none exists\n(server half of _vendored/access/security-settings/)"]
     REMOTEBIND["remote_bind.py\nresolve_bind / requires_sign_in / hint\nvendor-verbatim; remote_access on by default:\ntailnet or self-signed HTTPS on every interface,\nloopback until a password is set; this PC skips sign-in\npython -m src.remote_bind serve-args --port P"]
     LOCALCALLER["local_caller.py\nis_local_caller(peer, headers) / is_loopback\nvendor-verbatim, stdlib; this PC = a loopback peer\nwith no reverse-proxy or tunnel forwarding header"]
     SUBJECTTEXT["subject_text.py
@@ -380,7 +380,7 @@ opt-in via .fleet.toml [temp_leak_guard]; folder not listable = exit 3"]
     GENVERIFYTEST["test_gen_verify_skill.py (#412)\nhermetic: tests/fixtures/verify_skill/ synthetic adopter,\ngolden feature files, idempotence, --check clean/changed/blocked,\nunreachable port + real pytest junit; tests/conftest.py\nkeeps fixtures/ out of collection"]
     CITEST["test_ci_template.py (#351)\nasserts the template's contract: windows-2025 runner,\nNode-24 action majors, one run per commit,\nread-only permissions, no secrets"]
     GATEWATCHTEST["test_main_gate_watch_template.py (#222)\nstill-a-template · failure+main-only · idempotency\n+ anti-false-coverage guard: a live watcher\nmust name a workflow that exists"]
-    E2E["e2e/conftest.py + test_smoke.py\npytest-playwright, boots a disposable\nStreamlit via _streamlit_lifecycle.py\n(occupied port refused unless STREAMLIT_E2E_LIVE)\n+ test_vendored_components.py\n(drives _vendored/demo.html, light+dark;\nalso the avatar, code-listing and day checks)\n+ test_vendored_nav.py\n(mounts _vendored/nav skeleton, desktop+pill)\nboth via e2e/_color_assertions.py\n(style · set_theme · rgba, #208)\n+ e2e/_nav_graft.py (nav mount +\nphone context, #394)\n+ e2e/_cases.py (one test per contract,\nisolated cases, every failure named)"]
+    E2E["e2e/conftest.py + test_smoke.py\npytest-playwright, boots a disposable\nStreamlit via _streamlit_lifecycle.py\n(occupied port refused unless STREAMLIT_E2E_LIVE)\n+ test_vendored_components.py\n(drives _vendored/demo/demo.html, light+dark;\nalso the avatar, code-listing and day checks)\n+ test_vendored_nav.py\n(mounts _vendored/shell/nav skeleton, desktop+pill)\nboth via e2e/_color_assertions.py\n(style · set_theme · rgba, #208)\n+ e2e/_nav_graft.py (nav mount +\nphone context, #394)\n+ e2e/_cases.py (one test per contract,\nisolated cases, every failure named)"]
     LIVEGUARD["e2e/_e2e_live_guard.py (vendor-verbatim)\nrequire_disposable_instance(port, flag_env_name):\npytest.exit(2) on an occupied port with no\nopt-in env var, never kills or adopts silently"]
     PORTPROBE["_port_probe.py (#208)\nlistening_pids(port): ports_scan on win32\n(raises when unknown), lsof on POSIX\nboth lifecycle harnesses import it"]
     SOAK["soak/_resource_soak.py (vendor-verbatim)\nrun_soak(pid, url, routes): warm up, sample, drive poll routes,\nsample; leak = threads/handles past a per-cycle budget\nexit 0 pass · 1 leak · 3 NOT CONFIRMED\n+ soak/test_resource_soak.py + fixtures/soak_app.py (leaking and clean twins)"]

@@ -18,8 +18,8 @@ from tests._git_repo import git, write
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FLEET = "[design_lint_ratchet]\nenabled = true\n"
 REF = "app/webapp/static/_vendored"
-NAV = f"{REF}/nav/nav-tabs.js"
-SPRITE = f"{REF}/icons/icons-sprite.html"
+NAV = f"{REF}/shell/nav/nav-tabs.js"
+SPRITE = f"{REF}/shell/icons/icons-sprite.html"
 
 # A stand-in for fleet-config's skills/_lib: it answers from files the test writes, so the
 # ratchet's own judgment is tested on any machine. A lens with no file written for it goes to
@@ -234,7 +234,7 @@ def test_a_trimmed_older_sprite_is_behind_and_an_edited_symbol_is_not(fx: Fixtur
 def test_a_declared_fork_is_reported_not_counted(fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
     assert fx.run(init=True) == 0
     (fx.app / ".fleet.toml").write_text(
-        FLEET + f'[vendored_forks]\nnav = {{ src = "{REF}/nav", reason = "extra tab", upstream = "o/r#1" }}\n',
+        FLEET + f'[vendored_forks]\nnav = {{ src = "{REF}/shell/nav", reason = "extra tab", upstream = "o/r#1" }}\n',
         encoding="utf-8")
     commit(fx.app, {NAV: "// forked\n"})
     assert fx.run() == 0
@@ -362,7 +362,7 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
         f"{static}/index.html": '<!doctype html><div role="status" data-state="ready"></div>\n',
         f"{static}/app.css": '[data-state="loading"] { opacity: 1; }\n',
     })
-    shutil.copytree(REPO_ROOT / REF / "nav", app / REF / "nav")
+    shutil.copytree(REPO_ROOT / REF / "shell" / "nav", app / REF / "shell" / "nav")
     git(app, "add", "-A")
     gate = [sys.executable, str(REPO_ROOT / "scripts" / "ratchets" / "design_lint_ratchet.py"), "--root", str(app)]
 
@@ -392,7 +392,7 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
 def test_a_newly_vendored_unstaged_component_reads_the_tokens_it_declares(tmp_path: Path) -> None:
     app = repo(tmp_path / "app")
     static = "app/webapp/static"
-    component = f"{REF}/select-native"
+    component = f"{REF}/controls/select-native"
     tokens = ("--control-h", "--hit-min", "--font-label", "--radius-md", "--input-bg", "--control-border",
               "--ink", "--muted")
     commit(app, {

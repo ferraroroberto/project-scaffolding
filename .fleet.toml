@@ -94,15 +94,15 @@ extensions = ["svg", "png", "jpg", "jpeg", "gif", "ico", "webp", "avif", "woff",
 # (#258). Must precede the inert-HTML rule below.
 [[e2e.rule]]
 tier = "full"
-path = "app/webapp/static/_vendored/demo.html"
+path = "app/webapp/static/_vendored/demo/demo.html"
 [[e2e.rule]]
 tier = "full"
-path = "app/webapp/static/_vendored/icons/icons-sprite.html"
+path = "app/webapp/static/_vendored/shell/icons/icons-sprite.html"
 # The text-size boot snippet is a <script>, not markup: the component harness
 # loads it byte-for-byte into a page's <head> (#276).
 [[e2e.rule]]
 tier = "full"
-path = "app/webapp/static/_vendored/text-size/text-size-boot.html"
+path = "app/webapp/static/_vendored/shell/text-size/text-size-boot.html"
 
 # A vendored HTML fragment is pure markup with no behaviour of its own; its
 # .css/.js siblings are NOT covered by this rule and fall through to "full"
@@ -124,7 +124,7 @@ extensions = ["md"]
 # app/webapp/ rule.
 [[e2e.rule]]
 tier       = "none"
-prefix     = "app/webapp/static/_vendored/recorder/"
+prefix     = "app/webapp/static/_vendored/controls/recorder/"
 extensions = ["js"]
 [[e2e.rule]]
 tier = "none"
@@ -283,7 +283,7 @@ extensions = ["bat"]
 # these, including that every importer of a surface's helper is in its targets.
 [[e2e.surface]]
 name           = "nav"
-prefixes       = ["app/webapp/static/_vendored/nav/"]
+prefixes       = ["app/webapp/static/_vendored/shell/nav/"]
 # The base harness also mounts the real nav, and the row-menu harness lays out
 # the real pill the menu fits against, so a nav edit runs both. The shot
 # capture holds the pill-at-rest screenshots, so a nav edit recaptures them
@@ -309,37 +309,37 @@ pytest_targets = [
 [[e2e.surface]]
 name     = "components"
 prefixes = [
-    "app/webapp/static/_vendored/action-row/",
-    "app/webapp/static/_vendored/auto-update/",
-    "app/webapp/static/_vendored/base/",
-    "app/webapp/static/_vendored/button/",
-    "app/webapp/static/_vendored/card/",
-    "app/webapp/static/_vendored/chip/",
-    "app/webapp/static/_vendored/code-listing/",
-    "app/webapp/static/_vendored/color-scheme/",
-    "app/webapp/static/_vendored/data-structure/",
-    "app/webapp/static/_vendored/day-marks/",
-    "app/webapp/static/_vendored/day-row/",
-    "app/webapp/static/_vendored/disclosure/",
-    "app/webapp/static/_vendored/empty-state/",
-    "app/webapp/static/_vendored/fullscreen/",
-    "app/webapp/static/_vendored/google-connection/",
-    "app/webapp/static/_vendored/home-head/",
-    "app/webapp/static/_vendored/icon-button/",
-    "app/webapp/static/_vendored/icon-tile/",
-    "app/webapp/static/_vendored/mic-notice/",
-    "app/webapp/static/_vendored/modal/",
-    "app/webapp/static/_vendored/note-field/",
-    "app/webapp/static/_vendored/page-foot/",
-    "app/webapp/static/_vendored/range-tab/",
-    "app/webapp/static/_vendored/rec-wave/",
-    "app/webapp/static/_vendored/row-menu/",
-    "app/webapp/static/_vendored/segmented/",
-    "app/webapp/static/_vendored/select-native/",
-    "app/webapp/static/_vendored/settings-group/",
-    "app/webapp/static/_vendored/switch/",
-    "app/webapp/static/_vendored/text-size/",
-    "app/webapp/static/_vendored/toast/",
+    "app/webapp/static/_vendored/controls/action-row/",
+    "app/webapp/static/_vendored/shell/auto-update/",
+    "app/webapp/static/_vendored/shell/base/",
+    "app/webapp/static/_vendored/controls/button/",
+    "app/webapp/static/_vendored/surfaces/card/",
+    "app/webapp/static/_vendored/controls/chip/",
+    "app/webapp/static/_vendored/surfaces/code-listing/",
+    "app/webapp/static/_vendored/shell/color-scheme/",
+    "app/webapp/static/_vendored/data/data-structure/",
+    "app/webapp/static/_vendored/controls/day-marks/",
+    "app/webapp/static/_vendored/controls/day-row/",
+    "app/webapp/static/_vendored/surfaces/disclosure/",
+    "app/webapp/static/_vendored/surfaces/empty-state/",
+    "app/webapp/static/_vendored/shell/fullscreen/",
+    "app/webapp/static/_vendored/access/google-connection/",
+    "app/webapp/static/_vendored/shell/home-head/",
+    "app/webapp/static/_vendored/controls/icon-button/",
+    "app/webapp/static/_vendored/surfaces/icon-tile/",
+    "app/webapp/static/_vendored/controls/mic-notice/",
+    "app/webapp/static/_vendored/surfaces/modal/",
+    "app/webapp/static/_vendored/controls/note-field/",
+    "app/webapp/static/_vendored/shell/page-foot/",
+    "app/webapp/static/_vendored/controls/range-tab/",
+    "app/webapp/static/_vendored/controls/rec-wave/",
+    "app/webapp/static/_vendored/controls/row-menu/",
+    "app/webapp/static/_vendored/controls/segmented/",
+    "app/webapp/static/_vendored/controls/select-native/",
+    "app/webapp/static/_vendored/surfaces/settings-group/",
+    "app/webapp/static/_vendored/controls/switch/",
+    "app/webapp/static/_vendored/shell/text-size/",
+    "app/webapp/static/_vendored/surfaces/toast/",
 ]
 paths          = [
     "tests/e2e/_action_row_avatar_checks.py",
@@ -408,7 +408,7 @@ pytest_targets = ["tests/e2e/test_harness_helpers.py"]
 # harness; demo.html itself stays shared (whole suite).
 [[e2e.surface]]
 name           = "usage-log"
-prefixes       = ["app/webapp/static/_vendored/usage-log/"]
+prefixes       = ["app/webapp/static/_vendored/data/usage-log/"]
 paths          = ["src/usage_log.py", "tests/e2e/test_vendored_usage_log.py"]
 pytest_targets = ["tests/e2e/test_vendored_usage_log.py"]
 
@@ -416,7 +416,7 @@ pytest_targets = ["tests/e2e/test_vendored_usage_log.py"]
 # not load it; demo.html stays shared (whole suite).
 [[e2e.surface]]
 name           = "sign-in"
-prefixes       = ["app/webapp/static/_vendored/sign-in/"]
+prefixes       = ["app/webapp/static/_vendored/access/sign-in/"]
 paths          = ["tests/e2e/test_vendored_sign_in.py"]
 pytest_targets = ["tests/e2e/test_vendored_sign_in.py"]
 
@@ -424,7 +424,7 @@ pytest_targets = ["tests/e2e/test_vendored_sign_in.py"]
 # page; demo-security.js stays with demo.html (whole suite).
 [[e2e.surface]]
 name           = "security-settings"
-prefixes       = ["app/webapp/static/_vendored/security-settings/"]
+prefixes       = ["app/webapp/static/_vendored/access/security-settings/"]
 paths          = ["tests/e2e/components/test_security_settings.py"]
 pytest_targets = ["tests/e2e/components/test_security_settings.py"]
 
@@ -436,7 +436,7 @@ pytest_targets = ["tests/e2e/components/test_security_settings.py"]
 # reruns the same test (scripts/tools/webkit_budget_check.py) belongs here too.
 [[e2e.surface]]
 name           = "poll"
-prefixes       = ["app/webapp/static/_vendored/poll/"]
+prefixes       = ["app/webapp/static/_vendored/data/poll/"]
 paths          = ["tests/e2e/budget/_request_budget.py", "tests/e2e/budget/test_vendored_poll.py", "scripts/tools/webkit_budget_check.py"]
 pytest_targets = ["tests/e2e/budget/test_vendored_poll.py"]
 
@@ -689,29 +689,29 @@ rules   = ["untracked-control", "untracked-sheet", "dynamic-id"]
 # build a control whose id belongs to the caller (the adopter's call site stamps
 # `data-track`), so the constant cannot live in this file.
 exclude = [
-  "app/webapp/static/_vendored/action-row/action-row.html",
-  "app/webapp/static/_vendored/auto-update/auto-update.html",
-  "app/webapp/static/_vendored/button/button.html",
-  "app/webapp/static/_vendored/chip/chip.html",
-  "app/webapp/static/_vendored/code-listing/code-listing.html",
-  "app/webapp/static/_vendored/day-marks/day-marks.html",
-  "app/webapp/static/_vendored/day-row/day-row.html",
-  "app/webapp/static/_vendored/demo.html",
-  "app/webapp/static/_vendored/disclosure/disclosure.html",
-  "app/webapp/static/_vendored/empty-state/empty-state.js",
-  "app/webapp/static/_vendored/fullscreen/fullscreen.html",
-  "app/webapp/static/_vendored/home-head/home-head.html",
-  "app/webapp/static/_vendored/icon-button/icon-button.html",
-  "app/webapp/static/_vendored/modal/modal.html",
-  "app/webapp/static/_vendored/note-field/note-field.html",
-  "app/webapp/static/_vendored/range-tab/range-tab.html",
-  "app/webapp/static/_vendored/row-menu/row-menu.html",
-  "app/webapp/static/_vendored/row-menu/row-menu.js",
-  "app/webapp/static/_vendored/segmented/segmented.html",
-  "app/webapp/static/_vendored/select-native/select-native.html",
-  "app/webapp/static/_vendored/switch/switch.html",
-  "app/webapp/static/_vendored/switch/switch.js",
-  "app/webapp/static/_vendored/text-size/text-size.html",
+  "app/webapp/static/_vendored/controls/action-row/action-row.html",
+  "app/webapp/static/_vendored/shell/auto-update/auto-update.html",
+  "app/webapp/static/_vendored/controls/button/button.html",
+  "app/webapp/static/_vendored/controls/chip/chip.html",
+  "app/webapp/static/_vendored/surfaces/code-listing/code-listing.html",
+  "app/webapp/static/_vendored/controls/day-marks/day-marks.html",
+  "app/webapp/static/_vendored/controls/day-row/day-row.html",
+  "app/webapp/static/_vendored/demo/demo.html",
+  "app/webapp/static/_vendored/surfaces/disclosure/disclosure.html",
+  "app/webapp/static/_vendored/surfaces/empty-state/empty-state.js",
+  "app/webapp/static/_vendored/shell/fullscreen/fullscreen.html",
+  "app/webapp/static/_vendored/shell/home-head/home-head.html",
+  "app/webapp/static/_vendored/controls/icon-button/icon-button.html",
+  "app/webapp/static/_vendored/surfaces/modal/modal.html",
+  "app/webapp/static/_vendored/controls/note-field/note-field.html",
+  "app/webapp/static/_vendored/controls/range-tab/range-tab.html",
+  "app/webapp/static/_vendored/controls/row-menu/row-menu.html",
+  "app/webapp/static/_vendored/controls/row-menu/row-menu.js",
+  "app/webapp/static/_vendored/controls/segmented/segmented.html",
+  "app/webapp/static/_vendored/controls/select-native/select-native.html",
+  "app/webapp/static/_vendored/controls/switch/switch.html",
+  "app/webapp/static/_vendored/controls/switch/switch.js",
+  "app/webapp/static/_vendored/shell/text-size/text-size.html",
 ]
 
 # ---------------------------------------------------------------------------
@@ -1038,62 +1038,62 @@ consumers = ["app-launcher", "app-launcher-lite", "fleet-config", "task-os", "lo
 #     noise.
 [components]
 # Web-app UI components (app/webapp/static/_vendored/) -- see that dir's README.
-base            = { src = "app/webapp/static/_vendored/base" }
+base            = { src = "app/webapp/static/_vendored/shell/base" }
 # The color-scheme trio alone, for an app without base (base.css repeats it).
-color-scheme    = { src = "app/webapp/static/_vendored/color-scheme" }
-nav             = { src = "app/webapp/static/_vendored/nav" }
-icons           = { src = "app/webapp/static/_vendored/icons" }
-card            = { src = "app/webapp/static/_vendored/card" }
-button          = { src = "app/webapp/static/_vendored/button" }
-modal           = { src = "app/webapp/static/_vendored/modal" }
-disclosure      = { src = "app/webapp/static/_vendored/disclosure" }
-empty-state     = { src = "app/webapp/static/_vendored/empty-state" }
-select-native   = { src = "app/webapp/static/_vendored/select-native" }
+color-scheme    = { src = "app/webapp/static/_vendored/shell/color-scheme" }
+nav             = { src = "app/webapp/static/_vendored/shell/nav" }
+icons           = { src = "app/webapp/static/_vendored/shell/icons" }
+card            = { src = "app/webapp/static/_vendored/surfaces/card" }
+button          = { src = "app/webapp/static/_vendored/controls/button" }
+modal           = { src = "app/webapp/static/_vendored/surfaces/modal" }
+disclosure      = { src = "app/webapp/static/_vendored/surfaces/disclosure" }
+empty-state     = { src = "app/webapp/static/_vendored/surfaces/empty-state" }
+select-native   = { src = "app/webapp/static/_vendored/controls/select-native" }
 # The multi-line note box that is one line tall at rest, text centred, growing with its content up to a cap.
-note-field      = { src = "app/webapp/static/_vendored/note-field" }
-switch          = { src = "app/webapp/static/_vendored/switch" }
+note-field      = { src = "app/webapp/static/_vendored/controls/note-field" }
+switch          = { src = "app/webapp/static/_vendored/controls/switch" }
 # The full Settings page: page shell, inset groups, sentence-case labels, four row variants, sheet fit.
-settings-group  = { src = "app/webapp/static/_vendored/settings-group" }
-icon-tile       = { src = "app/webapp/static/_vendored/icon-tile" }
-range-tab       = { src = "app/webapp/static/_vendored/range-tab" }
-segmented       = { src = "app/webapp/static/_vendored/segmented" }
+settings-group  = { src = "app/webapp/static/_vendored/surfaces/settings-group" }
+icon-tile       = { src = "app/webapp/static/_vendored/surfaces/icon-tile" }
+range-tab       = { src = "app/webapp/static/_vendored/controls/range-tab" }
+segmented       = { src = "app/webapp/static/_vendored/controls/segmented" }
 # The toggle pill that joins or leaves a filter or a day set (aria-pressed, optional count).
-chip            = { src = "app/webapp/static/_vendored/chip" }
-home-head       = { src = "app/webapp/static/_vendored/home-head" }
-page-foot       = { src = "app/webapp/static/_vendored/page-foot" }
-action-row      = { src = "app/webapp/static/_vendored/action-row" }
-text-size       = { src = "app/webapp/static/_vendored/text-size" }
+chip            = { src = "app/webapp/static/_vendored/controls/chip" }
+home-head       = { src = "app/webapp/static/_vendored/shell/home-head" }
+page-foot       = { src = "app/webapp/static/_vendored/shell/page-foot" }
+action-row      = { src = "app/webapp/static/_vendored/controls/action-row" }
+text-size       = { src = "app/webapp/static/_vendored/shell/text-size" }
 # The Edge-only "Full screen" Settings row: a switch that hides the browser chrome, kept per device.
-fullscreen      = { src = "app/webapp/static/_vendored/fullscreen" }
+fullscreen      = { src = "app/webapp/static/_vendored/shell/fullscreen" }
 # The opt-in "Update automatically" Settings row; its server half is `self_restart`.
-auto-update     = { src = "app/webapp/static/_vendored/auto-update", requires = ["switch", "settings-group", "self_restart"] }
+auto-update     = { src = "app/webapp/static/_vendored/shell/auto-update", requires = ["switch", "settings-group", "self_restart"] }
 # The Google connection group in Settings: one row per grant and its sheet; its server half is `google_connection_routes`.
-google-connection = { src = "app/webapp/static/_vendored/google-connection", requires = ["google_connection_routes", "page-foot"] }
+google-connection = { src = "app/webapp/static/_vendored/access/google-connection", requires = ["google_connection_routes", "page-foot"] }
 # The data structure rows in Settings: an app's SQLite tables and links, with an offline ER diagram; its server half is `schema_routes`.
-data-structure  = { src = "app/webapp/static/_vendored/data-structure", requires = ["schema_routes", "segmented"] }
-toast           = { src = "app/webapp/static/_vendored/toast" }
+data-structure  = { src = "app/webapp/static/_vendored/data/data-structure", requires = ["schema_routes", "segmented"] }
+toast           = { src = "app/webapp/static/_vendored/surfaces/toast" }
 # The "New version available · Reload" prompt, on the toast's glass; polls through `poll`.
-build-watch     = { src = "app/webapp/static/_vendored/build-watch" }
-rec-wave        = { src = "app/webapp/static/_vendored/rec-wave" }
+build-watch     = { src = "app/webapp/static/_vendored/shell/build-watch" }
+rec-wave        = { src = "app/webapp/static/_vendored/controls/rec-wave" }
 # The tap-to-record core: recording starts when the mic is granted, the app's session opens behind it.
-recorder        = { src = "app/webapp/static/_vendored/recorder" }
+recorder        = { src = "app/webapp/static/_vendored/controls/recorder" }
 # The recorder's input name and silent-mic warning, built on rec-wave.
-mic-notice      = { src = "app/webapp/static/_vendored/mic-notice" }
-row-menu        = { src = "app/webapp/static/_vendored/row-menu" }
-icon-button     = { src = "app/webapp/static/_vendored/icon-button" }
+mic-notice      = { src = "app/webapp/static/_vendored/controls/mic-notice" }
+row-menu        = { src = "app/webapp/static/_vendored/controls/row-menu" }
+icon-button     = { src = "app/webapp/static/_vendored/controls/icon-button" }
 # A fenced block or a diff in its frame; its copy control is an unpainted icon-button.
-code-listing    = { src = "app/webapp/static/_vendored/code-listing" }
+code-listing    = { src = "app/webapp/static/_vendored/surfaces/code-listing" }
 # The date-keyed row (an action-row led by a date tile) and the day marks (#350).
-day-row         = { src = "app/webapp/static/_vendored/day-row" }
-day-marks       = { src = "app/webapp/static/_vendored/day-marks" }
+day-row         = { src = "app/webapp/static/_vendored/controls/day-row" }
+day-marks       = { src = "app/webapp/static/_vendored/controls/day-marks" }
 # The usage log's client half; its server half is `usage_log` below (#349).
-usage-log       = { src = "app/webapp/static/_vendored/usage-log" }
+usage-log       = { src = "app/webapp/static/_vendored/data/usage-log" }
 # The one password sign-in sheet; conventions_ratchet's password-input-vendored rule holds apps to it.
-sign-in         = { src = "app/webapp/static/_vendored/sign-in" }
+sign-in         = { src = "app/webapp/static/_vendored/access/sign-in" }
 # The Settings Security group: the Password row and its Set password sheet; its server half is `security_routes`.
-security-settings = { src = "app/webapp/static/_vendored/security-settings", requires = ["settings-group", "modal", "button", "select-native", "page-foot", "security_routes"] }
+security-settings = { src = "app/webapp/static/_vendored/access/security-settings", requires = ["settings-group", "modal", "button", "select-native", "page-foot", "security_routes"] }
 # Self-scheduling, single-flight polls that pause on a hidden tab; the request budget ratchet holds apps to it.
-poll            = { src = "app/webapp/static/_vendored/poll" }
+poll            = { src = "app/webapp/static/_vendored/data/poll" }
 
 # Web-page (static site) components (app/site/static/_vendored/) -- see that dir's README.
 site-tokens      = { src = "app/site/static/_vendored/site-tokens" }

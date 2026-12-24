@@ -43,7 +43,7 @@ document.body.appendChild(window.__box);
 
 _ATTACH = """
 async (label) => {
-  const { attachMicNotice } = await import('./mic-notice/mic-notice.js');
+  const { attachMicNotice } = await import('../controls/mic-notice/mic-notice.js');
   window.__events = [];
   window.__stop = attachMicNotice(window.__box, window.__stream(label), {
     source: window.__source,
@@ -172,7 +172,7 @@ def check_a_stream_with_no_track_api_does_not_throw(gallery: Page) -> None:
     _clocked(gallery)
     gallery.evaluate(
         """async () => {
-          const { attachMicNotice } = await import('./mic-notice/mic-notice.js');
+          const { attachMicNotice } = await import('../controls/mic-notice/mic-notice.js');
           window.__stop = attachMicNotice(window.__box, {}, { source: window.__source });
         }"""
     )

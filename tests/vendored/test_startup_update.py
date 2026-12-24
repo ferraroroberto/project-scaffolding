@@ -26,8 +26,8 @@ from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 VENDORED = REPO_ROOT / "app" / "webapp" / "static" / "_vendored"
-STARTUP = VENDORED / "page-foot" / "startup-update.js"
-AUTO_UPDATE = VENDORED / "auto-update" / "auto-update.js"
+STARTUP = VENDORED / "shell" / "page-foot" / "startup-update.js"
+AUTO_UPDATE = VENDORED / "shell" / "auto-update" / "auto-update.js"
 PROBE = Path(__file__).resolve().parent / "_startup_update_probe.mjs"
 
 

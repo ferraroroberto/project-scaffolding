@@ -33,7 +33,7 @@ from playwright.sync_api import Browser, Page
 
 from tests.e2e.conftest import STATIC_DIR
 
-NAV_DIR = STATIC_DIR / "_vendored" / "nav"
+NAV_DIR = STATIC_DIR / "_vendored" / "shell" / "nav"
 
 # The phone the pill is laid out for: a coarse pointer at 390x844.
 _PHONE_VIEWPORT = {"width": 390, "height": 844}
@@ -45,9 +45,9 @@ def mount_nav(page: Page, base_url: str) -> Page:
     Navigates itself, so a caller that needs a route installed first (the
     no-`base.css` harness) sets it up before calling.
     """
-    page.goto(f"{base_url}/_vendored/demo.html")
+    page.goto(f"{base_url}/_vendored/demo/demo.html")
     page.wait_for_selector("body[data-demo-ready='1']")
-    page.add_style_tag(url=f"{base_url}/_vendored/nav/nav-tabs.css")
+    page.add_style_tag(url=f"{base_url}/_vendored/shell/nav/nav-tabs.css")
     skeleton = (NAV_DIR / "nav-tabs.html").read_text(encoding="utf-8")
     page.evaluate(
         "(html) => document.body.insertAdjacentHTML('afterbegin', html)", skeleton

@@ -32,12 +32,12 @@ _MESSAGES = {
 _PAGE = """<!doctype html>
 <html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/demo-tokens.css">
-<link rel="stylesheet" href="{base}/button/button.css">
-<link rel="stylesheet" href="{base}/icon-button/icon-button.css">
-<link rel="stylesheet" href="{base}/modal/modal.css">
-<link rel="stylesheet" href="{base}/toast/toast.css">
-<link rel="stylesheet" href="{base}/build-watch/build-watch.css">
+<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/controls/button/button.css">
+<link rel="stylesheet" href="{base}/controls/icon-button/icon-button.css">
+<link rel="stylesheet" href="{base}/surfaces/modal/modal.css">
+<link rel="stylesheet" href="{base}/surfaces/toast/toast.css">
+<link rel="stylesheet" href="{base}/shell/build-watch/build-watch.css">
 </head><body>
 <dialog class="detail-dialog" id="sheet"><div class="detail-card">
 <p>Sheet body</p>
@@ -46,8 +46,8 @@ _PAGE = """<!doctype html>
 <button type="button" class="button-primary">Save</button>
 </div></div></dialog>
 <script type="module">
-import {{ showToast, hideToast }} from "{base}/toast/toast.js";
-import {{ initStartupUpdate }} from "{base}/page-foot/startup-update.js";
+import {{ showToast, hideToast }} from "{base}/surfaces/toast/toast.js";
+import {{ initStartupUpdate }} from "{base}/shell/page-foot/startup-update.js";
 window.toasts = {{ showToast, hideToast, initStartupUpdate }};
 </script></body></html>"""
 
@@ -128,7 +128,7 @@ def check_sheet_toast_contract(gallery: Page) -> None:
     gallery.click("#openModalBtn")
     expect(gallery.locator("#demoDialog")).to_be_visible()
     gallery.evaluate(
-        "async () => { const m = await import('./toast/toast.js');"
+        "async () => { const m = await import('../surfaces/toast/toast.js');"
         " m.showToast('Sent', 'error', { ms: 0, host: document.getElementById('demoSheetToast') }); }"
     )
     sheet = gallery.locator("#demoSheetToast")
@@ -147,7 +147,7 @@ def check_sheet_toast_contract(gallery: Page) -> None:
     assert abs(geo["gap"] - 8) <= 1, geo  # 8px above the footer
     assert abs(geo["mid"] - geo["fmid"]) <= 1, geo  # centred over it
     gallery.evaluate(
-        "async () => { const m = await import('./toast/toast.js');"
+        "async () => { const m = await import('../surfaces/toast/toast.js');"
         " m.hideToast(document.getElementById('demoSheetToast')); }"
     )
     expect(sheet).to_be_hidden()

@@ -239,10 +239,10 @@ Two gotchas when first adopting this (both surfaced shipping it into an adopter)
 
 Native controls (a `<select>`'s option list, date and time pickers, scrollbars) are drawn from the page's `color-scheme`, not from the app's tokens. `:root { color-scheme: light dark }` follows the OS, so a dark app theme on a light OS opens light popups. The fix is three rules keyed to `:root[data-theme]`, and it ships vendored: don't hand-copy it into the app's stylesheet.
 
-- **The app vendors `base/`** (`app/webapp/static/_vendored/base/`): nothing to add, `base.css` carries the rules.
-- **It does not**: vendor `app/webapp/static/_vendored/color-scheme/` verbatim, link `color-scheme/color-scheme.css` in `<head>`, and record `color-scheme` in the app's `[vendored]` table.
+- **The app vendors `base/`** (`app/webapp/static/_vendored/shell/base/`): nothing to add, `base.css` carries the rules.
+- **It does not**: vendor `app/webapp/static/_vendored/shell/color-scheme/` verbatim, link `color-scheme/color-scheme.css` in `<head>`, and record `color-scheme` in the app's `[vendored]` table.
 
-Either way, stamp `data-theme` on `<html>` before first paint with the `text-size/` boot script; until the stamp lands the page falls back to the OS scheme. `design_lint`'s `color-scheme-theme` contract flags an app that declares `color-scheme` without following the theme. Contract and proof: `app/webapp/static/_vendored/color-scheme/README.md`.
+Either way, stamp `data-theme` on `<html>` before first paint with the `text-size/` boot script; until the stamp lands the page falls back to the OS scheme. `design_lint`'s `color-scheme-theme` contract flags an app that declares `color-scheme` without following the theme. Contract and proof: `app/webapp/static/_vendored/shell/color-scheme/README.md`.
 
 ---
 

@@ -6,7 +6,8 @@
 - `entries`: any folder shows more than `MAX_ENTRIES` files and subfolders.
 - `name-claim`: a loose file is named after a sibling subfolder, so it belongs inside it.
 - `thin`: a subfolder holds fewer than `MIN_FILES` files, everything below it included. The groups under
-  `docs/ratchets/` are exempt: their names are the same in every repo.
+  `docs/ratchets/` are exempt: their names are the same in every repo. So are
+  the component groups under a `_vendored/` channel, for the same reason.
 - `init-only`: a package defines its functions or classes in `__init__.py` and has no other module.
 - `test-level`: a folder directly under `tests/` is not one of the `TEST_LEVELS`.
 - `test-domain`: a test file sits in `tests/` or directly in a level, outside any domain folder.
@@ -44,6 +45,8 @@ _TEST_FILE = re.compile(r"^test_.+\.(py|[cm]?js|ts|ps1)$|.+_test\.(py|[cm]?js|ts
                         re.IGNORECASE)
 #: Ratchet pages are grouped under the same names in every repo, so a repo may hold one or two of a group.
 RATCHET_DOCS = "docs/ratchets"
+#: The component channel (`structure_layout.CHANNEL`): its group folders carry the same names in every repo.
+COMPONENT_CHANNEL = "_vendored"
 #: How many findings per rule the warning lists before it says how many are left.
 WARNED_SHOWN = 5
 
@@ -90,6 +93,11 @@ class _Folder:
     files: list[str] = field(default_factory=list)
     subs: set[str] = field(default_factory=set)
     below: int = 0  # files anywhere under it
+
+
+def _component_group(folder: str) -> bool:
+    """A group folder of a component channel (`_vendored/<group>`): its components keep their names everywhere."""
+    return folder.split("/")[-2:-1] == [COMPONENT_CHANNEL]
 
 
 def asset_folders(folder_types: dict[str, str], declared: Iterable[str]) -> tuple[str, ...]:
@@ -229,7 +237,7 @@ def findings(
                   if name.lower() not in FOLDER_FILES and (sub := claimed_by(name, shown.subs))]
         if claims:
             add("name-claim", folder, len(claims), f"holds {len(claims)} file(s) named after a sibling subfolder", claims)
-        thin = [f"{path}/" for sub in shown.subs if (path := _join(folder, sub)) in own and path not in SECURITY_FOLDERS and folder != RATCHET_DOCS
+        thin = [f"{path}/" for sub in shown.subs if (path := _join(folder, sub)) in own and path not in SECURITY_FOLDERS and folder != RATCHET_DOCS and not _component_group(folder)
                 and tree[path].below < MIN_FILES and not _is_asset(path, assets)]
         if thin:
             add("thin", folder, len(thin), f"has {len(thin)} subfolder(s) of fewer than {MIN_FILES} files", thin)

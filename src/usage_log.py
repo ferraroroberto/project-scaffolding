@@ -3,7 +3,7 @@
 Design reviews used to ask the owner "how often do you use X?" because no app
 recorded which views or controls were actually used. This module is the
 server half of the ``usage-log`` convention: a FastAPI router that accepts the
-vendored client's batched events (``app/webapp/static/_vendored/usage-log/``)
+vendored client's batched events (``app/webapp/static/_vendored/data/usage-log/``)
 into one SQLite file on the machine that serves the app, and a summary query
 that ``scripts/usage_summary.py`` and ``GET /api/usage/summary`` both read.
 

@@ -316,7 +316,7 @@ FIXTURE_HTML = """<!doctype html>
 <script type="module" src="/app.js"></script>
 </body></html>
 """
-FIXTURE_JS = """import { initUsageLog } from './_vendored/usage-log/usage-log.js';
+FIXTURE_JS = """import { initUsageLog } from './_vendored/data/usage-log/usage-log.js';
 const usage = initUsageLog();
 export function addRow(list, label) {
   const b = document.createElement('button');
@@ -500,7 +500,7 @@ def test_a_builder_naming_an_unlisted_file_is_a_config_error(repo: Path, capsys:
 # ------------------------------------------------------- wiring (never baselined)
 
 WIRED_TABLE = FIXTURE_TABLE.replace('"dynamic-id"]', '"dynamic-id", "usage-log-wired"]')
-VENDORED = ('[vendored]\nusage-log = { dest = "app/webapp/static/_vendored/usage-log" }\n'
+VENDORED = ('[vendored]\nusage-log = { dest = "app/webapp/static/_vendored/data/usage-log" }\n'
             'usage_log = { dest = "src/usage_log.py" }\n')
 
 
@@ -521,7 +521,7 @@ def test_an_app_that_does_not_reach_its_usage_log_fails_whatever_the_baseline(
 
 def test_a_wired_app_passes_and_the_vendored_copies_are_not_scanned(repo: Path) -> None:
     (repo / ".fleet.toml").write_text(WIRED_TABLE + VENDORED, encoding="utf-8")
-    write(repo, "app/webapp/static/_vendored/usage-log/usage-log.js", "export function initUsageLog() {}\n")
+    write(repo, "app/webapp/static/_vendored/data/usage-log/usage-log.js", "export function initUsageLog() {}\n")
     write(repo, "src/usage_log.py", "def usage_router(path):\n    return path\n")
     run_mode(repo, init=True)
     assert run_mode(repo) == ut.EXIT_RISE, "the definitions alone are not a call"
@@ -536,7 +536,7 @@ ADAPTER_BODY = "def usage_route(db_path):\n    app.include_router(usage_router(d
 
 def test_an_app_on_the_vendored_starlette_adapter_counts_as_wired(repo: Path) -> None:
     (repo / ".fleet.toml").write_text(WIRED_TABLE + ADAPTER_VENDORED, encoding="utf-8")
-    write(repo, "app/webapp/static/_vendored/usage-log/usage-log.js", "export function initUsageLog() {}\n")
+    write(repo, "app/webapp/static/_vendored/data/usage-log/usage-log.js", "export function initUsageLog() {}\n")
     write(repo, "app/webapp/static/app.js", "const usage = initUsageLog();\n")
     write(repo, "src/usage_log.py", "def usage_router(path):\n    return path\n")
     run_mode(repo, init=True)
@@ -678,7 +678,7 @@ def test_every_rule_is_documented() -> None:
 # ------------------------------------------------ helpers from the pinned package
 
 PIN = "fleet-helpers @ https://example.invalid/fleet_helpers-1.0.0-py3-none-any.whl\n"
-CLIENT_ONLY = '[vendored]\nusage-log = { dest = "app/webapp/static/_vendored/usage-log" }\n'
+CLIENT_ONLY = '[vendored]\nusage-log = { dest = "app/webapp/static/_vendored/data/usage-log" }\n'
 
 
 @pytest.mark.parametrize("server", [

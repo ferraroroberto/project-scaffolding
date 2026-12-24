@@ -32,12 +32,12 @@ _DANGER_TEXT = {"light": "rgb(164, 14, 38)", "dark": "rgb(255, 123, 114)"}
 
 _BIND = """
 async (withRestart) => {
-  const markup = await (await fetch('security-settings/security-settings.html')).text();
+  const markup = await (await fetch('../access/security-settings/security-settings.html')).text();
   const group = new DOMParser().parseFromString(markup, 'text/html').querySelector('.settings-group');
   group.id = 'testSecurity';
   group.querySelector('#securityPasswordRow').id = 'testSecurityRow';
   document.querySelector('main, body').appendChild(group);
-  const { bindSecuritySettings } = await import('./security-settings/security-settings.js');
+  const { bindSecuritySettings } = await import('../access/security-settings/security-settings.js');
   window.__restarts = 0;
   const opts = withRestart ? { restart: () => { window.__restarts += 1; } } : {};
   window.__bound = await bindSecuritySettings(document.getElementById('testSecurityRow'), opts);

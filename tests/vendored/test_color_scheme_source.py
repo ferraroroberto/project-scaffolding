@@ -11,8 +11,8 @@ import re
 from pathlib import Path
 
 _VENDORED = Path(__file__).resolve().parents[2] / "app/webapp/static/_vendored"
-_SOURCE = _VENDORED / "color-scheme/color-scheme.css"
-_BASE = _VENDORED / "base/base.css"
+_SOURCE = _VENDORED / "shell/color-scheme/color-scheme.css"
+_BASE = _VENDORED / "shell/base/base.css"
 
 _COMMENT = re.compile(r"/\*.*?\*/", re.S)
 

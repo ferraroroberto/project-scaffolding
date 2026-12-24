@@ -18,7 +18,7 @@ import pytest
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MODULE = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "google-connection" / "google-connection.js"
+MODULE = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "access" / "google-connection" / "google-connection.js"
 PROBE = Path(__file__).resolve().parent / "_google_connection_probe.mjs"
 
 

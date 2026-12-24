@@ -32,12 +32,12 @@ Hidden tabs do not poll: RB1's helper arms no tick while the page is hidden and 
 
 ## The `poll` helper
 
-`app/webapp/static/_vendored/poll/poll.js` (manifest key `poll`), normalized from a shipped poll module:
+`app/webapp/static/_vendored/data/poll/poll.js` (manifest key `poll`), normalized from a shipped poll module:
 
 - `startPoll(read, ms, opts?)` calls `read()` `ms` after the last call settled, arms nothing while `document.hidden`, reads once straight away on the return to the foreground, and returns `{ stop, kick }`. `opts.activeWhile` makes it a busy-only poll: while the predicate is false no tick is armed, and `kick()` starts it again.
 - `singleFlight(read)` lets every caller that asks while a read is out share it (a poll tick, a tab tap, a retry); `.fresh()` waits for a read that may predate a write and shares the next.
 
-Contract and vendoring steps: the component's [README](../../app/webapp/static/_vendored/poll/README.md).
+Contract and vendoring steps: the component's [README](../../app/webapp/static/_vendored/data/poll/README.md).
 
 ## The request-timing middleware
 

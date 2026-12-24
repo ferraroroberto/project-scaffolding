@@ -281,7 +281,7 @@ def test_a_vendored_or_excluded_file_is_never_typed(tmp_path: Path) -> None:
 
 def test_a_published_component_and_its_channel_are_never_typed_or_placed(tmp_path: Path) -> None:
     git(tmp_path, "init", "-q")
-    tail = '[components]\nnav = { src = "app/webapp/static/_vendored/nav" }\nserve = { src = "app/webapp/serve.py" }\n'
+    tail = '[components]\nnav = { src = "app/webapp/static/_vendored/shell/nav" }\nserve = { src = "app/webapp/serve.py" }\n'
     fleet_toml(tmp_path, "streamlit", tail=tail)
     channel = ("nav/nav.html", "README.md", "demo.html", "demo-nav.js")
     for rel in (*STREAMLIT, *(f"app/webapp/static/_vendored/{name}" for name in channel), "app/webapp/serve.py",
@@ -294,7 +294,7 @@ def test_a_published_component_and_its_channel_are_never_typed_or_placed(tmp_pat
 
 
 @pytest.mark.parametrize(("srcs", "roots"), [
-    (("app/webapp/static/_vendored/nav", "app/site/static/_vendored/site-base"),
+    (("app/webapp/static/_vendored/shell/nav", "app/site/static/_vendored/site-base"),
      ("app/site/static/_vendored", "app/webapp/static/_vendored")),
     (("app/tray/watchdog.py", "src/notify"), ("app/tray/watchdog.py", "src/notify")),
     (("app/_vendored",), ("app/_vendored",)),  # the source is the channel itself, not inside one

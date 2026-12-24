@@ -23,8 +23,8 @@ _VENDORED = "/_vendored"
 _FLUSH_PAGE = """<!doctype html>
 <html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/page-foot/page-foot.css">
-<link rel="stylesheet" href="{base}/page-foot/restart-sheet.css">
+<link rel="stylesheet" href="{base}/shell/page-foot/page-foot.css">
+<link rel="stylesheet" href="{base}/shell/page-foot/restart-sheet.css">
 <style>
   html, body {{ margin: 0; }}
   .app {{ display: flex; flex-direction: column; min-height: 100vh; }}
@@ -59,11 +59,11 @@ def check_flush_footer_hit_area_adds_no_page_scroll(page: Page, static_server: s
 _CARD_END_PAGE = """<!doctype html>
 <html data-textsize="{textsize}"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/demo-tokens.css">
-<link rel="stylesheet" href="{base}/text-size/text-size.css">
-<link rel="stylesheet" href="{base}/card/card.css">
-<link rel="stylesheet" href="{base}/page-foot/page-foot.css">
-<link rel="stylesheet" href="{base}/page-foot/restart-sheet.css">
+<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/shell/text-size/text-size.css">
+<link rel="stylesheet" href="{base}/surfaces/card/card.css">
+<link rel="stylesheet" href="{base}/shell/page-foot/page-foot.css">
+<link rel="stylesheet" href="{base}/shell/page-foot/restart-sheet.css">
 <style>
   .app {{ display: flex; flex-direction: column; gap: var(--gap); }}
   #lastCard {{ padding: 0; }}
@@ -127,12 +127,12 @@ def check_plain_readout_keeps_the_footer_margin(page: Page, static_server: str) 
 _PROMPT_PAGE = """<!doctype html>
 <html data-theme="{theme}"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/demo-tokens.css">
-<link rel="stylesheet" href="{base}/base/base.css">
-<link rel="stylesheet" href="{base}/button/button.css">
-<link rel="stylesheet" href="{base}/icon-button/icon-button.css">
-<link rel="stylesheet" href="{base}/toast/toast.css">
-<link rel="stylesheet" href="{base}/build-watch/build-watch.css">
+<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/shell/base/base.css">
+<link rel="stylesheet" href="{base}/controls/button/button.css">
+<link rel="stylesheet" href="{base}/controls/icon-button/icon-button.css">
+<link rel="stylesheet" href="{base}/surfaces/toast/toast.css">
+<link rel="stylesheet" href="{base}/shell/build-watch/build-watch.css">
 <style>
   body {{ background: var(--bg); font: 16px system-ui, sans-serif; }}
   #behind {{ position: fixed; inset-inline: 0; text-align: center; line-height: 40px;
@@ -142,7 +142,7 @@ _PROMPT_PAGE = """<!doctype html>
 <body><div id="behind">WWWWWWWW 88888888 MMMMMMMM</div>
 {markup}
 <script type="module">
-import {{ initStartupUpdate }} from "{base}/page-foot/startup-update.js";
+import {{ initStartupUpdate }} from "{base}/shell/page-foot/startup-update.js";
 {boot}
 </script></body></html>"""
 _STARTUP_BOOT = (

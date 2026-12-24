@@ -52,7 +52,7 @@ window.__glyph = window.__host.firstChild;
 
 _ATTACH = """
 async (opts) => {
-  const { attachRecWave } = await import('./rec-wave/rec-wave.js');
+  const { attachRecWave } = await import('../controls/rec-wave/rec-wave.js');
   window.__events = [];
   window.__stop = attachRecWave(window.__host, {}, {
     ...opts,
@@ -149,7 +149,7 @@ def _check_format_elapsed_is_exported_and_prints_m_ss_from_milliseconds(gallery:
     got = gallery.evaluate(
         """
         async () => {
-          const { formatElapsed } = await import('./rec-wave/rec-wave.js');
+          const { formatElapsed } = await import('../controls/rec-wave/rec-wave.js');
           return [0, 999, 65000, 3600000, 3665000].map(formatElapsed);
         }
         """
@@ -199,7 +199,7 @@ def _check_a_signal_is_announced_once_not_every_tick(gallery: Page) -> None:
 def _check_a_shared_source_stays_open_after_stop(gallery: Page) -> None:
     _fake(gallery).evaluate(
         """async () => {
-          const { attachRecWave, createLevelSource } = await import('./rec-wave/rec-wave.js');
+          const { attachRecWave, createLevelSource } = await import('../controls/rec-wave/rec-wave.js');
           window.__source = createLevelSource();
           window.__source.connect({});
           window.__stop = attachRecWave(window.__host, {}, { source: window.__source });

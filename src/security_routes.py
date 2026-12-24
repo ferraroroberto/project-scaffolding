@@ -1,6 +1,6 @@
 """``GET``/``POST /api/security/password``: set the app password from Settings.
 
-The server half of ``app/webapp/static/_vendored/security-settings/``. The
+The server half of ``app/webapp/static/_vendored/access/security-settings/``. The
 Settings "Password" row reads whether a password is stored, and its sheet posts
 a new one here instead of the owner running ``python -m src.password set`` in a
 terminal. The script stays: it is the fallback when the page cannot be reached.

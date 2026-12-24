@@ -2,7 +2,7 @@
 
 ## Controls inherit the body font
 
-`_vendored/base/base.css` carries the `button, input, select, textarea
+`_vendored/shell/base/base.css` carries the `button, input, select, textarea
 { font: inherit }` reset, but an app that never vendors `base` gets the
 user-agent control font instead (Arial on Windows Chrome) — its nav tabs and
 every row built as a `<button>` render in a second typeface. Each component
@@ -52,7 +52,7 @@ _MIN_CONTROLS = 30
 def _drop_base_css(page: Page) -> None:
     """Serve `base/base.css` as an empty stylesheet for this page."""
     page.route(
-        "**/_vendored/base/base.css",
+        "**/_vendored/shell/base/base.css",
         lambda route: _empty_css(route),
     )
 
@@ -89,7 +89,7 @@ def _assert_inherit(page: Page, scope: str) -> int:
 def _check_gallery_controls_inherit_without_base(static_server: str, page: Page) -> None:
     """Every gallery control takes the body's font with no `base.css` loaded."""
     _drop_base_css(page)
-    page.goto(f"{static_server}/_vendored/demo.html")
+    page.goto(f"{static_server}/_vendored/demo/demo.html")
     page.wait_for_selector("body[data-demo-ready='1']")
     # base really is gone: the bare control is on the UA font, not the body's.
     assert _style(page, "#demoBaseButton", "fontFamily") != _style(page, "body", "fontFamily")
@@ -111,8 +111,8 @@ _VENDORED = Path(__file__).resolve().parents[2] / "app/webapp/static/_vendored"
 # Both stylesheets an app may take the rules from: the standalone source, and
 # base.css, which carries the same rules.
 _SCHEME_SOURCES = {
-    "color_scheme": (_VENDORED / "color-scheme/color-scheme.css").read_text(encoding="utf-8"),
-    "base": (_VENDORED / "base/base.css").read_text(encoding="utf-8"),
+    "color_scheme": (_VENDORED / "shell/color-scheme/color-scheme.css").read_text(encoding="utf-8"),
+    "base": (_VENDORED / "shell/base/base.css").read_text(encoding="utf-8"),
 }
 
 # An app's own stylesheet, loaded AFTER base, restating the old fallback.

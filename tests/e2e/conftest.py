@@ -195,7 +195,7 @@ def static_server() -> Iterator[str]:
 
 def load_gallery(page: Page, base_url: str) -> Page:
     """Load the demo gallery into *page* and wait until its module script is ready."""
-    page.goto(f"{base_url}/_vendored/demo.html")
+    page.goto(f"{base_url}/_vendored/demo/demo.html")
     page.wait_for_selector("body[data-demo-ready='1']")
     return page
 

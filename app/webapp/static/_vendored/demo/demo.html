@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=auto">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>_vendored — fleet component gallery</title>
+<!--
+  Component gallery + render harness.
+
+  Human use: open this page (over HTTP — the ESM imports don't run from
+  file://) to eyeball every vendored component in light + dark.
+  Machine use: tests/e2e/test_vendored_components.py drives this page and
+  asserts each component's key computed styles in both themes.
+
+  The design tokens are SAMPLE values in demo-tokens.css, linked first:
+  defining tokens is the app's job, and this page plays the app.
+-->
+<link rel="stylesheet" href="demo-tokens.css">
+<link rel="stylesheet" href="demo-chrome.css">
+<!-- base.css loads FIRST: element-level rules every component builds on. -->
+<link rel="stylesheet" href="../shell/base/base.css">
+<link rel="stylesheet" href="../surfaces/card/card.css">
+<link rel="stylesheet" href="../surfaces/disclosure/disclosure.css">
+<link rel="stylesheet" href="../surfaces/modal/modal.css">
+<link rel="stylesheet" href="../surfaces/empty-state/empty-state.css">
+<link rel="stylesheet" href="../controls/switch/switch.css">
+<link rel="stylesheet" href="../surfaces/icon-tile/icon-tile.css">
+<link rel="stylesheet" href="../controls/button/button.css">
+<link rel="stylesheet" href="../controls/icon-button/icon-button.css">
+<link rel="stylesheet" href="../controls/range-tab/range-tab.css">
+<link rel="stylesheet" href="../controls/segmented/segmented.css">
+<link rel="stylesheet" href="../controls/chip/chip.css">
+<link rel="stylesheet" href="../shell/page-foot/page-foot.css">
+<link rel="stylesheet" href="../shell/home-head/home-head.css">
+<link rel="stylesheet" href="../controls/select-native/select-native.css">
+<link rel="stylesheet" href="../controls/note-field/note-field.css">
+<link rel="stylesheet" href="../surfaces/settings-group/settings-group.css">
+<link rel="stylesheet" href="../controls/action-row/action-row.css">
+<link rel="stylesheet" href="../controls/day-row/day-row.css">
+<link rel="stylesheet" href="../controls/day-marks/day-marks.css">
+<link rel="stylesheet" href="../shell/text-size/text-size.css">
+<link rel="stylesheet" href="../shell/fullscreen/fullscreen.css">
+<link rel="stylesheet" href="../surfaces/toast/toast.css">
+<link rel="stylesheet" href="../controls/rec-wave/rec-wave.css">
+<link rel="stylesheet" href="../controls/mic-notice/mic-notice.css">
+<link rel="stylesheet" href="../controls/row-menu/row-menu.css">
+<link rel="stylesheet" href="../surfaces/code-listing/code-listing.css">
+</head>
+<body>
+<div class="gallery">
+  <button type="button" id="themeToggle" class="empty-state-action">Toggle theme</button>
+
+  <h2>base (bare form controls, no component class)</h2>
+  <div class="card" id="demoBase" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+    <button type="button" id="demoBaseButton">Bare button</button>
+    <input type="text" id="demoBaseInput" value="Bare input" aria-label="Bare input">
+    <select id="demoBaseSelect" aria-label="Bare select"><option>Bare select</option></select>
+    <textarea id="demoBaseTextarea" rows="2" aria-label="Bare textarea">Bare textarea</textarea>
+  </div>
+
+  <h2>card</h2>
+  <div class="card" id="demoCard">
+    <div class="card-head">
+      <h3 class="card-title">
+        <svg class="icon" aria-hidden="true"><use href="#i-house"></use></svg>
+        Card title
+      </h3>
+      <span class="card-head-meta">3 items</span>
+    </div>
+    <p class="card-meta">Optional muted meta line.</p>
+  </div>
+
+  <h2>disclosure</h2>
+  <details class="card card--collapsible" id="demoDisclosureClosed">
+    <summary class="collapse-summary">
+      <span class="collapse-main">
+        <svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+        <h3 class="collapse-title">Closed section</h3>
+      </span>
+      <span class="collapse-chevron" aria-hidden="true">›</span>
+    </summary>
+    <div class="collapse-body">Hidden until opened.</div>
+  </details>
+  <details class="card card--collapsible" id="demoDisclosureOpen" open>
+    <summary class="collapse-summary">
+      <span class="collapse-main">
+        <svg class="icon" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+        <h3 class="collapse-title">Open section</h3>
+        <span class="collapse-count">2 hidden</span>
+      </span>
+      <span class="collapse-chevron" aria-hidden="true">›</span>
+    </summary>
+    <div class="collapse-body">Open-state body content.</div>
+  </details>
+
+  <h2>modal</h2>
+  <div class="card">
+    <button type="button" id="openModalBtn" class="empty-state-action">Open editor modal</button>
+  </div>
+  <dialog class="detail-dialog" id="demoDialog">
+    <div class="detail-card">
+      <div class="detail-header">
+        <h2 tabindex="-1" autofocus>Edit thing</h2>
+        <button type="button" class="icon-button detail-close" id="demoDialogClose" aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="row">
+        <span>Name</span>
+        <input class="input-native" type="text" value="Living room">
+      </div>
+      <div class="row">
+        <span>Mode</span>
+        <select class="select-native"><option>Auto</option><option>Manual</option></select>
+      </div>
+      <div class="row">
+        <span id="demoRowLabel">Hint</span>
+        <span class="demo-row-note" id="demoRowNote">Optional note</span>
+      </div>
+      <div class="detail-actions">
+        <div id="demoSheetToast" class="sheet-toast" role="status" aria-live="polite" hidden></div>
+        <button type="button" class="button-primary detail-save-btn" id="demoSaveBtn" disabled>Save</button>
+      </div>
+    </div>
+  </dialog>
+
+  <h2>empty-state (built via empty-state.js)</h2>
+  <div class="card" id="demoEmptyHost"></div>
+
+  <h2>switch (static + built via switch.js)</h2>
+  <div class="card" id="demoSwitchHost">
+    <button type="button" class="toggle on" id="demoSwitchOn" role="switch"
+            aria-checked="true" aria-label="Static on switch">
+      <span class="knob"></span><span class="toggle-label">ON</span>
+    </button>
+    <!-- aria-checked alone (no `on` class) still draws the accent track. -->
+    <button type="button" class="toggle" id="demoSwitchAria" role="switch"
+            aria-checked="true" aria-label="Attribute-only on switch">
+      <span class="knob"></span><span class="toggle-label">ON</span>
+    </button>
+    <button type="button" class="toggle" id="demoSwitchOff" role="switch"
+            aria-checked="false" aria-label="Static off switch">
+      <span class="knob"></span><span class="toggle-label">OFF</span>
+    </button>
+    <button type="button" class="toggle" id="demoSwitchDisabled" role="switch"
+            aria-checked="false" aria-label="Disabled switch" disabled>
+      <span class="knob"></span><span class="toggle-label">OFF</span>
+    </button>
+  </div>
+
+  <h2>button</h2>
+  <div class="card" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+    <button type="button" class="button-primary" id="demoButtonPrimary">Save</button>
+    <button type="button" class="button-tint" id="demoButtonTint">Run now</button>
+    <button type="button" class="button-ghost" id="demoButtonGhost">Cancel</button>
+    <button type="button" class="button-surface" id="demoButtonSurface">Options</button>
+    <button type="button" class="button-primary" id="demoButtonDisabled" disabled>Save</button>
+    <button type="button" class="button-tint danger" id="demoButtonDanger">Delete</button>
+  </div>
+
+  <h2>button: busy (aria-busy="true") and runBusy</h2>
+  <div class="card" id="demoBusyStatic" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+    <button type="button" class="button-primary" id="demoBusyPrimary" aria-busy="true">Saving</button>
+    <button type="button" class="button-tint" id="demoBusyTint" aria-busy="true">Running</button>
+    <button type="button" class="button-ghost" id="demoBusyGhost" aria-busy="true">Cancelling</button>
+    <button type="button" class="button-surface" id="demoBusySurface" aria-busy="true">Refreshing</button>
+    <button type="button" class="button-tint danger" id="demoBusyDanger" aria-busy="true">Deleting</button>
+    <button type="button" class="button-surface" id="demoBusyIcon" aria-busy="true"><svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>Copying</button>
+  </div>
+  <div class="card" style="display: flex; gap: var(--space-sm); flex-wrap: wrap;">
+    <button type="button" class="button-surface" id="demoBusyRun" data-track="demo-busy-run">Refresh</button>
+    <button type="button" class="button-ghost" id="demoBusyFinish" data-track="demo-busy-finish">Finish</button>
+    <button type="button" class="button-ghost" id="demoBusyFail" data-track="demo-busy-fail">Fail</button>
+    <span id="demoBusyCalls" hidden>0</span>
+  </div>
+
+  <h2>button: action to variant (one component per action)</h2>
+  <div class="card" id="demoActionMap" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>commit</span><button type="button" class="button-primary" data-action="commit">Save</button></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>opener (opens a dialog or menu)</span><button type="button" class="button-tint" data-action="opener">Add item</button></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>secondary run</span><button type="button" class="button-tint" data-action="run">Run now</button></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>cancel</span><button type="button" class="button-ghost" data-action="cancel">Cancel</button></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>destructive</span><button type="button" class="button-tint danger" data-action="destructive">Delete</button></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>copy</span><button type="button" class="button-surface" data-action="copy">Copy</button></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>refresh</span><button type="button" class="button-surface" data-action="refresh">Refresh</button></div>
+    <div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm);"><span>dismiss, edit, filter, search, overflow menu</span><span class="icon-button-group"><button type="button" class="icon-button" data-action="dismiss" aria-label="Close" title="Close"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button><button type="button" class="icon-button" data-action="edit" aria-label="Edit" title="Edit"><svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg></button><button type="button" class="icon-button" data-action="filter" aria-label="Filter" title="Filter"><svg class="icon" aria-hidden="true"><use href="#i-sliders-horizontal"></use></svg></button><button type="button" class="icon-button" data-action="search" aria-label="Search" title="Search"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></button><button type="button" class="icon-button" data-action="overflow" aria-label="More" title="More"><svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg></button></span></div>
+  </div>
+
+  <h2>icon-button (glyph only: no fill, border or shadow at rest)</h2>
+  <div class="card" id="demoIconButtons" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+    <span class="icon-button-group" id="demoIconButtonGroup">
+      <button type="button" class="icon-button" id="demoIconButton" aria-label="Edit" title="Edit">
+        <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+      </button>
+      <button type="button" class="icon-button" id="demoIconButtonPressed" aria-pressed="true" aria-label="Pin" title="Pin">
+        <svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg>
+      </button>
+      <button type="button" class="icon-button danger" id="demoIconButtonDanger" aria-label="Delete" title="Delete">
+        <svg class="icon" aria-hidden="true"><use href="#i-trash-2"></use></svg>
+      </button>
+      <button type="button" class="icon-button" id="demoIconButtonDisabled" aria-label="Edit" title="Edit" disabled>
+        <svg class="icon" aria-hidden="true"><use href="#i-pencil"></use></svg>
+      </button>
+    </span>
+    <!-- A context picking a bigger box: the glyph stays 16px, the gap shrinks. -->
+    <span class="icon-button-group" id="demoIconButtonGroupWide" style="--icon-btn-box: var(--control-h);">
+      <button type="button" class="icon-button" id="demoIconButtonWide" aria-label="Previous" title="Previous">
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+      </button>
+      <button type="button" class="icon-button" aria-label="Next" title="Next">
+        <svg class="icon" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+      </button>
+    </span>
+    <!-- The row-verb and mode glyphs added with #388: Open, About, View, Control. -->
+    <span class="icon-button-group" id="demoGlyphRow">
+      <button type="button" class="icon-button" aria-label="Open" title="Open">
+        <svg class="icon" aria-hidden="true"><use href="#i-external-link"></use></svg>
+      </button>
+      <button type="button" class="icon-button" aria-label="About" title="About">
+        <svg class="icon" aria-hidden="true"><use href="#i-info"></use></svg>
+      </button>
+      <button type="button" class="icon-button" aria-label="View" title="View">
+        <svg class="icon" aria-hidden="true"><use href="#i-eye"></use></svg>
+      </button>
+      <button type="button" class="icon-button" aria-label="Control" title="Control">
+        <svg class="icon" aria-hidden="true"><use href="#i-mouse-pointer-2"></use></svg>
+      </button>
+    </span>
+  </div>
+
+  <h2>icon-tile</h2>
+  <div class="card">
+    <div class="tile-row">
+      <span class="icon-tile icon-tile--green"><svg class="icon" aria-hidden="true"><use href="#i-house"></use></svg></span>
+      <span class="icon-tile icon-tile--blue" id="demoTileBlue"><svg class="icon" aria-hidden="true"><use href="#i-zap"></use></svg></span>
+      <span class="icon-tile icon-tile--purple"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></span>
+      <span class="icon-tile icon-tile--orange"><svg class="icon" aria-hidden="true"><use href="#i-flame"></use></svg></span>
+      <span class="icon-tile icon-tile--yellow"><svg class="icon" aria-hidden="true"><use href="#i-sun"></use></svg></span>
+    </div>
+  </div>
+
+  <h2>range-tab (deprecated, use segmented; kept until every adopter has migrated)</h2>
+  <nav class="range-tabs" id="demoRange2" aria-label="Demo mode">
+    <button type="button" class="range-tab active" data-range="auto">Auto</button>
+    <button type="button" class="range-tab" data-range="manual">Manual</button>
+  </nav>
+  <nav class="range-tabs" id="demoRangeTabs" aria-label="Demo range">
+    <button type="button" class="range-tab active" id="demoRangeDay" data-range="day">Day</button>
+    <button type="button" class="range-tab" id="demoRangeWeek" data-range="week">Week</button>
+    <button type="button" class="range-tab" id="demoRangeMonth" data-range="month">Month</button>
+  </nav>
+  <nav class="range-tabs" id="demoRange5" aria-label="Demo window">
+    <button type="button" class="range-tab" data-range="1h">1h</button>
+    <button type="button" class="range-tab active" data-range="6h">6h</button>
+    <button type="button" class="range-tab" data-range="24h">24h</button>
+    <button type="button" class="range-tab" data-range="7d">7d</button>
+    <button type="button" class="range-tab" id="demoRangeDisabled" data-range="30d" disabled>30d</button>
+  </nav>
+
+  <h2>text-size (a segmented control; scales the rem root, not px geometry)</h2>
+  <div class="segmented" id="demoTextSize" role="group" aria-label="Text size">
+    <button type="button" class="segmented-item" aria-pressed="false" data-textsize="small">Small</button>
+    <button type="button" class="segmented-item" aria-pressed="true" data-textsize="default">Default</button>
+    <button type="button" class="segmented-item" id="demoTextSizeLarge" aria-pressed="false" data-textsize="large">Large</button>
+  </div>
+
+  <h2>segmented (picker 3 and 5 options; verbs with an unavailable segment)</h2>
+  <div class="card" style="display: flex; flex-direction: column; gap: var(--gap);">
+    <div class="segmented" id="demoSegPicker" role="group" aria-label="Scope">
+      <button type="button" class="segmented-item" id="demoSegMine" aria-pressed="true">Mine</button>
+      <button type="button" class="segmented-item" id="demoSegIssues" aria-pressed="false">Issues</button>
+      <button type="button" class="segmented-item" aria-pressed="false">All</button>
+    </div>
+    <div class="segmented" id="demoSeg5" role="group" aria-label="Window">
+      <button type="button" class="segmented-item" aria-pressed="false">1h</button>
+      <button type="button" class="segmented-item" aria-pressed="true">6h</button>
+      <button type="button" class="segmented-item" aria-pressed="false">24h</button>
+      <button type="button" class="segmented-item" aria-pressed="false">7d</button>
+      <button type="button" class="segmented-item" aria-pressed="false">30d</button>
+    </div>
+    <div class="segmented segmented--verbs" id="demoSegVerbs" role="group" aria-label="Alarm mode">
+      <button type="button" class="segmented-item" id="demoSegOff" aria-pressed="false">Off</button>
+      <button type="button" class="segmented-item" id="demoSegPartial" aria-pressed="true">Partial</button>
+      <button type="button" class="segmented-item" id="demoSegFull" aria-pressed="false"
+              disabled title="A door is open">Full</button>
+    </div>
+  </div>
+
+  <h2>chip (toggle pills: a wrapping group with counts, one swipeable line, an unavailable chip)</h2>
+  <div class="card" style="display: flex; flex-direction: column; gap: var(--gap);">
+    <div class="chip-group" id="demoChipGroup" role="group" aria-label="Stores">
+      <button type="button" class="chip" id="demoChipAll" aria-pressed="true">All <span class="chip-count">24</span></button>
+      <button type="button" class="chip" id="demoChipNorth" aria-pressed="false">North <span class="chip-count">9</span></button>
+      <button type="button" class="chip" aria-pressed="false">Market <span class="chip-count">15</span></button>
+      <button type="button" class="chip" aria-pressed="true">Corner shop <span class="chip-count">3</span></button>
+      <button type="button" class="chip" id="demoChipOff" aria-pressed="false" disabled title="No items">Online <span class="chip-count">0</span></button>
+    </div>
+    <div class="chip-group chip-group--scroll" id="demoChipScroll" role="group" aria-label="Zones">
+      <button type="button" class="chip" aria-pressed="false">Pantry</button><button type="button" class="chip" aria-pressed="true">Fridge</button>
+      <button type="button" class="chip" aria-pressed="false">Freezer</button><button type="button" class="chip" aria-pressed="false">Bathroom</button>
+      <button type="button" class="chip" aria-pressed="false">Garage</button><button type="button" class="chip" aria-pressed="false">Balcony</button>
+    </div>
+  </div>
+
+  <h2>home-head</h2>
+  <div class="card home-head" id="demoHomeHead">
+    <span class="home-title">
+      <svg class="icon" aria-hidden="true"><use href="#i-house"></use></svg>
+      Demo app
+    </span>
+    <span class="status" id="demoHomeStatus" title="All systems normal · 4 devices online">All systems normal · 4 devices online</span>
+    <button type="button" class="icon-button home-toggle" id="demoHomeToggle"
+            aria-label="Toggle theme" title="Toggle theme">
+      <svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+    </button>
+    <button type="button" class="icon-button home-toggle home-settings" id="demoHomeSettings"
+            aria-label="Settings" title="Settings">
+      <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+    </button>
+  </div>
+
+  <h2>home-head (live context line, exceptions by tone)</h2>
+  <div class="card home-head" id="demoHomeHeadTone">
+    <span class="home-title">
+      <svg class="icon" aria-hidden="true"><use href="#i-house"></use></svg>
+      Sessions
+    </span>
+    <span class="status" id="demoHomeStatusTone" aria-live="off"></span>
+    <button type="button" class="icon-button home-toggle" aria-label="Toggle theme" title="Toggle theme">
+      <svg class="icon" aria-hidden="true"><use href="#i-moon"></use></svg>
+    </button>
+    <button type="button" class="icon-button home-toggle home-settings" aria-label="Settings" title="Settings">
+      <svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>
+    </button>
+  </div>
+
+  <h2>select-native</h2>
+  <div class="card">
+    <select class="select-native" id="demoSelectNative" aria-label="Demo select">
+      <option value="a">Option A</option>
+      <option value="b">Option B</option>
+      <option value="c">Option C</option>
+    </select>
+  </div>
+
+  <h2>settings-group (the full Settings page: inset groups, sentence-case labels, a detail sheet)</h2>
+  <div class="card">
+    <button type="button" id="openSettingsPage" class="empty-state-action">Open the Settings page</button>
+  </div>
+  <dialog class="settings-page" id="demoSettingsPage" aria-labelledby="demoSettingsTitle">
+    <header class="settings-page-head">
+      <h2 class="settings-page-title" id="demoSettingsTitle">Settings</h2>
+      <button type="button" class="icon-button settings-page-close" id="demoSettingsClose" aria-label="Close settings">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </header>
+    <div class="settings-page-body" id="demoSettings">
+      <h3 class="settings-group-label" id="demoSettingsHead">Dictation</h3>
+      <section class="card settings-group" id="demoSettingsGroup" aria-labelledby="demoSettingsHead">
+        <button type="button" class="settings-row" id="demoSettingsLink" aria-haspopup="dialog">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-globe"></use></svg>
+          <span class="settings-row-label">Language</span>
+          <span class="settings-row-value" id="demoSettingsValue">English</span>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+        </button>
+        <button type="button" class="settings-row" id="demoSettingsLong" aria-haspopup="dialog">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-folder"></use></svg>
+          <span class="settings-row-label" id="demoSettingsLongLabel">Archive folder</span>
+          <span class="settings-row-value" id="demoSettingsLongValue" title="D:\archive\mail\2026\a-folder-name-long-enough-to-ellipsize">D:\archive\mail\2026\a-folder-name-long-enough-to-ellipsize</span>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+        </button>
+        <label class="settings-row" id="demoSettingsPick">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-mic"></use></svg>
+          <span class="settings-row-label">Microphone</span>
+          <select class="settings-row-select" id="demoSettingsSelect">
+            <option>System default</option>
+            <option>USB microphone</option>
+          </select>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-chevron-down"></use></svg>
+        </label>
+        <label class="settings-row" id="demoSettingsSwitchRow">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-globe"></use></svg>
+          <span class="settings-row-text">
+            <span class="settings-row-label">Translate to English</span>
+            <span class="settings-row-hint" id="demoSettingsHint">Any language in, English out</span>
+          </span>
+          <button type="button" class="toggle" id="demoSettingsSwitch" role="switch" aria-checked="false">
+            <span class="knob"></span><span class="toggle-label">OFF</span>
+          </button>
+        </label>
+        <label class="settings-row fullscreen-row" id="demoFullscreenRow" hidden>
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-maximize"></use></svg>
+          <span class="settings-row-text">
+            <span class="settings-row-label">Full screen on Edge</span>
+            <span class="settings-row-hint" aria-live="polite">Hides the address bar and toolbar.<span class="fullscreen-armed"> Tap anywhere to go full screen.</span></span>
+          </span>
+          <button type="button" class="toggle" id="demoFullscreenSwitch" role="switch" aria-checked="false" aria-label="Full screen on Edge" data-fullscreen-toggle>
+            <span class="knob"></span><span class="toggle-label">OFF</span>
+          </button>
+        </label>
+        <label class="settings-row" id="demoSettingsNumberRow">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-timer"></use></svg>
+          <span class="settings-row-label">Silence length</span>
+          <span class="settings-row-number">
+            <input class="settings-row-input" id="demoSettingsNumber" type="number" inputmode="numeric" min="1" max="60" value="3">
+            <span class="settings-row-unit">s</span>
+          </span>
+        </label>
+        <button type="button" class="settings-row" id="demoSettingsTone" aria-haspopup="dialog">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-bell"></use></svg>
+          <span class="settings-row-label">Email sign-in</span>
+          <span class="settings-row-value" id="demoSettingsToneValue" data-tone="attention">Needs setup</span>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+        </button>
+      </section>
+      <p class="settings-footnote" id="demoSettingsFootnote">Changes save as you make them.</p>
+      <h3 class="settings-group-label" id="demoSettingsHead2">Sound</h3>
+      <section class="card settings-group" id="demoSettingsGroup2" aria-labelledby="demoSettingsHead2">
+        <label class="settings-row" id="demoSettingsBoostRow">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-volume-2"></use></svg>
+          <span class="settings-row-label">Boost amount</span>
+          <span class="settings-row-number">
+            <input class="settings-row-input" id="demoSettingsNumber2" type="number" inputmode="numeric" value="12">
+            <span class="settings-row-unit">dB</span>
+          </span>
+        </label>
+        <label class="settings-row" id="demoSettingsPlainRow">
+          <span class="settings-row-label">Play a chime</span>
+          <button type="button" class="toggle" id="demoSettingsSwitch2" role="switch" aria-checked="true">
+            <span class="knob"></span><span class="toggle-label">ON</span>
+          </button>
+        </label>
+      </section>
+      <h3 class="settings-group-label" id="demoSettingsHead3">About</h3>
+      <section class="card settings-group" aria-labelledby="demoSettingsHead3">
+        <button type="button" class="settings-row" aria-haspopup="dialog">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-info"></use></svg>
+          <span class="settings-row-label">Version</span>
+          <span class="settings-row-value">1.4.2</span>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+        </button>
+        <button type="button" class="settings-row" aria-haspopup="dialog">
+          <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-shield-check"></use></svg>
+          <span class="settings-row-label">Access</span>
+          <span class="settings-row-value">Signed in</span>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+        </button>
+      </section>
+    </div>
+  </dialog>
+  <dialog class="detail-dialog settings-sheet" id="demoSettingsSheet" aria-labelledby="demoSettingsSheetTitle">
+    <div class="detail-card">
+      <div class="detail-header">
+        <h2 id="demoSettingsSheetTitle" tabindex="-1" autofocus>Language</h2>
+        <button type="button" class="icon-button detail-close" id="demoSettingsSheetClose" aria-label="Close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="settings-sheet-body" id="demoSettingsSheetBody"></div>
+      <div class="detail-actions">
+        <button type="button" class="button-primary detail-save-btn" id="demoSettingsSheetDone">Done</button>
+      </div>
+    </div>
+  </dialog>
+
+  <h2>action-row (filter, one line, two line, favorite, dominant verb, outlined stop verb)</h2>
+  <div class="card action-list" id="demoActionList">
+    <label class="action-row-filter" id="demoActionFilter">
+      <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+      <input type="search" id="demoActionFilterInput" placeholder="Filter rows" aria-label="Filter rows">
+    </label>
+    <ul class="action-rows">
+      <li class="action-row" id="demoActionOneLine">
+        <button type="button" class="action-row-main">
+          <span class="action-row-title">meeting-prep</span>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" aria-label="More actions"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+      <li class="action-row" id="demoActionTwoLine">
+        <button type="button" class="icon-button action-row-fav" id="demoActionFavOn" aria-pressed="true" aria-label="Favorite">
+          <svg class="icon action-row-fav-off" aria-hidden="true"><use href="#i-star"></use></svg>
+          <svg class="icon action-row-fav-on" aria-hidden="true"><use href="#i-star-fill"></use></svg>
+        </button>
+        <button type="button" class="action-row-main">
+          <span class="action-row-title">journal-daily</span>
+          <span class="action-row-meta">Last run yesterday · 3 conversations</span>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" aria-label="More actions"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+      <li class="action-row" id="demoActionLong">
+        <button type="button" class="icon-button action-row-fav" id="demoActionFavOff" aria-pressed="false" aria-label="Favorite">
+          <svg class="icon action-row-fav-off" aria-hidden="true"><use href="#i-star"></use></svg>
+          <svg class="icon action-row-fav-on" aria-hidden="true"><use href="#i-star-fill"></use></svg>
+        </button>
+        <button type="button" class="action-row-main">
+          <span class="action-row-title" id="demoActionLongTitle" title="example-company-year-end-bank-reconciliation-report">example-company-year-end-bank-reconciliation-report</span>
+          <span class="action-row-meta">Last run 12 Sep · a context line long enough to need its own ellipsis</span>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" aria-label="More actions"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+      <li class="action-row" id="demoActionVerbRow">
+        <button type="button" class="action-row-main">
+          <span class="action-row-title">Nightly backup</span>
+          <span class="action-row-meta">Next in 14h · Daily 03:00</span>
+        </button>
+        <button type="button" class="icon-button action-row-verb" id="demoActionVerb" aria-label="Run">
+          <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" id="demoActionKebab" aria-label="More actions"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+      <li class="action-row" id="demoActionStopRow">
+        <button type="button" class="action-row-main">
+          <span class="action-row-title">Sync worker</span>
+          <span class="action-row-meta">Running for 2h</span>
+        </button>
+        <!-- The deprecated --stop alias: must render exactly like a plain verb (#386). -->
+        <button type="button" class="icon-button action-row-verb action-row-verb--stop" id="demoActionStop" aria-label="Stop">
+          <svg class="icon" aria-hidden="true"><use href="#i-square"></use></svg>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" aria-label="More actions"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+    </ul>
+  </div>
+
+  <h2>action-row extensions (avatar up / down / plain, check; trailing switch, value, segmented modes, verb cluster)</h2>
+  <div class="card action-list" id="demoActionListExt">
+    <ul class="action-rows">
+      <li class="action-row" id="demoActionAvatarRow">
+        <button type="button" class="action-row-main" aria-haspopup="dialog">
+          <span class="action-row-avatar" id="demoAvatarUp" data-badge="up" aria-hidden="true">
+            <svg class="icon"><use href="#i-plug"></use></svg>
+          </span>
+          <span class="action-row-text">
+            <span class="action-row-title">Sample plug</span>
+            <span class="action-row-meta">On · 12 W</span>
+          </span>
+        </button>
+        <button type="button" class="toggle on action-row-trail" id="demoActionTrailSwitch" role="switch"
+                aria-checked="true" aria-label="Sample plug">
+          <span class="knob"></span><span class="toggle-label">ON</span>
+        </button>
+      </li>
+      <li class="action-row" id="demoActionValueRow">
+        <button type="button" class="action-row-main" aria-haspopup="dialog">
+          <span class="action-row-avatar" id="demoAvatarDown" data-badge="down" aria-hidden="true">
+            <svg class="icon"><use href="#i-zap"></use></svg>
+          </span>
+          <span class="action-row-text">
+            <span class="action-row-title">Sample meter</span>
+            <span class="action-row-meta">Not answering · last seen 2h ago</span>
+          </span>
+        </button>
+        <span class="action-row-trail action-row-value" id="demoActionValue">1.2 kW</span>
+      </li>
+      <li class="action-row" id="demoActionSegRow">
+        <button type="button" class="action-row-main" aria-haspopup="dialog">
+          <span class="action-row-avatar" id="demoAvatarPlain" aria-hidden="true">
+            <svg class="icon"><use href="#i-snowflake"></use></svg>
+          </span>
+          <span class="action-row-text">
+            <span class="action-row-title">Sample unit</span>
+          </span>
+        </button>
+        <div class="segmented segmented--verbs action-row-trail" id="demoActionSegVerbs" role="group" aria-label="Mode">
+          <button type="button" class="segmented-item" aria-pressed="true" aria-label="Cool">
+            <svg class="icon" aria-hidden="true"><use href="#i-snowflake"></use></svg>
+          </button>
+          <button type="button" class="segmented-item" aria-pressed="false" aria-label="Fan">
+            <svg class="icon" aria-hidden="true"><use href="#i-fan"></use></svg>
+          </button>
+          <button type="button" class="segmented-item" aria-pressed="false" aria-label="Heat">
+            <svg class="icon" aria-hidden="true"><use href="#i-flame"></use></svg>
+          </button>
+        </div>
+      </li>
+      <li class="action-row" id="demoActionClusterRow">
+        <button type="button" class="action-row-main" aria-haspopup="dialog">
+          <span class="action-row-title">Sample camera</span>
+        </button>
+        <!-- A verb cluster: icon-button-group, no track (#386, fleet-config#1420). -->
+        <span class="icon-button-group action-row-trail" id="demoActionVerbCluster" role="group" aria-label="Camera">
+          <button type="button" class="icon-button" aria-label="Live" title="Live">
+            <svg class="icon" aria-hidden="true"><use href="#i-video"></use></svg>
+          </button>
+          <button type="button" class="icon-button" aria-label="Wake" title="Wake">
+            <svg class="icon" aria-hidden="true"><use href="#i-power"></use></svg>
+          </button>
+        </span>
+      </li>
+      <li class="action-row" id="demoActionCheckRow">
+        <button type="button" class="icon-button action-row-check" id="demoActionCheck" aria-pressed="false" aria-label="Got it">
+          <svg class="icon action-row-check-off" aria-hidden="true"><use href="#i-circle"></use></svg>
+          <svg class="icon action-row-check-on" aria-hidden="true"><use href="#i-circle-check"></use></svg>
+        </button>
+        <button type="button" class="action-row-main" aria-haspopup="dialog">
+          <span class="action-row-title">Olive oil</span>
+          <span class="action-row-meta">Oils · 1 left</span>
+        </button>
+        <span class="action-row-trail action-row-value">2</span>
+      </li>
+    </ul>
+  </div>
+
+  <h2>action-row meta line (wraps to two lines so the trailing figures stay readable; a third line is clamped)</h2>
+  <div class="card action-list" id="demoActionListMeta">
+    <h3 class="overline" id="demoOverline">Tomorrow</h3>
+    <ul class="action-rows">
+      <!-- The split meta: the words truncate on one line, the figures are non-shrinking tails. -->
+      <li class="action-row" id="demoActionMetaSplit">
+        <button type="button" class="action-row-main">
+          <span class="action-row-title">Quarterly reconciliation</span>
+          <span class="action-row-meta" id="demoActionMetaSplitMeta"><span class="action-row-meta-text" id="demoActionMetaSplitText" title="project-scaffolding · Sonnet · waiting on the owner to review the longest status words a row can carry">project-scaffolding · Sonnet · waiting on the owner to review the longest status words a row can carry</span><span class="action-row-meta-tail" id="demoActionMetaSplitTail">3 failed</span><span class="action-row-meta-tail">12 min</span></span>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" aria-label="More actions for Quarterly reconciliation"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+      <!-- Before project-scaffolding#396 this meta kept one line and a phone cut
+           "12 conversations" (a count) behind an ellipsis. -->
+      <li class="action-row" id="demoActionMetaFigures">
+        <button type="button" class="action-row-main">
+          <span class="action-row-title">Nightly sync</span>
+          <span class="action-row-meta" id="demoActionMetaFiguresText">Next run 09:30 · every 15 min · 12 conversations</span>
+        </button>
+        <button type="button" class="icon-button action-row-verb" aria-label="Run">
+          <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" aria-label="More actions"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+      <li class="action-row" id="demoActionMetaClamped">
+        <button type="button" class="action-row-main">
+          <span class="action-row-title">Weekly digest</span>
+          <span class="action-row-meta" id="demoActionMetaClampedText" title="Last run Monday 09:30 took 2m10s · every week on Monday and Thursday evening · 128 conversations · 14 attachments · 3 failed">Last run Monday 09:30 took 2m10s · every week on Monday and Thursday evening · 128 conversations · 14 attachments · 3 failed</span>
+        </button>
+        <button type="button" class="icon-button action-row-kebab" aria-label="More actions"
+                aria-haspopup="menu" aria-expanded="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </li>
+    </ul>
+  </div>
+
+  <h2>day-row (date tile leading; today, open, exception tones, read-only, long text)</h2>
+  <div class="card action-list" id="demoDayList">
+    <ul class="action-rows" id="demoDayRows"></ul>
+  </div>
+
+  <h2>day-marks (five marks, a ring only on an exception, the legend)</h2>
+  <div class="card" id="demoDayMarks">
+    <!-- The cell is the app's own: gallery chrome, not part of the component. -->
+    <div class="demo-week" id="demoDayWeek" role="group" aria-label="Sample days"></div>
+    <div id="demoDayLegendHost" style="margin-top: var(--gap);"></div>
+  </div>
+
+  <h2>toast (neutral; only an error tints)</h2>
+  <div class="card" style="display: flex; gap: var(--space-sm);">
+    <button type="button" class="button-tint" id="demoToastShow">Show toast</button>
+    <button type="button" class="button-tint" id="demoToastError">Show error</button>
+    <button type="button" class="button-tint" id="demoToastIcon">Show with icon</button>
+    <button type="button" class="button-tint" id="demoToastAction">Show with action</button>
+    <span id="demoToastUndone" hidden>Undone</span>
+  </div>
+
+  <h2>rec-wave (idle, live, silent mic, reduced motion, no Web Audio)</h2>
+  <div class="card" id="demoRecWave" style="display: flex; flex-wrap: wrap; gap: var(--space-sm);">
+    <button type="button" class="button-primary demo-rec" id="demoRecIdle"><span><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></span>Record</button>
+    <button type="button" class="button-tint danger demo-rec" id="demoRecLive"><span id="demoRecLiveHost"><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></span>Stop</button>
+    <button type="button" class="button-tint danger demo-rec" id="demoRecSilent"><span id="demoRecSilentHost"><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></span>Stop</button>
+    <button type="button" class="button-tint danger demo-rec" id="demoRecReduced"><span id="demoRecReducedHost"><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></span>Stop</button>
+    <button type="button" class="button-tint danger demo-rec" id="demoRecNone"><span id="demoRecNoneHost"><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></span>Stop</button>
+  </div>
+
+  <h2>mic-notice (input name, level strip, silent-mic warning after 3 s)</h2>
+  <div class="card" id="demoMicNotice" style="display: flex; flex-wrap: wrap; gap: var(--space-md);">
+    <div id="demoMicLive" hidden></div><div id="demoMicSilent" hidden></div><div id="demoMicRemote" hidden></div><div id="demoMicNoLabel" hidden></div>
+  </div>
+
+  <h2>row-menu (kebab menu, inside a sideways-scrolling column)</h2>
+  <div class="card" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+    <!-- A fixed-height sideways scroller: its overflow-x forces overflow-y to
+         clip, so an absolutely-placed menu would lose everything below 96px. -->
+    <div id="demoRowMenuScroller" style="overflow-x: auto; height: 96px; border: 1px solid var(--line);">
+      <div style="display: flex; align-items: flex-start; width: 640px;">
+        <button type="button" class="icon-button action-row-kebab" id="demoRowMenuKebab" aria-label="Row actions">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </div>
+    </div>
+    <p id="demoRowMenuChosen" style="margin: 0; color: var(--muted); font-size: var(--font-body-sm);">Chosen: none</p>
+    <!-- The options: a header line, brand marks (an invented #b-demo symbol), a
+         screen-reader name apart from the caption, and a menu that opens to the
+         left of the kebab's rail, top-aligned, overlapping it by 4px. -->
+    <svg aria-hidden="true" style="position: absolute; width: 0; height: 0; overflow: hidden;">
+      <symbol id="b-demo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#8250df"/></symbol>
+    </svg>
+    <div style="display: flex; justify-content: flex-end;">
+      <div id="demoRowMenuRail" style="display: flex; flex-direction: column; justify-content: center; height: 88px;">
+        <button type="button" class="icon-button action-row-kebab" id="demoRowMenuKebab2" aria-label="More row actions">
+          <svg class="icon" aria-hidden="true"><use href="#i-ellipsis-vertical"></use></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <h2>code-listing (a copy control that is a plain icon-button, inside a list item)</h2>
+  <!-- The listing sits in a list item on purpose: the design-review rule COMP-14 judges a
+       painted button against its nearest <li>. -->
+  <div class="card" id="demoCodeListing">
+    <ul style="list-style: none; margin: 0; padding: 0;">
+      <li>
+        <div class="code-listing">
+          <div class="code-listing-head">
+            <span class="code-listing-title">Command Prompt · PowerShell</span>
+            <span class="code-listing-status" role="status" aria-live="polite"></span>
+            <button type="button" class="icon-button code-listing-copy" aria-label="Copy" title="Copy">
+              <svg class="icon code-listing-copy-glyph" aria-hidden="true"><use href="#i-copy"></use></svg>
+              <svg class="icon code-listing-copied" aria-hidden="true"><use href="#i-circle-check"></use></svg>
+            </button>
+          </div>
+          <pre><code>setx ARCHIVE_ROOT D:\archive</code></pre>
+        </div>
+      </li>
+    </ul>
+  </div>
+
+  <h2>code-inline, a header-less listing and glance rows</h2>
+  <div class="card" id="demoCodeInline">
+    <p style="margin: 0 0 var(--space-sm);">Run <code class="code-inline" id="demoCodeChip">shutdown /s /t 0</code> from a shell.</p>
+    <div class="code-listing" id="demoBareListing"><pre>(no output)</pre></div>
+  </div>
+  <div class="card" id="demoGlanceCard">
+    <div class="glance-row"><span>Next booking</span><span class="glance-value" id="demoGlanceEmpty"></span></div>
+    <div class="glance-row"><span>Open requests</span><span class="glance-value" id="demoGlanceFilled">3</span></div>
+  </div>
+
+  <h2>usage-log (view switches + data-track taps, sent to this origin only)</h2>
+  <div class="card" style="display: flex; flex-direction: column; gap: var(--space-sm);">
+    <!-- Stands in for the nav: each segment switch is one trackView(id), the
+         same call initNavTabs's onChange makes in an app. -->
+    <div class="segmented" id="demoUsageViews" role="group" aria-label="Demo views">
+      <button type="button" class="segmented-item" data-view="overview" aria-pressed="true">Overview</button>
+      <button type="button" class="segmented-item" data-view="history" aria-pressed="false">History</button>
+    </div>
+    <div>
+      <button type="button" class="button-tint" id="demoUsageTap" data-track="demo-refresh">Refresh (tracked)</button>
+    </div>
+  </div>
+
+  <h2>page-foot</h2>
+  <footer class="page-foot" id="demoPageFoot">
+    <p id="demoBuildReadout"></p>
+  </footer>
+</div>
+
+<script type="module" src="demo-note-field.js"></script>
+<script type="module" src="demo-settings.js"></script>
+<script type="module" src="demo-busy.js"></script>
+<script type="module">
+  import { emptyStateEl } from '../surfaces/empty-state/empty-state.js';
+  import { switchEl, setSwitch } from '../controls/switch/switch.js';
+  import { buildReadoutText } from '../shell/page-foot/page-foot.js';
+  import { bindTextSize } from '../shell/text-size/text-size.js';
+  import { showToast } from '../surfaces/toast/toast.js';
+  import { renderHeadStatus } from '../shell/home-head/home-head.js';
+  import { createRowMenu } from '../controls/row-menu/row-menu.js';
+  import { bindCodeListing } from '../surfaces/code-listing/code-listing.js';
+  import { dayRow } from '../controls/day-row/day-row.js';
+  import { legendEl, markHtml } from '../controls/day-marks/day-marks.js';
+
+  // Inject the real vendored sprite so <use href="#i-NAME"> resolves.
+  const sprite = await fetch('../shell/icons/icons-sprite.html').then((r) => r.text());
+  document.body.insertAdjacentHTML('afterbegin', sprite);
+
+  // Empty state, built by the vendored builder.
+  document.getElementById('demoEmptyHost').appendChild(
+    emptyStateEl('satellite-dish', 'Nothing reachable', {
+      actionLabel: 'Retry',
+      onAction: () => console.log('retry'),
+    })
+  );
+
+  // A live switch, built by the vendored builder.
+  const live = switchEl(false, {
+    label: 'Built switch',
+    onToggle: (next, btn) => setSwitch(btn, next),
+  });
+  live.id = 'demoSwitchBuilt';
+  document.getElementById('demoSwitchHost').appendChild(live);
+
+  // settings-group: the row is a label, so a tap anywhere on it toggles its switch.
+  const settingsSwitch = document.getElementById('demoSettingsSwitch');
+  settingsSwitch.addEventListener('click', () => setSwitch(settingsSwitch, settingsSwitch.getAttribute('aria-checked') !== 'true'));
+
+  // text-size: the vendored binder owns this group (it stores `demo.textsize`)
+  // and sets aria-pressed on it, the same attribute segmented styles.
+  bindTextSize(document.getElementById('demoTextSize'), 'demo');
+
+  // range-tab: click swaps which pill carries .active (caller's job — no
+  // shared builder, per the component's README).
+  document.querySelectorAll('.range-tabs').forEach((row) => {
+    row.addEventListener('click', (e) => {
+      const btn = e.target.closest('.range-tab');
+      if (!btn || btn.disabled) return;
+      row.querySelectorAll('.range-tab').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+    });
+  });
+
+  // segmented: click moves aria-pressed onto the chosen segment; a disabled
+  // one does nothing (caller's job — no shared builder, per its README).
+  document.querySelectorAll('.segmented').forEach((group) => {
+    group.addEventListener('click', (e) => {
+      const seg = e.target.closest('.segmented-item');
+      if (!seg || seg.disabled) return;
+      group.querySelectorAll('.segmented-item').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b === seg));
+      });
+    });
+  });
+
+  // action-row: the caller owns the behaviour (per the component's README).
+  // The favorite and the check flip aria-pressed, the kebab keeps aria-expanded in step
+  // with its (app-side) menu, and the filter hides rows that don't match.
+  document.querySelectorAll('.action-row-fav, .action-row-check').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
+    });
+  });
+  document.querySelectorAll('#demoActionList .action-row-kebab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      btn.setAttribute('aria-expanded', String(btn.getAttribute('aria-expanded') !== 'true'));
+    });
+  });
+  document.getElementById('demoActionFilterInput').addEventListener('input', (e) => {
+    const needle = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#demoActionList .action-row').forEach((row) => {
+      const title = row.querySelector('.action-row-title').textContent.toLowerCase();
+      row.hidden = !title.includes(needle);
+    });
+  });
+
+  // page-foot: the one shared formatter, fed a fixed sample build so the
+  // e2e assertion is deterministic.
+  document.getElementById('demoBuildReadout').textContent =
+    buildReadoutText('abc1234', '2026-07-09T14:05:00Z');
+
+  // toast: persistent (ms: 0) so the harness can read it without racing the
+  // auto-hide timer.
+  document.getElementById('demoToastShow').addEventListener('click', () => {
+    showToast('Saved', undefined, { ms: 0 });
+  });
+  document.getElementById('demoToastError').addEventListener('click', () => {
+    showToast('Could not reach the server', 'error', { ms: 0 });
+  });
+  document.getElementById('demoToastIcon').addEventListener('click', () => {
+    showToast('Link copied', undefined, { ms: 0, icon: 'copy' });
+  });
+  document.getElementById('demoToastAction').addEventListener('click', () => {
+    showToast('Snoozed until tomorrow', undefined, { ms: 0, action: {
+      label: 'Undo',
+      onClick: () => { document.getElementById('demoToastUndone').hidden = false; },
+    } });
+  });
+
+  // row-menu: the items are data. One hidden, one disabled (with its hint) and
+  // one destructive show the whole contract; choosing writes the label out.
+  const demoRowMenu = createRowMenu();
+  const demoChosen = (label) => () => {
+    document.getElementById('demoRowMenuChosen').textContent = 'Chosen: ' + label;
+  };
+  demoRowMenu.attach('demo-row', document.getElementById('demoRowMenuKebab'), [
+    { label: 'Rename', glyph: 'pencil', onTap: demoChosen('Rename') },
+    { label: 'Pin', glyph: 'pin', hidden: true, onTap: demoChosen('Pin') },
+    { label: 'Archive', glyph: 'folder', disabled: true, hint: 'Nothing to archive', onTap: demoChosen('Archive') },
+    { label: 'Delete', glyph: 'trash-2', danger: true, onTap: demoChosen('Delete') },
+  ]);
+  demoRowMenu.endRender();
+
+  const demoSideMenu = createRowMenu({
+    placement: { against: (a) => a.parentElement, side: 'left', align: 'start', offset: -4 },
+  });
+  demoSideMenu.attach('demo-side', document.getElementById('demoRowMenuKebab2'), [
+    { label: 'Open', ariaLabel: 'Open the demo row', glyph: 'terminal', onTap: demoChosen('Open') },
+    { label: 'Demo app', brand: 'b-demo', onTap: demoChosen('Demo app') },
+    { label: 'Other app', brand: 'b-demo', disabled: true, hint: 'Not installed', onTap: demoChosen('Other app') },
+  ], { header: 'Invented row · pid 4242' });
+  demoSideMenu.endRender();
+
+  // code-listing: one delegated listener covers every listing on the page.
+  bindCodeListing();
+
+  // Modal wiring.
+  const dlg = document.getElementById('demoDialog');
+  document.getElementById('openModalBtn').addEventListener('click', () => dlg.showModal());
+  document.getElementById('demoDialogClose').addEventListener('click', () => dlg.close());
+
+  // Theme toggle — both the gallery-chrome button and the home-head's own
+  // icon toggle flip the theme (home-head owns the button's look, not the
+  // theme logic — the caller wires it, per the component's README).
+  const flipTheme = () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? '' : 'dark';
+  };
+  document.getElementById('themeToggle').addEventListener('click', flipTheme);
+  document.getElementById('demoHomeToggle').addEventListener('click', flipTheme);
+
+  // Signal readiness to the e2e harness.
+  // home-head: the vendored renderer fills the tone-demo context line.
+  renderHeadStatus(
+    document.getElementById('demoHomeStatusTone'),
+    [{ text: '1 needs you', tone: 'attention' }, { text: '1 stalled', tone: 'danger' }],
+    '7 sessions'
+  );
+
+  // day-row: the vendored builder, with invented dates and states. `locale` is
+  // pinned so the weekday text is the same on every machine.
+  const dayRows = document.getElementById('demoDayRows');
+  const dayOpened = [];
+  window.__dayOpened = dayOpened;
+  [
+    { day: '2026-09-14', status: 'booked', title: 'Booked', meta: 'Spot 12 · until 18:00', today: true,
+      onOpen: (row) => dayOpened.push(row.dataset.day) },
+    { day: '2026-09-15', status: 'no_spot', title: 'Booked', meta: 'No spot assigned yet',
+      exception: { text: 'No spot', tone: 'danger' }, onOpen: (row) => dayOpened.push(row.dataset.day) },
+    { day: '2026-09-16', status: 'to_cancel', title: 'Not needed', meta: 'Still booked, cancel it elsewhere',
+      exception: { text: 'To cancel', tone: 'attention' }, onOpen: (row) => dayOpened.push(row.dataset.day) },
+    { day: '2026-09-17', status: 'looking', title: 'Looking for a spot', meta: 'Checked 2 min ago',
+      exception: { text: 'Searching', tone: 'accent' }, onOpen: (row) => dayOpened.push(row.dataset.day) },
+    { day: '2026-09-18', status: 'holiday', title: 'Holiday', meta: "Founders' day" },
+    { day: '2026-09-21', status: 'usual', title: 'A title long enough that it has to be cut with an ellipsis on a phone',
+      meta: 'A reason long enough that this one line needs its own ellipsis too, never a second line',
+      onOpen: (row) => dayOpened.push(row.dataset.day) },
+  ].forEach((o) => dayRows.appendChild(dayRow({ ...o, locale: 'en-GB' })));
+
+  // day-marks: one cell per mark, two ringed exceptions and one day with no
+  // mark (its slot is kept), then the legend built by the vendored builder.
+  const dayWeek = document.getElementById('demoDayWeek');
+  [
+    { n: 14, mark: 'booked', today: true },
+    { n: 15, mark: 'booked', ring: 'danger' },
+    { n: 16, mark: 'booked', ring: 'attention' },
+    { n: 17, mark: 'will' },
+    { n: 18, mark: 'extra' },
+    { n: 19, mark: 'looking' },
+    { n: 20, mark: 'off' },
+    { n: 21, mark: '' },
+  ].forEach((c) => {
+    const cell = document.createElement('div');
+    cell.className = 'demo-day-cell' + (c.today ? ' today' : '') + (c.ring ? ' day-ring' : '');
+    if (c.ring) cell.dataset.ring = c.ring;
+    cell.innerHTML = '<span class="demo-day-num">' + c.n + '</span>' + markHtml(c.mark);
+    dayWeek.appendChild(cell);
+  });
+  document.getElementById('demoDayLegendHost').appendChild(legendEl());
+
+  document.body.dataset.demoReady = '1';
+</script>
+<script type="module">
+  // usage-log in its own module, so nothing here can stop the gallery script above. On a
+  // plain static server its POST fails silently; test_vendored_usage_log.py serves the router.
+  import { initUsageLog } from '../data/usage-log/usage-log.js';
+
+  const usage = initUsageLog();
+  usage.trackView('overview');
+  document.getElementById('demoUsageViews').addEventListener('click', (e) => {
+    const seg = e.target.closest('[data-view]');
+    if (seg) usage.trackView(seg.dataset.view);
+  });
+  window.demoUsage = usage;
+  document.body.dataset.usageReady = '1';
+</script>
+<script type="module" src="demo-nav.js"></script>
+<script type="module" src="demo-capture.js"></script>
+</body>
+</html>

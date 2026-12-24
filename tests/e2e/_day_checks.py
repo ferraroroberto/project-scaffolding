@@ -163,7 +163,7 @@ def check_day_row_and_day_marks_contract(gallery: Page) -> None:
     ]
     # An unknown name draws nothing, never a stray shape.
     assert gallery.evaluate(
-        "async () => (await import('./day-marks/day-marks.js')).markHtml('bogus')"
+        "async () => (await import('../controls/day-marks/day-marks.js')).markHtml('bogus')"
     ) == ""
     # Contrast, the floor and the rings, light then dark.
     for theme in ("light", "dark"):

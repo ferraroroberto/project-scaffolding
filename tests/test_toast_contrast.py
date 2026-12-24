@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 _VENDORED = Path(__file__).resolve().parent.parent / "app" / "webapp" / "static" / "_vendored"
-_TOAST_CSS = _VENDORED / "toast" / "toast.css"
-_DEMO = _VENDORED / "demo-tokens.css"
+_TOAST_CSS = _VENDORED / "surfaces" / "toast" / "toast.css"
+_DEMO = _VENDORED / "demo" / "demo-tokens.css"
 
 _MIN_RATIO = 4.5
 _NAMED = {"black": "#000000", "white": "#ffffff", "transparent": "rgba(0,0,0,0)"}

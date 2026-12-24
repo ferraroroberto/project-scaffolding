@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -274,3 +275,11 @@ def test_the_detached_runner_survives_a_tree_kill_of_its_parent(tmp_path: Path) 
             parent.kill()
         if parent.stdout is not None:
             parent.stdout.close()
+
+
+def test_the_sheet_the_module_names_exists_and_calls_its_routes() -> None:
+    """The docstring's client half is a real file, where the channel keeps it."""
+    named = re.search(r"``(app/webapp/static/\S+\.js)``", self_restart.__doc__)
+    assert named, "the module no longer names its sheet"
+    sheet = (REPO_ROOT / named[1]).read_text(encoding="utf-8")
+    assert "/api/restart" in sheet
