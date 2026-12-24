@@ -4,6 +4,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 
 ## Unreleased (major)
 
+- The update bot writes its own output as UTF-8, so a non-ASCII gate line no longer stops the run under a cp1252 pipe.
 - The conventions ratchet reads a grouped `_vendored/` (`controls/`, `surfaces/`, `shell/`, `access/`, `data/`) as well as a flat one, for the password-component and chip rules. **Migration:** a repo that groups its components before this release adds `exclude_by_rule = { "password-input-vendored" = ["**/_vendored/access/**"] }` under `[conventions_ratchet]`.
 - The security ratchet reports a file a scanner could not parse or finish (a syntax error, a timeout) as `NOT READ` and exits 3; it used to scan on without the file and pass. **Migration:** fix the file, or name that one file in `exclude` when the scanner does not support its syntax.
 - The security ratchet prints one line for each of 13 vulnerability categories (open and baselined counts, the rules that read it, `NOT CHECKED` when none does) and the version of each scanner. The new key `not_applicable` records why a category does not apply to a repo.
