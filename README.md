@@ -150,7 +150,7 @@ src/
   self_update.py            vendor-verbatim update check + Pull
   google_connection_routes.py Google status route
   schema_routes.py SQLite structure route
-  safe_files/               safe paths, downloads, exports, redaction, HTML, body limits; repo-local writer
+  safe_files/               paths, downloads, exports, redaction, HTML, body limits; own writer
   notify/                   vendor-verbatim Telegram notifier (send_text + factory/config)
   doc_capture/              vendor-verbatim doc-capture screenshot engine + README tour regen
   google_oauth/             vendor-verbatim Google OAuth, Gmail and Calendar
