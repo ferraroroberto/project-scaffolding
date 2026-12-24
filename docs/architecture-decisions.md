@@ -323,13 +323,15 @@ Enforcement: tests in app-launcher's connector (contract validation, caps, armed
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1296
 
-### Remote-control apps keep six security controls, enforced in three layers
+### Security is held in three layers over 13 categories, and remote-control apps keep six controls
+
+Every repo that runs the security ratchet is checked in 13 vulnerability categories: access, secrets, injection, rendering, paths, transport, ssrf, deserialization, supply-chain, config, ai-trust, resources and formula. Each is held in the first of three layers that can decide it: a scanner rule where a code pattern shows the flaw, a vendored helper where apps share the fix, a contract test in each adopter where only behaviour shows it. A rule is High only for a near-certain pattern and Medium for the rest. Two bounds, how many jobs run at once and how long one may run, are runtime only: the app sets them and its soak test measures them.
 
 An app reached from other devices, or that fetches on someone's behalf, keeps six controls: outbound fetches of a URL it was given go through the vendored `safe_outbound` (public addresses only, every redirect hop re-checked, the address pinned); no credential travels in a query string; a WebSocket presents a short-lived single-use ticket; a webhook route refuses a replayed or stale delivery through the vendored `webhook_replay`; data and scan roots come from the resolver and the owner's configuration, never a bearer-reachable write; and a permission-bypass launch flag (`--allow-all` and equivalents) is an owner-controlled exception, allowed when the owner's setting turns it on and never flagged or gated.
 
-Why: a static scan cannot prove redirect, replay or ticket behaviour, and six apps each inventing a fix would give six partial versions. So the controls sit in three layers: scanner rules for the shapes, vendored helpers for the shared code, and contract tests each adopter runs against its own code path.
+Why: a static scan cannot prove redirect, replay or ticket behaviour, and six apps each inventing a fix would give six partial versions. So the controls sit in the three layers: scanner rules for the shapes, vendored helpers for the shared code, and contract tests each adopter runs against its own code path. The same split fits every other category, and a category nobody reads is printed as `NOT CHECKED` instead of passing for clean.
 
-Enforcement: the security ratchet's `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/api/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](ratchets/safety/security-ratchet.md) ("Safe remote control").
+Enforcement: the security ratchet, whose report has one line per category; for the six controls its `outbound-http-without-safe-helper` and `credential-from-url-query` rules, with `bearer-tier-exec-route` for root and permission-mode writes; the helpers' own tests here; the vendored contract checks (`tests/api/security/_security_contract.py`) and the template each adopter fills. Baselines stay shrink-only: an adopter fixes what the new rules list, never baselines it; the code fixes themselves are not automatic. Doc: [security-ratchet.md](ratchets/safety/security-ratchet.md) ("The category report", "Safe remote control").
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1309
 

@@ -62,21 +62,23 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 
 Every run prints one line per vulnerability category, so a repo sees what was looked for and not only what was found, and then the version of each scanner that ran.
 
-| Category | Covers |
-|---|---|
-| `access` | authentication, authorization and exposure |
-| `secrets` | secrets, personal and sensitive data |
-| `injection` | SQL, shell and code injection |
-| `rendering` | cross-site scripting and unsafe rendering |
-| `paths` | path, file and archive safety |
-| `transport` | TLS, and credentials in URLs |
-| `ssrf` | server-side request forgery |
-| `deserialization` | unsafe deserialization |
-| `supply-chain` | dependency and download integrity |
-| `config` | configuration and validation hardening |
-| `ai-trust` | AI prompt and content trust |
-| `resources` | resource exhaustion |
-| `formula` | spreadsheet formula injection |
+| Category | Covers | Rule | Helper and contract test | Runtime only |
+|---|---|---|---|---|
+| `access` | authentication, authorization and exposure | yes | `ticket`; `webhook_replay` with `replay` | |
+| `secrets` | secrets, personal and sensitive data | yes | helper `safe_redact` | |
+| `injection` | SQL, shell and code injection | yes | | |
+| `rendering` | cross-site scripting and unsafe rendering | yes | helpers `safe_markup`, `safe-link` | |
+| `paths` | path, file and archive safety | yes | helper `safe_paths` | |
+| `transport` | TLS, and credentials in URLs | yes | | |
+| `ssrf` | server-side request forgery | yes | `safe_outbound` with `redirect` | |
+| `deserialization` | unsafe deserialization | yes | | |
+| `supply-chain` | dependency and download integrity | yes | helper `safe_download` | |
+| `config` | configuration and validation hardening | yes | | |
+| `ai-trust` | AI prompt and content trust | a reply that runs | `prompt`, `approval` | |
+| `resources` | resource exhaustion | size of a body, an upload, a decompression, an image | `body` | [number of jobs, running time](#ai-trust-and-resource-limit-rules) |
+| `formula` | spreadsheet formula injection | yes | helper `safe_export` | |
+
+Every category is held by a rule, and where a pattern cannot decide, by a [contract test](#contract-tests). Only two bounds of `resources` are left to the running app.
 
 | State on the line | Meaning |
 |---|---|
@@ -109,7 +111,7 @@ The static ratchet leaves `S104` and `S608` out because of false hits: deliberat
 |---|---|---|---|
 | `auth-fail-open` | 306 | a function named for auth, login, verification, tokens or permissions that returns `True` from an exception handler | high |
 | `streamlit-unsafe-html` | 79 | `st.markdown`, `st.write` or `st.caption` with `unsafe_allow_html=True` on a value that is neither a literal nor `html.escape(...)` | medium |
-| `sql-built-from-values` | 89 | `execute`, `executemany`, `executescript` or `exec_driver_sql` on SQL built with an f-string, `+`, `%` or `.format` from a value; a `join(...)` of placeholders, a `quote_identifier(...)` call and a name such as `placeholders` or `cols` are left alone | high |
+| `sql-built-from-values` | 89 | `execute`, `executemany`, `executescript` or `exec_driver_sql` on SQL built with an f-string, `+`, `%` or `.format` from a value; a `join(...)` of placeholders, a `quote_identifier(...)` call, `int(...)`, `len(...)` and a name such as `placeholders` or `cols` are left alone | high |
 | `joblib-load-without-digest` | 502 | `joblib.load` in a function that never calls `hashlib` | medium |
 | `ai-safety-filter-off` | 1327 | `HarmBlockThreshold.BLOCK_NONE` or `.OFF`, a `threshold` of `"BLOCK_NONE"` or `"OFF"`, `disable_safety_checker=True` | medium |
 | `unbounded-image-decode` | 400 | `Image.MAX_IMAGE_PIXELS = None` or `0`, or the decompression-bomb warning silenced | medium |
@@ -126,7 +128,7 @@ These read Python, and the `node-*` rules and `browser-opens-unchecked-url` Java
 | `node-browser-ignores-tls-errors` | 295 | `ignoreHTTPSErrors: true` | the same | medium |
 | `http-client-patched-globally` | 295 | a method of `requests.Session`, `HTTPAdapter`, `httpx.Client`, `httpx.AsyncClient` or `aiohttp.ClientSession`, or a verb of `requests` or `httpx`, replaced by assignment or `setattr` | subclass the session, or mount an adapter on one | medium |
 | `credential-sent-in-url-query` | 598 | a credential name (the list of `credential-from-url-query`) as a key of a `params=` dict, written in the call or bound just before it, or as `?name={value}` in an f-string; paging and CSRF tokens and literal values are left alone | send it in a header | medium |
-| `browser-opens-unchecked-url` | 918 | `goto` on a `*page`, `*tab`, `*popup` or `*frame`, or `get` on a `*driver`, with a URL that is not a literal, an UPPER_CASE constant, a constant origin followed by `/`, or a `.as_uri()` file | call `safe_outbound.check_url(url)` first in the same function | medium |
+| `browser-opens-unchecked-url` | 918 | `goto` on a `*page`, `*tab`, `*popup` or `*frame`, or `get` on a `*driver`, with a URL that is not a literal, an UPPER_CASE constant, a constant origin followed by `/`, a command-line argument (`args.url`), or a `.as_uri()` file | call `safe_outbound.check_url(url)` first in the same function | medium |
 | `cloudpickle-load` | 502 | `cloudpickle.load`, `cloudpickle.loads` | store data, not objects | high |
 | `torch-load-without-weights-only` | 502 | `torch.load` without a literal `weights_only=True` | pass it, or load safetensors | medium |
 | `numpy-allow-pickle` | 502 | `np.load` (and the readers under it) with `allow_pickle=True` | save plain arrays | medium |
@@ -167,7 +169,7 @@ These read Python, and the two `requirement-*` rules every `requirements*.txt` a
 | `download-without-digest` | 494 | `urlretrieve`, and the answer of `requests`, `httpx`, `urlopen`, a `*session` or `*http_client`, `safe_outbound.fetch` or `pooled_request` written to a file when the URL names a program, archive or model (by extension, `/releases/`, `installer`, `weights`, `*_url` names such as `model_url`) or the function is named `download`, `download_file` or `install_*`, in a function that calls neither `hashlib` nor anything named for a digest | `download_verified(url, dest, sha256=...)`, or `require_sha256(path, ...)` after another program's fetch | the publisher signs the file and the code checks the signature |
 | `csv-write-without-safe-export` | 1236 | `csv.writer`, `csv.DictWriter` | `safe_csv_writer`, `safe_dict_writer` | only programs read the file |
 | `frame-export-without-safe-export` | 1236 | `to_csv`, `to_excel`, `write_csv`, `write_excel` on anything but `safe_frame(...)` or a name just bound to it | `safe_frame(frame).to_csv(...)` | only programs read the file |
-| `worksheet-write-without-safe-export` | 1236 | `append`, `cell(...)`, `write`, `write_row`, `write_column` or an assignment to a cell, on a sheet taken from a workbook in the same scope, typed as a `*Worksheet` or named `ws`, `*sheet` or `*worksheet`; a literal, `safe_cell(...)` and `safe_row(...)` are left alone | `safe_cell(value)`, `safe_row(row)` | a formula the code builds from its own numbers |
+| `worksheet-write-without-safe-export` | 1236 | `append`, `cell(...)`, `write`, `write_row`, `write_column` or an assignment to a cell, on a sheet taken from a workbook in the same scope, typed as a `*Worksheet` or named `ws`, `*sheet` or `*worksheet`; a literal, an empty row, `int(...)`, `len(...)`, an f-string that starts with a letter or a digit, `safe_cell(...)` and `safe_row(...)` are left alone | `safe_cell(value)`, `safe_row(row)` | a formula the code builds from its own numbers |
 
 A download whose request sits in one function and whose write sits in another, a single member taken out of an archive (`.extract`, `.open`), a requirement written in `pyproject.toml`, a program fetched by a shell command and an export from JavaScript are not read.
 
@@ -178,11 +180,11 @@ These read Python, or the page's scripts and HTML as the row says. Each names th
 | Rule | CWE | Catches | Fix | A justified hit |
 |---|---|---|---|---|
 | `secret-in-log` | 532 | a value named for a credential (`password`, `secret`, `*_token`, `api_key`, an entry or environment variable of such a name), or text built from one in the same function, passed to a call on `log`, `logger` or `logging`; so is the result of a function that puts one in (`append_auth_token(url, token)`). Its length, a comparison, a few characters of it, or what another function makes of it are left alone; `redact(token)` is not, because it cannot tell a bare password from a word | leave it out, or `masked(token)` | the name says token and the value is none (a camera preset, a file path) |
-| `exception-text-in-server-error` | 209 | the text of a caught exception, or `traceback.format_exc()`, in a 5xx answer: `HTTPException`, a `*Response`, `abort`, Flask's `return body, 500`, or an exception handler. A 4xx answer is never reported, nor the exception's type name or error number | `error_reply(exc, "what failed", logger)`, or at least `redact(exc)` | the app raised the exception itself, with text written for the caller |
+| `exception-text-in-server-error` | 209 | the text of a caught exception, or `traceback.format_exc()`, in a 5xx answer: `HTTPException`, a `*Response`, `abort`, Flask's `return body, 500`, or an exception handler. A 4xx answer is never reported, nor the exception's type name, its error number or `strerror` | `error_reply(exc, "what failed", logger)`, or at least `redact(exc)` | the app raised the exception itself, with text written for the caller |
 | `html-built-from-unescaped-value` | 79 | `HTMLResponse`, a response with `media_type="text/html"`, `Markup` or an HTML mail body (`MIMEText(..., "html")`, `subtype="html"`) on text that holds a name, an attribute or an entry as it is. A call, an UPPER_CASE constant, a name ending in `html`, `markup` or `svg`, and a name set by a call or a literal in the function are left alone; so is a whole page passed as one variable | `escape_html(value)`, or a Jinja template | the value is a number, or markup the code made |
 | `html-link-without-scheme-check` | 79 | `<a href="{url}">` in a Python or script string whose target is a value, escaped or not; an address that starts with a literal is left alone | `safe_url(url)`; in a script `esc(safeUrl(url))` | the address comes from the app's own table |
 | `dom-link-without-scheme-check` | 79 | a script that sets `el.href`, or the `href` attribute, to a name or a property; a call, a literal start, an object URL made in the function and a stylesheet `link` are left alone | `safeUrl(url)` | the same |
-| `blank-target-without-rel` | 1022 | an `<a>`, `<area>` or `<form>` tag with `target="_blank"` and no `noreferrer` in its `rel`, in HTML, templates, scripts and Python strings. `noopener` alone still tells the opened page where the reader came from | `rel="noopener noreferrer"` | the page behind the link needs the referrer |
+| `blank-target-without-rel` | 1022 | an `<a>`, `<area>` or `<form>` tag with `target="_blank"` and neither `noopener` nor `noreferrer` in its `rel`, in HTML, templates, scripts and Python strings. `noopener` alone passes: it cuts the opened page off from this one, and `noreferrer` adds only that the page does not learn where the reader came from | `rel="noopener noreferrer"` | the opened page is the app's own and needs its opener |
 | `dom-blank-target-without-rel` | 1022 | a script that sets `el.target = '_blank'` and does not set such a `rel` on the same element in the function | the same | the same |
 
 `print`, a log line written by another library, an exception that a function of the app turns into text, `window.open`, a link in a Markdown string and a tag split over several concatenated strings are not read.
@@ -200,6 +202,8 @@ These read Python. The two model rules follow a reply inside one function, from 
 | `decompression-without-limit` | 409 | one-shot `decompress` of `gzip`, `zlib`, `bz2` or `lzma`, a decompressor object called with no largest size, `.read()` on a `gzip` file, and a zip member read with no look at its `file_size` | pass a largest size and refuse the data when some is left over, or `extract_archive` for a whole archive | the app wrote the data itself | medium |
 
 A reply that a helper returns under another name, a tool call a framework dispatches, a body FastAPI parses into a model or a `Body(...)` parameter, Flask's request object, and a `zstandard` or `brotli` stream are not read. The `body` [contract check](#contract-tests) covers the parsed body.
+
+**A body limit is set where the body is read.** One layer in front of every route is a fair design, but these rules do not accept it by its name: a layer named in the file may not be registered, or may not cover the route. An app that has one gives it as the `security-exempt:` reason; any other app reads the body through one function that counts the bytes of `request.stream()`, which clears every route that calls it.
 
 **Runtime only.** Two bounds of the resources category have no rule and no contract check:
 

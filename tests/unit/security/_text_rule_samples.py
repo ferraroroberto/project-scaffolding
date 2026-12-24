@@ -99,6 +99,8 @@ def flask_read():
         return {"error": str(exc)}, 503, {"Retry-After": "5"}  # expect: exception-text-in-server-error
     except ValueError as exc:
         abort(500, description=str(exc))  # expect: exception-text-in-server-error
+    except PermissionError as exc:
+        abort(500, description=exc.strerror or str(exc))  # expect: exception-text-in-server-error
 
 
 def handlers(target: FastAPI):
@@ -149,6 +151,8 @@ def flask_read():
         return jsonify(error=str(exc)), 422
     except OSError as exc:
         return jsonify(error="failed", code=exc.errno), 500
+    except PermissionError as exc:
+        abort(500, description="not saved: " + (exc.strerror or "refused"))
 
 
 def handlers(target: FastAPI):
@@ -235,7 +239,7 @@ function row(item, a, el) {
   a.setAttribute('href', item.links[0]); // expect: dom-link-without-scheme-check
   const link = `<a class="x" href="${esc(item.url)}">open</a>`; // expect: html-link-without-scheme-check
   const other = '<a href="' + escapeHtml(item.url) + '">open</a>'; // expect: html-link-without-scheme-check
-  const blank = '<a target="_blank" rel="noopener" href="/help">help</a>'; // expect: blank-target-without-rel
+  const blank = '<a target="_blank" rel="nofollow" href="/help">help</a>'; // expect: blank-target-without-rel
   a.target = '_blank'; // expect: dom-blank-target-without-rel
   el.setAttribute('target', '_blank'); // expect: dom-blank-target-without-rel
   return [link, other, blank];
@@ -257,6 +261,8 @@ function row(item, a, b, blob) {
   a.rel = 'noopener noreferrer';
   b.setAttribute('target', '_blank');
   b.setAttribute('rel', 'noopener noreferrer');
+  sheetLink.target = '_blank';
+  sheetLink.rel = 'noopener';
   const url = URL.createObjectURL(blob);
   a.href = url;
   const own = `/items/${item.id}`;
@@ -282,6 +288,7 @@ NEGATIVE_BLANK_HTML = '''\
 <a href="/help"
    target="_blank"
    rel="noreferrer">Help</a>
+<a href="/help" target="_blank" rel="noopener">Help</a>
 <a href="/help">Help</a>
 '''
 

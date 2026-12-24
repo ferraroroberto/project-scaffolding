@@ -82,6 +82,7 @@ def scrape(page, driver, link, base):
     page.goto(f"{base}/login", timeout=1000)  # expect: browser-opens-unchecked-url
     page.goto(f"https://{link}/login")  # expect: browser-opens-unchecked-url
     driver.get(link)  # expect: browser-opens-unchecked-url
+    page.goto(request.args.url)  # expect: browser-opens-unchecked-url
 
 
 class Reader:
@@ -166,7 +167,8 @@ def send(session, token, cursor):
     return f"https://example.invalid/feed?page={cursor}&page_token={cursor}"
 
 
-def scrape(page, driver, handle, report, link, cache):
+def scrape(page, driver, handle, report, link, cache, args):
+    page.goto(args.url, timeout=1000)
     page.goto("https://example.invalid/login")
     page.goto(START_PAGE, timeout=1000)
     page.goto(f"{START_PAGE}/{handle}")
