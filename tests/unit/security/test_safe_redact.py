@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from src.safe_files.safe_redact import HIDDEN, RedactingFilter, masked, redact, redact_data, safe_error
+from src.safe_files.safe_redact import HIDDEN, RedactingFilter, error_reply, masked, redact, redact_data
 
 VALUE = "Tr0ub4dor-and-3"
 
@@ -45,13 +45,13 @@ def test_what_is_not_a_credential_stays() -> None:
 
 
 def test_an_address_and_a_home_folder_are_taken_out(monkeypatch: pytest.MonkeyPatch) -> None:
-    home = r"C:\Users\Jo Doe" if sys.platform == "win32" else "/srv/people/jo doe"
+    home = r"D:\people\Jo Doe" if sys.platform == "win32" else "/srv/people/jo doe"
     monkeypatch.setattr(Path, "home", lambda: Path(home))
     assert redact("to jo.doe+x@mail.example.invalid failed") == "to [email] failed"
     for spelling in (home, home.replace("\\", "/"), home.replace("\\", "\\\\"), home.upper()):
         assert "doe" not in redact(f"no file {spelling}/notes.txt").lower(), spelling
-    assert redact(r"D:\Users\someone\a.txt") == r"~\a.txt"
-    assert redact("open /home/someone/a.txt") == "open ~/a.txt"
+    assert redact(r"D:\Users\sample\a.txt") == r"~\a.txt"
+    assert redact("open /home/sample/a.txt") == "open ~/a.txt"
 
 
 def test_a_long_line_does_not_stall_it() -> None:
@@ -85,7 +85,7 @@ def test_an_error_answers_with_a_reference_and_logs_the_redacted_detail() -> Non
     try:
         raise OSError(f"no answer from https://u:{VALUE}@db.example.invalid")
     except OSError as exc:
-        answer = safe_error(exc, "The list could not be read", logger_into(stream))
+        answer = error_reply(exc, "The list could not be read", logger_into(stream))
     logged = stream.getvalue()
     reference = answer.rsplit(" ", 1)[1].rstrip(")")
     assert answer == f"The list could not be read (reference {reference})" and len(reference) == 8

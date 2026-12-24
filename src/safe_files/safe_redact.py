@@ -8,7 +8,7 @@ key, the folder with somebody's name in it. Once written they are copied into ti
 - `masked(secret)` is for a value that is a credential itself. `redact` cannot tell a bare password from a word,
   so this one never shows any of it, only whether it is set.
 - `redact_data(value)` walks dicts and lists for an export and also empties every credential-named field.
-- `safe_error(exc, message, logger)` logs the redacted traceback and returns the message for the caller with a
+- `error_reply(exc, message, logger)` logs the redacted traceback and returns the message for the caller with a
   reference number to find it by.
 - `RedactingFilter` puts `redact` on everything one log handler writes, tracebacks included.
 
@@ -24,7 +24,7 @@ import secrets
 import traceback
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 HIDDEN = "[redacted]"
 
@@ -49,17 +49,17 @@ _RULES: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 
-def _home() -> str:
+def _home() -> Optional[str]:
     try:
         return str(Path.home())
     except RuntimeError:  # no home folder is set for this account
-        return ""
+        return None
 
 
 def redact(text: object) -> str:
     """`text` as a string with every credential, mail address and home folder that can be recognised replaced."""
     out = str(text)
-    parts = [re.escape(part) for part in re.split(r"[\\/]+", _home()) if part]
+    parts = [re.escape(part) for part in re.split(r"[\\/]+", _home() or "") if part]
     if len(parts) > 1:  # first, whole: an account name may hold a space, and a repr doubles the backslashes
         out = re.sub(r"(?<![\w.])[\\/]*" + r"[\\/]+".join(parts) + r"(?!\w)", "~", out, flags=re.IGNORECASE)
     for pattern, replacement in _RULES:
@@ -84,7 +84,7 @@ def redact_data(value: Any) -> Any:
     return value
 
 
-def safe_error(exc: BaseException, message: str, logger: logging.Logger) -> str:
+def error_reply(exc: BaseException, message: str, logger: logging.Logger) -> str:
     """Log `exc` with its redacted traceback; return `message` with the reference the log line carries."""
     reference = secrets.token_hex(4)
     trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))

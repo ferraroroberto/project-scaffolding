@@ -115,7 +115,7 @@ from fastapi.responses import JSONResponse
 from flask import Flask, jsonify
 
 from src.safe_files import safe_redact
-from src.safe_files.safe_redact import redact, safe_error
+from src.safe_files.safe_redact import redact, error_reply
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -126,11 +126,11 @@ def read(name):
     try:
         return load(name)
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=safe_error(exc, "the file could not be read", logger)) from exc
+        raise HTTPException(status_code=500, detail=error_reply(exc, "the file could not be read", logger)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=502, detail=f"upstream failed: {redact(exc)}") from exc
     except TypeError as exc:
-        return JSONResponse({"error": safe_redact.safe_error(exc, "failed", logger)}, status_code=500)
+        return JSONResponse({"error": safe_redact.error_reply(exc, "failed", logger)}, status_code=500)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LookupError as exc:

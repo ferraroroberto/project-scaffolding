@@ -2699,7 +2699,7 @@ The text of an exception is sent to the caller in a 5xx answer. A 4xx answer is 
 raise HTTPException(status_code=500, detail=str(exc))
 
 # fixed
-raise HTTPException(status_code=500, detail=safe_error(exc, "The list could not be read", logger))
+raise HTTPException(status_code=500, detail=error_reply(exc, "The list could not be read", logger))
 ```
 
 #### `html-built-from-unescaped-value`
