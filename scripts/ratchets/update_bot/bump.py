@@ -440,6 +440,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--repo", action="append", type=Path, help="a repo to check (repeatable); default the working folder")
     ap.add_argument("--source", help=f"where releases are tagged (a URL or a local repo); default {SOURCE}")
     args = ap.parse_args(argv)
+    # A scheduled job's pipe is cp1252 on Windows, and one gate line it cannot encode would end the whole run.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # TextIOWrapper
     worst = 0
     for root in args.repo or [Path.cwd()]:
         for package in PACKAGES:

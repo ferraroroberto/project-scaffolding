@@ -6,6 +6,7 @@ and the package install, so they run offline; the gate is a real subprocess with
 
 from __future__ import annotations
 
+import io
 import subprocess
 import sys
 from pathlib import Path
@@ -262,3 +263,25 @@ def test_an_up_to_date_or_disabled_repo_does_nothing(fleet: dict, capsys: pytest
     out = capsys.readouterr().out
     assert "BUMP=none" in out and "BUMP=disabled" in out
     assert fleet["calls"]["open"] == []
+
+
+def test_a_non_ascii_gate_line_does_not_stop_the_run_on_a_cp1252_stdout(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    gate = ("{python}", "-c", "print(chr(0x274C) + ' red')")
+
+    def check(root: Path, source: str | None, package: bot.Package) -> bot.Outcome:
+        state, detail = bot.run_gate(_cfg(gate=gate), root, root, root)
+        return bot.Outcome(state, 0, detail)
+
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # a pipe under a launcher job
+    monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
+    monkeypatch.setattr(bot, "check_repo", check)
+    repos = [tmp_path / "first", tmp_path / "second"]
+    for repo in repos:
+        repo.mkdir()
+    assert bot.main([arg for repo in repos for arg in ("--repo", str(repo))]) == 0
+    sys.stdout.flush()
+    out = raw.getvalue().decode("utf-8")
+    assert f"gate| {chr(0x274C)} red" in out
+    assert "repo=second" in out
