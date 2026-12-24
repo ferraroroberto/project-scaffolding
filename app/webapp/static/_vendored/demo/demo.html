@@ -929,8 +929,9 @@
   // home-head: the vendored renderer fills the tone-demo context line.
   renderHeadStatus(
     document.getElementById('demoHomeStatusTone'),
-    [{ text: '1 needs you', tone: 'attention' }, { text: '1 stalled', tone: 'danger' }],
-    '7 sessions'
+    [{ text: '1 needs you', tone: 'attention', target: 'needs-you', label: 'Open 1 session that needs you' },
+      { text: '1 stalled', tone: 'danger', target: 'stalled', label: 'Open 1 stalled session' }],
+    '7 sessions', (key) => { window.__headOpened = key; }
   );
 
   // day-row: the vendored builder, with invented dates and states. `locale` is

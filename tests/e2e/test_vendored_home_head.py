@@ -18,7 +18,8 @@ from tests.e2e._color_assertions import set_theme as _set_theme
 from tests.e2e._color_assertions import style as _style
 from tests.e2e._geometry import assert_min_target, assert_no_overlap
 from tests.e2e._nav_graft import phone_nav
-from tests.e2e.conftest import STATIC_DIR
+from tests.e2e.components import _head_target_checks as head_targets
+from tests.e2e.conftest import STATIC_DIR, load_gallery
 
 _TRANSPARENT = "rgba(0, 0, 0, 0)"
 
@@ -330,6 +331,9 @@ def test_home_head_contract(
             _check_home_head_status_without_exceptions_renders_as_today(gallery=gallery)
         with c.case("home_head_status_keeps_at_most_two_parts"), new_gallery() as gallery:
             _check_home_head_status_keeps_at_most_two_parts(gallery=gallery)
+        for check in head_targets.CHECKS:
+            with c.case(check.__name__), new_page(viewport={"width": 390, "height": 844}) as page:
+                check(load_gallery(page, static_server))
         with c.case("readout_type_is_pinned_to_the_caption_style"), new_page() as page:
             _check_readout_type_is_pinned_to_the_caption_style(page=page)
         with c.case("readout_ignores_the_body_typeface"), new_page() as page:
