@@ -8,7 +8,7 @@ Security findings regrow however often an audit re-finds them, and each scanner 
 
 ## The tools
 
-Each tool runs only when it is listed in `tools`. A listed tool that is not installed, or that does not answer (a crash, no JSON, no network for the registry or the advisory database), is reported as `NOT RUN` and the stage exits 3: never a pass. The same holds for a file `ruff` or `semgrep` could not parse or finish (a syntax error, a rule timeout): the scanner itself only warns and scans on, so the stage names the file as `NOT READ` and exits 3. Findings in the other files are still judged. Fix the file, or name that one file in `exclude` when the scanner does not support its syntax. A test file is out of scope for the code rules, so a broken one is ignored.
+Each tool runs only when it is listed in `tools`. A listed tool that is not installed, or that does not answer (a crash, no JSON, no network for the registry or the advisory database), is reported as `NOT RUN` and the stage exits 3: never a pass. The same holds for a file `ruff` or `semgrep` could not parse or finish (a syntax error, a rule that takes over 30 seconds on one file): the scanner itself only warns and scans on, so the stage names the file as `NOT READ` and exits 3. Findings in the other files are still judged. Fix the file, or name that one file in `exclude` when the scanner does not support its syntax. A test file is out of scope for the code rules, so a broken one is ignored.
 
 | Tool | What it finds | Install | Listed by default |
 |---|---|---|---|
@@ -47,14 +47,16 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | TLS verification disabled | 295 | `S501`, `S323`, `tls-verify-off`, `node-tls-verify-off`, `browser-ignores-tls-errors`, `node-browser-ignores-tls-errors`, `http-client-patched-globally`, Semgrep registry |
 | SSRF | 918 | `outbound-http-without-safe-helper`, `browser-opens-unchecked-url`, the vendored `safe_outbound`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | Reusable credentials in URLs (sockets, downloads, links) | 598 | `credential-from-url-query`, `credential-sent-in-url-query` |
-| Webhook replay, socket ticket reuse | 294 | the vendored `webhook_replay`; the [contract tests](#safe-remote-control) (behaviour, not a pattern) |
+| Webhook replay, socket ticket reuse | 294 | the vendored `webhook_replay`; the [contract tests](#contract-tests) (behaviour, not a pattern) |
 | Unsafe deserialization | 502 | `S301`, `S302`, `S403`, `joblib-load-without-digest`, `cloudpickle-load`, `torch-load-without-weights-only`, `numpy-allow-pickle`, `model-trusts-remote-code` |
 | Supply chain: vulnerable or unpinned dependencies, unchecked downloads, remote scripts without SRI | 494, 829, 1357, 1395 | `requirement-without-version`, `requirement-from-repository`, `download-without-digest`, the vendored `safe_download`, pip-audit, osv-scanner, npm audit, the registry's `missing-integrity` HTML rule |
 | AI model safety filters switched off | 1327 | `ai-safety-filter-off` |
-| AI prompt trust | 1427 | a review checklist item only; no tool decides it |
+| Model output that runs | 1426 | `model-reply-run-as-code`, `model-reply-in-subprocess`; the `approval` [contract test](#contract-tests) |
+| AI prompt trust | 1427 | the `prompt` [contract test](#contract-tests); no scanner decides it |
 | Configuration and dispatch | 20, 470 | `config-model-accepts-unknown-keys`, `getattr-dispatch-from-input` |
 | Spreadsheet formula injection | 1236 | `csv-write-without-safe-export`, `frame-export-without-safe-export`, `worksheet-write-without-safe-export`, the vendored `safe_export` |
-| Decompression bomb, unbounded image decode | 400 | `unbounded-image-decode` |
+| Unbounded request body, upload, decompression, image decode | 770, 409, 400 | `request-body-read-without-limit`, `upload-read-without-limit`, `decompression-without-limit`, `unbounded-image-decode`; the `body` [contract test](#contract-tests) |
+| Number of jobs, running time | 770 | [runtime only](#ai-trust-and-resource-limit-rules) |
 
 ### The category report
 
@@ -185,6 +187,25 @@ These read Python, or the page's scripts and HTML as the row says. Each names th
 
 `print`, a log line written by another library, an exception that a function of the app turns into text, `window.open`, a link in a Markdown string and a tag split over several concatenated strings are not read.
 
+#### AI trust and resource limit rules
+
+These read Python. The two model rules follow a reply inside one function, from the call that returns it (`messages.create`, `completions.create`, `responses.create`, `generate_content`, or a function named like `ask_model` or `call_llm`) through variables, f-strings and `json.loads`. The other three accept a limit by name: code before the read, or the route's decorator, that names `content-length` or something like `MAX_BODY_BYTES`, `max_size` or `limit_body`. A comparison after the read does not count, since the memory is already spent.
+
+| Rule | CWE | Catches | Fix | A justified hit | Severity |
+|---|---|---|---|---|---|
+| `model-reply-run-as-code` | 1426 | a model's reply in `eval`, `exec`, `compile`, `os.system`, `os.popen`, a `shell=True` or `create_subprocess_shell` command, or the text of an `execute`; a bound SQL value, an entry of an UPPER_CASE table and a reply checked with `in` first are left alone | let the reply choose an entry of a fixed table; bind values | a sandbox built to run the model's code | high |
+| `model-reply-in-subprocess` | 1426 | a model's reply as a program or an argument of `subprocess` or `create_subprocess_exec`; `input=` and a number are left alone | a fixed table, or standard input | one argument of a fixed program that cannot be read as an option (after `--`) | medium |
+| `request-body-read-without-limit` | 770 | `await request.body()`, `.json()` or `.form()`, and `self.rfile.read(...)` with a length the caller wrote | refuse a larger `Content-Length` with 413, and count the bytes of `request.stream()` | a layer in front of every route already refuses the size: name it | medium |
+| `upload-read-without-limit` | 770 | `await file.read()`, `file.file.read()` or `shutil.copyfileobj(file.file, ...)` on an `UploadFile` parameter or a name such as `upload` or `attachment` | `await file.read(MAX_UPLOAD_BYTES + 1)`, then 413 | the same | medium |
+| `decompression-without-limit` | 409 | one-shot `decompress` of `gzip`, `zlib`, `bz2` or `lzma`, a decompressor object called with no largest size, `.read()` on a `gzip` file, and a zip member read with no look at its `file_size` | pass a largest size and refuse the data when some is left over, or `extract_archive` for a whole archive | the app wrote the data itself | medium |
+
+A reply that a helper returns under another name, a tool call a framework dispatches, a body FastAPI parses into a model or a `Body(...)` parameter, Flask's request object, and a `zstandard` or `brotli` stream are not read. The `body` [contract check](#contract-tests) covers the parsed body.
+
+**Runtime only.** Two bounds of the resources category have no rule and no contract check:
+
+- **How many jobs run at once.** The number exists only while the app runs: it depends on how many callers arrive together, and the bound may be a named pool, a semaphore, a queue or the server's own setting. A rule would see a pool being made, never whether every path goes through it. The app sets it and its soak test measures it ([long-lived-process-conventions.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/processes/long-lived-process-conventions.md)).
+- **How long a job may run.** A time limit is written in many ways (`timeout=`, a watchdog, a cancelled task), some jobs are meant to run for hours, and the right limit is known only from measured runs. A rule would flag every long job; a contract check would have to wait the limit out.
+
 #### Web app rules
 
 These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(...)`, `FastAPI(...)`) and, for `html-sink-escaped`, JavaScript and TypeScript. A rule that looks for a guard accepts it by name, so it reads the same in every app. All are Medium: a new hit fails in a file the change touches and is listed elsewhere.
@@ -192,7 +213,7 @@ These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(.
 | Rule | CWE | Catches | Fix | A justified hit |
 |---|---|---|---|---|
 | `fail-closed-auth-on-wide-bind` | 306 | `if not <token or password>:` (or `== ""`) that returns `True` or `await call_next(...)` with no narrower check inside: an empty credential admits everyone | admit only this PC while the credential is empty, or mint one at startup | the app never binds beyond loopback |
-| `path-route-local-only` | 73 | a route that passes a request value to `Path`, `open`, `os.startfile`, `os.listdir`, `os.scandir` or `shutil`, with no `require_local` in its decorator or before the call; a value inside `path_inside(...)`, or of which only the `Path(...).name` or `.suffix` is used, is left alone | call `require_local` first, so only this PC names a path | the value is checked against a fixed folder or table before it reaches the call |
+| `path-route-local-only` | 73 | a route that passes a request value to `Path`, `open`, `os.startfile`, `os.listdir`, `os.scandir` or `shutil` (not `copyfileobj`, which takes open files), with no `require_local` in its decorator or before the call; a value inside `path_inside(...)`, or of which only the `Path(...).name` or `.suffix` is used, is left alone | call `require_local` first, so only this PC names a path | the value is checked against a fixed folder or table before it reaches the call |
 | `public-listener-headers` | 693 | a file that sets `X-Frame-Options` or a CSP `frame-ancestors` and does not also name `X-Content-Type-Options` and `Referrer-Policy` | send all three from the one header layer | the other two are set by a layer in another file |
 | `html-sink-escaped` | 79 | a template literal or `+` concatenation assigned to `innerHTML` or `outerHTML`, or passed to `insertAdjacentHTML`, holding a value that is not `esc(...)`, `escapeHtml(...)`, `icon(...)`, a number or a literal | wrap the value in `esc(...)`, or set `textContent` | the value is markup the code built from constants |
 | `bearer-tier-exec-route` | 288 | a `post`, `put` or `patch` route that reads a field that later runs: `script_body`, `script_path`, `command`, `cmd`, `argv`, `executable`, a `*permission_mode`, `*skip_permissions`, `*scan_root` or `*_roots`, with no step-up named before it (a name holding `passkey`, `step_up` or `reauth`, or `require_local`) | require the step-up on the route | the route is step-up gated by a central guard table: name the table |
@@ -225,12 +246,28 @@ The bypass exception covers the flag. Who may change the owner's setting is a se
 
 **What is not automatic.** Adoption copies the rules, the helpers and the contract tests. It does not change the adopter's own code: routing its fetches through `safe_outbound`, moving credentials out of URLs, minting and redeeming socket tickets, and wiring a `ReplayGuard` into each webhook route are fixes the adopter makes. The new rules list each spot when they first run, and each is fixed (or carries a reviewed `security-exempt:` reason) before the rule is relied on. They are never added to the baseline: a baseline here holds debt that is reviewed and burned down, not vulnerable code waved through.
 
-**Contract tests.** A rule sees the shape, not the behaviour: whether a redirect is refused, a replay refused, a ticket refused the second time. `tests/api/security/_security_contract.py` holds the three checks (`assert_redirect_to_metadata_refused`, `assert_replayed_delivery_refused`, `assert_ticket_single_use`); `tests/api/security/test_security_contract.py.template` calls them. Rename it to `test_security_contract.py`, fill each `FILL:` line with the app's own code path, and delete a test only for a control the app does not have, leaving in its place `security-contract-exempt: <control>: <reason>`, where the control is `redirect`, `replay` or `ticket` (for example `# security-contract-exempt: replay: the app serves no webhook route`, or a pointer to the test file that proves it elsewhere). The redirect check refuses a refusal error as broad as `OSError` or `Exception`, so a timeout cannot pass as a refusal.
+## Contract tests
 
-**The ratchet checks the fill.** On every check run the stage reads `tests/api/security/test_security_contract.py` and reports it as not filled when it is missing (only the template is there), when a `# FILL:` comment or a `"FILL: ..."` placeholder is left, or when a control neither calls its check (`assert_redirect_to_metadata_refused(`, `assert_replayed_delivery_refused(`, `assert_ticket_single_use(`) nor carries the marker with a reason. A marker with no reason, or naming another control, exempts nothing. Prose in the docstring does not count: the marker is what a reviewer and the stage both read. It sees that each control is called or exempted, not that the call drives the app's own code: that is the review's job, and the test's own run proves the behaviour.
+A rule sees the shape, not the behaviour: whether a redirect is refused, a ticket refused the second time, an action held until somebody says yes. `tests/api/security/_security_contract.py` holds one check per control, and `tests/api/security/test_security_contract.py.template` calls them.
 
-- **`require_contract = false`** (the default): an unfilled contract is printed under `contract test NOT FILLED (reported, not blocking ...)`, each gap on its own line, and the stage still passes. This is where every adopter starts, so turning the check on changes no gate.
-- **`require_contract = true`**: the same report is `BLOCKING` and the stage exits 1. Set it in the same change that fills the contract, so a later change cannot empty it again. The scaffold sets it.
+| Control | Check | What it proves | Blocks under |
+|---|---|---|---|
+| `redirect` | `assert_redirect_to_metadata_refused` | a URL that redirects to the cloud metadata address is refused, with the app's own error: one as broad as `OSError` or `Exception` is not accepted, so a timeout cannot pass as a refusal | `require_contract` |
+| `replay` | `assert_replayed_delivery_refused` | a signed webhook delivery is accepted once | `require_contract` |
+| `ticket` | `assert_ticket_single_use` | a socket ticket opens one connection | `require_contract` |
+| `prompt` | `assert_untrusted_content_kept_apart` | text from outside is in the model request but not in its instructions, which stay the same whatever the text says | `require_controls` |
+| `approval` | `assert_action_waits_for_approval` | an action a model asked for does not run before a person approves it, and one yes covers one action | `require_controls` |
+| `body` | `assert_oversized_body_refused` | a body over the app's limit gets a 413, both with a declared length and streamed without one | `require_controls` |
+
+Rename the template to `test_security_contract.py`, fill each `FILL:` line with the app's own code path, and delete a test only for a control the app does not have, leaving in its place `security-contract-exempt: <control>: <reason>` (for example `# security-contract-exempt: replay: the app serves no webhook route`, or a pointer to the test file that proves it elsewhere).
+
+The `prompt` check proves where the text goes, not that the model obeys only the instructions: no test proves that, which is why the `approval` check exists.
+
+**The ratchet checks the fill.** On every check run the stage reads `tests/api/security/test_security_contract.py` and reports it as not filled when it is missing (only the template is there), when a `# FILL:` comment or a `"FILL: ..."` placeholder is left, or when a control neither calls its check nor carries the marker with a reason. A marker with no reason, or naming another control, exempts nothing. Prose in the docstring does not count: the marker is what a reviewer and the stage both read. It sees that each control is called or exempted, not that the call drives the app's own code: that is the review's job, and the test's own run proves the behaviour.
+
+- **Neither key set** (the default): each gap is printed under `contract test NOT FILLED (reported, not blocking ...)` and the stage still passes. This is where every adopter starts, so turning the check on changes no gate.
+- **`require_contract = true`**: a gap in `redirect`, `replay` or `ticket`, or in the file itself (missing, unreadable, a `FILL:` line, a bad marker), is `BLOCKING` and the stage exits 1. The other controls stay reported, so a repo that filled the contract before they existed still passes. Set it in the same change that fills the contract, so a later change cannot empty it again.
+- **`require_controls = ["prompt", "approval", "body"]`**: the controls it names block as well, with or without `require_contract`. A control added to this contract later always starts as reported. The scaffold sets both keys.
 
 ## Safe files
 
@@ -308,7 +345,7 @@ server = make_server("0.0.0.0", port, app)
 | Code | Meaning | Gate |
 |---|---|---|
 | `0` | Pass, or the stage is not enabled | passes |
-| `1` | `FAIL (security baseline)`: a blocking new finding, any new finding under `fail_on_listed = true` (`BLOCKING (fail_on_listed)`), an unfilled contract test under `require_contract = true`, the baseline file is missing, or `--update-baseline` refused new findings | fails |
+| `1` | `FAIL (security baseline)`: a blocking new finding, any new finding under `fail_on_listed = true` (`BLOCKING (fail_on_listed)`), an unfilled contract test under `require_contract = true` or `require_controls`, the baseline file is missing, or `--update-baseline` refused new findings | fails |
 | `2` | A configuration, baseline or argument error | fails |
 | `3` | Not confirmed: a listed tool was not run or did not read a file in scope, or a new finding could not be judged (never under `fail_on_listed`, where it is exit 1) | fails |
 
@@ -340,13 +377,14 @@ server = make_server("0.0.0.0", port, app)
    # exclude       = ["legacy/**"]
    # base_ref      = "origin/main"           # the default
    # require_contract = true                 # once the contract test is filled: an unfilled one fails
+   # require_controls = ["prompt", "approval", "body"]   # the contract controls the key above leaves reported
    # fail_on_listed = true                   # once the repo is at zero: a listed finding fails too
    # not_applicable = { formula = "exports no spreadsheet" }   # a category this repo does not have, and why
    ```
 
 4. Run `python scripts/security_ratchet.py --init`, review `.ratchets/security.json`, commit it with the scripts and the table, and wire the script into the gate (`scripts/run_ratchets.py` runs it with the other stages).
 5. Fix what `credential-from-url-query` and `outbound-http-without-safe-helper` report rather than baselining it: it is not automatic (see [safe remote control](#safe-remote-control)).
-6. Fill the contract test: rename `tests/api/security/test_security_contract.py.template` to `test_security_contract.py`, fill each `FILL:` line, mark each control the app does not have `security-contract-exempt: <control>: <reason>`, and set `require_contract = true` in the same change. Until then every check run lists the contract as not filled, without failing.
+6. Fill the contract test: rename `tests/api/security/test_security_contract.py.template` to `test_security_contract.py`, fill each `FILL:` line, mark each control the app does not have `security-contract-exempt: <control>: <reason>`, and set `require_contract = true` and `require_controls` in the same change. Until then every check run lists the contract as not filled, without failing.
 
 Every `dest` in the repo's `[vendored]` table is excluded, so vendored code is checked once, where it is owned.
 
@@ -359,4 +397,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), the Streamlit settings on their line and an unreadable config as exit 3 (`tests/unit/security/test_streamlit_config.py`), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock, `safe_paths` against real links and hostile archives, `safe_download` against a loopback server, `safe_export`, `safe_redact`, `safe_markup` with its browser half under Node) and proves each contract check passes a safe implementation and fails an unsafe one.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), the Streamlit settings on their line and an unreadable config as exit 3 (`tests/unit/security/test_streamlit_config.py`), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; the later controls reported there and failing only once `require_controls` names them; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock, `safe_paths` against real links and hostile archives, `safe_download` against a loopback server, `safe_export`, `safe_redact`, `safe_markup` with its browser half under Node) and proves each contract check passes a safe implementation and fails an unsafe one.

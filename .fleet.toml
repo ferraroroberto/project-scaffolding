@@ -931,13 +931,15 @@ enabled = true
 # A listed tool that is not installed, or a file one cannot parse, is exit 3, never a pass.
 # The custom rules' own fixtures live inside the rule tests, never in the tree.
 # require_contract: tests/api/security/test_security_contract.py is filled here, so an
-# unfilled one fails the stage instead of being reported. fail_on_listed: the
+# unfilled one fails the stage instead of being reported; require_controls adds the
+# controls that key alone does not cover. fail_on_listed: the
 # scaffold is at zero, so a listed (untouched-file) finding fails too.
 # Mechanism + limits: docs/ratchets/safety/security-ratchet.md.
 [security_ratchet]
 enabled          = true
 tools            = ["ruff", "semgrep", "pip-audit", "gitleaks"]
 require_contract = true
+require_controls = ["prompt", "approval", "body"]
 fail_on_listed   = true
 
 # ---------------------------------------------------------------------------

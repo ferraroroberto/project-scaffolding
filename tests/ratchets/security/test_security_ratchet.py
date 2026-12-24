@@ -22,6 +22,7 @@ from src.no_window import NO_WINDOW
 from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
 from tests.unit.security._exposure_rule_samples import SAMPLES as EXPOSURE_SAMPLES
 from tests.unit.security._file_rule_samples import SAMPLES as FILE_SAMPLES
+from tests.unit.security._limit_rule_samples import SAMPLES as LIMIT_SAMPLES
 from tests.unit.security._text_rule_samples import SAMPLES as TEXT_SAMPLES
 from tests.unit.security._transport_rule_samples import MARSHAL_PY
 from tests.unit.security._transport_rule_samples import SAMPLES as TRANSPORT_SAMPLES
@@ -141,7 +142,7 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     exe = sr.find_exe("semgrep")
     assert exe, "semgrep is in requirements.txt; install it into this .venv"
     samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES, **TRANSPORT_SAMPLES, **EXPOSURE_SAMPLES,
-               **FILE_SAMPLES, **TEXT_SAMPLES}
+               **FILE_SAMPLES, **TEXT_SAMPLES, **LIMIT_SAMPLES}
     for name, text in samples.items():
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
@@ -403,15 +404,16 @@ def test_a_filled_or_exempted_contract_passes_and_gaps_are_named(tmp_path: Path,
     root = contract_repo(tmp_path, capsys, required=True)
     write_contract(root, FILLED_CONTRACT)
     code, out = check(root, capsys)
-    assert code == sr.EXIT_PASS and "contract test filled" in out
+    assert code == sr.EXIT_PASS and "BLOCKING" not in out
     write_contract(root, "".join(f"# security-contract-exempt: {c}: the app has no such path\n" for c in contract.CONTRACT_CHECKS))
-    assert contract.contract_gaps(root) == []
+    assert contract.contract_gaps(root) == ([], [])
+    assert "contract test filled" in check(root, capsys)[1]
     write_contract(root, FILLED_CONTRACT.replace("replay: the app serves no webhook route", "replay:"))
-    assert contract.contract_gaps(root) == [f"{contract.CONTRACT_FILE}:12 exempts replay with no reason",
+    assert contract.contract_gaps(root, contract.REQUIRED_CONTROLS)[0] == [f"{contract.CONTRACT_FILE}:12 exempts replay with no reason",
                                       f"{contract.CONTRACT_FILE} neither calls assert_replayed_delivery_refused nor carries "
                                       "`security-contract-exempt: replay: <reason>`"]
     write_contract(root, FILLED_CONTRACT.replace("replay:", "webhooks:"))
-    assert any("unknown control 'webhooks'" in gap for gap in contract.contract_gaps(root))
+    assert any("unknown control 'webhooks'" in gap for gap in contract.contract_gaps(root)[0])
     code, out = check(root, capsys)
     assert code == sr.EXIT_NEW and "BLOCKING" in out
 
@@ -420,7 +422,41 @@ def test_require_contract_must_be_a_bool() -> None:
     with pytest.raises(sr.ConfigError):
         sr.parse_config('[security_ratchet]\nenabled = true\nrequire_contract = "yes"\n')
     cfg = sr.parse_config("[security_ratchet]\nenabled = true\n")
-    assert cfg is not None and cfg.require_contract is False
+    assert cfg is not None and cfg.required_controls == ()
+
+
+NEW_CONTROLS = ("prompt", "approval", "body")
+
+
+def test_a_contract_filled_before_the_new_controls_still_passes_and_lists_them(tmp_path: Path,
+                                                                               capsys: pytest.CaptureFixture[str]) -> None:
+    root = contract_repo(tmp_path, capsys, required=True)
+    write_contract(root, FILLED_CONTRACT)
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_PASS and "contract test NOT FILLED (reported, not blocking" in out
+    assert all(f"calls {contract.CONTRACT_CHECKS[c]} nor" in out for c in NEW_CONTROLS)
+    assert contract.CONTRACT_CHECKS["ticket"] not in out
+    toml = root / ".fleet.toml"
+    toml.write_text(toml.read_text(encoding="utf-8") + 'require_controls = ["body"]\n', encoding="utf-8")
+    code, out = check(root, capsys)
+    blocking, _, reported = out.partition("(reported, not blocking")
+    assert code == sr.EXIT_NEW and contract.CONTRACT_CHECKS["body"] in blocking.partition("(BLOCKING)")[2]
+    assert contract.CONTRACT_CHECKS["prompt"] in reported and contract.CONTRACT_CHECKS["body"] not in reported
+
+
+def test_an_empty_contract_file_is_not_filled(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = contract_repo(tmp_path, capsys, required=True)
+    write_contract(root, "")
+    code, out = check(root, capsys)
+    assert code == sr.EXIT_NEW and contract.CONTRACT_CHECKS["redirect"] in out
+
+
+@pytest.mark.parametrize("value", ['"body"', '["bodies"]', "[1]"])
+def test_require_controls_must_name_known_controls(value: str) -> None:
+    with pytest.raises(sr.ConfigError, match="require_controls must list some of"):
+        sr.parse_config(f"[security_ratchet]\nenabled = true\nrequire_controls = {value}\n")
+    cfg = sr.parse_config('[security_ratchet]\nenabled = true\nrequire_controls = ["body"]\n')
+    assert cfg is not None and cfg.required_controls == ("body",)
 
 
 def strict_repo(tmp_path: Path, capsys: pytest.CaptureFixture[str], *, strict: bool, exempt: bool = False) -> Path:
