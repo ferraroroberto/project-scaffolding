@@ -115,10 +115,17 @@ def test_the_report_tells_clean_from_not_checked_not_confirmed_and_not_applicabl
     assert line(out, "access").startswith("access: 0 open, 1 baselined")
     assert line(out, "transport").startswith("transport: 0 open, 0 baselined (ruff S501)")
     assert line(out, "secrets") == "secrets: NOT CHECKED: gitleaks not listed in tools"
-    assert line(out, "formula") == "formula: NOT CHECKED: no rule of this ratchet reads it"
+    assert line(out, "formula") == "formula: NOT CHECKED: semgrep not listed in tools"
     assert line(out, "config") == "config: does not apply: no settings"
     assert sum(out.count(f"\n  {c}: ") for c in cats.CATEGORIES) == 13
     assert "scanner versions: ruff " in out and "ruff unknown" not in out
+
+
+def test_a_category_with_no_rule_says_so_and_every_shipped_category_has_one() -> None:
+    bare = cats.category_lines(sr.TOOLS, (), {}, {}, (), {})
+    assert "formula: NOT CHECKED: no rule of this ratchet reads it" in bare
+    shipped = cats.category_lines((*sr.TOOLS, streamlit_config.TOOL), sr.DEFAULT_RUFF_RULES, cats.custom_rules(sr.RULES_DIR), {}, (), {})
+    assert not [ln for ln in shipped if "NOT CHECKED" in ln]
 
 
 def test_not_applicable_needs_a_known_category_and_a_reason() -> None:

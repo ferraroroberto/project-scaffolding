@@ -42,16 +42,17 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | Secrets and personal data in code, logs or shared temp files | 256, 798 | gitleaks, `S108`, the [personal data ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/safety/personal-data-ratchet.md) |
 | Injection (SQL, shell, code) | 89, 78, 470 | Semgrep registry, `sql-built-from-values`, `sql-variable-built-from-values`, `shell-command-from-data`, `dynamic-import-of-variable`; shell (`S602`) stays in the static ratchet |
 | Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped` |
-| Path traversal | 22 | Semgrep taint rules (partial); CodeQL on public GitHub repos |
+| Path traversal, archives, recursive deletes | 22, 73 | `archive-extracted-without-helper`, `uploaded-filename-as-path`, `recursive-delete-of-request-path`, the vendored `safe_paths`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | TLS verification disabled | 295 | `S501`, `S323`, `tls-verify-off`, `node-tls-verify-off`, `browser-ignores-tls-errors`, `node-browser-ignores-tls-errors`, `http-client-patched-globally`, Semgrep registry |
 | SSRF | 918 | `outbound-http-without-safe-helper`, `browser-opens-unchecked-url`, the vendored `safe_outbound`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | Reusable credentials in URLs (sockets, downloads, links) | 598 | `credential-from-url-query`, `credential-sent-in-url-query` |
 | Webhook replay, socket ticket reuse | 294 | the vendored `webhook_replay`; the [contract tests](#safe-remote-control) (behaviour, not a pattern) |
 | Unsafe deserialization | 502 | `S301`, `S302`, `S403`, `joblib-load-without-digest`, `cloudpickle-load`, `torch-load-without-weights-only`, `numpy-allow-pickle`, `model-trusts-remote-code` |
-| Supply chain: vulnerable dependencies, remote scripts without SRI | 829, 1395 | pip-audit, osv-scanner, npm audit, the registry's `missing-integrity` HTML rule |
+| Supply chain: vulnerable or unpinned dependencies, unchecked downloads, remote scripts without SRI | 494, 829, 1357, 1395 | `requirement-without-version`, `requirement-from-repository`, `download-without-digest`, the vendored `safe_download`, pip-audit, osv-scanner, npm audit, the registry's `missing-integrity` HTML rule |
 | AI model safety filters switched off | 1327 | `ai-safety-filter-off` |
 | AI prompt trust | 1427 | a review checklist item only; no tool decides it |
 | Configuration and dispatch | 20, 470 | `config-model-accepts-unknown-keys`, `getattr-dispatch-from-input` |
+| Spreadsheet formula injection | 1236 | `csv-write-without-safe-export`, `frame-export-without-safe-export`, `worksheet-write-without-safe-export`, the vendored `safe_export` |
 | Decompression bomb, unbounded image decode | 400 | `unbounded-image-decode` |
 
 ### The category report
@@ -81,7 +82,7 @@ Every run prints one line per vulnerability category, so a repo sees what was lo
 | `NOT CONFIRMED` | a tool that reads it did not run or did not read every file |
 | `does not apply: <reason>` | the repo says so in `not_applicable`; a finding in the category still counts and blocks |
 
-A count covers the rules named on the line, never the whole category: a category with one rule is read by one rule. A registry finding is counted in the category of its CWE, or under `other` when that belongs to none. `formula` has no rule here. The static ratchet's own codes (`eval`, `shell=True`, unsafe YAML) are not counted.
+A count covers the rules named on the line, never the whole category: a category with one rule is read by one rule. A registry finding is counted in the category of its CWE, or under `other` when that belongs to none. The static ratchet's own codes (`eval`, `shell=True`, unsafe YAML) are not counted.
 
 ### The ruff codes
 
@@ -149,6 +150,24 @@ The first three read `.streamlit/config.toml`; a `security-exempt:` reason goes 
 
 An `address` that is not set is not reported, although Streamlit then listens on every interface; the same settings given as a command-line flag, a `STREAMLIT_*` variable or the user's own config file are not seen. The rules follow a value inside one function only: an address, a statement or a name that a helper returns is not followed.
 
+#### Path, download and export rules
+
+These read Python, and the two `requirement-*` rules every `requirements*.txt` and `requirements*.in` (and the files of a `requirements/` folder). Each names the helper of [safe files](#safe-files) that fixes it. All are Medium.
+
+| Rule | CWE | Catches | Fix | A justified hit |
+|---|---|---|---|---|
+| `archive-extracted-without-helper` | 22 | `.extractall(...)` and `shutil.unpack_archive(...)`, with or without a tar `filter`; pandas' `.str.extractall` is left alone | `extract_archive(source, root)` | file modes must be kept and the archive is the app's own |
+| `uploaded-filename-as-path` | 22 | the name a client sent (`.filename` of an `UploadFile` parameter or of a name such as `*file`, `upload*`, `attachment*`; a mail part's `get_filename()`; `.name` of a `st.file_uploader` result) passed to `Path`, `open`, `os.path.join`, `/`, `joinpath` or `.save`; `path_inside`, `secure_filename`, `os.path.basename` and the `.name`, `.stem` or `.suffix` of a `Path` are left alone | `path_inside(root, name)`, or a name the app makes | the name is checked against a fixed list first |
+| `recursive-delete-of-request-path` | 73 | `shutil.rmtree` or `os.removedirs` on a value from a route parameter or the request, not through `path_inside`, not an entry of an UPPER_CASE table and not checked with `not in ...: raise` first; no other recursive delete is reported | `shutil.rmtree(path_inside(root, name))` | a function of the app resolves the name to a folder it owns |
+| `requirement-without-version` | 1357 | a package named with no version; `>=` counts as a version, since the file's own policy decides between a pin and a lower bound | `==`, or `>=` where the file does that | none expected |
+| `requirement-from-repository` | 829 | `git+`, `hg+`, `svn+` or `bzr+` and a repository's `/archive/`, `/zipball/` or `/tarball/`, unless the line holds a full 40-character commit hash; a release file (a wheel URL) is left alone | a published version, or the commit hash | none expected |
+| `download-without-digest` | 494 | `urlretrieve`, and the answer of `requests`, `httpx`, `urlopen`, a `*session` or `*http_client`, `safe_outbound.fetch` or `pooled_request` written to a file when the URL names a program, archive or model (by extension, `/releases/`, `installer`, `weights`, `*_url` names such as `model_url`) or the function is named `download`, `download_file` or `install_*`, in a function that calls neither `hashlib` nor anything named for a digest | `download_verified(url, dest, sha256=...)`, or `require_sha256(path, ...)` after another program's fetch | the publisher signs the file and the code checks the signature |
+| `csv-write-without-safe-export` | 1236 | `csv.writer`, `csv.DictWriter` | `safe_csv_writer`, `safe_dict_writer` | only programs read the file |
+| `frame-export-without-safe-export` | 1236 | `to_csv`, `to_excel`, `write_csv`, `write_excel` on anything but `safe_frame(...)` or a name just bound to it | `safe_frame(frame).to_csv(...)` | only programs read the file |
+| `worksheet-write-without-safe-export` | 1236 | `append`, `cell(...)`, `write`, `write_row`, `write_column` or an assignment to a cell, on a sheet taken from a workbook in the same scope, typed as a `*Worksheet` or named `ws`, `*sheet` or `*worksheet`; a literal, `safe_cell(...)` and `safe_row(...)` are left alone | `safe_cell(value)`, `safe_row(row)` | a formula the code builds from its own numbers |
+
+A download whose request sits in one function and whose write sits in another, a single member taken out of an archive (`.extract`, `.open`), a requirement written in `pyproject.toml`, a program fetched by a shell command and an export from JavaScript are not read.
+
 #### Web app rules
 
 These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(...)`, `FastAPI(...)`) and, for `html-sink-escaped`, JavaScript and TypeScript. A rule that looks for a guard accepts it by name, so it reads the same in every app. All are Medium: a new hit fails in a file the change touches and is listed elsewhere.
@@ -156,7 +175,7 @@ These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(.
 | Rule | CWE | Catches | Fix | A justified hit |
 |---|---|---|---|---|
 | `fail-closed-auth-on-wide-bind` | 306 | `if not <token or password>:` (or `== ""`) that returns `True` or `await call_next(...)` with no narrower check inside: an empty credential admits everyone | admit only this PC while the credential is empty, or mint one at startup | the app never binds beyond loopback |
-| `path-route-local-only` | 73 | a route that passes a request value to `Path`, `open`, `os.startfile`, `os.listdir`, `os.scandir` or `shutil`, with no `require_local` in its decorator or before the call | call `require_local` first, so only this PC names a path | the value is checked against a fixed folder or table before it reaches the call |
+| `path-route-local-only` | 73 | a route that passes a request value to `Path`, `open`, `os.startfile`, `os.listdir`, `os.scandir` or `shutil`, with no `require_local` in its decorator or before the call; a value inside `path_inside(...)`, or of which only the `Path(...).name` or `.suffix` is used, is left alone | call `require_local` first, so only this PC names a path | the value is checked against a fixed folder or table before it reaches the call |
 | `public-listener-headers` | 693 | a file that sets `X-Frame-Options` or a CSP `frame-ancestors` and does not also name `X-Content-Type-Options` and `Referrer-Policy` | send all three from the one header layer | the other two are set by a layer in another file |
 | `html-sink-escaped` | 79 | a template literal or `+` concatenation assigned to `innerHTML` or `outerHTML`, or passed to `insertAdjacentHTML`, holding a value that is not `esc(...)`, `escapeHtml(...)`, `icon(...)`, a number or a literal | wrap the value in `esc(...)`, or set `textContent` | the value is markup the code built from constants |
 | `bearer-tier-exec-route` | 288 | a `post`, `put` or `patch` route that reads a field that later runs: `script_body`, `script_path`, `command`, `cmd`, `argv`, `executable`, a `*permission_mode`, `*skip_permissions`, `*scan_root` or `*_roots`, with no step-up named before it (a name holding `passkey`, `step_up` or `reauth`, or `require_local`) | require the step-up on the route | the route is step-up gated by a central guard table: name the table |
@@ -195,6 +214,18 @@ The bypass exception covers the flag. Who may change the owner's setting is a se
 
 - **`require_contract = false`** (the default): an unfilled contract is printed under `contract test NOT FILLED (reported, not blocking ...)`, each gap on its own line, and the stage still passes. This is where every adopter starts, so turning the check on changes no gate.
 - **`require_contract = true`**: the same report is `BLOCKING` and the stage exits 1. Set it in the same change that fills the contract, so a later change cannot empty it again. The scaffold sets it.
+
+## Safe files
+
+Three helpers hold what the path, download and export rules send code to. Each refuses with its own error and has no dependency beyond the standard library.
+
+| Helper | What it does |
+|---|---|
+| `src/safe_files/safe_paths.py` | `path_inside(root, name)` returns the resolved path of a name somebody else chose, and raises `PathRefused` for `../`, an absolute path, a drive letter, a Windows device name, a link that leads out, or the root itself. `extract_archive(archive, root)` unpacks a zip or tar file through it: every member is checked before the first is written, links and devices are refused, and the number of members and the unpacked size are capped. |
+| `src/safe_files/safe_download.py` | `download_verified(url, dest, sha256=...)` fetches through `safe_outbound` and writes the file only when its digest matches; `require_sha256(path, sha256)` checks a file another program fetched. The digest is a constant beside the URL, never read from the same server. |
+| `src/safe_files/safe_export.py` | `safe_csv_writer`, `safe_dict_writer`, `safe_row`, `safe_cell` and `safe_frame` put an apostrophe in front of text that starts a formula (`=`, `+`, `-`, `@`, a control character); numbers, booleans and dates stay typed. The apostrophe is part of the value, so they are for files a person opens. |
+
+`path_inside` checks and the caller then uses the path, so the root must be a folder only the app writes.
 
 ## What blocks
 
@@ -265,7 +296,7 @@ server = make_server("0.0.0.0", port, app)
 
 ## Adopting it (opt-in per repo)
 
-1. Run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`, or copy by hand: `scripts/security_ratchet.py`, the folder `scripts/security_rules/` and `scripts/ratchet_baseline.py` into the repo's `scripts/`, this page to `docs/ratchets/safety/security-ratchet.md`, and the [safe remote control](#safe-remote-control) files to the same paths: `src/safe_outbound.py`, `src/webhook_replay.py`, `tests/api/security/_security_contract.py` and `tests/api/security/test_security_contract.py.template`, each with its `[vendored]` line. These paths are the same in every repo shape: every shape in [repo-layout.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#extra-roots) lists `src/` and `tests/` among its root folders, so no adopter picks a destination, declares either folder in `extra_roots` or grows its structure baseline for them.
+1. Run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`, or copy by hand: `scripts/security_ratchet.py`, the folder `scripts/security_rules/` and `scripts/ratchet_baseline.py` into the repo's `scripts/`, this page to `docs/ratchets/safety/security-ratchet.md`, and the [safe remote control](#safe-remote-control) files to the same paths: `src/safe_outbound.py`, `src/webhook_replay.py`, the three files of `src/safe_files/`, `tests/api/security/_security_contract.py` and `tests/api/security/test_security_contract.py.template`, each with its `[vendored]` line. These paths are the same in every repo shape: every shape in [repo-layout.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#extra-roots) lists `src/` and `tests/` among its root folders, so no adopter picks a destination, declares either folder in `extra_roots` or grows its structure baseline for them.
 2. Install the tools you will list: `pip install ruff` into the repo's environment, `uv tool install semgrep` and `uv tool install pip-audit` (or `pipx`) on `PATH`, and gitleaks on `PATH`.
 3. Add the table to `.fleet.toml`:
 
@@ -299,4 +330,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), the Streamlit settings on their line and an unreadable config as exit 3 (`tests/unit/security/test_streamlit_config.py`), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock) and proves each contract check passes a safe implementation and fails an unsafe one.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), the Streamlit settings on their line and an unreadable config as exit 3 (`tests/unit/security/test_streamlit_config.py`), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock, `safe_paths` against real links and hostile archives, `safe_download` against a loopback server, `safe_export`) and proves each contract check passes a safe implementation and fails an unsafe one.

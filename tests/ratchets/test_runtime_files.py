@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from src import runtime_files
-from src.runtime_files import CODE_FOLDERS, REPO_ROOT, RuntimeWriteRefused
+from src.safe_files import runtime_files
+from src.safe_files.runtime_files import CODE_FOLDERS, REPO_ROOT, RuntimeWriteRefused
 
 
 def test_a_path_outside_the_checkout_is_written(tmp_path: Path) -> None:

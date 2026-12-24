@@ -48,7 +48,7 @@ from typing import IO, Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # a script's own dir is sys.path[0], not the repo root
 
-from src import runtime_files  # noqa: E402 -- needs the sys.path line above
+from src.safe_files import runtime_files  # noqa: E402 -- needs the sys.path line above
 
 logger =logging.getLogger("ios_sim_smoke")
 

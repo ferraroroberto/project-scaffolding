@@ -34,8 +34,8 @@ from pathlib import Path
 SCAFFOLD_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCAFFOLD_ROOT))  # a script's own dir is sys.path[0], not the repo root
 
-from src import runtime_files  # noqa: E402 -- needs the sys.path line above
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
+from src.safe_files import runtime_files  # noqa: E402 -- needs the sys.path line above
 
 SCRIPTS = SCAFFOLD_ROOT / "scripts" / "ratchets"  # the adopter keeps each file flat in its own scripts/
 RUNNER = "run_ratchets.py"
@@ -132,6 +132,8 @@ RATCHETS: tuple[Ratchet, ...] = (
             'tools = ["ruff", "semgrep", "pip-audit", "gitleaks"]  # docs/ratchets/safety/security-ratchet.md\n',
             folders=("security_rules",),
             extras=(("safe_outbound", "src/safe_outbound.py"), ("webhook_replay", "src/webhook_replay.py"),
+                    ("safe_paths", "src/safe_files/safe_paths.py"), ("safe_download", "src/safe_files/safe_download.py"),
+                    ("safe_export", "src/safe_files/safe_export.py"),
                     ("security_tests_readme", "tests/unit/security/README.md"),
                     ("security_contract", "tests/api/security/_security_contract.py"),
                     ("security_contract_template", "tests/api/security/test_security_contract.py.template"))),
