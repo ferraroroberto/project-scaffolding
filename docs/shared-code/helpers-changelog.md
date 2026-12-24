@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
+## Unreleased (minor)
+
+- Three new helpers under `src.safe_files`: `safe_paths` (a name kept inside one folder, an archive unpacked through it), `safe_download` (a file used only when its SHA-256 matches) and `safe_export` (CSV and spreadsheet text that never runs as a formula). Nothing to edit on upgrade.
+
 ## 1.1.0 (minor)
 
 - `request_timing` no longer times a request that is open by design as a slow one: a `text/event-stream` response, or a route declared with the new `long_polls=[LongPoll(method, matcher)]`, gets no slow or budget line and is counted in the new `long_lived` field of `RequestStats.snapshot()`. Nothing to edit on upgrade; a repo with long polls declares them to silence their lines.

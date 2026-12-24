@@ -23,7 +23,7 @@ from pathlib import Path
 #: The folders the runtime-write ratchet holds clear of runtime output (its defaults).
 CODE_FOLDERS: tuple[str, ...] = ("src", "app", "scripts", "hooks", "skills")
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class RuntimeWriteRefused(ValueError):

@@ -72,8 +72,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))  # a script's own dir is sys.path[0], not the repo root
 
 from scripts.tools.verify_skill_templates import TEMPLATES  # noqa: E402
-from src import runtime_files  # noqa: E402
 from src.runtime_data import app_dir_env_var  # noqa: E402
+from src.safe_files import runtime_files  # noqa: E402
 
 logger = logging.getLogger("gen_verify_skill")
 

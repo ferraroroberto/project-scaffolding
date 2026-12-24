@@ -57,6 +57,8 @@ flowchart TB
     SCHEMAROUTES["schema_routes.py\nvendor-verbatim GET /api/schema\nSQLite structure read-only, never a row, behind the app's guard"]
     POOLEDHTTP["pooled_http.py (#192)\nbuild_session() / pooled_request()\nvendor-verbatim pooled requests.Session\n+ single-retry-on-ConnectionError"]
     SAFEOUT["safe_outbound.py\nfetch(url, allow_loopback=): public addresses only,\nevery redirect hop re-checked, address pinned, body capped\nvendor-verbatim; OutboundRefused(reason)"]
+    SAFEFILES["safe_files/\nsafe_paths.py: path_inside + extract_archive\nsafe_download.py: written only when the SHA-256 matches\nsafe_export.py: CSV/XLSX text never runs as a formula\nvendor-verbatim"]
+    SAFEFILES -->|safe_download fetches through| SAFEOUT
     REPLAY["webhook_replay.py\nReplayGuard.check(id, sent_at): one acceptance per id\ninside a freshness window, bounded store\nvendor-verbatim; Verdict(ok, reason)"]
     PORTSSCAN["ports_scan.py
 scan_listeners(port): a list only when the whole

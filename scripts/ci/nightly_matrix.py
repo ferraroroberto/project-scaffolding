@@ -40,8 +40,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src import runtime_files  # noqa: E402 -- needs the sys.path line above
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
+from src.safe_files import runtime_files  # noqa: E402 -- needs the sys.path line above
 
 # A shallow fetch of one public repo; well past a slow network, short of a wedge.
 GIT_TIMEOUT_S = 180

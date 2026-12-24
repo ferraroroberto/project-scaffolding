@@ -1221,6 +1221,10 @@ box_lock_gate   = { src = "scripts/box_lock_gate.ps1" }
 pooled_http     = { src = "src/pooled_http.py" }
 # A URL a caller or a setting named: public addresses only, every redirect hop re-checked, the address pinned (docs/ratchets/safety/security-ratchet.md).
 safe_outbound   = { src = "src/safe_outbound.py" }
+# A caller's file name kept inside one folder, an archive unpacked through it; a file used only when its digest matches; export cells that never run as a formula (docs/ratchets/safety/security-ratchet.md).
+safe_paths      = { src = "src/safe_files/safe_paths.py" }
+safe_download   = { src = "src/safe_files/safe_download.py", requires = ["safe_outbound"] }
+safe_export     = { src = "src/safe_files/safe_export.py" }
 # One acceptance per webhook delivery id inside a freshness window, refusals with their own reasons (docs/ratchets/safety/security-ratchet.md).
 webhook_replay  = { src = "src/webhook_replay.py" }
 # Who listens on a TCP port; a refused, timed-out or partial scan is unknown, never an empty list (docs/processes/listener-scan.md).

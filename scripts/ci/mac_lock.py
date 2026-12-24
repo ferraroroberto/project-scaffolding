@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src import runtime_files  # noqa: E402 -- needs the sys.path line above
+from src.safe_files import runtime_files  # noqa: E402 -- needs the sys.path line above
 
 OWNER_FILE = "owner"
 POLL_S = 10

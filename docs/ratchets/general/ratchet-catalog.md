@@ -2130,7 +2130,7 @@ if not self.token:
 
 #### `path-route-local-only`
 
-A route opens, lists or creates a path the request names, with no `require_local` first. Medium.
+A route opens, lists or creates a path the request names, with no `require_local` first. A name inside `path_inside(...)`, or of which only the last part or the extension is used, is left alone. Medium.
 
 ```python
 # bad
@@ -2564,6 +2564,118 @@ getattr(service, action)()
 
 # fixed
 ACTIONS[action]()
+```
+
+#### `archive-extracted-without-helper`
+
+`extractall` or `shutil.unpack_archive` unpacks an archive outside the vendored `safe_paths.extract_archive`. A member can name a place outside the folder, be a link, or unpack to any size. pandas' `.str.extractall` is left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+archive.extractall(dest)
+
+# fixed
+extract_archive(source, dest)
+```
+
+#### `uploaded-filename-as-path`
+
+The file name a client sent (an upload, a mail part, a Streamlit upload) becomes part of a path. Keeping only its last part or its extension is left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+(INBOX / upload.filename).write_bytes(data)
+
+# fixed
+path_inside(INBOX, upload.filename).write_bytes(data)
+```
+
+#### `recursive-delete-of-request-path`
+
+`shutil.rmtree` or `os.removedirs` on a path that comes from a request: a route parameter, the query, the body. A recursive delete of any other path is not reported. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+@router.delete("/projects/{name}")
+def drop(name: str):
+    shutil.rmtree(PROJECTS / name)
+
+# fixed
+@router.delete("/projects/{name}")
+def drop(name: str):
+    shutil.rmtree(path_inside(PROJECTS, name))
+```
+
+#### `requirement-without-version`
+
+A line of a requirements file names a package and no version. A lower bound (`>=`) counts as a version. Medium. **Except** `security-exempt: <reason>`.
+
+```text
+# bad
+requests
+
+# fixed
+requests>=2.31.0
+```
+
+#### `requirement-from-repository`
+
+A line of a requirements file installs from a repository, or from a repository's source archive, at anything but a full commit hash. A release file (a wheel URL) is left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```text
+# bad
+helper @ git+https://git.example.invalid/team/helper.git@main
+
+# fixed
+helper @ git+https://git.example.invalid/team/helper.git@0123456789abcdef0123456789abcdef01234567
+```
+
+#### `download-without-digest`
+
+A program, archive or model is downloaded to disk and nothing in the function checks a digest. `urlretrieve` always counts; another client counts when the URL names such a file, or the function is named `download` or `install_*`. A page, a photo or an API answer is left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+urllib.request.urlretrieve(TOOL_URL, dest)
+
+# fixed
+download_verified(TOOL_URL, dest, sha256=TOOL_SHA256)
+```
+
+#### `csv-write-without-safe-export`
+
+`csv.writer` or `csv.DictWriter` writes text that a spreadsheet can run as a formula. Medium. **Except** `security-exempt: <reason>` for a file only programs read.
+
+```python
+# bad
+csv.writer(stream).writerows(rows)
+
+# fixed
+safe_csv_writer(stream).writerows(rows)
+```
+
+#### `frame-export-without-safe-export`
+
+`to_csv`, `to_excel`, `write_csv` or `write_excel` on a frame that did not go through `safe_frame`. Medium. **Except** `security-exempt: <reason>` for a file only programs read.
+
+```python
+# bad
+frame.to_csv(path)
+
+# fixed
+safe_frame(frame).to_csv(path)
+```
+
+#### `worksheet-write-without-safe-export`
+
+A value is written to an openpyxl or XlsxWriter cell outside `safe_cell` and `safe_row`. A literal is left alone, a formula the code means to write included. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+sheet.append(row)
+
+# fixed
+sheet.append(safe_row(row))
 ```
 
 ## Untracking a file

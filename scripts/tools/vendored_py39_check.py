@@ -51,7 +51,7 @@ TARGET = (3, 9)
 # Elsewhere in the catalog (the ratchets) 3.11 is required by design, so the rule would only report intent.
 STDLIB_FLOOR = (
     "src/google_oauth/", "src/google_connection_routes.py", "src/fleet_root.py", "src/fleet_paths.py",
-    "src/safe_outbound.py", "src/webhook_replay.py",
+    "src/safe_outbound.py", "src/webhook_replay.py", "src/safe_files/",
 )
 # Builtin classes that appear in a runtime union; a bare `int | str` is a type union.
 BUILTIN_TYPES = frozenset({
