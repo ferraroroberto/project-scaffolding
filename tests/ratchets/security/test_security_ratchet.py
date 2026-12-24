@@ -22,6 +22,7 @@ from src.no_window import NO_WINDOW
 from tests.ratchets.security._web_rule_samples import SAMPLES as WEB_SAMPLES
 from tests.unit.security._exposure_rule_samples import SAMPLES as EXPOSURE_SAMPLES
 from tests.unit.security._file_rule_samples import SAMPLES as FILE_SAMPLES
+from tests.unit.security._text_rule_samples import SAMPLES as TEXT_SAMPLES
 from tests.unit.security._transport_rule_samples import MARSHAL_PY
 from tests.unit.security._transport_rule_samples import SAMPLES as TRANSPORT_SAMPLES
 
@@ -140,7 +141,7 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     exe = sr.find_exe("semgrep")
     assert exe, "semgrep is in requirements.txt; install it into this .venv"
     samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES, **TRANSPORT_SAMPLES, **EXPOSURE_SAMPLES,
-               **FILE_SAMPLES}
+               **FILE_SAMPLES, **TEXT_SAMPLES}
     for name, text in samples.items():
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
@@ -156,7 +157,7 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     custom = set(cats.custom_rules(sr.RULES_DIR))
     got = {(r["path"].replace("\\", "/"), r["start"]["line"], r["check_id"].rsplit(".", 1)[-1]) for r in report["results"]}
     expected = {(name, n, m.group(1)) for name, text in samples.items() if name.startswith("positive")
-                for n, line in enumerate(text.splitlines(), 1) if (m := re.search(r"(?:#|//) expect: (\S+)", line))}
+                for n, line in enumerate(text.splitlines(), 1) if (m := re.search(r"(?:#|//|<!--) expect: (\S+)", line))}
     assert got == expected
     assert {rule for _, _, rule in expected} == custom, "every rule in security_rules/ has a positive sample"
 

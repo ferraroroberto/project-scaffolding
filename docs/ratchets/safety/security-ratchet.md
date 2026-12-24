@@ -39,9 +39,10 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | Web app access: socket routes, step-up for execution and credentials, paths named by a caller | 306, 288, 620, 73 | `ws-route-gate`, `bearer-tier-exec-route`, `credential-mgmt-step-up`, `path-route-local-only` |
 | Cross-site requests and framing | 352, 942, 1021, 693, 1385 | `loopback-csrf`, `ws-origin-unchecked`, `streamlit-xsrf-off`, `streamlit-cors-off`, `security-headers`, `public-listener-headers` |
 | Signatures and secret compares | 347, 208 | `hmac-empty-key`; the conventions ratchet's `secret-compare` |
-| Secrets and personal data in code, logs or shared temp files | 256, 798 | gitleaks, `S108`, the [personal data ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/safety/personal-data-ratchet.md) |
+| Secrets and personal data in code, logs or shared temp files | 256, 532, 798 | gitleaks, `secret-in-log`, the vendored `safe_redact`, `S108`, the [personal data ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/safety/personal-data-ratchet.md) |
+| Exception text sent to the caller | 209 | `exception-text-in-server-error`, the vendored `safe_redact` |
 | Injection (SQL, shell, code) | 89, 78, 470 | Semgrep registry, `sql-built-from-values`, `sql-variable-built-from-values`, `shell-command-from-data`, `dynamic-import-of-variable`; shell (`S602`) stays in the static ratchet |
-| Cross-site scripting | 79 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped` |
+| Cross-site scripting, unsafe links | 79, 1022 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped`, `html-built-from-unescaped-value`, `html-link-without-scheme-check`, `dom-link-without-scheme-check`, `blank-target-without-rel`, `dom-blank-target-without-rel`, the vendored `safe_markup` and `safe-link` |
 | Path traversal, archives, recursive deletes | 22, 73 | `archive-extracted-without-helper`, `uploaded-filename-as-path`, `recursive-delete-of-request-path`, the vendored `safe_paths`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | TLS verification disabled | 295 | `S501`, `S323`, `tls-verify-off`, `node-tls-verify-off`, `browser-ignores-tls-errors`, `node-browser-ignores-tls-errors`, `http-client-patched-globally`, Semgrep registry |
 | SSRF | 918 | `outbound-http-without-safe-helper`, `browser-opens-unchecked-url`, the vendored `safe_outbound`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
@@ -168,6 +169,22 @@ These read Python, and the two `requirement-*` rules every `requirements*.txt` a
 
 A download whose request sits in one function and whose write sits in another, a single member taken out of an archive (`.extract`, `.open`), a requirement written in `pyproject.toml`, a program fetched by a shell command and an export from JavaScript are not read.
 
+#### Redaction and escaping rules
+
+These read Python, or the page's scripts and HTML as the row says. Each names the helper of [safe text](#safe-text) that fixes it. All are Medium.
+
+| Rule | CWE | Catches | Fix | A justified hit |
+|---|---|---|---|---|
+| `secret-in-log` | 532 | a value named for a credential (`password`, `secret`, `*_token`, `api_key`, an entry or environment variable of such a name), or text built from one in the same function, passed to a call on `log`, `logger` or `logging`; so is the result of a function that puts one in (`append_auth_token(url, token)`). Its length, a comparison, a few characters of it, or what another function makes of it are left alone; `redact(token)` is not, because it cannot tell a bare password from a word | leave it out, or `masked(token)` | the name says token and the value is none (a camera preset, a file path) |
+| `exception-text-in-server-error` | 209 | the text of a caught exception, or `traceback.format_exc()`, in a 5xx answer: `HTTPException`, a `*Response`, `abort`, Flask's `return body, 500`, or an exception handler. A 4xx answer is never reported, nor the exception's type name or error number | `error_reply(exc, "what failed", logger)`, or at least `redact(exc)` | the app raised the exception itself, with text written for the caller |
+| `html-built-from-unescaped-value` | 79 | `HTMLResponse`, a response with `media_type="text/html"`, `Markup` or an HTML mail body (`MIMEText(..., "html")`, `subtype="html"`) on text that holds a name, an attribute or an entry as it is. A call, an UPPER_CASE constant, a name ending in `html`, `markup` or `svg`, and a name set by a call or a literal in the function are left alone; so is a whole page passed as one variable | `escape_html(value)`, or a Jinja template | the value is a number, or markup the code made |
+| `html-link-without-scheme-check` | 79 | `<a href="{url}">` in a Python or script string whose target is a value, escaped or not; an address that starts with a literal is left alone | `safe_url(url)`; in a script `esc(safeUrl(url))` | the address comes from the app's own table |
+| `dom-link-without-scheme-check` | 79 | a script that sets `el.href`, or the `href` attribute, to a name or a property; a call, a literal start, an object URL made in the function and a stylesheet `link` are left alone | `safeUrl(url)` | the same |
+| `blank-target-without-rel` | 1022 | an `<a>`, `<area>` or `<form>` tag with `target="_blank"` and no `noreferrer` in its `rel`, in HTML, templates, scripts and Python strings. `noopener` alone still tells the opened page where the reader came from | `rel="noopener noreferrer"` | the page behind the link needs the referrer |
+| `dom-blank-target-without-rel` | 1022 | a script that sets `el.target = '_blank'` and does not set such a `rel` on the same element in the function | the same | the same |
+
+`print`, a log line written by another library, an exception that a function of the app turns into text, `window.open`, a link in a Markdown string and a tag split over several concatenated strings are not read.
+
 #### Web app rules
 
 These read FastAPI and Starlette code (`@router.post(...)`, `@router.websocket(...)`, `FastAPI(...)`) and, for `html-sink-escaped`, JavaScript and TypeScript. A rule that looks for a guard accepts it by name, so it reads the same in every app. All are Medium: a new hit fails in a file the change touches and is listed elsewhere.
@@ -226,6 +243,18 @@ Three helpers hold what the path, download and export rules send code to. Each r
 | `src/safe_files/safe_export.py` | `safe_csv_writer`, `safe_dict_writer`, `safe_row`, `safe_cell` and `safe_frame` put an apostrophe in front of text that starts a formula (`=`, `+`, `-`, `@`, a control character); numbers, booleans and dates stay typed. The apostrophe is part of the value, so they are for files a person opens. |
 
 `path_inside` checks and the caller then uses the path, so the root must be a folder only the app writes.
+
+## Safe text
+
+Two helpers hold what the redaction and escaping rules send code to, and a third is their browser half. The Python ones have no dependency beyond the standard library.
+
+| Helper | What it does |
+|---|---|
+| `src/safe_files/safe_redact.py` | `redact(text)` takes out what it can recognise: a value after a credential name, authorization and cookie headers, a password or key in a URL, known token shapes, private keys, mail addresses, home folders. `masked(secret)` says only whether a credential is set. `redact_data(value)` does an export: credential-named fields are emptied, every text redacted. `error_reply(exc, message, logger)` logs the redacted traceback under a reference and returns the message with that reference for the caller. `RedactingFilter`, added to a log handler, redacts everything it writes. |
+| `src/safe_files/safe_markup.py` | `escape_html(value)` for text and attributes; `safe_url(url)` for a link target, which becomes `#` unless it is `http`, `https`, `mailto`, `tel` or relative; `external_link(url, text)` for a link that opens a new tab, with its `rel`. A Jinja template does not escape their result again. |
+| `app/webapp/static/_vendored/data/safe-link/` | `esc(value)` and `safeUrl(value)` for a page script. |
+
+`redact` recognises shapes, so it lowers the harm of a leak and never proves there is none: a secret in plain prose passes it.
 
 ## What blocks
 
@@ -296,7 +325,7 @@ server = make_server("0.0.0.0", port, app)
 
 ## Adopting it (opt-in per repo)
 
-1. Run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`, or copy by hand: `scripts/security_ratchet.py`, the folder `scripts/security_rules/` and `scripts/ratchet_baseline.py` into the repo's `scripts/`, this page to `docs/ratchets/safety/security-ratchet.md`, and the [safe remote control](#safe-remote-control) files to the same paths: `src/safe_outbound.py`, `src/webhook_replay.py`, the three files of `src/safe_files/`, `tests/api/security/_security_contract.py` and `tests/api/security/test_security_contract.py.template`, each with its `[vendored]` line. These paths are the same in every repo shape: every shape in [repo-layout.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#extra-roots) lists `src/` and `tests/` among its root folders, so no adopter picks a destination, declares either folder in `extra_roots` or grows its structure baseline for them.
+1. Run this scaffold's `scripts/tools/adopt_ratchets.py <repo> --ratchets security`, or copy by hand: `scripts/security_ratchet.py`, the folder `scripts/security_rules/` and `scripts/ratchet_baseline.py` into the repo's `scripts/`, this page to `docs/ratchets/safety/security-ratchet.md`, and the [safe remote control](#safe-remote-control) files to the same paths: `src/safe_outbound.py`, `src/webhook_replay.py`, the five files of `src/safe_files/`, `tests/api/security/_security_contract.py` and `tests/api/security/test_security_contract.py.template`, each with its `[vendored]` line. These paths are the same in every repo shape: every shape in [repo-layout.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#extra-roots) lists `src/` and `tests/` among its root folders, so no adopter picks a destination, declares either folder in `extra_roots` or grows its structure baseline for them.
 2. Install the tools you will list: `pip install ruff` into the repo's environment, `uv tool install semgrep` and `uv tool install pip-audit` (or `pipx`) on `PATH`, and gitleaks on `PATH`.
 3. Add the table to `.fleet.toml`:
 
@@ -330,4 +359,4 @@ Two scanners do not belong in a per-change gate and run beside it:
 
 ## Tests
 
-`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), the Streamlit settings on their line and an unreadable config as exit 3 (`tests/unit/security/test_streamlit_config.py`), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock, `safe_paths` against real links and hostile archives, `safe_download` against a loopback server, `safe_export`) and proves each contract check passes a safe implementation and fails an unsafe one.
+`tests/ratchets/security/test_security_ratchet.py` in project-scaffolding: every custom rule against its positive and negative sample (run through Semgrep; the web app rules' samples are in `_web_rule_samples.py` beside it), the Streamlit settings on their line and an unreadable config as exit 3 (`tests/unit/security/test_streamlit_config.py`), each scanner's report parsed into the one keyed list, a key that survives a line move, a secret keyed and reported by location only, the exempt marker, the blocking rule end to end on a throwaway git repo (a baselined finding in an untouched file passes, a new finding in a touched file fails, a new Medium in an untouched file is listed, a new High fails; under `fail_on_listed` the listed one and one whose touch is unknown fail, an exempt hit passes either way), an unknown touched set and a missing tool as exit 3, the configuration errors, and a file no scanner could parse and the category report (in `tests/unit/security/test_security_categories.py`), the contract check (a template alone, a `FILL:` line, a missing control, a marker with no reason: reported and passing by default, exit 1 under `require_contract`; a filled or fully exempted contract passes). `tests/unit/security/` holds the helpers' tests (`safe_outbound` against a fake resolver and a loopback server, `webhook_replay` on a fake clock, `safe_paths` against real links and hostile archives, `safe_download` against a loopback server, `safe_export`, `safe_redact`, `safe_markup` with its browser half under Node) and proves each contract check passes a safe implementation and fails an unsafe one.
