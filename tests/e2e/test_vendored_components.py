@@ -1,6 +1,6 @@
 """Render harness for the vendored UI components (issue #120).
 
-Drives `app/webapp/static/_vendored/demo.html` — the component gallery — in a
+Drives `app/webapp/static/_vendored/demo/demo.html` — the component gallery — in a
 real browser and asserts each component's *key computed styles* in both the
 light and dark themes, so a regression in any `_vendored/<name>/<name>.css`
 fails loudly here rather than silently downstream in a consuming app.
@@ -70,7 +70,7 @@ from tests.e2e.conftest import STATIC_DIR
 
 _RANGE_ROWS = ("#demoRange2", "#demoRangeTabs", "#demoRange5")
 _TRANSPARENT = "rgba(0, 0, 0, 0)"
-_BOOT_SNIPPET = STATIC_DIR / "_vendored" / "text-size" / "text-size-boot.html"
+_BOOT_SNIPPET = STATIC_DIR / "_vendored" / "shell" / "text-size" / "text-size-boot.html"
 
 # The dark control fill: border-muted, the closed-palette value the spec fills
 # controls and disabled buttons with (fleet-config#1368). Never #010409 / #0d1117.
@@ -461,7 +461,7 @@ def _assert_text_size(page: Page, static_server: str) -> None:
     html = (
         "<!DOCTYPE html><html><head>"
         + _BOOT_SNIPPET.read_text(encoding="utf-8")
-        + '<link rel="stylesheet" href="text-size/text-size.css"></head>'
+        + '<link rel="stylesheet" href="shell/text-size/text-size.css"></head>'
         "<body><script>window.seenAtBody = [document.documentElement.dataset.textsize,"
         " document.documentElement.dataset.theme];</script></body></html>"
     )
@@ -509,7 +509,7 @@ def _check_range_tab_contract(gallery: Page, static_server: str, browser: Browse
     )
     try:
         phone = context.new_page()
-        phone.goto(f"{static_server}/_vendored/demo.html")
+        phone.goto(f"{static_server}/_vendored/demo/demo.html")
         phone.wait_for_selector("body[data-demo-ready='1']")
         assert phone.evaluate("matchMedia('(pointer: coarse)').matches"), (
             "coarse-pointer emulation is not active"
@@ -604,7 +604,7 @@ def _check_segmented_contract(gallery: Page, static_server: str, browser: Browse
     )
     try:
         phone = context.new_page()
-        phone.goto(f"{static_server}/_vendored/demo.html")
+        phone.goto(f"{static_server}/_vendored/demo/demo.html")
         phone.wait_for_selector("body[data-demo-ready='1']")
         assert phone.evaluate("matchMedia('(pointer: coarse)').matches"), (
             "coarse-pointer emulation is not active"

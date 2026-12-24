@@ -160,7 +160,7 @@ def _check_closed_disclosure_and_corner_badge_are_not_findings(layout_server: st
 
 def _check_component_gallery_lints_clean(static_server: str, browser: Browser, out_dir: Path) -> None:
     def gallery(page: Page) -> None:
-        page.goto(f"{static_server}/_vendored/demo.html")
+        page.goto(f"{static_server}/_vendored/demo/demo.html")
         page.wait_for_selector("body[data-demo-ready='1']")
 
     manifest = capture_states(browser, {"gallery.all": gallery}, out_dir=out_dir)

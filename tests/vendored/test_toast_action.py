@@ -20,7 +20,7 @@ import pytest
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MODULE = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "toast" / "toast.js"
+MODULE = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "surfaces" / "toast" / "toast.js"
 PROBE = Path(__file__).resolve().parent / "_toast_probe.mjs"
 
 

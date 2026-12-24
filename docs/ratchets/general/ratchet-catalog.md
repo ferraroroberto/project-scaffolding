@@ -763,7 +763,7 @@ run_git("status")
 
 #### `password-input-vendored`
 
-A password input (`type="password"`, `type: 'password'`, `.type = 'password'`, `setAttribute('type', 'password')`) in a web file outside a `_vendored/sign-in/` or `_vendored/security-settings/` folder: every app asks for and sets its password through those vendored components. It reads web files (`.html`, `.htm`, `.js`, `.mjs`, `.cjs`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.svelte` and the Jinja suffixes), and it reads no `.py`.
+A password input (`type="password"`, `type: 'password'`, `.type = 'password'`, `setAttribute('type', 'password')`) in a web file outside a `_vendored/access/sign-in/` or `_vendored/access/security-settings/` folder: every app asks for and sets its password through those vendored components. It reads web files (`.html`, `.htm`, `.js`, `.mjs`, `.cjs`, `.ts`, `.jsx`, `.tsx`, `.vue`, `.svelte` and the Jinja suffixes), and it reads no `.py`.
 
 ```html
 <!-- bad -->
@@ -1393,7 +1393,7 @@ A WARN or FAIL row of `design_lint contracts` that is new, went from WARN to FAI
 A vendored UI file whose content matches no version `project-scaffolding` committed, or that the app deleted. A copy that is only behind never blocks.
 
 ```js
-// bad: app/webapp/static/_vendored/nav/nav-tabs.js edited in the app
+// bad: app/webapp/static/_vendored/shell/nav/nav-tabs.js edited in the app
 const STORAGE_KEY = 'myapp.tab';
 
 // fixed: leave the file as published and pass the value from the app's own code
@@ -1426,7 +1426,7 @@ RB1. A `setInterval` (or a declared `poll_wrappers` name built on one) whose cal
 setInterval(() => fetch('/api/board').then(render), 5000);
 
 // fixed
-import { startPoll, singleFlight } from './_vendored/poll/poll.js';
+import { startPoll, singleFlight } from './_vendored/data/poll/poll.js';
 startPoll(singleFlight(() => fetch('/api/board').then(render)), 5000);
 ```
 

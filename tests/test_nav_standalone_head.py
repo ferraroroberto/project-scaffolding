@@ -17,7 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 
 VENDORED = Path(__file__).resolve().parent.parent / "app" / "webapp" / "static" / "_vendored"
-NAV = VENDORED / "nav"
+NAV = VENDORED / "shell" / "nav"
 
 _STATUS_BAR_META = (
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
@@ -42,7 +42,7 @@ def test_skeleton_ships_the_standalone_head() -> None:
 
 
 def test_gallery_head_carries_the_standalone_head() -> None:
-    demo = _read(VENDORED / "demo.html")
+    demo = _read(VENDORED / "demo" / "demo.html")
     head = demo.split("</head>", 1)[0]
     assert _STATUS_BAR_META in head
     assert _WRONG_STATUS_BAR_META not in head

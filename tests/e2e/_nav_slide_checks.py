@@ -25,7 +25,7 @@ from tests.e2e._color_assertions import style
 _SLOP_PX = 8
 
 _INIT_JS = """async () => {
-  const m = await import('/_vendored/nav/nav-tabs.js');
+  const m = await import('/_vendored/shell/nav/nav-tabs.js');
   window.__changes = [];
   window.__nav = m.initNavTabs({ onChange: (tab) => window.__changes.push(tab) });
 }"""

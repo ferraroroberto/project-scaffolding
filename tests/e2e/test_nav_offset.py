@@ -88,7 +88,7 @@ def _nav_phone(static_server: str, browser: Browser) -> Iterator[Page]:
     with phone_nav(browser, static_server) as page:
         page.evaluate(_SHORT_TABS_JS)
         page.evaluate(
-            "async () => { const m = await import('/_vendored/nav/nav-tabs.js');"
+            "async () => { const m = await import('/_vendored/shell/nav/nav-tabs.js');"
             " window.__nav = m.initNavTabs(); }"
         )
         yield page
@@ -203,7 +203,7 @@ def _check_top_fade_is_off_at_rest_and_on_after_one_band_of_scroll(
     )
     try:
         page = context.new_page()
-        page.goto(f"{static_server}/_vendored/demo.html?nav")
+        page.goto(f"{static_server}/_vendored/demo/demo.html?nav")
         page.wait_for_selector("body[data-nav-demo-ready='1']")
         padding = page.evaluate("() => getComputedStyle(document.querySelector('.app')).paddingTop")
         assert padding == "0px", padding
@@ -309,7 +309,7 @@ def _check_gallery_nav_mode_plays_the_installed_app(static_server: str, browser:
     )
     try:
         page = context.new_page()
-        page.goto(f"{static_server}/_vendored/demo.html?nav")
+        page.goto(f"{static_server}/_vendored/demo/demo.html?nav")
         page.wait_for_selector("body[data-nav-demo-ready='1']")
         assert page.locator("body > nav.tabs").count() == 1
         assert page.locator("body > main.app #paneHome > .gallery").count() == 1
@@ -478,7 +478,7 @@ def _check_first_card_top_edge_is_undimmed_at_rest(
                 " : real(q); }"
             )
         page.evaluate(
-            "async () => { const m = await import('/_vendored/nav/nav-tabs.js');"
+            "async () => { const m = await import('/_vendored/shell/nav/nav-tabs.js');"
             " window.__nav = m.initNavTabs(); }"
         )
         page.wait_for_function(
@@ -534,7 +534,7 @@ def _check_installed_app_pins_an_opaque_top_edge_strip(
         assert page.evaluate(_PLAY_STANDALONE_JS) == 1
         for _ in range(2):  # a second init must not add a second strip
             page.evaluate(
-                "async () => { const m = await import('/_vendored/nav/nav-tabs.js');"
+                "async () => { const m = await import('/_vendored/shell/nav/nav-tabs.js');"
                 " window.__nav = m.initNavTabs(); }"
             )
         page.wait_for_function("() => scrollY === 0 && !document.documentElement.hasAttribute('data-nav-top-glass')")

@@ -427,7 +427,7 @@ _DANGER_DARK = "rgb(248, 81, 73)"
 def _init_nav(page: Page) -> None:
     """Run the real `initNavTabs` on the grafted skeleton (the other tests need only CSS)."""
     page.evaluate(
-        "async () => { const m = await import('/_vendored/nav/nav-tabs.js');"
+        "async () => { const m = await import('/_vendored/shell/nav/nav-tabs.js');"
         " window.__nav = m.initNavTabs(); }"
     )
 
@@ -454,7 +454,7 @@ def _badge_text(page: Page, tab: str) -> str | None:
 
 
 _KEYBOARD_INIT_JS = """async () => {
-  const m = await import('/_vendored/nav/nav-tabs.js');
+  const m = await import('/_vendored/shell/nav/nav-tabs.js');
   window.__changes = [];
   window.__nav = m.initNavTabs({ onChange: (tab) => window.__changes.push(tab) });
 }"""

@@ -69,10 +69,10 @@ def test_malformed_table_fails_loud(body: str) -> None:
 
 def test_vendored_dests_are_read_from_the_adopters_own_table() -> None:
     toml = (
-        '[vendored]\nnav = { src = "x", sha = "1", dest = "app/webapp/static/_vendored/nav" }\n'
+        '[vendored]\nnav = { src = "x", sha = "1", dest = "app/webapp/static/_vendored/shell/nav" }\n'
         'single = { src = "y", dest = "app\\\\tray\\\\single_instance.py" }\nbare = { src = "z" }\n'
     )
-    assert cr.vendored_dests(toml) == ("app/tray/single_instance.py", "app/webapp/static/_vendored/nav")
+    assert cr.vendored_dests(toml) == ("app/tray/single_instance.py", "app/webapp/static/_vendored/shell/nav")
     assert cr.vendored_dests('layer = "x"\n') == ()
 
 
@@ -341,7 +341,7 @@ def test_unterminated_yaml_scalar_is_not_confirmed(src: str) -> None:
         ("web/a.test.js", False),
         ("web/a.min.js", False),
         ("web/node_modules/x/y.js", False),
-        ("app/webapp/static/_vendored/nav/nav-tabs.js", True),  # excluded only via [vendored]
+        ("app/webapp/static/_vendored/shell/nav/nav-tabs.js", True),  # excluded only via [vendored]
     ],
 )
 def test_default_scope(path: str, expected: bool) -> None:
@@ -493,12 +493,12 @@ def test_malformed_table_or_toml_exits_two(tmp_path: Path) -> None:
 
 def test_tests_vendored_generated_and_other_files_are_not_counted(repo: Path) -> None:
     (repo / ".fleet.toml").write_text(
-        '[comment_ratchet]\nenabled = true\n[vendored]\nnav = { src = "x", sha = "1", dest = "app/_vendored/nav" }\n',
+        '[comment_ratchet]\nenabled = true\n[vendored]\nnav = { src = "x", sha = "1", dest = "app/_vendored/shell/nav" }\n',
         encoding="utf-8",
     )
     write(repo, "tests/test_a.py", "# #1\n")
     write(repo, "src/thing_test.py", "# #1\n")
-    write(repo, "app/_vendored/nav/nav.js", "// #1\n")
+    write(repo, "app/_vendored/shell/nav/nav.js", "// #1\n")
     write(repo, "src/gen.py", "# DO NOT EDIT\n# #1\n")
     write(repo, "docs/notes.md", "# heading #1\n")
     write(repo, "src/string.py", 'x = "#1"\n')

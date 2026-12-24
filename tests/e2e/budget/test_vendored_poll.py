@@ -17,7 +17,7 @@ from playwright.sync_api import Page, Route
 from tests.e2e._cases import cases
 from tests.e2e.budget._request_budget import assert_request_budget, measure_request_budget, request_budget_problems
 
-_PAGE = "/_vendored/poll/probe.html"
+_PAGE = "/_vendored/data/poll/probe.html"
 
 _STARTPOLL = "import { startPoll, singleFlight } from './poll.js';\n" \
              "const read = singleFlight(() => fetch('/api/board').then((r) => r.json()));\n" \

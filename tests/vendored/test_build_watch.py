@@ -22,7 +22,7 @@ import pytest
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-MODULE = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "build-watch" / "build-watch.js"
+MODULE = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "shell" / "build-watch" / "build-watch.js"
 PROBE = Path(__file__).resolve().parent / "_build_watch_probe.mjs"
 
 

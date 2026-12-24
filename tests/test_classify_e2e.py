@@ -123,10 +123,10 @@ def test_first_match_wins() -> None:
         Rule(tier=Category.STATIC, prefix="app/static/_vendored/", extensions=("html",)),
         Rule(tier=Category.FULL, prefix="app/static/"),
     )
-    assert classify(["app/static/_vendored/nav.html"], cfg).tier == "static"
+    assert classify(["app/static/_vendored/shell/nav.html"], cfg).tier == "static"
     # ...but a .css under the same vendored dir misses the html-only STATIC rule
     # and falls through to the FULL prefix rule.
-    assert classify(["app/static/_vendored/nav.css"], cfg).tier == "full"
+    assert classify(["app/static/_vendored/shell/nav.css"], cfg).tier == "full"
 
 
 def test_bare_rule_matches_nothing() -> None:
@@ -164,8 +164,8 @@ def test_real_rules_route_representative_paths() -> None:
 
     # Real browser surface -> full. A vendored component's .css/.js is a
     # full-tier path its declared surface narrows (#258) -- never skip/static.
-    assert tier("app/webapp/static/_vendored/card/card.css") == "surface"
-    assert tier("app/webapp/static/_vendored/nav/nav-tabs.js") == "surface"
+    assert tier("app/webapp/static/_vendored/surfaces/card/card.css") == "surface"
+    assert tier("app/webapp/static/_vendored/shell/nav/nav-tabs.js") == "surface"
     assert tier("app/app.py") == "full"
     assert tier("app/views/welcome.py") == "full"
     assert tier("app/styles/light.css") == "full"
@@ -190,11 +190,11 @@ def test_real_rules_route_representative_paths() -> None:
     assert tier("tests/_ratchet_not_confirmed.py") == "skip"
     # A vendored README is prose, even beside a surface's own files.
     assert tier("app/webapp/static/_vendored/README.md") == "skip"
-    assert tier("app/webapp/static/_vendored/nav/README.md") == "skip"
+    assert tier("app/webapp/static/_vendored/shell/nav/README.md") == "skip"
 
     # Inert static assets -> static.
     assert tier("app/webapp/static/icons/foo.svg") == "static"
-    assert tier("app/webapp/static/_vendored/nav/nav-tabs.html") == "static"
+    assert tier("app/webapp/static/_vendored/shell/nav/nav-tabs.html") == "static"
 
     # Backend / tooling / docs -> skip.
     assert tier("src/pipeline/example.py") == "skip"
@@ -467,33 +467,33 @@ def test_real_surfaces_route_representative_paths() -> None:
         r = classify(list(paths), cfg)
         return r.tier, r.pytest_target
 
-    assert route("app/webapp/static/_vendored/nav/nav-tabs.css") == (
+    assert route("app/webapp/static/_vendored/shell/nav/nav-tabs.css") == (
         "surface", _NAV_TARGETS)
     # The slide checks are the nav harness's own helper.
     assert route("tests/e2e/_nav_slide_checks.py") == ("surface", _NAV_TARGETS)
-    assert route("app/webapp/static/_vendored/card/card.css") == (
+    assert route("app/webapp/static/_vendored/surfaces/card/card.css") == (
         "surface",
         _COMPONENTS_TARGETS)
     # base.css sits under the nav too (the nav harness mounts on the gallery).
-    assert route("app/webapp/static/_vendored/base/base.css") == (
+    assert route("app/webapp/static/_vendored/shell/base/base.css") == (
         "surface",
         _COMPONENTS_TARGETS)
     # A new gallery component owns a prefix and its own harness.
-    assert route("app/webapp/static/_vendored/code-listing/code-listing.css") == (
+    assert route("app/webapp/static/_vendored/surfaces/code-listing/code-listing.css") == (
         "surface", _COMPONENTS_TARGETS)
-    assert route("app/webapp/static/_vendored/settings-group/settings-group.css") == ("surface", _COMPONENTS_TARGETS)
-    assert route("app/webapp/static/_vendored/chip/chip.css") == ("surface", _COMPONENTS_TARGETS)
-    assert route("app/webapp/static/_vendored/note-field/note-field.js") == ("surface", _COMPONENTS_TARGETS)
+    assert route("app/webapp/static/_vendored/surfaces/settings-group/settings-group.css") == ("surface", _COMPONENTS_TARGETS)
+    assert route("app/webapp/static/_vendored/controls/chip/chip.css") == ("surface", _COMPONENTS_TARGETS)
+    assert route("app/webapp/static/_vendored/controls/note-field/note-field.js") == ("surface", _COMPONENTS_TARGETS)
     # The Set password sheet runs its own harness, not the whole gallery.
-    assert route("app/webapp/static/_vendored/security-settings/x.js")[1] == "tests/e2e/components/test_security_settings.py"
+    assert route("app/webapp/static/_vendored/access/security-settings/x.js")[1] == "tests/e2e/components/test_security_settings.py"
     # A row-menu-only diff reaches the placement harness (#393).
-    assert route("app/webapp/static/_vendored/row-menu/row-menu.js") == (
+    assert route("app/webapp/static/_vendored/controls/row-menu/row-menu.js") == (
         "surface", _COMPONENTS_TARGETS)
-    assert route("app/webapp/static/_vendored/action-row/action-row.css") == (
+    assert route("app/webapp/static/_vendored/controls/action-row/action-row.css") == (
         "surface",
         _COMPONENTS_TARGETS)
     # The text-size boot snippet is behaviour, not an inert fragment (#276).
-    assert route("app/webapp/static/_vendored/text-size/text-size-boot.html") == (
+    assert route("app/webapp/static/_vendored/shell/text-size/text-size-boot.html") == (
         "surface",
         _COMPONENTS_TARGETS)
     # The nav harness imports the helper too (#348), so it runs on a helper edit.
@@ -503,11 +503,11 @@ def test_real_surfaces_route_representative_paths() -> None:
     assert route("tests/e2e/fixtures/layout/sheet.html") == ("surface", "tests/e2e/test_harness_helpers.py")
     # The usage log (#349): the client, its router under src/ (a full rule ahead
     # of src/ -> none) and its harness all run only that harness.
-    assert route("app/webapp/static/_vendored/usage-log/usage-log.js") == (
+    assert route("app/webapp/static/_vendored/data/usage-log/usage-log.js") == (
         "surface", "tests/e2e/test_vendored_usage_log.py")
     # The sign-in sheet: its files and its harness run only that harness.
-    assert route("app/webapp/static/_vendored/sign-in/sign-in.js",
-                 "app/webapp/static/_vendored/sign-in/sign-in.css") == (
+    assert route("app/webapp/static/_vendored/access/sign-in/sign-in.js",
+                 "app/webapp/static/_vendored/access/sign-in/sign-in.css") == (
         "surface", "tests/e2e/test_vendored_sign_in.py")
     assert route("tests/e2e/test_vendored_sign_in.py") == ("surface", "tests/e2e/test_vendored_sign_in.py")
     assert route("src/usage_log.py") ==("surface", "tests/e2e/test_vendored_usage_log.py")
@@ -533,22 +533,22 @@ def test_real_surfaces_route_representative_paths() -> None:
     assert route("tests/e2e/_color_assertions.py") == ("full", "tests/e2e")
     # The nav-graft helper is imported by three harnesses across two surfaces (#394).
     assert route("tests/e2e/_nav_graft.py") == ("full", "tests/e2e")
-    assert route("app/webapp/static/_vendored/demo.html") == ("full", "tests/e2e")
-    assert route("app/webapp/static/_vendored/icons/icons-sprite.html") == ("full", "tests/e2e")
+    assert route("app/webapp/static/_vendored/demo/demo.html") == ("full", "tests/e2e")
+    assert route("app/webapp/static/_vendored/shell/icons/icons-sprite.html") == ("full", "tests/e2e")
     # A shared static path riding along with a surface change keeps the whole suite.
-    assert route("app/webapp/static/_vendored/nav/nav-tabs.css",
-                 "app/webapp/static/_vendored/icons/icons-sprite.html") == ("full", "tests/e2e")
-    assert route("app/webapp/static/_vendored/icons/icons.js") == ("full", "tests/e2e")
+    assert route("app/webapp/static/_vendored/shell/nav/nav-tabs.css",
+                 "app/webapp/static/_vendored/shell/icons/icons-sprite.html") == ("full", "tests/e2e")
+    assert route("app/webapp/static/_vendored/shell/icons/icons.js") == ("full", "tests/e2e")
     assert route("app/app.py") == ("full", "tests/e2e")
     # Two surfaces in one diff -> whole suite.
-    assert route("app/webapp/static/_vendored/nav/nav-tabs.css",
-                 "app/webapp/static/_vendored/card/card.css") == ("full", "tests/e2e")
+    assert route("app/webapp/static/_vendored/shell/nav/nav-tabs.css",
+                 "app/webapp/static/_vendored/surfaces/card/card.css") == ("full", "tests/e2e")
 
 
 def test_the_poll_surface_runs_only_the_poll_harness() -> None:
     """The poll helper and its request-budget probe are proven by one harness."""
     cfg = load_config(REAL_FLEET_TOML)
-    result = classify(["app/webapp/static/_vendored/poll/poll.js", "tests/e2e/budget/_request_budget.py"], cfg)
+    result = classify(["app/webapp/static/_vendored/data/poll/poll.js", "tests/e2e/budget/_request_budget.py"], cfg)
     assert (result.tier, result.pytest_target) == ("surface", "tests/e2e/budget/test_vendored_poll.py")
     # The WebKit stage reruns that same test, so editing the stage routes to it.
     stage = classify(["scripts/tools/webkit_budget_check.py"], cfg)
@@ -614,10 +614,10 @@ def test_real_surface_harnesses_run_on_every_surface_they_load_files_from() -> N
     """
     cfg = load_config(REAL_FLEET_TOML)
     suite = REPO_ROOT / "tests" / "e2e"
-    ref = re.compile(r"""_vendored/([\w-]+)/|["']_vendored["']\s*/\s*["']([\w-]+)["']""")
+    ref = re.compile(r"""_vendored/(\w+/[\w-]+)/|["']_vendored["']\s*/\s*["'](\w+)["']\s*/\s*["']([\w-]+)["']""")
     for harness in sorted(suite.glob("test_*.py")):
         rel = f"tests/e2e/{harness.name}"
-        dirs = {a or b for a, b in ref.findall(harness.read_text(encoding="utf-8"))}
+        dirs = {url or f"{grp}/{name}" for url, grp, name in ref.findall(harness.read_text(encoding="utf-8"))}
         for surface in cfg.surfaces:
             owned = {d for d in dirs if surface.matches(f"app/webapp/static/_vendored/{d}/x")}
             if owned:
@@ -891,8 +891,8 @@ def test_the_recorder_runs_no_browser_suite() -> None:
     """The recorder is plain JS proven under Node, so editing it or its probe needs no browser."""
     cfg = load_config(REAL_FLEET_TOML)
     for paths in (
-        ["app/webapp/static/_vendored/recorder/recorder.js"],
-        ["app/webapp/static/_vendored/recorder/recorder.js", "tests/vendored/recorder/test_recorder.py"],
+        ["app/webapp/static/_vendored/controls/recorder/recorder.js"],
+        ["app/webapp/static/_vendored/controls/recorder/recorder.js", "tests/vendored/recorder/test_recorder.py"],
     ):
         assert classify(paths, cfg).tier == "skip", paths
     probe = classify(["tests/vendored/recorder/_recorder_probe.mjs"], cfg)

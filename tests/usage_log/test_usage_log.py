@@ -42,7 +42,7 @@ from src.usage_log import (
 from tests.usage_log._summary import summary_of
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CLIENT_DIR = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "usage-log"
+CLIENT_DIR = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "data" / "usage-log"
 SESSION = "3f2b8c1e-0d4a-4b6f-9c2e-1a2b3c4d5e6f"
 NOW = datetime(2026, 10, 12, 12, 0, 0, tzinfo=UTC)
 

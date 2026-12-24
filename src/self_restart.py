@@ -1,7 +1,7 @@
 """Restart this app from its own page: the server half of the page-foot restart.
 
 Tapping the build readout in the page foot opens a sheet that posts here
-(``app/webapp/static/_vendored/page-foot/restart-sheet.js``). This module runs
+(``app/webapp/static/_vendored/shell/page-foot/restart-sheet.js``). This module runs
 one of the app's declared restart recipes and records how it ended, so the
 page can tell a finished restart from a failed or vanished one.
 

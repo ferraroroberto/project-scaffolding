@@ -31,11 +31,11 @@ async (endpoint) => {
   await new Promise((resolve) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = 'sign-in/sign-in.css';
+    link.href = '../access/sign-in/sign-in.css';
     link.onload = resolve;
     document.head.appendChild(link);
   });
-  const { requestSignIn } = await import('./sign-in/sign-in.js');
+  const { requestSignIn } = await import('../access/sign-in/sign-in.js');
   window.__tokens = [];
   window.__storageBefore = localStorage.length;
   const opts = { endpoint, hint: 'Enter the password to use the app.',

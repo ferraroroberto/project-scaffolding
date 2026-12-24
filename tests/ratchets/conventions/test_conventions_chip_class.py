@@ -16,7 +16,7 @@ from tests._git_repo import git, write
 
 RULE = "chip-class"
 CFG = cr.Config(cr.DEFAULT_BASELINE, (RULE,))
-CHIP_CSS = "app/webapp/static/_vendored/chip/chip.css"
+CHIP_CSS = "app/webapp/static/_vendored/controls/chip/chip.css"
 # An app's non-interactive status badge as adopters drew it: it shares the toggle chip's class.
 BADGE_CSS = '.chip { padding: 2px 8px; }\n.chip[data-tone="danger"] { color: var(--danger-text); }\n'
 
@@ -91,7 +91,7 @@ def test_exemptions_and_scope() -> None:
     assert hits(f"/* chip-class-exempt: {reason} */\n.pill,\n.chip {{ margin: 0; }}\n") == []
     assert hits(f".chip {{ margin: 0; }} /* chip-class-exempt: {reason} */\n") == []
     assert hits("/* chip-class-exempt */\n.chip { margin: 0; }\n") == [f"{RULE}:2"], "a bare marker exempts nothing"
-    assert hits(BADGE_CSS, "app/webapp/static/_vendored/day-row/day-row.css") == []
+    assert hits(BADGE_CSS, "app/webapp/static/_vendored/controls/day-row/day-row.css") == []
     assert hits(BADGE_CSS, "app/webapp/static/lib.min.css") == []
     assert hits(BADGE_CSS, "tests/e2e/fixtures/badge.css") == []
     assert hits(BADGE_CSS, "app/webapp/static/index.html") == [], "only a stylesheet is read as CSS"

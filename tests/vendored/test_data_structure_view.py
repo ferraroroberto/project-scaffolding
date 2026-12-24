@@ -18,7 +18,7 @@ import pytest
 from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-FOLDER = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "data-structure"
+FOLDER = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "data" / "data-structure"
 PROBE = Path(__file__).resolve().parent / "_data_structure_probe.mjs"
 
 

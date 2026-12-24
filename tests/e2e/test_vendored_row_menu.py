@@ -261,7 +261,7 @@ _EDGE = 8
 # the menu floats against that box with the given side/align/offset/inset.
 _BUILD = """
 async ([y, count, placement, boxCss]) => {
-  const { createRowMenu } = await import('/_vendored/row-menu/row-menu.js');
+  const { createRowMenu } = await import('/_vendored/controls/row-menu/row-menu.js');
   document.getElementById('placementScroller')?.remove();
   const scroller = document.createElement('div');
   scroller.id = 'placementScroller';
@@ -321,7 +321,7 @@ _GEOMETRY = """
 # and on each of the next frames.
 _REBUILD = """
 async () => {
-  const { createRowMenu } = await import('/_vendored/row-menu/row-menu.js');
+  const { createRowMenu } = await import('/_vendored/controls/row-menu/row-menu.js');
   document.getElementById('placementScroller')?.remove();
   const scroller = document.createElement('div');
   scroller.id = 'placementScroller';
@@ -559,7 +559,7 @@ def _check_row_menu_placement_and_size_on_a_phone(phone: Page) -> None:
 # the n-th with a single item labelled "<tag> <n>".
 _REATTACH_SETUP = """
 async () => {
-  const { createRowMenu } = await import('/_vendored/row-menu/row-menu.js');
+  const { createRowMenu } = await import('/_vendored/controls/row-menu/row-menu.js');
   const controllers = { a: createRowMenu(), b: createRowMenu() };
   window.__attach = (controller, tag, times = 1) => {
     let btn = document.getElementById(tag);

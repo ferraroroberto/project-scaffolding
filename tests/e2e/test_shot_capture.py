@@ -74,9 +74,9 @@ def _visibly_changed(page: Page, variant: Variant) -> None:
 
 
 def test_gallery_shots(browser: Browser, static_server: str) -> None:
-    written = capture_screen(browser, f"{static_server}/_vendored/demo.html", "gallery", _shots_dir(),
+    written = capture_screen(browser, f"{static_server}/_vendored/demo/demo.html", "gallery", _shots_dir(),
                              prepare=_gallery_ready)
-    written += capture_screen(browser, f"{static_server}/_vendored/demo.html?nav", "gallery-nav", _shots_dir(),
+    written += capture_screen(browser, f"{static_server}/_vendored/demo/demo.html?nav", "gallery-nav", _shots_dir(),
                               prepare=_pill_at_rest, only=_PILL_VARIANTS)
     assert [p.name for p in written] == [
         "gallery-phone-light.png", "gallery-phone-dark.png",
@@ -91,7 +91,7 @@ def baseline_repo(browser: Browser, static_server: str, tmp_path_factory: pytest
     root = tmp_path_factory.mktemp("shot-baseline-repo")
     git(root, "init", "-q")
     (root / ".fleet.toml").write_text('[shot_baseline]\nenabled = true\nshots_dir = "shots"\n', encoding="utf-8")
-    capture_screen(browser, f"{static_server}/_vendored/demo.html", "gallery", root / "shots",
+    capture_screen(browser, f"{static_server}/_vendored/demo/demo.html", "gallery", root / "shots",
                    prepare=_gallery_ready, only=_PROOF_VARIANTS)
     git(root, "add", "-f", "shots")
     return root
@@ -101,7 +101,7 @@ def _check_two_captures_of_the_same_commit_match(
     browser: Browser, static_server: str, baseline_repo: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
     since = time.time()
-    capture_screen(browser, f"{static_server}/_vendored/demo.html", "gallery", baseline_repo / "shots",
+    capture_screen(browser, f"{static_server}/_vendored/demo/demo.html", "gallery", baseline_repo / "shots",
                    prepare=_gallery_ready, only=_PROOF_VARIANTS)
     assert sb.run(baseline_repo, mode="check-tree", since=since) == sb.EXIT_PASS
     assert "2 of 2 committed shot(s) recaptured, 0 drifted" in capsys.readouterr().out
@@ -111,7 +111,7 @@ def _check_a_deliberate_visible_change_is_caught(
     browser: Browser, static_server: str, baseline_repo: Path, capsys: pytest.CaptureFixture[str],
 ) -> None:
     since = time.time()
-    capture_screen(browser, f"{static_server}/_vendored/demo.html", "gallery", baseline_repo / "shots",
+    capture_screen(browser, f"{static_server}/_vendored/demo/demo.html", "gallery", baseline_repo / "shots",
                    prepare=_visibly_changed, only=_PROOF_VARIANTS)
     assert sb.run(baseline_repo, mode="check-tree", since=since) == sb.EXIT_DRIFT
     out = capsys.readouterr().out

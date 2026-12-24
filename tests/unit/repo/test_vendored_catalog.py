@@ -72,11 +72,11 @@ HISTORICALLY_GATED = (
 def test_parses_a_well_formed_table() -> None:
     catalog = parse_components(
         '[components]\n'
-        'nav = { src = "app/webapp/static/_vendored/nav" }\n'
+        'nav = { src = "app/webapp/static/_vendored/shell/nav" }\n'
         'no_window = { src = "src/no_window.py" }\n'
     )
     assert catalog == {
-        "nav": {"src": "app/webapp/static/_vendored/nav"},
+        "nav": {"src": "app/webapp/static/_vendored/shell/nav"},
         "no_window": {"src": "src/no_window.py"},
     }
 
@@ -104,7 +104,7 @@ def test_absent_catalog_raises_rather_than_returning_empty(toml_text: str) -> No
 @pytest.mark.parametrize(
     "entry",
     [
-        pytest.param('nav = "app/webapp/static/_vendored/nav"', id="bare-string-not-a-table"),
+        pytest.param('nav = "app/webapp/static/_vendored/shell/nav"', id="bare-string-not-a-table"),
         pytest.param("nav = { dest = \"x\" }", id="no-src-key"),
         pytest.param('nav = { src = "" }', id="empty-src"),
     ],
@@ -151,12 +151,15 @@ def test_every_declared_component_exists(real_catalog: dict[str, dict[str, str]]
 
 
 def test_every_vendored_ui_component_is_declared(real_catalog: dict[str, dict[str, str]]) -> None:
-    """A new `_vendored/<name>/` folder must be catalogued in the same PR.
+    """A new `_vendored/<group>/<name>/` folder must be catalogued in the same PR.
 
     Undeclared is exactly the state #230 found across six repos: present on
     disk, invisible to `/propagate-vendored`, silently skipped by every wave.
     """
-    on_disk = {p.name for p in VENDORED_UI_DIR.iterdir() if p.is_dir()}
+    groups = ("controls", "surfaces", "shell", "access", "data")
+    loose = {p.name for p in VENDORED_UI_DIR.iterdir() if p.is_dir()} - {*groups, "demo"}
+    assert not loose, f"components outside a group folder: {sorted(loose)}"
+    on_disk = {p.name for g in groups for p in (VENDORED_UI_DIR / g).iterdir() if p.is_dir()}
     declared = {Path(v["src"]).name for v in real_catalog.values()
                 if v["src"].startswith("app/webapp/static/_vendored/")}
     assert on_disk == declared, (

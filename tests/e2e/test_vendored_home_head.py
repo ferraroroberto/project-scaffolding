@@ -86,7 +86,7 @@ _TONE_STATUS = "#demoHomeStatusTone"
 # Render into the gallery's tone-demo status slot through the vendored module,
 # exactly as an adopter's refresh would, and report what the slot now holds.
 _RENDER_STATUS_JS = """async ([exceptions, fallback]) => {
-  const { renderHeadStatus } = await import('./home-head/home-head.js');
+  const { renderHeadStatus } = await import('../shell/home-head/home-head.js');
   const el = document.querySelector('#demoHomeStatusTone');
   renderHeadStatus(el, exceptions, fallback);
   return {
@@ -139,7 +139,7 @@ def _check_home_head_status_without_exceptions_renders_as_today(gallery: Page) -
     assert _render_status(gallery, [], None)["text"] == ""
     # A header with no .status slot: the renderer does nothing and does not throw.
     gallery.evaluate(
-        "async () => { const { renderHeadStatus } = await import('./home-head/home-head.js');"
+        "async () => { const { renderHeadStatus } = await import('../shell/home-head/home-head.js');"
         " renderHeadStatus(null, [{ text: 'x', tone: 'danger' }], 'y');"
         " renderHeadStatus(undefined, [], 'y'); }"
     )
@@ -173,7 +173,7 @@ def _check_home_head_status_keeps_at_most_two_parts(gallery: Page) -> None:
 # `.app` beside the real nav at phone size and asserts it ends clear of the
 # bottom fade (the footer adds no bottom padding; the nav's reserve does).
 
-_CSS = (STATIC_DIR / "_vendored" / "page-foot" / "page-foot.css").read_text(encoding="utf-8")
+_CSS = (STATIC_DIR / "_vendored" / "shell" / "page-foot" / "page-foot.css").read_text(encoding="utf-8")
 
 # Tokens the way an app declares them; nothing here sets the footer's type.
 _TOKENS = ":root { --muted: #656d76; --space-md: 16px; --space-xs: 4px; --font-caption: 0.75rem; }"
@@ -295,7 +295,7 @@ _STATE_JS = """() => {
 @contextmanager
 def _phone(static_server: str, browser: Browser) -> Iterator[Page]:
     with phone_nav(browser, static_server) as page:
-        page.add_style_tag(url=f"{static_server}/_vendored/page-foot/page-foot.css")
+        page.add_style_tag(url=f"{static_server}/_vendored/shell/page-foot/page-foot.css")
         page.evaluate(_MOUNT_JS)
         yield page
 

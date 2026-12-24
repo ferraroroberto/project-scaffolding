@@ -26,7 +26,7 @@ login. Every alert ends in one of three outcomes, each logged as its own state:
 
 Vendor-verbatim (manifest key ``login_alert``), stdlib-only beyond the
 vendored ``login_lockout``. Server side of
-``app/webapp/static/_vendored/sign-in/README.md``.
+``app/webapp/static/_vendored/access/sign-in/README.md``.
 """
 
 from __future__ import annotations

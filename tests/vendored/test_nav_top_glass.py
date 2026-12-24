@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-NAV = Path(__file__).resolve().parents[2] / "app" / "webapp" / "static" / "_vendored" / "nav"
+NAV = Path(__file__).resolve().parents[2] / "app" / "webapp" / "static" / "_vendored" / "shell" / "nav"
 
 _PHONE = "@media (pointer: coarse) and (max-width: 520px) {"
 _MASK = "linear-gradient(to bottom, #000 calc(100% - var(--nav-fade-band, 16px)), transparent 100%)"

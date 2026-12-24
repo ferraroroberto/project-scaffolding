@@ -56,7 +56,7 @@ An OAuth consent screen left in Google's **Testing** state issues refresh tokens
 
 ## Showing it in Settings
 
-Every app that holds a grant shows it in its own Settings through the vendored [`google-connection`](../../app/webapp/static/_vendored/google-connection/README.md) group (manifest key `google-connection`), served by `src/google_connection_routes.py` (`google_connection_routes`): `google_connection_router(connections, guard=...)` on `GET /api/google/connection`. The app declares each connection's token path, scopes and consent command; the reply holds the state, the masked account, the short scope names, the last use and that command, and never a token, a token path of its own or an error's text. The component's README has the recipe.
+Every app that holds a grant shows it in its own Settings through the vendored [`google-connection`](../../app/webapp/static/_vendored/access/google-connection/README.md) group (manifest key `google-connection`), served by `src/google_connection_routes.py` (`google_connection_routes`): `google_connection_router(connections, guard=...)` on `GET /api/google/connection`. The app declares each connection's token path, scopes and consent command; the reply holds the state, the masked account, the short scope names, the last use and that command, and never a token, a token path of its own or an error's text. The component's README has the recipe.
 
 ## Creating and deleting events
 

@@ -1,6 +1,6 @@
 """``GET /api/google/connection``: what the Google connection settings row shows.
 
-The server half of ``app/webapp/static/_vendored/google-connection/``. The app
+The server half of ``app/webapp/static/_vendored/access/google-connection/``. The app
 declares its connections in code, each with its own token path, the scopes it
 needs and the consent command its README gives:
 

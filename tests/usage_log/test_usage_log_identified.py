@@ -25,7 +25,7 @@ from tests.usage_log._summary import summary_of
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-CLIENT = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "usage-log" / "usage-log.js"
+CLIENT = REPO_ROOT / "app" / "webapp" / "static" / "_vendored" / "data" / "usage-log" / "usage-log.js"
 WORKER = REPO_ROOT / "src" / "usage_log_worker.js"
 ADDRESSES = ("203.0.113.9", "2001:db8::1")
 
