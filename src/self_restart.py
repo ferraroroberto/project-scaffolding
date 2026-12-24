@@ -109,7 +109,7 @@ from src.build_info import source_dir
 from src.self_update import FETCH_TIMEOUT_S, MERGE_TIMEOUT_S, inspect_update, pull_update, run_git
 
 if TYPE_CHECKING:
-    from fastapi import APIRouter
+    from fastapi import APIRouter, Request
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +131,8 @@ DEFAULT_TIMEOUT_S = 180
 #: reads ``unknown``: the runner records the timeout itself, so a record still
 #: running after this margin means the runner is gone.
 _STALE_GRACE_S = 30
+# The routes read one short field; a larger body is refused before it fills memory.
+MAX_BODY_BYTES = 16_384
 #: Lets the 202 answer leave before the recipe starts tearing the app down.
 _START_DELAY_S = 1.0
 #: Enough of the recipe's output to say why it failed, no more.
@@ -443,6 +445,18 @@ def _public_record(store: RestartStore) -> Optional[dict[str, Any]]:
     return shown
 
 
+async def _read_body(request: "Request") -> bytes:
+    """The request body, refused with 413 past ``MAX_BODY_BYTES`` whether or not its length was declared."""
+    from fastapi import HTTPException
+
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="the request body is too large")
+    return body
+
+
 def restart_router(
     *,
     targets: Sequence[RestartTarget],
@@ -491,7 +505,7 @@ def restart_router(
         if not _same_origin(request.headers.get("origin"), request.headers.get("host")):
             return JSONResponse({"error": "origin does not match this app"}, status_code=403)
         try:
-            body = await request.json()
+            body = json.loads(await _read_body(request))
         except ValueError:
             body = None
         requested = body.get("target") if isinstance(body, dict) else None
@@ -576,7 +590,7 @@ def _mount_startup_routes(router: "APIRouter", startup: StartupCheck, *, start_o
         if not _same_origin(request.headers.get("origin"), request.headers.get("host")):
             return JSONResponse({"error": "origin does not match this app"}, status_code=403)
         try:
-            body = await request.json()
+            body = json.loads(await _read_body(request))
         except ValueError:
             body = None
         enabled = body.get("enabled") if isinstance(body, dict) else None

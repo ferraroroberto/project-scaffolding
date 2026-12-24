@@ -30,7 +30,7 @@ def unpack(source, dest):
 @router.post("/upload")
 async def upload(sent: UploadFile):
     target = INBOX / sent.filename  # expect: uploaded-filename-as-path
-    target.write_bytes(await sent.read())
+    target.write_bytes(await sent.read(1_000_001))
 
 
 def flask_upload(request):
@@ -62,6 +62,7 @@ def drop(name: str):
 
 @router.post("/clean")
 async def clean(request):
+    limit_body(request)
     body = await request.json()
     folder = Path(body["folder"])
     if folder.is_dir():
@@ -90,7 +91,7 @@ def unpack(source, dest, frame):
 
 @router.post("/upload")
 async def upload(sent: UploadFile):
-    path_inside(INBOX, sent.filename).write_bytes(await sent.read())
+    path_inside(INBOX, sent.filename).write_bytes(await sent.read(1_000_001))
     target = safe_paths.path_inside(INBOX, sent.filename)
     target.write_bytes(b"")
     (INBOX / f"{uuid.uuid4()}{Path(sent.filename).suffix}").write_bytes(b"")

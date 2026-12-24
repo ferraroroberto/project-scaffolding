@@ -283,3 +283,13 @@ def test_the_sheet_the_module_names_exists_and_calls_its_routes() -> None:
     assert named, "the module no longer names its sheet"
     sheet = (REPO_ROOT / named[1]).read_text(encoding="utf-8")
     assert "/api/restart" in sheet
+
+
+@pytest.mark.parametrize("path", ["/api/restart", "/api/restart/auto-update"])
+def test_an_oversized_body_is_refused_and_starts_nothing(tmp_path: Path, path: str) -> None:
+    spawned: list[Any] = []
+    client = _client(tmp_path, spawned)
+    body = json.dumps({"target": APP_TARGET.id, "enabled": True}).encode() + b" " * self_restart.MAX_BODY_BYTES
+    reply = client.post(path, content=iter([body]), headers=ORIGIN)
+    assert reply.status_code == 413
+    assert not spawned

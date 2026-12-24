@@ -394,9 +394,9 @@ def adopt(target: Path, chosen: list[Ratchet]) -> int:
               "rules flag through the copied helpers")
         print("  security: fill the contract test -- rename tests/api/security/test_security_contract.py.template to "
               "test_security_contract.py, fill each FILL: line, mark a control the app lacks "
-              "`security-contract-exempt: <redirect|replay|ticket>: <reason>`, then set require_contract = true in "
-              "[security_ratchet]; until then each run lists it as not filled (docs/ratchets/safety/security-ratchet.md, "
-              "\"Safe remote control\")")
+              "`security-contract-exempt: <redirect|replay|ticket|prompt|approval|body>: <reason>`, then set require_contract = true and list "
+              "prompt, approval and body in require_controls in [security_ratchet]; until then each run lists it as not filled (docs/ratchets/safety/security-ratchet.md, "
+              "\"Contract tests\")")
     print("next: review and commit scripts/, the docs/*-ratchet.md copies, .fleet.toml and the .ratchets/ baseline files; "
           f"then wire `python scripts/{RUNNER}` into the gate (docs/ratchets/general/adopting-ratchets.md)")
     return EXIT_FAILED if failed else EXIT_OK

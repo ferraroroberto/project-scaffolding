@@ -37,13 +37,13 @@ Opt-in, per repo, in `.fleet.toml`:
     exclude         = ["legacy/**"]              # added to the built-in set
     base_ref        = "origin/main"              # default
     require_contract = false                     # true: an unfilled contract test fails the stage
+    require_controls = ["body"]                  # contract controls that fail the stage beyond the first three
     fail_on_listed  = false                      # true: a listed (untouched-file) finding fails too
     not_applicable  = { formula = "exports no spreadsheet" }  # a category this repo does not have, with its reason
 
 Contract test: `tests/api/security/test_security_contract.py` must exist, hold no `FILL:` line, and for
-each control (`redirect`, `replay`, `ticket`) call its check or carry
-`security-contract-exempt: <control>: <reason>`. Until `require_contract = true` an unfilled
-contract is reported and passes; from then on it fails.
+each control call its check or carry `security-contract-exempt: <control>: <reason>`. An unfilled one is
+reported and passes; `require_contract` makes `redirect`, `replay`, `ticket` fail, `require_controls` those it names.
 
 Exit codes (a state is never folded into a pass):
 
@@ -138,7 +138,7 @@ EXIT_PASS, EXIT_NEW, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _KEYS = {"enabled", "baseline", "tools", "semgrep_configs", "ruff_rules", "requirements", "severity", "exclude", "base_ref",
-         "require_contract", "fail_on_listed", "not_applicable"}
+         "require_contract", "require_controls", "fail_on_listed", "not_applicable"}
 _RULE_CODE = re.compile(r"S[0-9]{3}\Z")
 
 
@@ -160,7 +160,7 @@ class Config:
     severity: dict[str, str] = field(default_factory=dict)
     exclude: tuple[str, ...] = ()
     base_ref: str = "origin/main"
-    require_contract: bool = False
+    required_controls: tuple[str, ...] = ()  # the contract controls whose gap fails the stage
     fail_on_listed: bool = False
     not_applicable: dict[str, str] = field(default_factory=dict)  # category -> why this repo does not have it
 
@@ -236,7 +236,7 @@ def parse_config(toml_text: str, has_package_json: bool = False) -> Config | Non
                           f"(categories: {', '.join(_report.CATEGORIES)})")
     return Config(baseline, tools, _str_list(table, "semgrep_configs", DEFAULT_SEMGREP_CONFIGS), rules,
                   _str_list(table, "requirements", ()) if "requirements" in table else None, dict(severity), _str_list(table, "exclude", ()), base_ref,
-                  flags["require_contract"], flags["fail_on_listed"], not_applicable)
+                  _contract.required_controls(flags["require_contract"], table.get("require_controls", []), ConfigError), flags["fail_on_listed"], not_applicable)
 
 
 def vendored_globs(toml_text: str) -> tuple[str, ...]:
@@ -854,7 +854,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
 
     touched = touched_files(root, cfg.base_ref) if new and not cfg.fail_on_listed else set()
     blocking, listed, unjudged = classify(new, touched, cfg.fail_on_listed)
-    contract_blocks = _contract.report_contract(root, cfg.require_contract)
+    contract_blocks = _contract.report_contract(root, cfg.required_controls)
     if listed:
         _print("new finding(s) in untouched files (a scanner or advisory update): listed, not blocking", listed)
         print("  baseline them with `--update-baseline --allow-additions`, or fix them")

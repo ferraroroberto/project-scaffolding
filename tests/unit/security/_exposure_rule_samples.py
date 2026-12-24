@@ -227,6 +227,7 @@ def run_action(action: str):
 
 @router.post("/call")
 async def call(request):
+    limit_body(request)
     body = await request.json()
     method = getattr(service, body["method"], None)  # expect: getattr-dispatch-from-input
     return method()

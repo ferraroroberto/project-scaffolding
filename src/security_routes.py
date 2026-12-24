@@ -60,6 +60,7 @@ beside ``src/password.py`` (manifest key ``security_routes``, which requires
 # No ``from __future__ import annotations``: FastAPI reads the handler's
 # annotations at runtime, and ``Request`` is imported inside the factory.
 # Python 3.9 stays supported: ``Optional[X]`` not ``X | None``.
+import json
 import logging
 import secrets
 import threading
@@ -70,11 +71,13 @@ from typing import TYPE_CHECKING, Any, Optional
 from src import password
 
 if TYPE_CHECKING:
-    from fastapi import APIRouter
+    from fastapi import APIRouter, Request
 
 PATH = "/api/security/password"
 # Long enough for any passphrase; the cap keeps a request from buying a long hash.
 MAX_LENGTH = 1024
+# Room for that password with every character escaped in JSON.
+MAX_BODY_BYTES = 16_384
 JSON_MEDIA_TYPE = "application/json"
 # 32 random bytes, URL-safe: the size every fleet token script generates.
 TOKEN_BYTES = 32
@@ -96,6 +99,18 @@ def validation_error(body: Any) -> Optional[str]:
     if len(body["password"]) > MAX_LENGTH:
         return f"the password must be at most {MAX_LENGTH} characters"
     return None
+
+
+async def _read_body(request: "Request") -> bytes:
+    """The request body, refused with 413 past ``MAX_BODY_BYTES`` whether or not its length was declared."""
+    from fastapi import HTTPException
+
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="the request body is too large")
+    return body
 
 
 def security_router(
@@ -145,7 +160,7 @@ def security_router(
         if not is_json_request(request.headers.get("content-type")):
             raise HTTPException(status_code=415, detail=f"send {JSON_MEDIA_TYPE}")
         try:
-            body = await request.json()
+            body = json.loads(await _read_body(request))
         except ValueError:
             body = None
         problem = validation_error(body)

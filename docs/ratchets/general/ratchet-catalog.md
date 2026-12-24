@@ -2008,7 +2008,7 @@ Either page still holds the template's `<!-- Template: ... -->` comment or an `<
 
 ### Security ratchet
 
-[security-ratchet.md](../safety/security-ratchet.md). Runs maintained scanners (ruff's bandit codes, Semgrep Community Edition with registry packs, pip-audit, gitleaks; osv-scanner and npm audit optional), reduces their reports to one keyed list, and adds the rules below for patterns no scanner ships. A finding not in the baseline fails when it is High or when the change touches its file; a new Medium or Low finding in an untouched file is listed and passes, and is not in the baseline, so a repo can pass with findings still listed; `fail_on_listed = true` (off by default, for repos at zero) fails every new finding instead, reported as `BLOCKING (fail_on_listed)`, at the cost that a scanner or advisory update can turn an unrelated change red. A listed tool that is missing, or a file one could not parse, is exit 3, never a pass. Every run prints one line per vulnerability category; `not_applicable` records why one does not apply. The registry rules and the dependency advisories are the scanners' own and are not listed here. **On once enabled**, every rule. **Except** one hit with `security-exempt: <reason>` on its line or in the comment block right above it; a marker with no reason exempts nothing. It also checks that `tests/api/security/test_security_contract.py` is filled (no `FILL:` line; each of `redirect`, `replay`, `ticket` called or marked `security-contract-exempt: <control>: <reason>`): reported and passing by default, failing once `require_contract = true`.
+[security-ratchet.md](../safety/security-ratchet.md). Runs maintained scanners (ruff's bandit codes, Semgrep Community Edition with registry packs, pip-audit, gitleaks; osv-scanner and npm audit optional), reduces their reports to one keyed list, and adds the rules below for patterns no scanner ships. A finding not in the baseline fails when it is High or when the change touches its file; a new Medium or Low finding in an untouched file is listed and passes, and is not in the baseline, so a repo can pass with findings still listed; `fail_on_listed = true` (off by default, for repos at zero) fails every new finding instead, reported as `BLOCKING (fail_on_listed)`, at the cost that a scanner or advisory update can turn an unrelated change red. A listed tool that is missing, or a file one could not parse, is exit 3, never a pass. Every run prints one line per vulnerability category; `not_applicable` records why one does not apply. The registry rules and the dependency advisories are the scanners' own and are not listed here. **On once enabled**, every rule. **Except** one hit with `security-exempt: <reason>` on its line or in the comment block right above it; a marker with no reason exempts nothing. It also checks that `tests/api/security/test_security_contract.py` is filled (no `FILL:` line; each of `redirect`, `replay`, `ticket`, `prompt`, `approval`, `body` called or marked `security-contract-exempt: <control>: <reason>`): reported and passing by default; the first three fail once `require_contract = true`, the others once `require_controls` names them.
 
 ```toml
 [security_ratchet]
@@ -2761,6 +2761,74 @@ link.target = '_blank';
 // fixed
 link.target = '_blank';
 link.rel = 'noopener noreferrer';
+```
+
+#### `model-reply-run-as-code`
+
+A model's reply reaches `eval`, `exec`, a shell command or the text of an SQL statement. High. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+conn.execute(reply.content[0].text)
+
+# fixed
+conn.execute(QUERIES[reply.content[0].text])
+```
+
+#### `model-reply-in-subprocess`
+
+A model's reply becomes a program or one of its arguments. Medium. **Except** `security-exempt: <reason>` for one argument that cannot be read as an option.
+
+```python
+# bad
+subprocess.run(["git", "checkout", reply.output_text], check=True)
+
+# fixed
+subprocess.run(COMMANDS[reply.output_text], check=True)
+```
+
+#### `request-body-read-without-limit`
+
+A request body is read whole and nothing before the read names a limit. Medium. **Except** `security-exempt: <reason>` when a layer in front of every route refuses the size.
+
+```python
+# bad
+body = await request.body()
+
+# fixed
+async for chunk in request.stream():
+    body += chunk
+    if len(body) > MAX_BODY_BYTES:
+        raise HTTPException(413)
+```
+
+#### `upload-read-without-limit`
+
+An uploaded file is read or copied whole with no limit. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+data = await file.read()
+
+# fixed
+data = await file.read(MAX_UPLOAD_BYTES + 1)
+if len(data) > MAX_UPLOAD_BYTES:
+    raise HTTPException(413)
+```
+
+#### `decompression-without-limit`
+
+Compressed data is unpacked whole with no largest size. Medium. **Except** `security-exempt: <reason>` for data the app wrote itself.
+
+```python
+# bad
+text = gzip.decompress(data)
+
+# fixed
+unpacker = zlib.decompressobj(wbits=31)
+text = unpacker.decompress(data, MAX_BYTES)
+if unpacker.unconsumed_tail:
+    raise ValueError("too large")
 ```
 
 ## Untracking a file

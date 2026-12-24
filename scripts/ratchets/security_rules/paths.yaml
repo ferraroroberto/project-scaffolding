@@ -25,8 +25,8 @@ rules:
       - pattern: $SINK(<... $B ...>, ...)
       - metavariable-regex:
           metavariable: $SINK
-          # `shutil.rmtree` is `recursive-delete-of-request-path`.
-          regex: ^(Path|pathlib\.Path|open|io\.open|os\.startfile|os\.listdir|os\.scandir|shutil\.(?!rmtree$)\w+)$
+          # `shutil.rmtree` is `recursive-delete-of-request-path`; `copyfileobj` takes open files, not a path.
+          regex: ^(Path|pathlib\.Path|open|io\.open|os\.startfile|os\.listdir|os\.scandir|shutil\.(?!(rmtree|copyfileobj)$)\w+)$
       # The name is kept inside a folder, or only its last part or its extension is used.
       - pattern-not: $SINK(<... path_inside(...) ...>, ...)
       - pattern-not: $SINK(<... $S.path_inside(...) ...>, ...)

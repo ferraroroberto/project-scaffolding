@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
 from src import password
-from src.security_routes import MAX_LENGTH, PATH, security_router
+from src.security_routes import MAX_BODY_BYTES, MAX_LENGTH, PATH, security_router
 
 SECRET = "correct horse battery staple"
 
@@ -225,3 +225,11 @@ def test_the_token_never_reaches_a_reply_or_the_log(pw_file: Path, caplog: pytes
 def test_a_token_reader_without_a_store_is_refused_at_wiring() -> None:
     with pytest.raises(ValueError):
         security_router(guard=_guard, restart_needed=lambda: False, read_access_token=lambda: "")
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_an_oversized_body_is_refused_and_stores_nothing(pw_file: Path, streamed: bool) -> None:
+    body = b'{"password": "' + SECRET.encode() + b'"}' + b" " * MAX_BODY_BYTES
+    reply = _client().post(PATH, content=iter([body]) if streamed else body, headers={"content-type": "application/json"})
+    assert reply.status_code == 413
+    assert not pw_file.exists()
