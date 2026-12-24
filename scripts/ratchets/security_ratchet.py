@@ -570,9 +570,9 @@ def run_semgrep(root: Path, cfg: Config, col: _Collector) -> None:
         raise NotRun(f"the rules in security_rules/ beside this script are unusable ({exc}) -- vendor the folder") from exc
     configs = [arg for c in (*cfg.semgrep_configs, *map(str, _report.rule_files(RULES_DIR))) for arg in ("--config", c)]
     # Semgrep already skips what .gitignore lists; excludes are applied to its results, because its own
-    # `--exclude` aborts the whole scan on some globs (`**/.venv/**` on Windows).
+    # `--exclude` aborts the whole scan on some globs (`**/.venv/**` on Windows). 30 s: the default 5 s runs out under load.
     proc = _run([exe, "scan", *configs, "--json", "--metrics=off", "--disable-version-check",
-                 "--quiet", "."], root, "semgrep")
+                 "--timeout", "30", "--quiet", "."], root, "semgrep")
     parse_semgrep(_json(proc, "semgrep"), col, custom)
 
 

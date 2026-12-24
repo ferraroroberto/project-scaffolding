@@ -8,7 +8,7 @@ Security findings regrow however often an audit re-finds them, and each scanner 
 
 ## The tools
 
-Each tool runs only when it is listed in `tools`. A listed tool that is not installed, or that does not answer (a crash, no JSON, no network for the registry or the advisory database), is reported as `NOT RUN` and the stage exits 3: never a pass. The same holds for a file `ruff` or `semgrep` could not parse or finish (a syntax error, a rule timeout): the scanner itself only warns and scans on, so the stage names the file as `NOT READ` and exits 3. Findings in the other files are still judged. Fix the file, or name that one file in `exclude` when the scanner does not support its syntax. A test file is out of scope for the code rules, so a broken one is ignored.
+Each tool runs only when it is listed in `tools`. A listed tool that is not installed, or that does not answer (a crash, no JSON, no network for the registry or the advisory database), is reported as `NOT RUN` and the stage exits 3: never a pass. The same holds for a file `ruff` or `semgrep` could not parse or finish (a syntax error, a rule that takes over 30 seconds on one file): the scanner itself only warns and scans on, so the stage names the file as `NOT READ` and exits 3. Findings in the other files are still judged. Fix the file, or name that one file in `exclude` when the scanner does not support its syntax. A test file is out of scope for the code rules, so a broken one is ignored.
 
 | Tool | What it finds | Install | Listed by default |
 |---|---|---|---|
