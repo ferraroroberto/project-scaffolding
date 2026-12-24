@@ -2,7 +2,7 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (major)
+## 3.0.0 (major)
 
 - The update bot writes its own output as UTF-8, so a non-ASCII gate line no longer stops the run under a cp1252 pipe.
 - The conventions ratchet reads a grouped `_vendored/` (`controls/`, `surfaces/`, `shell/`, `access/`, `data/`) as well as a flat one, for the password-component and chip rules. **Migration:** a repo that groups its components before this release adds `exclude_by_rule = { "password-input-vendored" = ["**/_vendored/access/**"] }` under `[conventions_ratchet]`.
