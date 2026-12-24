@@ -95,6 +95,8 @@ from typing import Optional
 
 from fastapi import APIRouter, File, Request, UploadFile
 
+from src.safe_files.safe_body import limited_body, limited_upload
+
 router = APIRouter()
 
 
@@ -156,7 +158,28 @@ class Handler:
 NEGATIVE_BODY_PY = '''\
 from fastapi import APIRouter, Depends, File, Request, UploadFile
 
+from src.safe_files import safe_body
+from src.safe_files.safe_body import limited_body, limited_json, limited_upload
+
 router = APIRouter()
+
+
+@router.post("/helper")
+async def helper(request: Request):
+    return await limited_body(request, 4096)
+
+
+@router.post("/helper-json")
+async def helper_json(request: Request):
+    try:
+        return await limited_json(request, 4096)
+    except ValueError:
+        return await safe_body.limited_json(request, 4096)
+
+
+@router.post("/helper-upload")
+async def helper_upload(file: UploadFile, photo: UploadFile = File(...)):
+    return await limited_upload(file, 4096) + await safe_body.limited_upload(photo, 4096)
 
 
 @router.post("/declared")

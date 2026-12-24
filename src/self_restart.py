@@ -106,10 +106,11 @@ from typing import TYPE_CHECKING, Any, Literal, Optional, Union
 from urllib.parse import urlsplit
 
 from src.build_info import source_dir
+from src.safe_files.safe_body import limited_json
 from src.self_update import FETCH_TIMEOUT_S, MERGE_TIMEOUT_S, inspect_update, pull_update, run_git
 
 if TYPE_CHECKING:
-    from fastapi import APIRouter, Request
+    from fastapi import APIRouter
 
 logger = logging.getLogger(__name__)
 
@@ -445,18 +446,6 @@ def _public_record(store: RestartStore) -> Optional[dict[str, Any]]:
     return shown
 
 
-async def _read_body(request: "Request") -> bytes:
-    """The request body, refused with 413 past ``MAX_BODY_BYTES`` whether or not its length was declared."""
-    from fastapi import HTTPException
-
-    body = b""
-    async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="the request body is too large")
-    return body
-
-
 def restart_router(
     *,
     targets: Sequence[RestartTarget],
@@ -505,7 +494,7 @@ def restart_router(
         if not _same_origin(request.headers.get("origin"), request.headers.get("host")):
             return JSONResponse({"error": "origin does not match this app"}, status_code=403)
         try:
-            body = json.loads(await _read_body(request))
+            body = await limited_json(request, MAX_BODY_BYTES)
         except ValueError:
             body = None
         requested = body.get("target") if isinstance(body, dict) else None
@@ -590,7 +579,7 @@ def _mount_startup_routes(router: "APIRouter", startup: StartupCheck, *, start_o
         if not _same_origin(request.headers.get("origin"), request.headers.get("host")):
             return JSONResponse({"error": "origin does not match this app"}, status_code=403)
         try:
-            body = json.loads(await _read_body(request))
+            body = await limited_json(request, MAX_BODY_BYTES)
         except ValueError:
             body = None
         enabled = body.get("enabled") if isinstance(body, dict) else None

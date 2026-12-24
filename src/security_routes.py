@@ -54,13 +54,12 @@ the value; ``src/password.py`` logs only that a hash was stored.
 
 Vendor-verbatim: adopters copy this file byte-identical into their own ``src/``
 beside ``src/password.py`` (manifest key ``security_routes``, which requires
-``password``). FastAPI is imported only inside :func:`security_router`.
+``password`` and ``safe_body``). FastAPI is imported only inside :func:`security_router`.
 """
 
 # No ``from __future__ import annotations``: FastAPI reads the handler's
 # annotations at runtime, and ``Request`` is imported inside the factory.
 # Python 3.9 stays supported: ``Optional[X]`` not ``X | None``.
-import json
 import logging
 import secrets
 import threading
@@ -69,9 +68,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from src import password
+from src.safe_files.safe_body import limited_json
 
 if TYPE_CHECKING:
-    from fastapi import APIRouter, Request
+    from fastapi import APIRouter
 
 PATH = "/api/security/password"
 # Long enough for any passphrase; the cap keeps a request from buying a long hash.
@@ -99,18 +99,6 @@ def validation_error(body: Any) -> Optional[str]:
     if len(body["password"]) > MAX_LENGTH:
         return f"the password must be at most {MAX_LENGTH} characters"
     return None
-
-
-async def _read_body(request: "Request") -> bytes:
-    """The request body, refused with 413 past ``MAX_BODY_BYTES`` whether or not its length was declared."""
-    from fastapi import HTTPException
-
-    body = b""
-    async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="the request body is too large")
-    return body
 
 
 def security_router(
@@ -160,7 +148,7 @@ def security_router(
         if not is_json_request(request.headers.get("content-type")):
             raise HTTPException(status_code=415, detail=f"send {JSON_MEDIA_TYPE}")
         try:
-            body = json.loads(await _read_body(request))
+            body = await limited_json(request, MAX_BODY_BYTES)
         except ValueError:
             body = None
         problem = validation_error(body)
