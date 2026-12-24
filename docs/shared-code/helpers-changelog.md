@@ -2,10 +2,11 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
-## Unreleased (minor)
+## 1.2.0 (minor)
 
 - Three new helpers under `src.safe_files`: `safe_paths` (a name kept inside one folder, an archive unpacked through it), `safe_download` (a file used only when its SHA-256 matches) and `safe_export` (CSV and spreadsheet text that never runs as a formula). Nothing to edit on upgrade.
 - Two more under `src.safe_files`: `safe_redact` (credentials, mail addresses and home folders taken out of logs, error answers and exports) and `safe_markup` (values escaped for HTML, links whose scheme is checked). Nothing to edit on upgrade.
+- `safe_body`, also under `src.safe_files`: `limited_body`, `limited_json` and `limited_upload` read a request body or an upload up to a limit the caller names and answer 413 above it. Nothing to edit on upgrade.
 - `security_routes` and `self_restart` refuse a request body over 16 KB with 413, whether or not its length was declared; they read any size before. Nothing to edit on upgrade.
 
 ## 1.1.0 (minor)

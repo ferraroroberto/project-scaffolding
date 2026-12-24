@@ -1232,6 +1232,8 @@ safe_export     = { src = "src/safe_files/safe_export.py" }
 # Credentials, addresses and home folders out of logs, error answers and exports; values and links that stay safe inside HTML (docs/ratchets/safety/security-ratchet.md).
 safe_redact     = { src = "src/safe_files/safe_redact.py" }
 safe_markup     = { src = "src/safe_files/safe_markup.py" }
+# A request body, JSON body or upload read up to a limit, 413 above it (docs/ratchets/safety/security-ratchet.md).
+safe_body       = { src = "src/safe_files/safe_body.py" }
 # One acceptance per webhook delivery id inside a freshness window, refusals with their own reasons (docs/ratchets/safety/security-ratchet.md).
 webhook_replay  = { src = "src/webhook_replay.py" }
 # Who listens on a TCP port; a refused, timed-out or partial scan is unknown, never an empty list (docs/processes/listener-scan.md).
@@ -1279,7 +1281,7 @@ setup_bat       = { src = "scripts/templates/setup.bat", requires = ["installer"
 # One shell-neutral tray restart: runs tray.bat by absolute path, fails unless a new process serves HEAD.
 restart_check   = { src = "src/restart_check.py", requires = ["build_info"] }
 # The page-foot restart sheet's server half: declared targets, detached runner, recorded endings.
-self_restart    = { src = "src/self_restart.py", requires = ["self_update", "build_info"] }
+self_restart    = { src = "src/self_restart.py", requires = ["self_update", "build_info", "safe_body"] }
 # The update half of the restart: check, pull with live files kept aside, the terminal pull. Stdlib only,
 # so the untrack pull ratchet can load the deployed copy by path.
 self_update     = { src = "src/self_update.py" }
@@ -1298,7 +1300,7 @@ login_alert     = { src = "src/login_alert.py" }
 # The app password's one hash store, check and setter; every login route verifies through it.
 password        = { src = "src/password.py", requires = ["build_info"] }
 # GET/POST /api/security/password: the Set password sheet's route, writing through password.
-security_routes = { src = "src/security_routes.py", requires = ["password"] }
+security_routes = { src = "src/security_routes.py", requires = ["password", "safe_body"] }
 # Where a web app listens: remote access on by default, tailnet or self-signed HTTPS, loopback until a password is set.
 remote_bind     = { src = "src/remote_bind.py", requires = ["local_caller", "build_info"] }
 # A built static site's build, preview and gate check; site_serve and site_check import site_routes.

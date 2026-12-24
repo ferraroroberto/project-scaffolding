@@ -9,7 +9,7 @@ build-backend = "hatchling.build"
 [project]
 name = "fleet-helpers"
 # Bumped only by a release: a changelog entry in docs/shared-code/helpers-changelog.md names its kind and why.
-version = "1.1.0"
+version = "1.2.0"
 description = "Shared src/ helpers for fleet apps: build identity, restart, sign-in, binding, usage log and more."
 requires-python = ">=3.9"
 license = "MIT"
@@ -44,6 +44,7 @@ bypass-selection = true
 "../../src/resource_probe.py" = "fleet_helpers/modules/resource_probe.py"
 "../../src/restart_check.py" = "fleet_helpers/modules/restart_check.py"
 "../../src/runtime_data.py" = "fleet_helpers/modules/runtime_data.py"
+"../../src/safe_files/safe_body.py" = "fleet_helpers/modules/safe_files/safe_body.py"
 "../../src/safe_files/safe_download.py" = "fleet_helpers/modules/safe_files/safe_download.py"
 "../../src/safe_files/safe_export.py" = "fleet_helpers/modules/safe_files/safe_export.py"
 "../../src/safe_files/safe_markup.py" = "fleet_helpers/modules/safe_files/safe_markup.py"

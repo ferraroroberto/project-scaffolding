@@ -55,7 +55,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | AI prompt trust | 1427 | the `prompt` [contract test](#contract-tests); no scanner decides it |
 | Configuration and dispatch | 20, 470 | `config-model-accepts-unknown-keys`, `getattr-dispatch-from-input` |
 | Spreadsheet formula injection | 1236 | `csv-write-without-safe-export`, `frame-export-without-safe-export`, `worksheet-write-without-safe-export`, the vendored `safe_export` |
-| Unbounded request body, upload, decompression, image decode | 770, 409, 400 | `request-body-read-without-limit`, `upload-read-without-limit`, `decompression-without-limit`, `unbounded-image-decode`; the `body` [contract test](#contract-tests) |
+| Unbounded request body, upload, decompression, image decode | 770, 409, 400 | `request-body-read-without-limit`, `upload-read-without-limit`, `decompression-without-limit`, `unbounded-image-decode`, the vendored `safe_body`; the `body` [contract test](#contract-tests) |
 | Number of jobs, running time | 770 | [runtime only](#ai-trust-and-resource-limit-rules) |
 
 ### The category report
@@ -75,7 +75,7 @@ Every run prints one line per vulnerability category, so a repo sees what was lo
 | `supply-chain` | dependency and download integrity | yes | helper `safe_download` | |
 | `config` | configuration and validation hardening | yes | | |
 | `ai-trust` | AI prompt and content trust | a reply that runs | `prompt`, `approval` | |
-| `resources` | resource exhaustion | size of a body, an upload, a decompression, an image | `body` | [number of jobs, running time](#ai-trust-and-resource-limit-rules) |
+| `resources` | resource exhaustion | size of a body, an upload, a decompression, an image | `safe_body` with `body` | [number of jobs, running time](#ai-trust-and-resource-limit-rules) |
 | `formula` | spreadsheet formula injection | yes | helper `safe_export` | |
 
 Every category is held by a rule, and where a pattern cannot decide, by a [contract test](#contract-tests). Only two bounds of `resources` are left to the running app.
@@ -197,13 +197,13 @@ These read Python. The two model rules follow a reply inside one function, from 
 |---|---|---|---|---|---|
 | `model-reply-run-as-code` | 1426 | a model's reply in `eval`, `exec`, `compile`, `os.system`, `os.popen`, a `shell=True` or `create_subprocess_shell` command, or the text of an `execute`; a bound SQL value, an entry of an UPPER_CASE table and a reply checked with `in` first are left alone | let the reply choose an entry of a fixed table; bind values | a sandbox built to run the model's code | high |
 | `model-reply-in-subprocess` | 1426 | a model's reply as a program or an argument of `subprocess` or `create_subprocess_exec`; `input=` and a number are left alone | a fixed table, or standard input | one argument of a fixed program that cannot be read as an option (after `--`) | medium |
-| `request-body-read-without-limit` | 770 | `await request.body()`, `.json()` or `.form()`, and `self.rfile.read(...)` with a length the caller wrote | refuse a larger `Content-Length` with 413, and count the bytes of `request.stream()` | a layer in front of every route already refuses the size: name it | medium |
-| `upload-read-without-limit` | 770 | `await file.read()`, `file.file.read()` or `shutil.copyfileobj(file.file, ...)` on an `UploadFile` parameter or a name such as `upload` or `attachment` | `await file.read(MAX_UPLOAD_BYTES + 1)`, then 413 | the same | medium |
+| `request-body-read-without-limit` | 770 | `await request.body()`, `.json()` or `.form()`, and `self.rfile.read(...)` with a length the caller wrote | `limited_body` or `limited_json` from the vendored `safe_body`; for a form, refuse a larger `Content-Length` with 413 first | a layer in front of every route already refuses the size: name it | medium |
+| `upload-read-without-limit` | 770 | `await file.read()`, `file.file.read()` or `shutil.copyfileobj(file.file, ...)` on an `UploadFile` parameter or a name such as `upload` or `attachment` | `limited_upload` from the vendored `safe_body` | the same | medium |
 | `decompression-without-limit` | 409 | one-shot `decompress` of `gzip`, `zlib`, `bz2` or `lzma`, a decompressor object called with no largest size, `.read()` on a `gzip` file, and a zip member read with no look at its `file_size` | pass a largest size and refuse the data when some is left over, or `extract_archive` for a whole archive | the app wrote the data itself | medium |
 
 A reply that a helper returns under another name, a tool call a framework dispatches, a body FastAPI parses into a model or a `Body(...)` parameter, Flask's request object, and a `zstandard` or `brotli` stream are not read. The `body` [contract check](#contract-tests) covers the parsed body.
 
-**A body limit is set where the body is read.** One layer in front of every route is a fair design, but these rules do not accept it by its name: a layer named in the file may not be registered, or may not cover the route. An app that has one gives it as the `security-exempt:` reason; any other app reads the body through one function that counts the bytes of `request.stream()`, which clears every route that calls it.
+**A body limit is set where the body is read.** One layer in front of every route is a fair design, but these rules do not accept it by its name: a layer named in the file may not be registered, or may not cover the route. An app that has one gives it as the `security-exempt:` reason; any other app reads the body through [`safe_body`](#limited-bodies), which clears every route that calls it.
 
 **Runtime only.** Two bounds of the resources category have no rule and no contract check:
 
@@ -296,6 +296,18 @@ Two helpers hold what the redaction and escaping rules send code to, and a third
 | `app/webapp/static/_vendored/data/safe-link/` | `esc(value)` and `safeUrl(value)` for a page script. |
 
 `redact` recognises shapes, so it lowers the harm of a leak and never proves there is none: a secret in plain prose passes it.
+
+## Limited bodies
+
+`src/safe_files/safe_body.py` is the fix the two size rules name. Each function takes the limit as an argument, because sizes differ per route, and answers 413 above it, whether or not the caller declared a length.
+
+| Function | Use it for |
+|---|---|
+| `await limited_body(request, max_bytes)` | the raw body, instead of `request.body()` |
+| `await limited_json(request, max_bytes)` | a JSON body, instead of `request.json()`; `ValueError` when it is not JSON. Catch that, not `Exception`, which would swallow the 413 |
+| `await limited_upload(file, max_bytes)` | an `UploadFile`, instead of `file.read()` |
+
+`limited_upload` bounds the memory, not the disk: the framework has already written the upload to a temporary file when the route starts. A form has no helper: compare its `Content-Length` with a limit before `request.form()`.
 
 ## What blocks
 
