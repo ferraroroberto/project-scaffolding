@@ -74,6 +74,7 @@ Optional. An app whose tray declares a restart recipe can let the owner tap the 
 | `restart-sheet.css` | The tappable readout (cursor, dotted underline, a 44px hit area and the room above it) and the sheet's status line and log. |
 | `src/self_restart.py` | The server half (manifest key `self_restart`): `GET`/`POST /api/restart`, the detached runner and the run record. |
 | `src/self_update.py` | The server's update half (manifest key `self_update`, required by `self_restart`): the check, the Pull and the terminal pull. |
+| `src/safe_files/safe_body.py` | The size limit on the request bodies (manifest key `safe_body`, required by `self_restart`). |
 
 ### Server
 
