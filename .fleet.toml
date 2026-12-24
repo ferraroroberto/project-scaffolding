@@ -1094,6 +1094,8 @@ sign-in         = { src = "app/webapp/static/_vendored/access/sign-in" }
 security-settings = { src = "app/webapp/static/_vendored/access/security-settings", requires = ["settings-group", "modal", "button", "select-native", "page-foot", "security_routes"] }
 # Self-scheduling, single-flight polls that pause on a hidden tab; the request budget ratchet holds apps to it.
 poll            = { src = "app/webapp/static/_vendored/data/poll" }
+# Escaped text and links whose scheme is checked; its server half is `safe_markup`.
+safe-link       = { src = "app/webapp/static/_vendored/data/safe-link" }
 
 # Web-page (static site) components (app/site/static/_vendored/) -- see that dir's README.
 site-tokens      = { src = "app/site/static/_vendored/site-tokens" }
@@ -1225,6 +1227,9 @@ safe_outbound   = { src = "src/safe_outbound.py" }
 safe_paths      = { src = "src/safe_files/safe_paths.py" }
 safe_download   = { src = "src/safe_files/safe_download.py", requires = ["safe_outbound"] }
 safe_export     = { src = "src/safe_files/safe_export.py" }
+# Credentials, addresses and home folders out of logs, error answers and exports; values and links that stay safe inside HTML (docs/ratchets/safety/security-ratchet.md).
+safe_redact     = { src = "src/safe_files/safe_redact.py" }
+safe_markup     = { src = "src/safe_files/safe_markup.py" }
 # One acceptance per webhook delivery id inside a freshness window, refusals with their own reasons (docs/ratchets/safety/security-ratchet.md).
 webhook_replay  = { src = "src/webhook_replay.py" }
 # Who listens on a TCP port; a refused, timed-out or partial scan is unknown, never an empty list (docs/processes/listener-scan.md).

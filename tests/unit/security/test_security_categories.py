@@ -114,7 +114,7 @@ def test_the_report_tells_clean_from_not_checked_not_confirmed_and_not_applicabl
     assert code == sr.EXIT_PASS
     assert line(out, "access").startswith("access: 0 open, 1 baselined")
     assert line(out, "transport").startswith("transport: 0 open, 0 baselined (ruff S501)")
-    assert line(out, "secrets") == "secrets: NOT CHECKED: gitleaks not listed in tools"
+    assert line(out, "secrets") == "secrets: NOT CHECKED: semgrep, gitleaks not listed in tools"
     assert line(out, "formula") == "formula: NOT CHECKED: semgrep not listed in tools"
     assert line(out, "config") == "config: does not apply: no settings"
     assert sum(out.count(f"\n  {c}: ") for c in cats.CATEGORIES) == 13

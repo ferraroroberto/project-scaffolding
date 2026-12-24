@@ -2678,6 +2678,91 @@ sheet.append(row)
 sheet.append(safe_row(row))
 ```
 
+#### `secret-in-log`
+
+A password, token or key, or text built from one, is passed to a log call. Its length, a comparison or `masked(...)` is left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+logger.info("signed in with %s", token)
+
+# fixed
+logger.info("signed in, token %s", masked(token))
+```
+
+#### `exception-text-in-server-error`
+
+The text of an exception is sent to the caller in a 5xx answer. A 4xx answer is never reported. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+raise HTTPException(status_code=500, detail=str(exc))
+
+# fixed
+raise HTTPException(status_code=500, detail=safe_error(exc, "The list could not be read", logger))
+```
+
+#### `html-built-from-unescaped-value`
+
+An HTML page, `Markup` or HTML mail body is built from a value that is not escaped. A call and a name that says it holds markup are left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+HTMLResponse(f"<h1>{name}</h1>")
+
+# fixed
+HTMLResponse(f"<h1>{escape_html(name)}</h1>")
+```
+
+#### `html-link-without-scheme-check`
+
+The target of an `<a>` in a Python or script string is a value whose scheme nothing checks. Escaping it is not enough: `javascript:` passes. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+link = f'<a href="{html.escape(url)}">open</a>'
+
+# fixed
+link = f'<a href="{safe_url(url)}">open</a>'
+```
+
+#### `dom-link-without-scheme-check`
+
+A page script sets a link's `href` to a value whose scheme nothing checks. Medium. **Except** `security-exempt: <reason>`.
+
+```js
+// bad
+link.href = item.url;
+
+// fixed
+link.href = safeUrl(item.url);
+```
+
+#### `blank-target-without-rel`
+
+A tag opens a new tab and its `rel` has no `noreferrer`. Medium. **Except** `security-exempt: <reason>`.
+
+```html
+<!-- bad -->
+<a href="/help" target="_blank">Help</a>
+
+<!-- fixed -->
+<a href="/help" target="_blank" rel="noopener noreferrer">Help</a>
+```
+
+#### `dom-blank-target-without-rel`
+
+A page script makes a link open a new tab and does not set its `rel`. Medium. **Except** `security-exempt: <reason>`.
+
+```js
+// bad
+link.target = '_blank';
+
+// fixed
+link.target = '_blank';
+link.rel = 'noopener noreferrer';
+```
+
 ## Untracking a file
 
 ### Untrack pull ratchet
