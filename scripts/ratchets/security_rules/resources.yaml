@@ -21,8 +21,10 @@ rules:
     languages: [python]
     severity: WARNING
     message: >-
-      A request body is read whole with no limit, so one caller can fill this PC's memory. Refuse a larger
-      `Content-Length` with 413 first, and count the bytes of `request.stream()` for a body that declares none.
+      A request body is read whole with no limit, so one caller can fill this PC's memory. Read it with
+      `limited_body(request, max_bytes)` or `limited_json(request, max_bytes)` from `src.safe_files.safe_body`,
+      which answer 413 above the limit. For a form, or without the helper, refuse a larger `Content-Length` first.
+      A standard library server compares the declared length with a limit before it reads.
     metadata: {cwe: "CWE-770"}
     pattern-either:
       - patterns:
@@ -52,7 +54,8 @@ rules:
     severity: WARNING
     message: >-
       An uploaded file is read or copied whole with no limit, so one caller can fill the memory or the disk.
-      Read at most the limit plus one byte (`await file.read(MAX_UPLOAD_BYTES + 1)`) and answer 413 above it.
+      Read it with `limited_upload(file, max_bytes)` from `src.safe_files.safe_body`, which answers 413 above the
+      limit; without the helper, read at most the limit plus one byte and answer 413 above it.
     metadata: {cwe: "CWE-770"}
     patterns:
       - pattern-either:

@@ -2796,10 +2796,7 @@ A request body is read whole and nothing before the read names a limit. Medium. 
 body = await request.body()
 
 # fixed
-async for chunk in request.stream():
-    body += chunk
-    if len(body) > MAX_BODY_BYTES:
-        raise HTTPException(413)
+body = await limited_body(request, MAX_BODY_BYTES)  # src.safe_files.safe_body; limited_json for JSON
 ```
 
 #### `upload-read-without-limit`
@@ -2811,9 +2808,7 @@ An uploaded file is read or copied whole with no limit. Medium. **Except** `secu
 data = await file.read()
 
 # fixed
-data = await file.read(MAX_UPLOAD_BYTES + 1)
-if len(data) > MAX_UPLOAD_BYTES:
-    raise HTTPException(413)
+data = await limited_upload(file, MAX_UPLOAD_BYTES)  # src.safe_files.safe_body
 ```
 
 #### `decompression-without-limit`
