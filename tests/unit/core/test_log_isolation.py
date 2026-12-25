@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import shutil
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -43,3 +44,26 @@ def test_open_and_later_handlers_move_and_the_live_log_is_untouched(tmp_path: Pa
             handler.close()
     assert (live / "logs" / "app.log").read_bytes() == b"real history\n"
     assert [p.name for p in (live / "logs").iterdir()] == ["app.log"]
+
+
+def test_a_handler_the_registry_forgot_is_still_closed_and_still_seen(tmp_path: Path, monkeypatch) -> None:
+    """``dictConfig`` (uvicorn calls it) empties logging's registry; an attached handler reopens on its next record."""
+    live, temp = tmp_path / "checkout", tmp_path / "temp"
+    live.mkdir()
+    temp.mkdir()
+    log = logging.getLogger("log-isolation-forgotten")
+    log.propagate = False
+    restore = redirect_logs(live, temp)
+    handler = logging.FileHandler(live / "app.log")
+    log.addHandler(handler)
+    try:
+        monkeypatch.setattr(logging, "_handlerList", [])
+        log.warning("line")
+        handler.baseFilename, moved = str(live / "app.log"), handler.baseFilename
+        assert live_log_handlers(live) == [str(live / "app.log")]
+        handler.baseFilename = moved
+    finally:
+        restore()
+        log.removeHandler(handler)
+    shutil.rmtree(temp)
+    assert not temp.exists()

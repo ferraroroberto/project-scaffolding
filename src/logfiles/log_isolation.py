@@ -37,9 +37,15 @@ def _inside(path: str, folder: str) -> bool:
 
 
 def _file_handlers() -> list[logging.FileHandler]:
-    """Every live file handler, attached to a logger or not."""
-    refs = list(getattr(logging, "_handlerList"))
-    return [handler for handler in (ref() for ref in refs) if isinstance(handler, logging.FileHandler)]
+    """Every file handler in logging's registry or attached to a logger.
+
+    Both are read: ``dictConfig`` empties the registry, and a handler left on its logger
+    reopens its file on the next record.
+    """
+    found: list[object] = [ref() for ref in list(getattr(logging, "_handlerList"))]
+    for logger in [logging.root, *list(logging.root.manager.loggerDict.values())]:
+        found += getattr(logger, "handlers", [])
+    return list({id(h): h for h in found if isinstance(h, logging.FileHandler)}.values())
 
 
 def _point(handler: logging.FileHandler, target: str) -> None:
@@ -78,21 +84,28 @@ def redirect_logs(live_root: Path, temp_dir: Path) -> Callable[[], None]:
         return target
 
     original = logging.FileHandler.__init__
+    # Held until the undo, which must close each one wherever logging has put it since: an open
+    # file keeps Windows from removing the temp folder.
+    held: list[logging.FileHandler] = []
 
     def redirecting(handler: logging.FileHandler, filename: Any, *args: Any, **kwargs: Any) -> None:
-        original(handler, moved(filename), *args, **kwargs)
+        target = moved(filename)
+        original(handler, target, *args, **kwargs)
+        if _inside(target, temp):
+            held.append(handler)
 
     setattr(logging.FileHandler, "__init__", redirecting)
     for handler in _file_handlers():
         target = moved(handler.baseFilename)
         if target != handler.baseFilename:
             _point(handler, target)
+            held.append(handler)
 
     def restore() -> None:
         setattr(logging.FileHandler, "__init__", original)
-        for handler in _file_handlers():
-            if _inside(handler.baseFilename, temp):
-                _point(handler, os.devnull)
+        for handler in held:
+            _point(handler, os.devnull)
+        held.clear()
 
     return restore
 
