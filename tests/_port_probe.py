@@ -3,7 +3,7 @@
 Both lifecycle harnesses need that answer before they can reclaim a port:
 `tests/_streamlit_lifecycle.py` kills whatever holds the e2e Streamlit port, and
 `tests/e2e/_tray_harness.py` checks the real `tray_lifecycle.ps1` reclaim
-actually freed the test's own ephemeral port.
+actually freed the test's own port.
 
 On Windows the answer is `src/ports_scan.py`'s: it reads no word netstat
 translates, and it tells an unreadable scan from a free port. POSIX asks

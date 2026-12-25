@@ -17,6 +17,7 @@ import datetime
 import ipaddress
 import json
 import os
+import random
 import shutil
 import socket
 import ssl
@@ -425,10 +426,24 @@ def two_drive_spellings(root: Path) -> Iterator[tuple[Path, Path]]:
 # env builder
 # ---------------------------------------------------------------------------
 
+# The tray binds its port long after it is picked, so the pick must still be free then: each
+# pytest-xdist worker has its own block, below the ephemeral range (49152 up) that any
+# outbound connection or port-0 bind on this box draws from.
+_PORT_BASE = 21000
+_PORT_BLOCK = 500
+
+
 def find_free_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+    worker = int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw"))
+    start = _PORT_BASE + worker * _PORT_BLOCK
+    for port in random.sample(range(start, start + _PORT_BLOCK), _PORT_BLOCK):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        return port
+    raise RuntimeError(f"no free port in {start}-{start + _PORT_BLOCK - 1}")
 
 
 def build_env(script_dir: Path, *, app_name: str = "ScaffoldE2E", https: bool = False) -> TrayEnv:

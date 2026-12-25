@@ -445,6 +445,8 @@ try {
         $shotSince = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0
         # A slice would overwrite the whole suite's timing with a few modules'.
         if ($tier -eq "full") { $e2eArgs += "--junitxml=$e2eJunit" }
+        # 3 workers, a module to a worker: the slowest module is the floor, so more gain nothing.
+        if ($tier -eq "full") { $e2eArgs += @("-n", "3", "--dist", "loadfile") }
         Invoke-Stage "pytest e2e (${tier}: $e2eTarget, $label)" { & $py $tempGuard -- $py -m pytest @e2eArgs }
         # Reached only when the stage passed: a red run's durations stay local.
         if ($tier -eq "full") { Publish-E2eJunit $e2eJunit }

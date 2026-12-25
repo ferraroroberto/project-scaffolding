@@ -238,6 +238,8 @@ Run it standalone to see how the current branch would route:
 
 `fleet-config`'s `/e2e-audit` prices waits, durations and parallelism from the gate's own record. `[e2e] junit_xml` names it (`data/logs/e2e-junit.xml`, ignored by git). The gate writes it on a `full`-tier browser run only, so a surface or smoke slice never replaces the whole suite's timing, and copies a green one from a linked worktree to the primary checkout, which outlives the worktree. `E2E_JUNIT_PUBLISH=0` keeps a run's report in its own checkout. A copy that fails warns and leaves the verdict alone.
 
+This repo's gate runs the `full` tier on 3 `pytest-xdist` workers (`-n 3 --dist loadfile`); a narrower tier and a bare `pytest tests/e2e` stay serial. The slowest module is the floor, so more workers gain nothing. A harness that takes a fixed or picked port derives it from `PYTEST_XDIST_WORKER`, so two workers never share one.
+
 The report holds the last full run, not a history, so a red seen in an earlier run is not in it.
 
 ## Anti-drift guard
