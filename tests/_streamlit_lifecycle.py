@@ -39,7 +39,8 @@ _MARKER = Path(__file__).resolve().parent / "_streamlit_restart_marker.txt"
 
 # Per-project e2e port. Change this when scaffolding a new project so two
 # scaffolded projects running their suites don't fight over the same port.
-STREAMLIT_E2E_PORT = 8766
+# Each pytest-xdist worker boots its own instance, so it takes the base port plus its index.
+STREAMLIT_E2E_PORT = 8766 + int(os.environ.get("PYTEST_XDIST_WORKER", "gw0").removeprefix("gw"))
 
 _HEALTH_TIMEOUT = 30.0
 # One fixed folder, reused by every boot, so repeated runs do not pile up synthetic homes in the temp dir.

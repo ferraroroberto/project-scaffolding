@@ -286,7 +286,7 @@ Run (POSIX: swap `.\.venv\Scripts\python.exe` for `./.venv/bin/python`):
 & .\.venv\Scripts\python.exe -m pytest tests/e2e             # e2e only
 ```
 
-The e2e port is `STREAMLIT_E2E_PORT` in `tests/_streamlit_lifecycle.py` (default `8766`) — change it per project so two scaffolded projects don't collide.
+The e2e port is `STREAMLIT_E2E_PORT` in `tests/_streamlit_lifecycle.py` (`8766`, +1 per xdist worker) — change it per project so two scaffolded projects don't collide.
 
 `STREAMLIT_E2E_LIVE=1` is the one opt-in that lets the fixture **act on** that port when something is already listening on it — a kill + fresh restart through this repo's own `ensure_fresh_streamlit` helper, never a by-hand kill. Unset (the default), an occupied port is a hard refusal with a message naming the flag, not a silent adoption. It is opt-**in** so that a forgotten flag never drives a live app. This scaffold's Streamlit dev server is stateless and cheap to restart, which is what makes reclaiming a legitimate choice here — a host holding user state (a session-host, a worker with in-flight jobs) gets its own disposable instance unconditionally instead. See `CLAUDE.md` ("End-to-end UI testing").
 
