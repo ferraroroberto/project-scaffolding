@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
+## 1.3.0 (minor)
+
+- New helper `src.snapshots.read_snapshot`: a slow read answered at once with its last value and age, refreshed once behind the reply and filled at startup; a value never read is `unknown` ([slow-reads.md](../webapp/slow-reads.md)). Nothing to edit on upgrade.
+
 ## 1.2.0 (minor)
 
 - Three new helpers under `src.safe_files`: `safe_paths` (a name kept inside one folder, an archive unpacked through it), `safe_download` (a file used only when its SHA-256 matches) and `safe_export` (CSV and spreadsheet text that never runs as a formula). Nothing to edit on upgrade.

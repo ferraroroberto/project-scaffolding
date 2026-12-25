@@ -10,7 +10,7 @@
   "entries": [
     {"key": "entries:.", "entries": 24},
     {"key": "entries:scripts/ratchets", "entries": 44},
-    {"key": "entries:src", "entries": 45},
+    {"key": "entries:src", "entries": 46},
     {"key": "entries:tests/e2e", "entries": 44},
     {"key": "loose:docs", "files": 8},
     {"key": "loose:scripts", "files": 13},
@@ -31,7 +31,7 @@
     {"key": "thin:scripts", "folders": 2},
     {"key": "thin:scripts/ledger", "folders": 1},
     {"key": "thin:scripts/ratchets", "folders": 3},
-    {"key": "thin:src", "folders": 1},
+    {"key": "thin:src", "folders": 2},
     {"key": "thin:tests", "folders": 3},
     {"key": "thin:tests/e2e", "folders": 1}
   ]
