@@ -64,7 +64,7 @@ Every feature that touches the UX is tracked in the app's `usage-log` and ingest
 
 Why: the owner judges UX from usage statistics and time-spent figures, and untracked controls or views make both wrong.
 
-Enforcement: the [usage track ratchet](ratchets/web/usage-track-ratchet.md) fails the ship on a new untracked control, an untracked `<dialog>`, a tracking id built at run time, or a web app that does not vendor, start and mount its usage log; existing gaps sit in each app's baseline and only shrink. The client records a `data-track-view` sheet on open and hands back the view on close, and `tests/usage_log/test_usage_log_time_spent.py` holds the time-spent minutes exact through the real client and server.
+Enforcement: the [usage track ratchet](ratchets/web/usage-track-ratchet.md) fails the ship on a new untracked control, an untracked `<dialog>`, a tracking id built at run time, or a web app that does not vendor, start and mount its usage log; existing gaps sit in each app's baseline and only shrink. The client records a `data-track-view` sheet on open and hands back the view on close, and `tests/unit/usage_log/test_usage_log_time_spent.py` holds the time-spent minutes exact through the real client and server.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/561
 
@@ -245,7 +245,7 @@ Each public repo's `main` is checked nightly on the self-hosted Mac runner (`nig
 
 Why: one engine, one result format and no hosted minutes for the whole fleet, running only where something changed, with flakes counted rather than hidden.
 
-Enforcement: `tests/ci/test_nightly_mac_workflow.py` (the safety rules) and `scripts/ci/nightly_matrix.py` (the table contract, selection and retry); contract in [mac-runner.md](testing/mac-runner.md).
+Enforcement: `tests/unit/mac/test_nightly_mac_workflow.py` (the safety rules) and `scripts/ci/nightly_matrix.py` (the table contract, selection and retry); contract in [mac-runner.md](testing/mac-runner.md).
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/661
 

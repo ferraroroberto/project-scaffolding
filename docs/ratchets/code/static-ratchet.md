@@ -141,7 +141,7 @@ Re-vendoring the script never breaks a repo that has not opted in: an absent `[s
 
    **An existing adopter re-vendoring the script** keeps its baseline: `dup:` and `unused:` keys are unchanged, and nothing in `.fleet.toml` has to change (an absent `ruff_rules` means the curated set). Its first check reports today's curated hits as new `lint:` and `order:` findings. Run `ruff check --select I001 --fix` first (the `order:` hits are mechanical), then `python scripts/static_ratchet.py --update-baseline --allow-additions` once and commit the added `lint:` lines in the re-vendor PR; that diff is the review of the inherited debt. A repo that is not ready sets `ruff_rules = []` instead.
 5. Add a gate stage that runs `python scripts/static_ratchet.py` and fails on any non-zero exit. The scaffold's `scripts/verify-before-ship.ps1` places it after `ruff` and before `mypy`; a Python acceptance runner calls the same script. **Do not path-route it**: duplication needs the whole tree.
-6. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/testing/e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` (the file at the repo root otherwise fails safe to the full browser suite) and a matching assertion in `tests/test_classify_e2e.py`.
+6. Only if the repo uses this scaffold's diff-proportionate e2e routing ([e2e-routing.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/testing/e2e-routing.md)), add a `tier = "none"` rule for the baseline file to `.fleet.toml` `[e2e]` (the file at the repo root otherwise fails safe to the full browser suite) and a matching assertion in `tests/unit/gate/test_classify_e2e.py`.
 
 The script spawns `npx` and ruff with `CREATE_NO_WINDOW`, derived locally (it is vendor-verbatim, so it cannot import `src/no_window.py`).
 
@@ -170,4 +170,4 @@ Adding the curated `B`/`S` codes and `I001` to the same ruff call adds no measur
 
 ## Tests
 
-`tests/ratchets/test_static_ratchet.py`: pure logic against captured jscpd/ruff JSON shapes (key stability when lines shift, new-versus-baselined, every mode), plus the acceptance criteria end to end on throwaway trees with the real jscpd and ruff. A missing prerequisite is a hard failure there, never `pytest.skip`.
+`tests/unit/ratchets/code/test_static_ratchet.py`: pure logic against captured jscpd/ruff JSON shapes (key stability when lines shift, new-versus-baselined, every mode), plus the acceptance criteria end to end on throwaway trees with the real jscpd and ruff. A missing prerequisite is a hard failure there, never `pytest.skip`.

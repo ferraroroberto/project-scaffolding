@@ -120,7 +120,7 @@ prefix     = "app/webapp/static/_vendored/"
 extensions = ["md"]
 
 # The recorder is plain JS with no markup or styles; no page of the gallery loads
-# it, and tests/vendored/recorder/test_recorder.py drives it under Node. Must precede the
+# it, and tests/unit/widgets/test_recorder.py drives it under Node. Must precede the
 # app/webapp/ rule.
 [[e2e.rule]]
 tier       = "none"
@@ -128,10 +128,10 @@ prefix     = "app/webapp/static/_vendored/controls/recorder/"
 extensions = ["js"]
 [[e2e.rule]]
 tier = "none"
-path = "tests/vendored/recorder/_recorder_probe.mjs"
+path = "tests/unit/widgets/_recorder_probe.mjs"
 
 # The HTTP/2 launch module is a server process with no browser surface of its own:
-# tests/test_serve.py boots it as a real process. Must precede the app/webapp/ rule.
+# tests/api/serving/test_serve.py boots it as a real process. Must precede the app/webapp/ rule.
 [[e2e.rule]]
 tier = "none"
 path = "app/webapp/serve.py"
@@ -279,7 +279,7 @@ extensions = ["bat"]
 # base harnesses' shared mount), demo.html (both vendored harnesses drive
 # the gallery), icons/ (the nav harness renders the sprite), the Streamlit app
 # -- so a change there keeps the whole suite. A path in two surfaces, or a diff
-# spanning two, also keeps the whole suite. tests/test_classify_e2e.py pins
+# spanning two, also keeps the whole suite. tests/unit/gate/test_classify_e2e.py pins
 # these, including that every importer of a surface's helper is in its targets.
 [[e2e.surface]]
 name           = "nav"

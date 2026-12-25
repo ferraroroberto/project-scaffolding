@@ -108,7 +108,7 @@ tier   = "none"
 prefix = "docs/"
 ```
 
-The `none` rules are safe only while the gate's stale-build check runs before the browser phase; a site without that check routes `content/` to `full` instead. `tests/e2e/`, the gate script and `.fleet.toml` match no rule, so they fall to `full`. `tests/test_classify_e2e.py` loads this block and pins its routing.
+The `none` rules are safe only while the gate's stale-build check runs before the browser phase; a site without that check routes `content/` to `full` instead. `tests/e2e/`, the gate script and `.fleet.toml` match no rule, so they fall to `full`. `tests/unit/gate/test_classify_e2e.py` loads this block and pins its routing.
 
 ### Tests at `tests/<level>/<domain>/`
 
@@ -165,7 +165,7 @@ The classifier narrows to `surface` **only** when every one of these holds; othe
 
 Paths routed `none` ride along silently; a `static` path inside the surface adds `static_pytest_target`. The gate prints `E2E_TIER=surface`, `E2E_SURFACE=<name>` and a space-separated `E2E_PYTEST_TARGET`, which `verify-before-ship.ps1` splits into separate pytest arguments. Browsers are the suite default, exactly as for `full`.
 
-**Surface-writing guidance.** A surface owns a feature's own files and its own tests, nothing shared. Keep global stylesheets, shared JS, `conftest.py`, shared test helpers and page shells out of every surface's `prefixes`/`paths`, so a change there still runs the whole suite. A global stylesheet is claimed rule by rule through `selectors` instead (next section). When one harness mounts on another surface's page (this repo's nav harness loads the component gallery), list that harness in the owning surface's `pytest_targets` too. Pin every surface in `tests/test_classify_e2e.py`, with one path that narrows and one shared path that must not, in the same PR that declares it.
+**Surface-writing guidance.** A surface owns a feature's own files and its own tests, nothing shared. Keep global stylesheets, shared JS, `conftest.py`, shared test helpers and page shells out of every surface's `prefixes`/`paths`, so a change there still runs the whole suite. A global stylesheet is claimed rule by rule through `selectors` instead (next section). When one harness mounts on another surface's page (this repo's nav harness loads the component gallery), list that harness in the owning surface's `pytest_targets` too. Pin every surface in `tests/unit/gate/test_classify_e2e.py`, with one path that narrows and one shared path that must not, in the same PR that declares it.
 
 ## Shared stylesheets — narrowing by the rules a diff changes
 
@@ -245,7 +245,7 @@ The report holds the last full run, not a history, so a red seen in an earlier r
 A routing table is only safe if it stays honest as the layout evolves — a new view directory that nobody adds a `full` rule for would silently route to `skip` if some broader `none` rule swallowed it. Two things guard against that:
 
 - **The `unclassified → full` fail-safe** means a *new, unclassified* path over-tests rather than under-tests. Drift fails safe by construction.
-- **`tests/test_classify_e2e.py`** loads the real `.fleet.toml` and asserts representative paths (a vendored CSS, an app page, a backend module, an SVG asset) each land in the tier their rule intends. An edit that silently under-routes a real e2e surface fails there.
+- **`tests/unit/gate/test_classify_e2e.py`** loads the real `.fleet.toml` and asserts representative paths (a vendored CSS, an app page, a backend module, an SVG asset) each land in the tier their rule intends. An edit that silently under-routes a real e2e surface fails there.
 
 Keep both. When you add a new e2e-relevant directory, add its `full` rule to `.fleet.toml` **and** a representative assertion to that test, in the same PR — the same anti-staleness contract as the `.fleet.toml` `description` field and `docs/architecture.mmd`.
 
@@ -265,5 +265,5 @@ Makes the local gate's browser phase proportionate to the diff instead of runnin
 - **Three tiers, worst-wins across the diff, plus an optional `surface` narrowing of `full`:** `skip` (every changed path declared `none` — backend/docs/tooling — or the rule-less `.ignore`) — no browser suite runs; `static` (worst path declared `static` inert asset) → narrow `static_pytest_target`; `full` (any `full` path, any unmatched path, empty diff, or no usable `[e2e]` table) → whole `full_pytest_target`.
 - **Fail-safe is the point — uncertainty escalates, never narrows.** Unrecognized path, mixed diff, malformed/absent table all route to `full`. The table can only shrink an already-recognized-narrow diff, never a matched change further. CSS/JS route to `full` (no curated "layout subset" — drift-prone, under-testing risk), except a declared shared stylesheet whose changed rules one surface's `selectors` own, and a self-only e2e module that runs just itself; `static` stays to genuinely inert types (images, fonts, inert vendored HTML fragments). Rules are first-match-wins — declare specific `static` rules before the broader `full` prefix they sit under.
 - **Wiring:** `verify-before-ship.*` runs byte-compile + non-e2e pytest **unconditionally**, then routes **only** the browser phase on the classifier's `E2E_TIER`. On CI (`$env:CI`) routing is bypassed, full suite always runs.
-- **Anti-drift guard mandatory — two required:** the `unclassified→full` fail-safe, **and** `tests/test_classify_e2e.py` loading the real `.fleet.toml` and asserting representative paths land in their intended tier. New e2e-relevant directory → add its `full` rule to `.fleet.toml` **and** a representative assertion to that test **in the same PR** (same anti-staleness contract as `.fleet.toml` `description` and `docs/architecture.mmd`).
+- **Anti-drift guard mandatory — two required:** the `unclassified→full` fail-safe, **and** `tests/unit/gate/test_classify_e2e.py` loading the real `.fleet.toml` and asserting representative paths land in their intended tier. New e2e-relevant directory → add its `full` rule to `.fleet.toml` **and** a representative assertion to that test **in the same PR** (same anti-staleness contract as `.fleet.toml` `description` and `docs/architecture.mmd`).
 - **Ref:** full schema/rule-writing: `docs/testing/e2e-routing.md`. Web-app-shaped adopters get one-line pointer issues for follow-on adoption — not scoped here.

@@ -8,7 +8,7 @@ The self-hosted Mac nightly is the fleet's one CI (decision: [architecture-decis
 
 Each leg is optional per adopter, and a failed test is retried once (see "Legs and retries").
 
-The scaffold checks itself in the same run: the `scaffold` job runs `tests/vendored/test_ports_scan.py` from this repo's `main` on the Mac, in a venv holding only pytest, so a [listener scan](../processes/listener-scan.md) the Mac breaks is red here and not only in each adopter. It runs under the runner's own processes, a context an SSH session does not reproduce.
+The scaffold checks itself in the same run: the `scaffold` job runs `tests/unit/tray/test_ports_scan.py` from this repo's `main` on the Mac, in a venv holding only pytest, so a [listener scan](../processes/listener-scan.md) the Mac breaks is red here and not only in each adopter. It runs under the runner's own processes, a context an SSH session does not reproduce.
 
 The nightly is not a merge gate. Each repo's local pre-ship gate stays the per-change contract, and the nightly checks what landed on `main`, on the real engine. A UI change also gets a short run of its touched e2e tests on the Mac before it merges: see "Pre-merge check".
 
@@ -33,7 +33,7 @@ gh variable list
 
 ## Safety
 
-`project-scaffolding` is public, and a self-hosted runner executes whatever a triggering workflow tells it to. The rules, each asserted by `tests/ci/test_nightly_mac_workflow.py`:
+`project-scaffolding` is public, and a self-hosted runner executes whatever a triggering workflow tells it to. The rules, each asserted by `tests/unit/mac/test_nightly_mac_workflow.py`:
 
 - **Triggers are `schedule` and `workflow_dispatch` only.** Never `pull_request`, `pull_request_target` or `push`. Dispatch needs write access to the repo.
 - **Every job's `if:` refuses everything else**: any other event, any fork pull-request payload, and any copy of the workflow running in a fork (`github.repository` must equal the `NIGHTLY_REPOSITORY` variable, which a fork does not inherit).
@@ -248,7 +248,7 @@ An empty value (a whole-suite run has no test ids) goes over the ssh command lin
 
 The anonymous fetch of a private repo fails, so only then does the PC retry with its own git credential helper: the one already configured, with prompts off (`GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`), so a missing credential fails at once and no token is ever pasted into a URL. A public adopter never reaches that retry. The `.fleet.toml` is read from that fetch as before, then the tested tree goes to the Mac as a git bundle:
 
-- **A one-commit snapshot, not the fetched commit.** A bundle of the shallow fetch's commit is created without error but cannot be unpacked: it lacks the parent the shallow boundary hides, and the Mac's fetch fails with "did not send all necessary objects". The PC therefore makes a parentless commit from the fetched tree (`git commit-tree <sha>^{tree}`) and bundles that; it unpacks cleanly and checks out the identical tree. `tests/ci/test_mac_premerge.py` holds both halves of that probe.
+- **A one-commit snapshot, not the fetched commit.** A bundle of the shallow fetch's commit is created without error but cannot be unpacked: it lacks the parent the shallow boundary hides, and the Mac's fetch fails with "did not send all necessary objects". The PC therefore makes a parentless commit from the fetched tree (`git commit-tree <sha>^{tree}`) and bundles that; it unpacks cleanly and checks out the identical tree. `tests/unit/mac/test_mac_premerge.py` holds both halves of that probe.
 - **Over the script's own stdin.** The bundle is base64 text spliced into the one quoted here-document slot of `mac_premerge_remote.sh`, so the stdin contract (the script, as bytes) is unchanged and the argument list gains only a trailing `bundle` word. With no `bundle` word the Mac clones anonymously as before.
 - **No credential on the Mac.** The Mac script takes no credential parameter, nothing is forwarded in the environment, and the credential helper's output never reaches a log or the verdict line. The bundle lives in the disposable folder and is deleted with it, like the clone it replaces. The scaffold's scripts are still fetched anonymously (the scaffold is public).
 

@@ -92,4 +92,4 @@ Then `scripts/tools/adopt_ratchets.py <target> --ratchets clean_tree` copies the
 
 ## Tests
 
-`tests/ratchets/test_clean_tree_ratchet.py`: the porcelain parser and the before/after comparison; the config; every mode on a throwaway git repo with a one-line smoke script, covering a tracked write, an untracked and an ignored file, work in progress, a re-run of a red check, a server smoke that boots on its own port and data dir; the not-confirmed exits (a smoke that fails, hangs, dies or never answers, git that cannot list); and this repo's own adoption.
+`tests/unit/ratchets/machine/test_clean_tree_ratchet.py`: the porcelain parser and the before/after comparison; the config; every mode on a throwaway git repo with a one-line smoke script, covering a tracked write, an untracked and an ignored file, work in progress, a re-run of a red check, a server smoke that boots on its own port and data dir; the not-confirmed exits (a smoke that fails, hangs, dies or never answers, git that cannot list); and this repo's own adoption.

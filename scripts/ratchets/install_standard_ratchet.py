@@ -96,7 +96,7 @@ LABEL = "install standard ratchet"
 EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 
 # manifest key -> (path, sha256 of the content with CRLF read as LF). These are the scaffold's
-# current installer modules; tests/ratchets/installer/test_install_standard_ratchet.py fails the scaffold's
+# current installer modules; tests/unit/ratchets/machine/test_install_standard_ratchet.py fails the scaffold's
 # gate until they are updated in the same PR as the installer.
 INSTALLER: dict[str, tuple[str, str]] = {
     "installer": ("src/installer.py", "44daf3cf0ebbbdf72d0597259dcf55d066aebac42b4b0ce34be169b99b90c5b2"),

@@ -1,6 +1,6 @@
 """Positive and negative samples for the security ratchet's redaction and escaping rules.
 
-Same contract as `tests/ratchets/security/_web_rule_samples.py`: each positive line carries `expect: <rule>`; every other line, and every
+Same contract as `tests/unit/ratchets/safety/_web_rule_samples.py`: each positive line carries `expect: <rule>`; every other line, and every
 line of a negative sample, must not match.
 """
 

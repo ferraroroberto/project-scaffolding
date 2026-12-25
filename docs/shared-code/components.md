@@ -30,7 +30,7 @@ The `src/` helpers ship as the versioned `fleet-helpers` package ([helpers-packa
 
 ## Python 3.9 floor
 
-Some adopters run Python 3.9, and the gate runs a newer interpreter that would never notice a construct 3.9 rejects. `scripts/tools/vendored_py39_check.py` (the `py39 (vendored)` gate stage, proven by `tests/vendored/test_vendored_py39.py`) reads every Python component with the stdlib `ast` module, so no 3.9 interpreter is needed, and fails on four things:
+Some adopters run Python 3.9, and the gate runs a newer interpreter that would never notice a construct 3.9 rejects. `scripts/tools/vendored_py39_check.py` (the `py39 (vendored)` gate stage, proven by `tests/unit/repo/test_vendored_py39.py`) reads every Python component with the stdlib `ast` module, so no 3.9 interpreter is needed, and fails on four things:
 
 - **`syntax`** — source that does not parse with the 3.9 grammar (`match`, `except*`).
 - **`annotation-union`** — an `X | Y` annotation in a module without `from __future__ import annotations`; 3.9 evaluates it when the definition runs.

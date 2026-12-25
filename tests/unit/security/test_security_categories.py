@@ -12,7 +12,7 @@ import pytest
 from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules import security_categories as cats
 from scripts.ratchets.security_rules import streamlit_config
-from tests.ratchets.security.test_security_ratchet import check, collector, git
+from tests.unit.ratchets.safety.test_security_ratchet import check, collector, git
 
 BROKEN = "import subprocess\ndef f(:\n    return ((\n"
 

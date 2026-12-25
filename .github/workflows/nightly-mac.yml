@@ -32,7 +32,7 @@
 #   * adopter settings reach scripts through `env:`, never as `${{ }}` text
 #     inside a `run:` script, and nightly_matrix.py rejects any value outside a
 #     conservative character set.
-# tests/ci/test_nightly_mac_workflow.py asserts each of these.
+# tests/unit/mac/test_nightly_mac_workflow.py asserts each of these.
 #
 # RESULTS STAY PRIVATE. Logs of a public repo are public, so the run log and
 # the step summary carry pass/fail lines only. Screenshots, traces, junit files
@@ -104,7 +104,7 @@ jobs:
         run: |
           python -m venv .venv
           ./.venv/bin/python -m pip install "pytest>=8.0.0"
-          ./.venv/bin/python -m pytest tests/vendored/test_ports_scan.py -q -p no:cacheprovider
+          ./.venv/bin/python -m pytest tests/unit/tray/test_ports_scan.py -q -p no:cacheprovider
 
   select:
     if: >-

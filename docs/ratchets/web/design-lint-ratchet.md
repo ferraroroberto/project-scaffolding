@@ -95,4 +95,4 @@ Run `python scripts/design_lint_ratchet.py --init`, review the baseline, commit 
 
 ## Tests
 
-`tests/ratchets/design_lint/test_design_lint_ratchet.py`: the comparison of contract rows, the not-confirmed paths, and, on a machine with the real `design_lint`, every vendored verdict against the lint's own answer and a seeded non-canonical state value and a seeded vendored edit each failing.
+`tests/unit/ratchets/web/test_design_lint_ratchet.py`: the comparison of contract rows, the not-confirmed paths, and, on a machine with the real `design_lint`, every vendored verdict against the lint's own answer and a seeded non-canonical state value and a seeded vendored edit each failing.
