@@ -1290,6 +1290,10 @@ usage_log       = { src = "src/usage_log.py" }
 request_timing  = { src = "src/request_timing.py" }
 # A slow read answered from memory with its age, refreshed behind the reply (docs/webapp/slow-reads.md).
 read_snapshot   = { src = "src/snapshots/read_snapshot.py" }
+# A launched server's stdout and stderr in a size-capped rotating file (docs/webapp/server-logs.md).
+server_log      = { src = "src/logfiles/server_log.py", requires = ["no_window"] }
+# Test runs write the checkout's log files to a temp folder; one import line in tests/conftest.py.
+log_isolation   = { src = "src/logfiles/log_isolation.py", requires = ["build_info"] }
 # The usage log behind a Starlette app (route adapter + owner-only reads); imports usage_log.
 usage_log_starlette = { src = "src/usage_log_starlette.py" }
 # The usage log's Cloudflare server half, for a public site served by a Worker (#540).

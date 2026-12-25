@@ -133,6 +133,7 @@ src/
   ports_scan.py             vendor-verbatim listener scan
   request_timing.py         request-timing middleware
   snapshots/                slow reads
+  logfiles/                 server output to a capped log; test logs to a temp folder
   runtime_data.py           vendor-verbatim SQLite-location resolver (C:\sqlite\<app>\, off the spinning disk)
   fleet_root.py             vendor-verbatim fleet-root resolver (FLEET_ROOT -> machine config -> checkout parent)
   usage_log.py              vendor-verbatim local-only usage-log router

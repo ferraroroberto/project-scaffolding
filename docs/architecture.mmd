@@ -82,6 +82,7 @@ vendor-verbatim; env -> ~/.fleet/fleet.toml (FLEET_HOME redirects)
     USAGELOGSTAR["usage_log_starlette.py\nusage_route(db_path) -> Starlette Route\nvendor-verbatim; hands /api/usage/{rest:path} to a small FastAPI app\nGET summary/time owner-only: loopback or tailnet,\nread from Tailscale-Funnel-Request + X-Forwarded-For"]
     REQTIMING["request_timing.py\nRequestTimingMiddleware (pure ASGI): Server-Timing queue/worker/app,\nslow + in-flight lines, soft/hard budgets per declared class (live overrides)\nTimedExecutor named pools + default_executor(); RequestStats peaks + verdicts\nvendor-verbatim, stdlib only"]
     READSNAP["snapshots/read_snapshot.py\nReadSnapshot.read(): last value + age at once, one refresh behind the reply\nrun_all() fills at startup; never read is unknown\nin the fleet-helpers package, stdlib only"]
+    LOGFILES["logfiles/\nserver_log.spawn_logged(): a launched server's output in a capped rotating file\nlog_isolation: test runs log to a temp folder\nin the fleet-helpers package, stdlib only"]
     BUILDINFO["build_info.py (#199/#246/#247)\nbuild_identity(): git_sha + built_at\ncaptured once at import, bounded retry inside\nthe capture, never re-resolved later\nrepo_root(): the checkout served, vendored or installed"]
     HEALTHROUTES["health_routes.py
 health_router(service=, authorize=, extra=, version=)
