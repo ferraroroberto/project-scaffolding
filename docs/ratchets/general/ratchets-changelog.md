@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## 3.1.0 (minor)
+
+- **The update bot's default changed: `auto_merge` is now on.** A `[ratchets_update]` or `[helpers_update]` table with no `auto_merge` key merges a passing patch or minor by itself; before, it waited for a person. A major, a failing or unknown gate and a release with no changelog entry still wait. To keep every bump for review, set `auto_merge = false`. A table that already says `auto_merge = false` behaves as before until the line is removed.
+
 ## 3.0.0 (major)
 
 - The update bot writes its own output as UTF-8, so a non-ASCII gate line no longer stops the run under a cp1252 pipe.

@@ -7,13 +7,13 @@ The gate ratchets of project-scaffolding as one versioned package. Each ratchet 
 One line in the repo's requirements file, naming the release wheel:
 
 ```
-fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v3.0.0/fleet_ratchets-3.0.0-py3-none-any.whl
+fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v3.1.0/fleet_ratchets-3.1.0-py3-none-any.whl
 ```
 
 An update edits the version in that one line (it appears twice: in the tag and in the wheel name). The same release can be installed from the tag instead, which builds the wheel from source:
 
 ```
-fleet-ratchets @ git+https://github.com/ferraroroberto/project-scaffolding@ratchets-v3.0.0
+fleet-ratchets @ git+https://github.com/ferraroroberto/project-scaffolding@ratchets-v3.1.0
 ```
 
 ## Channel
@@ -57,12 +57,12 @@ Every release has an entry in [ratchets-changelog.md](ratchets-changelog.md) sta
 
 ## Update bot
 
-`fleet_ratchets.update_bot` moves the pin when a newer release is tagged, so a bump costs a review, not an edit. A repo switches it on with a committed table in `.fleet.toml`; the merge switch sits there too, so turning it on is itself a reviewed change:
+`fleet_ratchets.update_bot` moves the pin when a newer release is tagged, so a bump costs a review, not an edit. A repo switches it on with a committed table in `.fleet.toml`; the merge switch sits there too, so changing it is itself a reviewed change:
 
 ```toml
 [ratchets_update]
 enabled    = true
-auto_merge = false        # true: a passing patch or minor merges itself; a major never does
+# auto_merge = false      # opt out; by default a passing patch or minor merges itself, a major never does
 forge      = "github"     # github (gh) | gitlab (glab) | none (push the branch only)
 remote     = "origin"     # where the bump branch goes and the forge project is read from
 base       = "main"
@@ -77,7 +77,7 @@ Each run, for each repo named with `--repo` (default: the working folder):
 3. It reads the release's changelog entry from the tag. The kind is the version's (major, minor or patch), or the entry's when that is stricter.
 4. It cuts the branch in a temporary worktree off the remote's base, moves the pin, and runs the gate there against the new release: the tagged package is installed into a temporary folder put first on `PYTHONPATH`, so the repo's own `.venv` is never changed. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail.
 5. It pushes the branch and opens the pull request (merge request on GitLab), whose body links the changelog entry, quotes its reason, and states the gate result and the merge decision. The gate's output goes to the bot's own log, never into the pull request.
-6. It merges only when `auto_merge` is on, the bump is a patch or a minor, the release has its changelog entry and the gate passed, and it reports `merged` only once the forge says the request is merged. Everything else stays open for a person.
+6. `auto_merge` is on unless the repo sets it to `false`, which leaves every bump for a person. It merges only when `auto_merge` is on, the bump is a patch or a minor, the release has its changelog entry and the gate passed, and it reports `merged` only once the forge says the request is merged. Everything else stays open for a person.
 
 Every run prints one `BUMP=<disabled|none|exists|opened|pushed|merged|error>` line per repo. Exit 0: nothing to do, or a request left as the rules say. Exit 1: the gate failed, or a step did. Exit 2: bad configuration. Exit 3: a result could not be established (gate unknown, merge not confirmed), never a pass.
 

@@ -170,7 +170,7 @@ scripts/ratchets/ as fleet_ratchets, security_rules/,
 the security contract helper, the ratchet docs;
 released as tag ratchets-v<version> (docs/ratchets/general/ratchets-package.md);
 update_bot/: opens the bump pull request in a pinning repo,
-merges a passing patch/minor only where [ratchets_update] auto_merge is on;
+merges a passing patch/minor unless [ratchets_update] auto_merge = false;
 scripts/tools/ratchets_release.py: before the tag, the [ratchets_release]
 consumer sample's gates run against the candidate (fail = major, unknown = hold)"]
     RATCHET["static_ratchet.py (vendor-verbatim, #410)\nfails only on NEW duplicates (jscpd) / unused code\n(ruff F401,F841) / bug + security patterns (ruff B,S) vs .ratchets/static.json\nopt-in via .fleet.toml [static_ratchet]; exit 3 = not confirmed"]
