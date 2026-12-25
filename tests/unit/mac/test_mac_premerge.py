@@ -9,11 +9,13 @@ values never reach the remote shell unchecked.
 from __future__ import annotations
 
 import base64
+import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import zipfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -518,3 +520,93 @@ def test_a_bundle_over_the_size_cap_is_refused(monkeypatch: pytest.MonkeyPatch, 
     monkeypatch.setattr(mp, "MAX_BUNDLE_BYTES", 5)
     data, error = mp.make_bundle(tmp_path, SHA)
     assert data is None and "MiB" in error
+
+
+def _git_bash() -> str | None:
+    """A bash that shares this host's paths: Git's on Windows, where `bash` on PATH may be WSL's."""
+    if sys.platform != "win32":
+        return shutil.which("bash")
+    git = shutil.which("git")
+    found = [p / "bin" / "bash.exe" for p in Path(git).parents] if git else []
+    return next((str(p) for p in found if p.is_file()), None)
+
+
+def _script_functions(*names: str) -> str:
+    script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
+    found = [re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", script, re.S | re.M) for name in names]
+    assert all(found), f"the script defines {names}"
+    return "".join(match.group(0) for match in found if match)
+
+
+def _bash(code: str, **env: str) -> str:
+    bash = _git_bash()
+    if bash is None:
+        pytest.skip("no bash to run the Mac script's functions")
+    done = subprocess.run(
+        [bash, "-c", f"set -uo pipefail\n{code}"], capture_output=True, text=True, encoding="utf-8",
+        errors="replace", env={**os.environ, **env}, creationflags=mp.NO_WINDOW, timeout=180, check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def _wheel(path: Path) -> None:
+    info = "tiny-1.0.dist-info"
+    path.parent.mkdir(parents=True)
+    with zipfile.ZipFile(path, "w") as wheel:
+        wheel.writestr(f"{info}/METADATA", "Metadata-Version: 2.1\nName: tiny\nVersion: 1.0\n")
+        wheel.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        wheel.writestr(f"{info}/RECORD", "")
+
+
+# The Mac's interpreter layout (bin/python) on every host: a Windows venv has Scripts/python.exe.
+# Called as `$PY -m venv <dir>`, so "$3" is the venv folder.
+_MAC_LAYOUT = """#!/bin/bash
+'@REAL@' -m venv "$3" || exit
+[ -e "$3/bin/python" ] && exit
+mkdir -p "$3/bin"
+printf '#!/bin/bash\\nexec "%s/Scripts/python.exe" "$@"\\n' "$3" >"$3/bin/python"
+chmod +x "$3/bin/python"
+"""
+
+
+def _build_venv(tmp_path: Path, *, wheel: bool) -> str:
+    """Run the Mac script's own `build_venv`, with a real venv and pip, on a relative `file:` wheel."""
+    work = tmp_path / "mac-premerge.Ab12Cd"
+    adopter = work / "adopter"
+    adopter.mkdir(parents=True)
+    name = "tiny-1.0-py3-none-any.whl"
+    (adopter / "requirements.txt").write_text(f"tiny @ file:./wheels/{name}\n", encoding="utf-8")
+    if wheel:
+        _wheel(adopter / "wheels" / name)
+    stub = tmp_path / "interpreter"
+    stub.write_text(_MAC_LAYOUT.replace("@REAL@", Path(sys.executable).as_posix()), encoding="utf-8", newline="\n")
+    stub.chmod(0o755)
+    code = (
+        _script_functions("capped", "install_error", "build_venv")
+        + f"WORK='{work.as_posix()}' PY='{stub.as_posix()}' VENV='{(tmp_path / 'venv').as_posix()}'\n"
+        + "INSTALL_CAP=150 REQS=requirements.txt REASON=''\n"
+        + 'build_venv && echo built || echo "$REASON"'
+    )
+    return _bash(code, PIP_NO_INDEX="1", PIP_CONFIG_FILE=os.devnull, PIP_DISABLE_PIP_VERSION_CHECK="1")
+
+
+def test_a_relative_file_wheel_installs_from_the_checkout(tmp_path: Path) -> None:
+    assert _build_venv(tmp_path, wheel=True) == "built"
+
+
+def test_a_failed_install_names_the_pip_error_without_the_work_folder(tmp_path: Path) -> None:
+    reason = _build_venv(tmp_path, wheel=False)
+    assert reason.startswith("installing the requirements failed: ERROR:")
+    assert "tiny-1.0-py3-none-any.whl" in reason and "mac-premerge." not in reason
+
+
+def test_the_install_error_drops_this_macs_folders_and_url_credentials(tmp_path: Path) -> None:
+    log = tmp_path / "install.log"
+    log.write_text(
+        "noise\nERROR: No such file: '/private/var/folders/x/T//mac-premerge.Ab12Cd/adopter/a.whl' `|`\n"
+        "ERROR: 401 from https://user:secret@index.example/simple under /srv/home/cache\n",
+        encoding="utf-8", newline="\n",
+    )
+    got = _bash(_script_functions("install_error") + f"HOME=/srv/home\ninstall_error '{log.as_posix()}'")
+    assert got == "ERROR: No such file: 'a.whl'  ERROR: 401 from https://index.example/simple under ~/cache"
