@@ -58,6 +58,6 @@ The same bot and daily job move this pin. The table takes the keys of `[ratchets
 ```toml
 [helpers_update]
 enabled    = true
-auto_merge = false
+# auto_merge = false      # opt out of the default: a passing patch or minor merges itself
 gate       = ["{python}", "-m", "pytest", "-q", "tests", "--ignore=tests/e2e"]
 ```

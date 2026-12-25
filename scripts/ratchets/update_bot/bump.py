@@ -15,8 +15,8 @@ needed to read). When a newer `ratchets-v<X.Y.Z>` exists it:
    repo's own `.venv` runs the gate against the new release without being changed;
 4. runs the gate (exit 0 pass, 3 or a timeout unknown, anything else fail), pushes the branch and opens
    the pull request (GitHub through `gh`, GitLab through `glab`, `none` pushes the branch only);
-5. merges it only when the repo switched `auto_merge` on, the bump is a patch or a minor, the changelog
-   has its entry and the gate passed. A major never merges itself. A merge counts only once the forge
+5. merges it when the bump is a patch or a minor, the changelog has its entry and the gate passed, unless
+   the repo set `auto_merge = false` (the default is on). A major never merges itself. A merge counts only once the forge
    reports it merged.
 
 A bump branch already on the remote means a pull request is open or was handled: the bot reports it
@@ -156,7 +156,7 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
             raise ValueError(f"[{package.table}] {key} must be true or false")
     return Config(
         enabled=table.get("enabled", False),
-        auto_merge=table.get("auto_merge", False),
+        auto_merge=table.get("auto_merge", True),
         forge=forge,
         remote=str(table.get("remote", "origin")),
         base=str(table.get("base", "main")),
