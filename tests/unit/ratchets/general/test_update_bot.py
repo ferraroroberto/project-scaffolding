@@ -7,8 +7,10 @@ and the package install, so they run offline; the gate is a real subprocess with
 from __future__ import annotations
 
 import io
+import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -36,7 +38,7 @@ The first release.
 
 
 def _cfg(**over: object) -> bot.Config:
-    base = dict(enabled=True, auto_merge=False, forge="github", remote="origin", base="main",
+    base = dict(enabled=True, forge="github", remote="origin", base="main",
                 requirements="requirements.txt", gate=("{python}", "-c", "pass"), gate_timeout=60, source="src")
     return bot.Config(**{**base, **over})  # type: ignore[arg-type]
 
@@ -91,32 +93,26 @@ def test_a_local_release_source_is_never_named_in_the_public_body() -> None:
     assert "sandbox" not in link and "a local release source" in link
 
 
-@pytest.mark.parametrize(("auto", "kind", "entry", "gate", "merges"), [
-    (False, "patch", True, "pass", False),   # switch off: nothing merges
-    (True, "patch", True, "pass", True),
-    (True, "minor", True, "pass", True),
-    (True, "major", True, "pass", False),    # a major is always manual
-    (True, "patch", True, "fail", False),
-    (True, "patch", True, "unknown", False),
-    (True, "patch", False, "pass", False),   # no changelog entry
+@pytest.mark.parametrize(("gate", "entry", "merges"), [
+    ("pass", True, True),
+    ("pass", False, False),
+    ("fail", True, False),
+    ("unknown", True, False),
+    ("", True, False),
 ])
-def test_only_a_passing_patch_or_minor_merges_and_never_where_switched_off(
-    auto: bool, kind: str, entry: bool, gate: str, merges: bool
-) -> None:
-    assert bot.decide(_cfg(auto_merge=auto), kind, entry, gate)[0] is merges
+def test_only_a_passing_gate_with_a_changelog_entry_merges(gate: str, entry: bool, merges: bool) -> None:
+    assert bot.merge_decision(gate, entry)[0] is merges
 
 
-def test_auto_merge_defaults_to_on_and_bad_values_are_rejected(tmp_path: Path) -> None:
+def test_defaults_are_read_and_bad_values_are_rejected(tmp_path: Path) -> None:
     assert bot.load_config(tmp_path, None).enabled is False
-    (tmp_path / ".fleet.toml").write_text('[ratchets_update]\nenabled = true\nforge = "bitbucket"\n', encoding="utf-8")
-    with pytest.raises(ValueError):
-        bot.load_config(tmp_path, None)
-    (tmp_path / ".fleet.toml").write_text('[ratchets_update]\nenabled = true\nauto_merge = "yes"\n', encoding="utf-8")
-    with pytest.raises(ValueError):
-        bot.load_config(tmp_path, None)
+    for bad in ('enabled = true\nforge = "bitbucket"\n', 'enabled = "yes"\n'):
+        (tmp_path / ".fleet.toml").write_text("[ratchets_update]\n" + bad, encoding="utf-8")
+        with pytest.raises(ValueError):
+            bot.load_config(tmp_path, None)
     (tmp_path / ".fleet.toml").write_text("[ratchets_update]\nenabled = true\n", encoding="utf-8")
     cfg = bot.load_config(tmp_path, None)
-    assert (cfg.auto_merge, cfg.forge, cfg.gate, cfg.source) == (True, "github", bot.RATCHETS.default_gate, bot.SOURCE)
+    assert (cfg.forge, cfg.gate, cfg.source) == ("github", bot.RATCHETS.default_gate, bot.SOURCE)
 
 
 @pytest.mark.parametrize(("url", "slug"), [
@@ -152,11 +148,13 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "-q", "origin", "main")
 
-    calls: dict[str, list[object]] = {"open": [], "merge": []}
+    calls: dict[str, list[object]] = {"open": [], "merge": [], "close": []}
     monkeypatch.setattr(bot, "install_release", lambda src_dir, overlay, package: overlay.mkdir(parents=True))
     monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
     monkeypatch.setattr(bot, "forge_open", lambda cfg, root, branch, title, body: calls["open"].append(body) or "url")
     monkeypatch.setattr(bot, "forge_merge", lambda cfg, root, branch: calls["merge"].append(branch) or True)
+    monkeypatch.setattr(bot, "open_bumps", lambda cfg, root: [])
+    monkeypatch.setattr(bot, "forge_close", lambda cfg, root, pr, pin: calls["close"].append(pr.number) or True)
     return {"src": src, "repo": repo, "remote": remote, "calls": calls}
 
 
@@ -176,12 +174,12 @@ def _branches(remote: Path) -> list[str]:
     return _git_out(remote, "branch", "--format=%(refname:short)").split()
 
 
-def test_a_bump_that_waits_is_opened_and_left_open(fleet: dict, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_failing_major_is_opened_and_left_open(fleet: dict, capsys: pytest.CaptureFixture[str]) -> None:
     repo, calls = fleet["repo"], fleet["calls"]
-    _set(repo, 'gate = ["{python}", "-c", "pass"]\n', pin="1.0.1")
-    assert bot.main(["--repo", str(repo), "--source", str(fleet["src"])]) == 0
+    _set(repo, 'gate = ["{python}", "-c", "raise SystemExit(1)"]\n', pin="1.0.1")
+    assert bot.main(["--repo", str(repo), "--source", str(fleet["src"])]) == 1
     out = capsys.readouterr().out
-    assert "BUMP=opened" in out and "version=2.0.0 kind=major gate=pass" in out
+    assert "BUMP=opened" in out and "version=2.0.0 kind=major gate=fail" in out
     assert calls["merge"] == []
     assert "ratchets-bump/v2.0.0" in _branches(fleet["remote"])
     assert "Drops a stage." in calls["open"][0]
@@ -216,28 +214,118 @@ def test_a_second_run_finds_the_branch_and_opens_nothing(fleet: dict, capsys: py
     assert len(fleet["calls"]["open"]) == 1
 
 
-@pytest.mark.parametrize(("newest", "switch", "merges"), [
-    ("1.0.1", "", True),                       # no key: on by default
-    ("1.1.0", "", True),
-    ("1.1.0", "auto_merge = true\n", True),
-    ("1.1.0", "auto_merge = false\n", False),  # the opt-out
-])
-def test_a_passing_patch_or_minor_merges_unless_the_repo_opts_out(
-    fleet: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], newest: str, switch: str,
-    merges: bool,
+@pytest.mark.parametrize("newest", ["1.0.1", "1.1.0", "2.0.0"])
+@pytest.mark.parametrize("leftover", ["", "auto_merge = false\n"])
+def test_every_passing_kind_merges_and_a_leftover_auto_merge_is_only_warned_about(
+    fleet: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], newest: str, leftover: str,
 ) -> None:
     monkeypatch.setattr(bot, "released", lambda source, package: ["1.0.0", newest])
-    _set(fleet["repo"], switch + 'gate = ["{python}", "-c", "pass"]\n')
+    _set(fleet["repo"], leftover + 'gate = ["{python}", "-c", "pass"]\n' + "[helpers_update]\n" + leftover)
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
-    assert ("BUMP=merged" if merges else "BUMP=opened") in capsys.readouterr().out
-    assert fleet["calls"]["merge"] == ([f"ratchets-bump/v{newest}"] if merges else [])
+    out = capsys.readouterr().out
+    assert "BUMP=merged" in out
+    assert out.count("is retired and ignored") == (1 if leftover else 0)
+    assert fleet["calls"]["merge"] == [f"ratchets-bump/v{newest}"]
 
 
-def test_a_major_stays_open_by_default(fleet: dict, capsys: pytest.CaptureFixture[str]) -> None:
-    _set(fleet["repo"], 'gate = ["{python}", "-c", "pass"]\n', pin="1.1.0")
+def test_a_release_with_no_changelog_entry_stays_open(fleet: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bot, "changelog_entry", lambda text, ver: None)
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
-    assert "kind=major" in capsys.readouterr().out
-    assert fleet["calls"]["merge"] == []
+    assert (len(fleet["calls"]["open"]), fleet["calls"]["merge"]) == (1, [])
+
+
+def test_bump_requests_the_pin_has_reached_are_closed_and_newer_ones_kept(
+    fleet: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _set(fleet["repo"], "", pin="1.1.0")
+    monkeypatch.setattr(bot, "released", lambda source, package: ["1.1.0"])
+    monkeypatch.setattr(bot, "open_bumps", lambda cfg, root: [
+        bot.StalePr(n, f"ratchets-bump/v{v}") for n, v in ((7, "1.0.1"), (8, "1.1.0"), (9, "2.0.0"))])
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
+    assert fleet["calls"]["close"] == [7, 8]
+    assert "stale=#7 closed stale=#8 closed" in capsys.readouterr().out
+
+
+def test_an_unconfirmed_close_is_unknown_and_does_not_stop_the_bump(
+    fleet: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(bot, "open_bumps", lambda cfg, root: [bot.StalePr(7, "ratchets-bump/v1.0.0")])
+    monkeypatch.setattr(bot, "forge_close", lambda cfg, root, pr, pin: False)
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 3
+    out = capsys.readouterr().out
+    assert "BUMP=merged" in out and "stale=#7 unknown" in out
+
+
+def test_only_the_bots_own_branches_are_read_as_bump_requests(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    rows = [{"number": n, "headRefName": h, "isCrossRepository": x} for n, h, x in (
+        (1, "ratchets-bump/v1.0.1", False), (2, "ratchets-bump/v1.0.1", True), (3, "helpers-bump/v1.0.1", False),
+        (4, "ratchets-bump/v1.0.1-mine", False), (5, "feat/x", False))]
+    monkeypatch.setattr(bot, "run", lambda cmd, *a, **k: json.dumps(rows) if cmd[0] == "gh" else "https://github.com/o/r")
+    assert bot.open_bumps(_cfg(), tmp_path) == [bot.StalePr(1, "ratchets-bump/v1.0.1")]
+
+
+@pytest.mark.parametrize(("state", "closed"), [("CLOSED", True), ("OPEN", False), ("MERGED", False)])
+def test_a_close_counts_only_once_the_forge_reads_closed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, state: str, closed: bool
+) -> None:
+    seen: list[list[str]] = []
+
+    def run(cmd: list[str], *a: object, **k: object) -> str:
+        seen.append(cmd)
+        return "https://github.com/o/r" if "get-url" in cmd else json.dumps({"state": state})
+
+    monkeypatch.setattr(bot, "run", run)
+    assert bot.forge_close(_cfg(), tmp_path, bot.StalePr(7, "ratchets-bump/v1.0.1"), "1.1.0") is closed
+    assert any("--delete" in cmd for cmd in seen) is closed  # the branch goes only after a confirmed close
+
+
+@pytest.mark.parametrize(("raised", "state", "exit_code"), [
+    (RuntimeError("boom"), "failed", 1),
+    (bot.StepError("push: exit 1"), "failed", 1),
+    (bot.StepTimeout("push: no answer in 300 s"), "unknown", 3),
+])
+def test_a_repo_that_raises_mid_gate_does_not_stop_the_next_one(
+    fleet: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    raised: Exception, state: str, exit_code: int,
+) -> None:
+    second = tmp_path / "second"
+    git(tmp_path, "clone", "-q", str(fleet["remote"]), str(second))
+    git(second, "config", "core.hooksPath", str(second / "no-hooks"))
+    git(second, "config", "user.name", "t")
+    git(second, "config", "user.email", "t@example.invalid")
+    gate = bot.run_gate
+
+    def run_gate(cfg: bot.Config, root: Path, tree: Path, overlay: Path) -> tuple[str, str]:
+        if root.name == "repo":
+            raise raised
+        return gate(cfg, root, tree, overlay)
+
+    monkeypatch.setattr(bot, "run_gate", run_gate)
+    if isinstance(raised, bot.StepError):  # a step error inside the gate reads as an unknown gate; raise it at the push
+        monkeypatch.setattr(bot, "bump", _raise_for_first(bot.bump, raised))
+    assert bot.main(["--repo", str(fleet["repo"]), "--repo", str(second), "--source", str(fleet["src"])]) == exit_code
+    report = capsys.readouterr().out.partition("REPORT 2 result(s)")[2]
+    assert f"repo | fleet-ratchets | 1.0.0 -> 2.0.0 | {state} | " in report and str(raised) in report
+    assert "second | fleet-ratchets | 1.0.0 -> 2.0.0 | merged | " in report
+
+
+def _raise_for_first(real: Callable[..., bot.Outcome], raised: Exception) -> Callable[..., bot.Outcome]:
+    def bump(root: Path, *args: object) -> bot.Outcome:
+        if root.name == "repo":
+            raise raised
+        return real(root, *args)
+    return bump
+
+
+def test_a_repo_whose_config_cannot_be_decoded_does_not_stop_the_next_one(
+    fleet: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    broken = tmp_path / "broken"
+    broken.mkdir()
+    (broken / ".fleet.toml").write_bytes(b"\xff\xfe")
+    assert bot.main(["--repo", str(broken), "--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 2
+    out = capsys.readouterr().out
+    assert "BUMP=error repo=broken" in out and "BUMP=merged repo=repo" in out
 
 
 @pytest.mark.parametrize(("code", "state", "exit_code"), [(1, "fail", 1), (3, "unknown", 3)])
@@ -258,7 +346,7 @@ def test_a_merge_the_forge_does_not_confirm_is_unknown(fleet: dict, monkeypatch:
                                                        capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.setattr(bot, "released", lambda source, package: ["1.0.0", "1.0.1"])
     monkeypatch.setattr(bot, "forge_merge", lambda cfg, root, branch: False)
-    _set(fleet["repo"], 'auto_merge = true\ngate = ["{python}", "-c", "pass"]\n')
+    _set(fleet["repo"], 'gate = ["{python}", "-c", "pass"]\n')
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 3
     assert "merged=unknown" in capsys.readouterr().out
 

@@ -2,6 +2,13 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## 3.2.0 (minor)
+
+- **The update bot has one merge rule: a bump whose gate passes merges, a major included.** A failing or unknown gate and a release with no changelog entry still leave the pull request open. `auto_merge` is retired in `[ratchets_update]` and `[helpers_update]`: the bot ignores it, `false` included, and warns once per repo. **Migration:** delete the line; a repo that must hold bumps back sets `enabled = false`.
+- The rule is one function, `fleet_ratchets.update_bot.bump.merge_decision(gate, has_entry)`, for the bot and for any other tool that moves a pin, such as app-launcher's Packages card. `fetch_release(source, version, folder, package)` returns the changelog entry it asks about.
+- The bot closes its own open pull requests that a repo's pin has already reached, and reports a close the forge does not confirm as unknown.
+- Each repo runs on its own: an exception, a crash or a call that times out is that repo's `failed` or `unknown` outcome, and the next repo still runs. The run ends with one report line per repo and package, and exits non-zero only after every repo was tried. A failed step reads `BUMP=failed` (it read `BUMP=error`, which now means bad configuration only).
+
 ## 3.1.0 (minor)
 
 - **The update bot's default changed: `auto_merge` is now on.** A `[ratchets_update]` or `[helpers_update]` table with no `auto_merge` key merges a passing patch or minor by itself; before, it waited for a person. A major, a failing or unknown gate and a release with no changelog entry still wait. To keep every bump for review, set `auto_merge = false`. A table that already says `auto_merge = false` behaves as before until the line is removed.

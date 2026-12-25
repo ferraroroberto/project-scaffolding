@@ -15,14 +15,17 @@ needed to read). When a newer `ratchets-v<X.Y.Z>` exists it:
    repo's own `.venv` runs the gate against the new release without being changed;
 4. runs the gate (exit 0 pass, 3 or a timeout unknown, anything else fail), pushes the branch and opens
    the pull request (GitHub through `gh`, GitLab through `glab`, `none` pushes the branch only);
-5. merges it when the bump is a patch or a minor, the changelog has its entry and the gate passed, unless
-   the repo set `auto_merge = false` (the default is on). A major never merges itself. A merge counts only once the forge
+5. merges it when `merge_decision` says so: the gate passed and the changelog has its entry, whatever the
+   kind of release. A merge counts only once the forge
    reports it merged.
 
 A bump branch already on the remote means a pull request is open or was handled: the bot reports it
-and does nothing more, so a daily job never opens a second one. Every run prints one `BUMP=` line per
-repo. Exit: 0 nothing to do, or a pull request left as the rules say; 1 the gate failed or a step
-failed; 2 bad configuration; 3 a result could not be established (gate unknown, merge not confirmed).
+and does nothing more, so a daily job never opens a second one. A bump pull request the repo's pin has
+already reached is closed. Each repo runs on its own: whatever goes wrong in one is that repo's outcome and
+the next one still runs. Every repo gets a `BUMP=` line as it ends and a line of the closing report. Exit,
+after every repo was tried: 0 nothing to do, or a pull request left as the rules say; 1 the gate failed or a
+step failed; 2 bad configuration; 3 a result could not be established (gate unknown, merge or close not confirmed,
+a call that timed out).
 
 Standard library only. Reference: docs/ratchets/general/ratchets-package.md ("Update bot") in project-scaffolding.
 """
@@ -30,6 +33,7 @@ Standard library only. Reference: docs/ratchets/general/ratchets-package.md ("Up
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -38,7 +42,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 SOURCE = "https://github.com/ferraroroberto/project-scaffolding"
@@ -60,6 +64,10 @@ _HEADING = re.compile(r"^## (\d+\.\d+\.\d+) \((major|minor|patch)\)\s*$", re.MUL
 
 class StepError(RuntimeError):
     """A git, pip or forge step failed; the message names the step and its exit."""
+
+
+class StepTimeout(StepError):
+    """A step did not answer in time, so whether it took effect is unknown."""
 
 
 @dataclass(frozen=True)
@@ -105,7 +113,6 @@ PACKAGES = (RATCHETS, HELPERS)
 @dataclass(frozen=True)
 class Config:
     enabled: bool
-    auto_merge: bool
     forge: str
     remote: str
     base: str
@@ -118,9 +125,19 @@ class Config:
 
 @dataclass(frozen=True)
 class Outcome:
-    state: str  # disabled | none | exists | opened | pushed | merged
+    state: str  # disabled | none | exists | opened | pushed | merged | failed | unknown | error
     exit: int
     detail: str
+    old: str = ""  # the version the repo pins, and the one the bump moves it to
+    new: str = ""
+
+
+@dataclass(frozen=True)
+class StalePr:
+    """A bump pull request the repo's pin has already reached."""
+
+    number: int
+    branch: str
 
 
 def version(text: str) -> tuple[int, int, int]:
@@ -151,12 +168,10 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
         gate = ["{python}"]  # a repo not on the bot is reported disabled, not misconfigured
     if not isinstance(gate, list) or not gate or not all(isinstance(g, str) for g in gate):
         raise ValueError(f"[{package.table}] gate must be a non-empty list of strings")
-    for key in ("enabled", "auto_merge"):
-        if not isinstance(table.get(key, False), bool):
-            raise ValueError(f"[{package.table}] {key} must be true or false")
+    if not isinstance(table.get("enabled", False), bool):
+        raise ValueError(f"[{package.table}] enabled must be true or false")
     return Config(
         enabled=table.get("enabled", False),
-        auto_merge=table.get("auto_merge", True),
         forge=forge,
         remote=str(table.get("remote", "origin")),
         base=str(table.get("base", "main")),
@@ -213,19 +228,17 @@ def changelog_link(source: str, ver: str, kind: str, package: Package = RATCHETS
     return f"{package.changelog} at tag {tag} of {where}"
 
 
-def decide(cfg: Config, kind: str, has_entry: bool, gate: str) -> tuple[bool, str]:
-    """Whether the bump may merge itself, and why (or why not)."""
-    if kind == "major":
-        return False, "a major bump is always merged by hand"
-    if not has_entry:
-        return False, "the release has no changelog entry"
+def merge_decision(gate: str, has_entry: bool) -> tuple[bool, str]:
+    """Whether a package move may merge itself, and why (or why not): the one rule of the fleet.
+
+    Every tool that moves a pin calls this rather than deciding for itself. `gate` is pass, fail or unknown, and only a pass
+    merges; `has_entry` says whether the release has its changelog entry. The kind of release plays no part.
+    """
     if gate != "pass":
         return False, f"the gate result is {gate}"
-    if cfg.forge == "none":
-        return False, "no forge to merge through"
-    if not cfg.auto_merge:
-        return False, "auto_merge is off for this repo"
-    return True, f"auto_merge is on, a passing {kind} bump"
+    if not has_entry:
+        return False, "the release has no changelog entry"
+    return True, "the gate passed"
 
 
 def run(cmd: list[str], cwd: Path | None = None, *, timeout: int = CALL_TIMEOUT_S,
@@ -234,7 +247,9 @@ def run(cmd: list[str], cwd: Path | None = None, *, timeout: int = CALL_TIMEOUT_
     try:
         res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=timeout, env=env, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, check=False)
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except subprocess.TimeoutExpired as exc:
+        raise StepTimeout(f"{step or cmd[0]}: no answer in {timeout} s") from exc
+    except OSError as exc:
         raise StepError(f"{step or cmd[0]}: {type(exc).__name__}: {exc}") from exc
     if res.returncode != 0:
         last = (res.stderr.strip() or res.stdout.strip()).splitlines()[-1:] or [""]
@@ -289,6 +304,64 @@ def forge_merge(cfg: Config, root: Path, branch: str) -> bool:
     return re.search(r'"state"\s*:\s*"merged"', view) is not None
 
 
+def open_bumps(cfg: Config, root: Path) -> list[StalePr]:
+    """The open bump requests from the bot's own branches of this repo, aimed at its base; none without a forge."""
+    if cfg.forge == "none":
+        return []
+    host, slug = remote_slug(run(["git", "remote", "get-url", cfg.remote], root, step="read remote").strip())
+    prefix = cfg.package.branch_prefix
+    if cfg.forge == "github":
+        rows = json.loads(run(["gh", "pr", "list", "--repo", slug, "--state", "open", "--base", cfg.base, "--limit", "200",
+                               "--json", "number,headRefName,isCrossRepository"], root, step="gh pr list"))
+        found = [(row["number"], row["headRefName"]) for row in rows if not row["isCrossRepository"]]
+    else:
+        env = {**os.environ, "GITLAB_HOST": host}
+        rows = json.loads(run(["glab", "mr", "list", "-R", slug, "--target-branch", cfg.base, "--per-page", "100",
+                               "--output", "json"], root, env=env, step="glab mr list"))
+        found = [(row["iid"], row["source_branch"]) for row in rows if row["source_project_id"] == row["target_project_id"]]
+    return [StalePr(number, branch) for number, branch in found
+            if branch.startswith(prefix) and _VERSION.fullmatch(branch.removeprefix(prefix))]
+
+
+def forge_close(cfg: Config, root: Path, stale: StalePr, pin: str) -> bool:
+    """Close the request with a note and drop its branch; True only once the forge reports it closed."""
+    host, slug = remote_slug(run(["git", "remote", "get-url", cfg.remote], root, step="read remote").strip())
+    number, note = str(stale.number), f"Superseded: {cfg.base} already pins {pin}."
+    if cfg.forge == "github":
+        run(["gh", "pr", "close", number, "--repo", slug, "--comment", note], root, step="gh pr close")
+        view = run(["gh", "pr", "view", number, "--repo", slug, "--json", "state"], root, step="gh pr view")
+    else:
+        env = {**os.environ, "GITLAB_HOST": host}
+        run(["glab", "mr", "note", number, "-R", slug, "--message", note], root, env=env, step="glab mr note")
+        run(["glab", "mr", "close", number, "-R", slug], root, env=env, step="glab mr close")
+        view = run(["glab", "mr", "view", number, "-R", slug, "--output", "json"], root, env=env, step="glab mr view")
+    if json.loads(view)["state"].lower() != "closed":
+        return False
+    try:
+        run(["git", "push", "-q", cfg.remote, "--delete", stale.branch], root, step="delete stale branch")
+    except StepError as exc:
+        print(f"  cleanup| {exc}", flush=True)
+    return True
+
+
+def close_stale(cfg: Config, root: Path, pin: str) -> tuple[str, int]:
+    """Close every bump request `pin` has reached; (what to report, exit). A failure never stops the bump."""
+    try:
+        stale = [pr for pr in open_bumps(cfg, root)
+                 if version(pr.branch.removeprefix(cfg.package.branch_prefix)) <= version(pin)]
+    except (StepError, ValueError, KeyError, TypeError) as exc:
+        return f" stale=unknown ({exc})", 3
+    said, worst = "", 0
+    for pr in stale:
+        try:
+            closed, why = forge_close(cfg, root, pr, pin), "the forge did not report it closed"
+        except (StepError, ValueError, KeyError, TypeError) as exc:
+            closed, why = False, str(exc)
+        said += f" stale=#{pr.number} closed" if closed else f" stale=#{pr.number} unknown ({why})"
+        worst = worst if closed else 3
+    return said, worst
+
+
 def venv_python(root: Path) -> Path:
     return root / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
 
@@ -337,17 +410,23 @@ def body_text(cfg: Config, old: str, new: str, kind: str, entry: tuple[str, str]
             f"**Merge:** {merge}: {decision[1]}.\n\nOpened by the {cfg.package.name} update bot.")
 
 
+def fetch_release(source: str, ver: str, dest: Path, package: Package = RATCHETS) -> tuple[str, str] | None:
+    """Check the tagged source out into `dest` (a new folder); its changelog entry, None when it has none."""
+    tag = f"{package.tag_prefix}{ver}"
+    run(["git", "init", "-q", str(dest)], step="init source")
+    run(["git", "fetch", "-q", "--depth", "1", source, f"refs/tags/{tag}:refs/tags/{tag}"], dest,
+        step="fetch release tag")
+    run(["git", "checkout", "-q", tag], dest, step="check out release tag")
+    log = dest / package.changelog
+    return changelog_entry(log.read_text(encoding="utf-8"), ver) if log.is_file() else None
+
+
 def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> Outcome:
     """Do one bump in `work` (a scratch folder the caller removes); the outcome for the `BUMP=` line."""
     kind, package = bump_kind(old, new), cfg.package
-    tag, branch = f"{package.tag_prefix}{new}", f"{package.branch_prefix}{new}"
+    branch = f"{package.branch_prefix}{new}"
     src = work / "source"
-    run(["git", "init", "-q", str(src)], step="init source")
-    run(["git", "fetch", "-q", "--depth", "1", cfg.source, f"refs/tags/{tag}:refs/tags/{tag}"], src,
-        step="fetch release tag")
-    run(["git", "checkout", "-q", tag], src, step="check out release tag")
-    log = src / package.changelog
-    entry = changelog_entry(log.read_text(encoding="utf-8"), new) if log.is_file() else None
+    entry = fetch_release(cfg.source, new, src, package)
     if entry:
         kind = stricter(kind, entry[0])
 
@@ -367,12 +446,12 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
             gate = run_gate(cfg, root, tree, overlay)
         except StepError as exc:
             gate = ("unknown", f"the release did not install: {exc}")
-        decision = decide(cfg, kind, entry is not None, gate[0])
+        decision = merge_decision(gate[0], entry is not None)
 
         run(["git", "push", "-q", cfg.remote, f"{branch}:{branch}"], tree, step="push bump branch")
         summary = f"version={new} kind={kind} gate={gate[0]} ({gate[1]})"
         if cfg.forge == "none":
-            return Outcome("pushed", _gate_exit(gate[0]), f"{summary} merged=no reason={decision[1]}")
+            return Outcome("pushed", _gate_exit(gate[0]), f"{summary} merged=no reason=no forge to merge through")
         url = forge_open(cfg, root, branch, f"chore: bump {package.name} to {new}",
                          body_text(cfg, old, new, kind, entry, gate, decision))
         if not decision[0]:
@@ -407,7 +486,7 @@ def check_repo(root: Path, source: str | None, package: Package = RATCHETS) -> O
     """One repo end to end: config, pin, newest release, then a bump when one is due."""
     try:
         cfg = load_config(root, source, package)
-    except (ValueError, tomllib.TOMLDecodeError) as exc:
+    except (ValueError, OSError) as exc:  # a TOML or an encoding error is a ValueError
         return Outcome("error", 2, str(exc))
     if not cfg.enabled:
         return Outcome("disabled", 0, f"[{package.table}] enabled is not true")
@@ -420,19 +499,65 @@ def check_repo(root: Path, source: str | None, package: Package = RATCHETS) -> O
             old = pinned(text, package)
         except ValueError as exc:
             return Outcome("error", 2, f"{cfg.requirements}: {exc}")
+    except StepError as exc:
+        return _stopped(exc)
+    said, stale_exit = close_stale(cfg, root, old)
+    outcome = _bump_if_due(root, cfg, head, old)
+    return replace(outcome, detail=outcome.detail + said, exit=max(outcome.exit, stale_exit, key=EXIT_RANK.__getitem__),
+                   old=old)
+
+
+def _stopped(exc: StepError) -> Outcome:
+    return Outcome("unknown", 3, str(exc)) if isinstance(exc, StepTimeout) else Outcome("failed", 1, str(exc))
+
+
+def _bump_if_due(root: Path, cfg: Config, head: str, old: str) -> Outcome:
+    """Move the pin from `old` to the newest release when there is one the bot has not handled."""
+    package, newest = cfg.package, ""
+    try:
         newest = (released(cfg.source, package) or [old])[-1]
         if version(newest) <= version(old):
-            return Outcome("none", 0, f"pinned={old} newest={newest}")
+            return Outcome("none", 0, f"pinned={old} newest={newest}", new=old)
         branch = f"{package.branch_prefix}{newest}"
         if run(["git", "ls-remote", "--heads", cfg.remote, branch], root, step="look for bump branch").strip():
-            return Outcome("exists", 0, f"version={newest} branch={branch} is already on {cfg.remote}")
+            return Outcome("exists", 0, f"version={newest} branch={branch} is already on {cfg.remote}", new=newest)
         work = Path(tempfile.mkdtemp(prefix=f"{package.slug}-bump-"))
         try:
-            return bump(root, cfg, head, old, newest, work)
+            return replace(bump(root, cfg, head, old, newest, work), new=newest)
         finally:
             remove_tree(work)
     except StepError as exc:
-        return Outcome("error", 1, str(exc))
+        return replace(_stopped(exc), new=newest)
+    except Exception as exc:  # noqa: BLE001 -- the pin and the target are known here, so the report can name them
+        return Outcome("failed", 1, f"{type(exc).__name__}: {exc}", new=newest)
+
+
+def warn_retired(root: Path) -> None:
+    """Say once that a leftover `auto_merge` key does nothing."""
+    path = root / ".fleet.toml"
+    try:
+        tables = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except (ValueError, OSError):
+        return  # check_repo reports a file that cannot be read
+    named = [f"[{p.table}]" for p in PACKAGES if "auto_merge" in tables.get(p.table, {})]
+    if named:
+        print(f"WARN repo={root.name} auto_merge in {', '.join(named)} is retired and ignored: remove it", flush=True)
+
+
+def check_alone(root: Path, source: str | None, package: Package) -> Outcome:
+    """`check_repo`, with anything it raises turned into this repo's outcome so the next repo still runs."""
+    try:
+        return check_repo(root, source, package)
+    except Exception as exc:  # noqa: BLE001 -- one repo must never stop the run
+        return Outcome("failed", 1, f"{type(exc).__name__}: {exc}")
+
+
+def report(rows: list[tuple[str, str, Outcome]]) -> str:
+    """The closing report: one line per repo and package."""
+    lines = [f"REPORT {len(rows)} result(s): repo | package | from -> to | outcome | reason"]
+    for repo, package, out in rows:
+        lines.append(f"  {repo} | {package} | {out.old or '?'} -> {out.new or '?'} | {out.state} | {out.detail}")
+    return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -443,14 +568,18 @@ def main(argv: list[str] | None = None) -> int:
     # A scheduled job's pipe is cp1252 on Windows, and one gate line it cannot encode would end the whole run.
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # TextIOWrapper
-    worst = 0
-    for root in args.repo or [Path.cwd()]:
+    worst, rows = 0, []
+    for given in args.repo or [Path.cwd()]:
+        root = given.resolve()
+        warn_retired(root)
         for package in PACKAGES:
-            outcome = check_repo(root.resolve(), args.source, package)
+            outcome = check_alone(root, args.source, package)
             if package is not RATCHETS and outcome.state == "disabled":
                 continue  # a repo that never adopted the package has nothing to report
-            print(f"BUMP={outcome.state} repo={root.resolve().name} package={package.name} {outcome.detail}", flush=True)
+            print(f"BUMP={outcome.state} repo={root.name} package={package.name} {outcome.detail}", flush=True)
+            rows.append((root.name, package.name, outcome))
             worst = max(worst, outcome.exit, key=EXIT_RANK.__getitem__)
+    print(report(rows), flush=True)
     return worst
 
 
