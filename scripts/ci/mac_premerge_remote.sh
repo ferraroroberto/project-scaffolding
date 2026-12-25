@@ -92,6 +92,39 @@ capped() {
   return "$code"
 }
 
+# The last error lines of an install log, fit for the verdict line, which is public: no folder of
+# this Mac and no credential from an index URL.
+install_error() {
+  local lines
+  lines=$(grep '^ERROR:' "$1" | tail -n 3)
+  [ -n "$lines" ] || lines=$(grep -v -e '^[[:space:]]*$' -e '^\[notice\]' "$1" | tail -n 3)
+  printf '%s' "${lines:-no output}" | tr '\r\n' '  ' \
+    | sed -E -e "s#[^ '\"]*/mac-premerge\.[A-Za-z0-9]+/(adopter/)?##g" -e "s#$HOME#~#g" -e 's#://[^/@ ]*@#://#g' \
+    | LC_ALL=C tr -cd ' -~' | tr -d '`|' | cut -c1-300
+}
+
+# Builds $VENV from the branch's requirements files, capped at $INSTALL_CAP; a failure sets REASON.
+# pip resolves a relative `file:` requirement (a committed wheel) against the folder it runs in, so
+# it runs in the checkout.
+build_venv() {
+  local log="$WORK/install.log" reqs="" r code
+  for r in $REQS; do reqs="$reqs -r $r"; done
+  # $reqs is checked tokens joined by spaces.
+  capped "$INSTALL_CAP" bash -c "cd '$WORK/adopter' && '$PY' -m venv '$VENV' && '$VENV/bin/python' -m pip install -q --upgrade pip \
+    && '$VENV/bin/python' -m pip install -q $reqs" >"$log" 2>&1
+  code=$?
+  cat "$log" >&2
+  [ "$code" = 0 ] && return 0
+  rm -rf "$VENV"
+  # 142 is 128 + SIGALRM: the cap fired, so the log holds no error of pip's own.
+  if [ "$code" = 142 ]; then
+    REASON="installing the requirements ran past ${INSTALL_CAP}s"
+  else
+    REASON="installing the requirements failed: $(install_error "$log")"
+  fi
+  return 1
+}
+
 anon_git() {
   GIT_TERMINAL_PROMPT=0 git -c credential.helper= "$@"
 }
@@ -177,14 +210,7 @@ find "$HOME/mac-premerge-results" -mindepth 2 -maxdepth 2 -type d -mtime +14 -ex
 if [ ! -f "$VENV/ready" ]; then
   # A venv without `ready` is a half-built one from a killed run: rebuild it.
   rm -rf "$VENV"
-  reqs=""
-  for r in $REQS; do reqs="$reqs -r $WORK/adopter/$r"; done
-  # shellcheck disable=SC2086  # $reqs is checked tokens joined by spaces
-  if ! capped "$INSTALL_CAP" bash -c "'$PY' -m venv '$VENV' && '$VENV/bin/python' -m pip install -q --upgrade pip \
-        && '$VENV/bin/python' -m pip install -q $reqs" >&2; then
-    rm -rf "$VENV"
-    finish unknown "reason=installing the requirements failed or ran past ${INSTALL_CAP}s" 3
-  fi
+  build_venv || finish unknown "reason=$REASON" 3
   touch "$VENV/ready"
 fi
 touch "$VENV"
