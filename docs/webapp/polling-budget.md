@@ -24,6 +24,8 @@ A faster computer hides this waste; it does not remove it. Each rule below remov
 | RB5 | `default-pool` | Work runs in bounded pools by class (hot polls, heavy reads, user actions, fan-out scans); nothing new goes to the shared default pool. |
 | RB6 | `timing-middleware` | Every web app reports where each request's time went (`queue_ms`, `worker_ms`, `total_ms`) through the vendored request-timing middleware. |
 
+What a poll is answered with when the read behind it is slow is a separate rule: the last value with its age, refreshed behind the reply ([slow-reads.md](slow-reads.md)).
+
 Hidden tabs do not poll: RB1's helper arms no tick while the page is hidden and reads once on the return. The browser check below proves it at run time, where source reading cannot.
 
 **Why each threshold.** 2 s is the slowest a status view can refresh and still feel live; anything faster is a progress bar, which runs only while its job does. 5 s is the point below which a background loop costs measurable CPU on an idle slow machine for data nobody is reading. Both are floors for the ratchet; the interval an app actually uses is a setting (below).

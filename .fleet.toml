@@ -1288,6 +1288,8 @@ self_update     = { src = "src/self_update.py" }
 usage_log       = { src = "src/usage_log.py" }
 # Server-Timing queue/worker split, slow and over-budget lines, timed named pools (docs/webapp/polling-budget.md).
 request_timing  = { src = "src/request_timing.py" }
+# A slow read answered from memory with its age, refreshed behind the reply (docs/webapp/slow-reads.md).
+read_snapshot   = { src = "src/snapshots/read_snapshot.py" }
 # The usage log behind a Starlette app (route adapter + owner-only reads); imports usage_log.
 usage_log_starlette = { src = "src/usage_log_starlette.py" }
 # The usage log's Cloudflare server half, for a public site served by a Worker (#540).
