@@ -11,8 +11,9 @@ test, after the app's logger has been configured::
 
     assert live_log_handlers() == []
 
-It covers this process's ``logging`` handlers only. A server a test starts as a
-separate process, or code that opens a log file itself, is not covered.
+A process a test starts (an e2e autoboot) is a second interpreter: it follows
+the run only when its own log setup calls :func:`follow_test_redirect` first.
+Code that opens a log file without ``logging`` is not covered.
 """
 
 from __future__ import annotations
@@ -25,7 +26,16 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from src.build_info import repo_root
+# The run's temp log folder, inherited by every process a test starts.
+TEST_LOG_DIR_ENV = "FLEET_TEST_LOG_DIR"
+
+
+def _repo_root() -> Path:
+    # Imported on use: an app's logger setup imports this module in production, where
+    # build_info's git capture at import is not wanted for a redirect that never happens.
+    from src.build_info import repo_root
+
+    return repo_root()
 
 
 def _real(path: str | Path) -> str:
@@ -63,7 +73,7 @@ def _point(handler: logging.FileHandler, target: str) -> None:
 
 def live_log_handlers(live_root: Path | None = None) -> list[str]:
     """The files under the checkout that a handler would write to now."""
-    root = str(live_root or repo_root())
+    root = str(live_root or _repo_root())
     return sorted(h.baseFilename for h in _file_handlers() if _inside(h.baseFilename, root))
 
 
@@ -110,12 +120,25 @@ def redirect_logs(live_root: Path, temp_dir: Path) -> Callable[[], None]:
     return restore
 
 
+def follow_test_redirect() -> None:
+    """In a process a test run started, send its log files to the run's temp folder. Else nothing."""
+    temp = os.environ.get(TEST_LOG_DIR_ENV)
+    if temp:
+        redirect_logs(_repo_root(), Path(temp))
+
+
 def pytest_configure(config: Any) -> None:
     """The pytest hook: redirect for the whole session, one temp folder per worker."""
     temp = Path(tempfile.mkdtemp(prefix="test-logs-"))
-    restore = redirect_logs(repo_root(), temp)
+    restore = redirect_logs(_repo_root(), temp)
+    previous = os.environ.get(TEST_LOG_DIR_ENV)
+    os.environ[TEST_LOG_DIR_ENV] = str(temp)
 
     def cleanup() -> None:
+        if previous is None:
+            os.environ.pop(TEST_LOG_DIR_ENV, None)
+        else:
+            os.environ[TEST_LOG_DIR_ENV] = previous
         restore()
         shutil.rmtree(temp, ignore_errors=True)
 

@@ -39,4 +39,14 @@ def test_no_handler_writes_under_this_checkout_during_tests() -> None:
     assert live_log_handlers() == []
 ```
 
-**Not covered:** a server a test starts as a separate process (an e2e autoboot), and code that opens a log file without `logging`.
+A server a test starts (an e2e autoboot) is a separate process. It inherits the run's folder in `FLEET_TEST_LOG_DIR` and follows it when the app's own log setup says so, before it opens a file:
+
+```python
+from src.logfiles.log_isolation import follow_test_redirect
+
+follow_test_redirect()  # nothing outside a test run
+```
+
+A harness that builds the server's environment from scratch must pass that variable on.
+
+**Not covered:** code that opens a log file without `logging`.

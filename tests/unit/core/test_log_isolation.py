@@ -4,11 +4,15 @@ from __future__ import annotations
 
 import logging
 import shutil
+import subprocess
+import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from src import get_logger
+from src.build_info import repo_root
 from src.logfiles.log_isolation import live_log_handlers, redirect_logs
+from src.no_window import NO_WINDOW
 
 
 def test_no_handler_writes_under_this_checkout_during_tests() -> None:
@@ -67,3 +71,14 @@ def test_a_handler_the_registry_forgot_is_still_closed_and_still_seen(tmp_path: 
         log.removeHandler(handler)
     shutil.rmtree(temp)
     assert not temp.exists()
+
+
+def test_an_app_a_test_starts_leaves_the_live_log_untouched() -> None:
+    """The e2e autoboot's case: a separate process of this checkout, inheriting the run's environment."""
+    root = repo_root()
+    live = root / "data" / "logs" / "app.log"
+    before = live.read_bytes() if live.exists() else b""
+    code = "from src import get_logger; get_logger('child').info('a line from a booted app')"
+    subprocess.run([sys.executable, "-c", code], cwd=root, check=True, timeout=60, creationflags=NO_WINDOW,
+                   capture_output=True)
+    assert (live.read_bytes() if live.exists() else b"") == before
