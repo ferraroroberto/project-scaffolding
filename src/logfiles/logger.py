@@ -31,7 +31,7 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 # Paths & constants
 # ---------------------------------------------------------------------------
-_LOG_DIR = Path(__file__).resolve().parent.parent / "data" / "logs"
+_LOG_DIR = Path(__file__).resolve().parents[2] / "data" / "logs"
 _LOG_DIR.mkdir(parents=True, exist_ok=True)
 _LOG_FILE = _LOG_DIR / "app.log"
 

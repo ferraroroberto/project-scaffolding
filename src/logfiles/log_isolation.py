@@ -74,7 +74,7 @@ def redirect_logs(live_root: Path, temp_dir: Path) -> Callable[[], None]:
         if not _inside(path, root) or _inside(path, temp):
             return path
         target = os.path.join(temp, os.path.relpath(_real(path), _real(root)))
-        os.makedirs(os.path.dirname(target), exist_ok=True)
+        os.makedirs(os.path.dirname(target), exist_ok=True)  # runtime-write-exempt: under the run's temp folder
         return target
 
     original = logging.FileHandler.__init__

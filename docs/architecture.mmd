@@ -46,7 +46,7 @@ flowchart TB
 
   subgraph srcdir["src/ — non-UI Python (reusable from CLI + tests)"]
     CONFIG["config.py\npaths + env-driven settings"]
-    LOGGER["logger.py\nterminal + rotating file +\nin-memory ring buffer, one log.info() call\n(never imports streamlit: ruff TID251, #256)"]
+    LOGGER["logfiles/logger.py\nterminal + rotating file +\nin-memory ring buffer, one log.info() call\n(never imports streamlit: ruff TID251, #256)"]
     PSSCRIPT["ps_script.py\nstarts a PowerShell script without weakening the\nexecution policy: -File, or a ScriptBlock under\nAllSigned / Restricted (vendor-verbatim)"]
     NOWINDOW["no_window.py (#209)\nthe ONE CREATE_NO_WINDOW flag\nevery subprocess spawn imports\n(vendor-verbatim files keep a local copy)"]
     PIPELINES["pipelines/\nexample_pipeline.py\none run() per file, returns summary dict"]

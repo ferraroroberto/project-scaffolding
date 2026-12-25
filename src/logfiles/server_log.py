@@ -50,19 +50,19 @@ def _rotate(path: Path, backups: int) -> None:
             return
     except OSError as exc:
         logger.warning(f"⚠️ could not rotate {path.name}, emptying it: {exc}")
-    path.write_bytes(b"")
+    path.write_bytes(b"")  # runtime-write-exempt: the log path the launcher names
 
 
 def append_capped(path: Path, data: bytes, max_bytes: int = DEFAULT_MAX_BYTES, backups: int = DEFAULT_BACKUPS) -> None:
     """Append ``data``, rotating first so the file stays within ``max_bytes``."""
     with _LOCK:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: the log path the launcher names
         for start in range(0, len(data), max_bytes):
             piece = data[start:start + max_bytes]
             size = path.stat().st_size if path.exists() else 0
             if size and size + len(piece) > max_bytes:
                 _rotate(path, backups)
-            with path.open("ab") as handle:
+            with path.open("ab") as handle:  # runtime-write-exempt: the log path the launcher names
                 handle.write(piece)
 
 

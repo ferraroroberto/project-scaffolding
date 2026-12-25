@@ -1,7 +1,7 @@
 """
 Streamlit log panels
 ====================
-UI-side renderers for the in-memory ring buffer that ``src/logger.py``
+UI-side renderers for the in-memory ring buffer that ``src/logfiles/logger.py``
 fills. They live under ``app/`` because they import ``streamlit``, which the
 UI-import boundary keeps out of ``src/`` (ruff ``TID251``, see
 ``docs/webapp/streamlit-conventions.md``).
@@ -25,7 +25,7 @@ from typing import Any
 
 import streamlit as st
 
-from src.logger import get_log_buffer
+from src.logfiles.logger import get_log_buffer
 
 
 def stream_to_streamlit(
