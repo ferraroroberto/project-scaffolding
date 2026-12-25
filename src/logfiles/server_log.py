@@ -25,7 +25,6 @@ import threading
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Optional, Union
 
 from src.no_window import NO_WINDOW
 
@@ -97,8 +96,8 @@ def spawn_logged(
     command: Sequence[str],
     log_path: Path,
     *,
-    cwd: Optional[Union[str, Path]] = None,
-    env: Optional[Mapping[str, str]] = None,
+    cwd: str | Path | None = None,
+    env: Mapping[str, str] | None = None,
     creationflags: int = 0,
     max_bytes: int = DEFAULT_MAX_BYTES,
     backups: int = DEFAULT_BACKUPS,

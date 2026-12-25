@@ -23,12 +23,12 @@ import shutil
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any
 
 from src.build_info import repo_root
 
 
-def _real(path: Union[str, Path]) -> str:
+def _real(path: str | Path) -> str:
     return os.path.normcase(os.path.realpath(path))
 
 
@@ -55,7 +55,7 @@ def _point(handler: logging.FileHandler, target: str) -> None:
         handler.release()
 
 
-def live_log_handlers(live_root: Optional[Path] = None) -> list[str]:
+def live_log_handlers(live_root: Path | None = None) -> list[str]:
     """The files under the checkout that a handler would write to now."""
     root = str(live_root or repo_root())
     return sorted(h.baseFilename for h in _file_handlers() if _inside(h.baseFilename, root))
@@ -69,7 +69,7 @@ def redirect_logs(live_root: Path, temp_dir: Path) -> Callable[[], None]:
     """
     root, temp = str(live_root), str(temp_dir)
 
-    def moved(filename: Union[str, "os.PathLike[str]"]) -> str:
+    def moved(filename: str | os.PathLike[str]) -> str:
         path = os.path.abspath(os.fspath(filename))
         if not _inside(path, root) or _inside(path, temp):
             return path
