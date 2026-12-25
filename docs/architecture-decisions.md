@@ -22,7 +22,7 @@ gh issue list --label adr --state all --limit 500 --json number,title,state,stat
 
 A convention that can be checked mechanically is enforced by a baseline-and-ratchet script in the scaffold family, run as its own stage of each app's gate, rather than by a prose rule, a review step or a one-off lint. Every ratchet is built the same way; only its perimeter and scope differ:
 
-- one stdlib script, `scripts/<name>_ratchet.py`, vendored byte-for-byte into adopters and declared in `[vendored]`;
+- one stdlib script, `scripts/ratchets/<name>_ratchet.py`, shipped in the [`fleet-ratchets` package](ratchets/general/ratchets-package.md) that every repo pins;
 - a `[<name>_ratchet]` table in `.fleet.toml` (`enabled`, `baseline`, scope options);
 - a committed `.ratchets/<name>.json`: `--update-baseline` only shrinks it, `--allow-additions` adds and shows in review;
 - exit 0 pass, 1 a measure rose, 2 bad config, 3 not confirmed (fails the gate, never a skip);
@@ -44,7 +44,7 @@ The unit of a test suite's value is the whole unit: a check function or a test f
 
 Why: suites only grow and their cost lands on every change of every lane; the process spawn count is a cost proxy that does not flake under box load, and a capped flake ledger stops red-then-green reruns from becoming normal, while deleting tests on coverage alone would lose fault detection.
 
-Enforcement: the [test value ratchet](ratchets/testing/test-value-ratchet.md) and its siblings (`unit_ledger`, `spawn_probe`, `unit_ledger_pytest`, `test_value_mutants`, `weekly_burst`), each a vendored component that is off until a repo enables `[test_value_ratchet]` and `[test_value_burst]`; a stale coverage map or a run with no report is exit 3, never a pass.
+Enforcement: the [test value ratchet](ratchets/testing/test-value-ratchet.md) and its siblings (`test_value_mutants` in the `fleet-ratchets` package with it; `unit_ledger`, `spawn_probe`, `unit_ledger_pytest` and `weekly_burst` as vendored components), off until a repo enables `[test_value_ratchet]` and `[test_value_burst]`; a stale coverage map or a run with no report is exit 3, never a pass.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/858
 
@@ -94,6 +94,7 @@ Fleet web apps lay lists out as **inset** sections (rounded cards inside the pag
 
 - **Swipe stays.** Left and right swipe actions on list rows are allowed inside inset cards; the reveal clips to the card's rounded corners, and swipe never requires full-bleed.
 - **One filter sheet.** A view with two or more filters, sorts or view toggles shows one filter field that opens a single **Filters & sort** sheet holding all of them. The field shows a badge with the number of active filters, so filtered-out content never disappears silently.
+- **Settings is a full page** opened from the header gear, never a small pop-up: inset groups, a centred column on desktop.
 - **Settings group labels are sentence case** at the section-header size (16px, weight 700, muted), never all caps; the `overline` wording is retired for them.
 
 Why: the real problem was inconsistency, with some apps and screens full-bleed and others inset. A full-bleed trial on a disposable instance, checked on a phone after every round, did not converge on something clearly better, and inset is what most apps already use, so it is the smaller change. The trial also showed that swipe does not depend on full-bleed and that one filter sheet makes a busy view cleaner.
@@ -383,7 +384,7 @@ Why: a pinned package removes the copies from every folder at once (1,553 loose 
 
 The helpers keep their `src.<name>` import names through a shim in the app's `src/__init__.py` ([helpers-package.md](shared-code/helpers-package.md)).
 
-Enforcement: the vendored manifest and the hand-run propagation waves are retired for packaged components as each package ships.
+Enforcement: the ratchet scripts and `src/` helpers ship as `fleet-ratchets` and `fleet-helpers`, outside the vendored manifest and the hand-run propagation waves; what is not packaged, such as the web components, stays vendored.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1354
 
