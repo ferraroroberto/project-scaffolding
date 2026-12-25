@@ -25,7 +25,7 @@ It is offered, not filed: the owner approves it. A decision that misses any of t
 
 ## Scored proposal reports
 
-Applies to any report that proposes changes: retro findings, improvement ideas, audit suggestions. The standard is `fleet-config`'s [proposal reports](https://github.com/ferraroroberto/fleet-config/blob/main/docs/proposal-reports.md), which owns the input schema, the commands and the quadrant boundaries. Use its renderer rather than building a page by hand. The [design issue](https://github.com/ferraroroberto/fleet-config/issues/2261) holds the reasoning.
+Applies to any report that proposes changes: retro findings, improvement ideas, audit suggestions. The standard is `fleet-config`'s [proposal reports](https://github.com/ferraroroberto/fleet-config/blob/main/docs/chief/proposal-reports.md), which owns the input schema, the commands and the quadrant boundaries. Use its renderer rather than building a page by hand. The [design issue](https://github.com/ferraroroberto/fleet-config/issues/2261) holds the reasoning.
 
 - **One standard page.** Every suggestion is scored 1-5 for impact and for effort, plotted on an impact-versus-effort quadrant and listed with filters (repo, category, quadrant). The page is self-contained and readable on a phone.
 - **One Board question per suggestion.** Each links to its own row on the page and offers accept, decline or later, so every suggestion is decided on its own. Running the report again does not repeat a question.

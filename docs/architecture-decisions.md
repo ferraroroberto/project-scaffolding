@@ -138,7 +138,7 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/569
 
 ### Model tiers come from one doc
 
-Lane and sub-agent models are chosen by tier (`easy`, `hard`, `extreme`) and resolved to a model and effort per host from fleet-config's `docs/model-tiers.md`, the single source; skills reference it rather than restating a table. A tier's human-review requirement holds whichever model handles it.
+Lane and sub-agent models are chosen by tier (`easy`, `hard`, `extreme`) and resolved to a model and effort per host from fleet-config's `docs/agents/model-tiers.md`, the single source; skills reference it rather than restating a table. A tier's human-review requirement holds whichever model handles it.
 
 Why: hard-coded model names do not survive a new model or host, while one table changes in one place.
 
