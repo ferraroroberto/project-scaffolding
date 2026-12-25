@@ -848,7 +848,7 @@ This mirrors the tray-restart safety story in `docs/processes/windows-tray.md`
 children): the *restart* path was made session-preserving, and the
 *validation* path has to meet the same bar. This scaffold's own
 `tests/e2e/conftest.py` never hits this trap today — its `streamlit_app`
-fixture always force-kills-then-boots on a dedicated e2e port (8766,
+fixture always force-kills-then-boots on a dedicated e2e port (8766 and up, one per xdist worker,
 distinct from the dev port), and Streamlit itself holds no user state
 worth preserving — but the two rules above are what to reach for the
 day a scaffold-derived project grows its first stateful child process.
