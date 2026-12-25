@@ -14,12 +14,20 @@
  * also has "Check for update": nothing is fetched until it is tapped, an
  * unknown answer is never shown as in sync, and only a checkout that is just
  * behind is offered a pull (`POST /api/restart/check`, `/api/restart/pull`).
+ *
+ * The restart installs the packages an update added or moved. The sheet lists
+ * them before the pull, says so while pip runs, and reports how it ended: a
+ * failed install is said as failed even though the app restarted.
  */
 
 import { buildReadoutText } from './page-foot.js';
 
 export const POLL_INTERVAL_MS = 1500;
 export const RESTART_TIMEOUT_MS = 90 * 1000;
+// How long "Installed 2 packages" stays up before the page reloads over it.
+export const INSTALL_RESULT_MS = 4000;
+// More names than this flood a phone screen; the rest are counted.
+const MAX_PACKAGE_NAMES = 5;
 
 const FAILED_STATES = ['failed', 'timeout', 'error', 'unknown'];
 
@@ -41,6 +49,48 @@ function commits(n) {
   return n + (n === 1 ? ' commit' : ' commits');
 }
 
+function packageCount(n) {
+  return n + (n === 1 ? ' package' : ' packages');
+}
+
+function packageList(names, max = MAX_PACKAGE_NAMES) {
+  const more = names.length - max;
+  return packageCount(names.length) + ': ' + names.slice(0, max).join(', ') +
+    (more > 0 ? ' and ' + more + ' more' : '');
+}
+
+function sentence(text) {
+  return String(text).replace(/\.+$/, '') + '.';
+}
+
+// The packages an update brings, from one check answer, as a sentence before
+// the tap; '' when it brings none or the server does not say. `max` is how many
+// are named before the rest are counted.
+export function plannedText(check, max) {
+  const c = check || {};
+  if (c.packages === null) {
+    return sentence('Could not tell which packages this update installs: ' + (c.packages_reason || 'no reason given'));
+  }
+  if (!Array.isArray(c.packages) || !c.packages.length) return '';
+  return 'This update also installs ' + packageList(c.packages, max) + '.';
+}
+
+// How the packages of one finished run went, as sentences, or ''. `early`
+// holds what the pull itself installed; `started` is false when the app is not
+// known to be back.
+export function installText(last, early, started) {
+  const install = (last && last.install) || {};
+  // state-literal-exempt: the install states declared by the server in src/self_update.py
+  const done = (early || []).length + (install.state === 'installed' ? install.packages.length : 0);
+  const parts = done ? ['Installed ' + packageCount(done) + '.'] : [];
+  // state-literal-exempt: the install states declared by the server in src/self_update.py
+  if (install.state === 'failed') {
+    const reason = sentence('Package install failed: ' + (install.reason || 'no reason given'));
+    parts.push(started ? reason.slice(0, -1) + '; the app started on the old packages.' : reason);
+  }
+  return parts.join(' ');
+}
+
 // What the sheet says about one `POST /api/restart/check` answer. Returns
 // `{ text, tone, offerPull }`; only `behind` offers a pull, and anything the
 // page does not recognise reads as unknown, never as in sync.
@@ -53,7 +103,8 @@ export function updateText(check) {
     case 'up-to-date':
       return { text: 'No new version, in sync.', tone: '', offerPull: false };
     case 'behind':
-      return { text: behind + (behind === 1 ? ' new commit' : ' new commits') + ' on ' + branch + '.', tone: '', offerPull: true };
+      return { text: behind + (behind === 1 ? ' new commit' : ' new commits') + ' on ' + branch + '.' +
+        (plannedText(c) ? ' ' + plannedText(c) : ''), tone: '', offerPull: true };
     case 'ahead':
       return { text: 'This checkout has ' + commits(ahead) + ' the remote does not. No pull offered.',
         tone: 'warning', offerPull: false };
@@ -214,26 +265,41 @@ function liveLine(live) {
 // checkout's commit as the server read it when the recipe ended (null: it could
 // not be read). A server that sends none leaves only the commit this sheet
 // pulled, `upd.expectedSha`, which is dropped once a newer fact replaces it.
-function judgeBuild(ui, live, last, upd) {
+// A failed package install ends the run open and unreloaded, so it is read.
+async function judgeBuild(deps, ui, live, last, upd) {
+  const packages = installText(last, upd.installed, true);
+  const tail = packages ? ' ' + packages : '';
+  upd.installed = [];
   const reported = last.head !== undefined;
   const expected = reported ? last.head : upd.expectedSha;
   if (reported && !expected) {
     ui.finish('Restarted, but the build is not confirmed: the checkout\'s commit could not be read. ' +
-      liveLine(live), 'warning');
+      liveLine(live) + (tail && '.' + tail), 'warning');
     return;
   }
   if (reported) upd.expectedSha = null;
   if (expected && !shaMatches(live.git_sha, expected)) {
     ui.finish('Restarted, but the app serves ' + (live.git_sha || 'an unknown build') + ', not the ' +
-      (reported ? 'checkout\'s ' : 'pulled ') + expected + '.', 'warning');
+      (reported ? 'checkout\'s ' : 'pulled ') + expected + '.' + tail, 'warning');
     return;
   }
   upd.expectedSha = null;
-  ui.done('Restarted · ' + liveLine(live));
+  const text = 'Restarted · ' + liveLine(live) + (tail && '.' + tail);
+  // state-literal-exempt: the install states declared by the server in src/self_update.py
+  if (last.install && last.install.state === 'failed') {
+    ui.finish(text, 'warning');
+    return;
+  }
+  if (packages) {
+    ui.progress(text);
+    await deps.sleep(INSTALL_RESULT_MS);
+  }
+  ui.done(text);
 }
 
-// Starts one restart and waits for its outcome; `ui.finish(text, tone, lines)`
-// ends a run that leaves the sheet open, `ui.done(text)` one that reloads.
+// Starts one restart and waits for its outcome; `ui.progress(text)` says how it
+// goes, `ui.finish(text, tone, lines)` ends a run that leaves the sheet open,
+// `ui.done(text)` one that reloads.
 export async function runRestart(deps, ui, target, upd) {
   let before = null;
   try { before = await deps.fetchJson(deps.versionEndpoint); } catch (_) { before = null; }
@@ -257,25 +323,44 @@ export async function runRestart(deps, ui, target, upd) {
     return;
   }
   const restartId = started.body.restart_id;
-  const t0 = deps.now();
+  let t0 = deps.now();
+  let installing = false;
   for (;;) {
     await deps.sleep(POLL_INTERVAL_MS);
     let live = null;
     let last = null;
     try { live = await deps.fetchJson(deps.versionEndpoint); } catch (_) { live = null; }
     try { last = (await deps.fetchJson(deps.endpoint)).last; } catch (_) { last = null; }
+    const mine = last && last.id === restartId ? last : null;
+    // state-literal-exempt: the runner's own progress mark, written by src/self_restart.py
+    if (mine && mine.state === 'running' && mine.install && mine.install.state === 'installing') {
+      // The app is still up while pip runs, and the server bounds the install
+      // (a runner that vanished reads `unknown`), so the wait starts after it.
+      t0 = deps.now();
+      installing = true;
+      ui.progress('Installing ' + packageList(mine.install.packages) + '…');
+      continue;
+    }
+    if (installing && (mine || !live)) {
+      installing = false;
+      ui.progress('Restarting…');
+    }
     const result = outcome(before, live, last, restartId, deps.now() - t0, deps.timeoutMs);
     if (result === 'pending') continue;
     if (result === 'restarted') {
-      judgeBuild(ui, live, last, upd);
-    } else if (result === 'failed') {
-      ui.finish(failureText(last), 'error', last && last.log_tail);
+      await judgeBuild(deps, ui, live, last, upd);
+      return;
+    }
+    const packages = installText(mine, upd.installed, false);
+    const tail = packages ? ' ' + packages : '';
+    if (result === 'failed') {
+      ui.finish(failureText(last) + tail, 'error', last && last.log_tail);
     } else if (result === 'unconfirmed') {
-      ui.finish('The app is back, but the restart result is not confirmed.' +
+      ui.finish('The app is back, but the restart result is not confirmed.' + tail +
         (live ? ' ' + liveLine(live) : ''), 'warning');
     } else {
       ui.finish('The app did not come back in ' + Math.round(deps.timeoutMs / 1000) +
-        ' s. Restart it from the PC with tray.bat --restart.', 'error');
+        ' s. Restart it from the PC with tray.bat --restart.' + tail, 'error');
     }
     return;
   }
@@ -356,10 +441,10 @@ export function pullText(answer) {
 // The check and the pull. `isRestarting()` holds them while a restart runs;
 // the returned `state.updating` holds the restart while they run, and
 // `state.expectedSha` is the commit last pulled here, until a check or a
-// restart says where the checkout stands; `onShaChange()` runs when a check or
-// a pull moves it.
+// restart says where the checkout stands; `state.installed` is what that pull
+// installed itself; `onShaChange()` runs when a check or a pull moves the SHA.
 function wireUpdate(u, deps, isRestarting, onShaChange) {
-  const state = { updating: false, expectedSha: null };
+  const state = { updating: false, expectedSha: null, installed: [] };
   const say = (text, tone) => { u.status.textContent = text; setTone(u.status, tone); };
   const showCommits = (subjects) => {
     u.list.innerHTML = '';
@@ -407,6 +492,7 @@ function wireUpdate(u, deps, isRestarting, onShaChange) {
       return;
     }
     state.expectedSha = answer.body.sha || null;
+    state.installed = answer.body.installed || [];
     onShaChange();
     const kept = keptText(answer.body);
     say('Pulled ' + commits(Number(answer.body.pulled) || 0) + ' · now at ' +
@@ -470,6 +556,7 @@ function wireSheet(sheet, targets, deps, reload, offerUpdate) {
     showLog([]);
   };
   const ui = {
+    progress(text) { say(text); },
     finish(text, tone, lines) {
       busy = false;
       armed = false;

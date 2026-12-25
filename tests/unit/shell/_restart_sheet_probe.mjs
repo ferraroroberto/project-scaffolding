@@ -74,6 +74,7 @@ async function scenario({ targets, post, versions, records, taps = 1, getFails =
   body.children = [];
   let clock = 0;
   let reloads = 0;
+  let reloadedAt = null;
   let posted = null;
   let v = 0;
   let r = 0;
@@ -97,7 +98,7 @@ async function scenario({ targets, post, versions, records, taps = 1, getFails =
     postJson: async (url, payload) => { posted = payload; return post; },
     sleep: async (ms) => { clock += ms; },
     now: () => clock,
-    reload: () => { reloads += 1; },
+    reload: () => { reloads += 1; reloadedAt = clock; },
   });
   if (!offered) return { offered, readoutAttrs: readout.attributes, sheets: body.children.length };
   const dialog = body.children[0];
@@ -105,6 +106,9 @@ async function scenario({ targets, post, versions, records, taps = 1, getFails =
   const confirm = card.children[card.children.length - 1].children[0];
   const note = card.children.find((c) => c.className === 'restart-sheet-note');
   const log = card.children.find((c) => c.className === 'restart-sheet-log');
+  const said = [];
+  let shownText = '';
+  Object.defineProperty(note, 'textContent', { get: () => shownText, set: (t) => { shownText = t; said.push(t); } });
   const opening = readout.listeners.click();
   const lockedWhileReading = confirm.disabled;
   await opening;
@@ -131,7 +135,9 @@ async function scenario({ targets, post, versions, records, taps = 1, getFails =
     tone: note.dataset.tone || null,
     log: log.hidden ? null : log.textContent,
     posted,
+    said,
     reloads,
+    reloadedAt,
     elapsed: clock,
   };
 }
@@ -203,6 +209,15 @@ async function updateScenario({ update = true, check, pull = null, restart = fal
   shown.posts = posts;
   return shown;
 }
+
+// A restart that installs two packages first, for longer than the page waits
+// for a restart; `install` is how that ended.
+const planned = ['fleet-helpers 1.0.1', 'hypercorn >=0.18'];
+const runningInstall = { id: 'r1', state: 'running', install: { state: 'installing', packages: planned } };
+const installScenario = (install, versions = [...Array(82).fill(before), fresh], ending = { state: 'ok', exit_code: 0 }) => scenario({
+  targets: app, post: accepted, versions,
+  records: [null, null, ...Array(80).fill(runningInstall), { id: 'r1', ...ending, install }],
+});
 
 // One sheet living across several restarts against a server whose checkout
 // moves. `reportsHead` false is a server whose restart record names no commit.
@@ -319,6 +334,19 @@ const result = {
     check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'] } },
     pull: { status: 200, body: { state: 'pulled', sha: 'bbb2222', pulled: 1, restored: ['docs/map.md'] } },
   }),
+  installed: await installScenario({ state: 'installed', packages: planned, reason: '' }),
+  install_failed: await installScenario({ state: 'failed', packages: planned, reason: 'No matching distribution found for x.' }),
+  install_failed_restart_failed: await installScenario(
+    { state: 'failed', packages: planned, reason: 'boom' }, [before], { state: 'failed', exit_code: 1 }),
+  nothing_to_install: await scenario({ targets: app, post: accepted, versions: [before, fresh],
+    records: [null, null, { id: 'r1', state: 'ok', exit_code: 0, install: { state: 'ok', packages: [], reason: '' } }] }),
+  update_with_packages: await updateScenario({
+    check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'], packages: planned } },
+    pull: { status: 200, body: { state: 'pulled', sha: 'bbb2222', pulled: 1, installed: ['fleet-helpers @ u'] } },
+    restart: true,
+    versions: [before, { git_sha: 'bbb2222', built_at: '2026-11-21T10:02:00' }],
+    records: [null, null, { id: 'r1', state: 'ok', exit_code: 0, install: { state: 'installed', packages: [planned[1]], reason: '' } }],
+  }),
   update_pull_kept_aside: await updateScenario({
     check: { status: 200, body: { state: 'behind', branch: 'main', behind: 1, ahead: 0, subjects: ['x'] } },
     pull: { status: 200, body: { state: 'kept-aside', sha: 'bbb2222', reason: 'could not put back docs/map.md; a copy is kept in T' } },
@@ -332,6 +360,9 @@ const result = {
     garbled: updateText({ state: 'synced?' }),
     missing: updateText(null),
     behind_one: updateText({ state: 'behind', branch: 'main', behind: 1 }),
+    behind_no_packages: updateText({ state: 'behind', branch: 'main', behind: 1, packages: [] }),
+    behind_packages_unknown: updateText({ state: 'behind', branch: 'main', behind: 1, packages: null, packages_reason: 'git show failed' }),
+    behind_many_packages: updateText({ state: 'behind', branch: 'main', behind: 1, packages: ['a 1', 'b 1', 'c 1', 'd 1', 'e 1', 'f 1', 'g 1'] }),
   },
   update_check_unreachable: await updateScenario({ check: { status: 500, body: null } }),
   moved_then_checked: await lifeScenario([

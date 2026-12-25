@@ -166,3 +166,15 @@ def test_the_row_stays_hidden_without_the_route(probe: dict[str, Any]) -> None:
         "shown": False, "hidden": True, "states": [None],
         "hints": ["Pulls a new version when the app starts."], "posted": [], "track": "settings.auto-update",
     }
+
+
+def test_the_toast_lists_the_packages_before_the_tap(probe: dict[str, Any]) -> None:
+    p = probe["prompts"]
+    assert p["behindPackages"]["text"] == "Update available. This update also installs 1 package: a 1.0."
+    assert p["pulledPackages"]["text"] == "Update downloaded. This update also installs 3 packages: a 1.0, b 2.0 and 1 more."
+
+
+def test_the_toast_says_a_failed_install_and_does_not_reload(probe: dict[str, Any]) -> None:
+    run = probe["runs"]["installFailed"]
+    assert run["texts"][-1].endswith("Package install failed: boom; the app started on the old packages.")
+    assert (run["labels"][-1], run["reloads"]) == ("Try again", 0)

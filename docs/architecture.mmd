@@ -104,7 +104,7 @@ stop them, rename <app> to <app>.bak-YYYYMMDD-N, move the incoming
 clone to <app>, then its -MigrateFrom the live copy"]
     RESTARTCHECK["restart_check.py\none shell-neutral tray restart: runs tray.bat by\nabsolute path, exits non-zero unless a new process\nserves HEAD (needs build_info.py)"]
     SELFRESTART["self_restart.py\nGET/POST /api/restart behind the app's own guard\nruns only targets declared in code, runner detached\nvia cmd /c start, every ending recorded\nonce-per-start update check, opt-in auto pull\n(server half of _vendored/shell/page-foot/restart-sheet.js)"]
-    SELFUPDATE["self_update.py\nupdate check + Pull: fast-forward a behind checkout,\nkeep a live file the update untracks, recovery on every refusal\nterminal pull: python -m src.self_update pull\nstdlib only (replayed by untrack_pull_ratchet)"]
+    SELFUPDATE["self_update.py\nupdate check + Pull: fast-forward a behind checkout,\nkeep a live file the update untracks, recovery on every refusal\nsync_requirements(): installs changed packages before a restart\nterminal pull: python -m src.self_update pull\nstdlib only at import (replayed by untrack_pull_ratchet)"]
     SELFRESTART -->|imports the update half| SELFUPDATE
     RESOURCEPROBE["resource_probe.py\nsample_process(pid): threads, handles, RSS\nstart_breadcrumb(logger) logs them on an interval\nvendor-verbatim; unreadable = SampleUnavailable, never 0"]
     COMPRESSION["compression.py\nStreamSafeGZipMiddleware, registered last\nvendor-verbatim; never compresses SSE,\nMJPEG, websockets or already-compressed media"]

@@ -12,12 +12,24 @@ could not finish the pull, that step is the same pull from a terminal:
 
     python -m src.self_update pull     # in the app's folder, with its own Python
 
+``sync_requirements`` brings the checkout's ``.venv`` in line with its
+``requirements.txt`` before a restart: a restart alone would start pulled code
+on the old packages. Only the lines that are missing or at the wrong version go
+to pip. It never raises, since an app on yesterday's packages beats no app: the
+caller logs the :class:`SyncResult`, says so on a failure and starts anyway.
+``packages_to_install`` answers the same for a requirements text not pulled
+yet. A linked worktree borrows the primary checkout's ``.venv`` through a
+junction, so there the sync is skipped: a branch's pins must not reach the live
+app. pip may run while the old app still serves: on Windows it renames a
+compiled package that is in use, and leaves a ``~name`` folder in
+``site-packages`` that nothing imports.
+
 Every git call runs with ``GIT_OPTIONAL_LOCKS=0``, no prompt, no console and a
 timeout; a held index lock is reported, never removed.
 
 ``src/self_restart.py`` mounts these behind ``POST /api/restart/check`` and
 ``/pull`` and the startup check. This module is the deployed Pull every later
-update arrives through, so it imports nothing but the standard library: the
+update arrives through, so at import it needs only the standard library: the
 untrack pull ratchet (docs/untrack-pull-ratchet.md) loads it by path from the
 target branch and replays a branch's untrack against it.
 
@@ -26,6 +38,7 @@ Vendor-verbatim: adopters copy this file byte-identical into their own
 ``Optional[X]`` not ``X | None``.
 """
 
+import importlib
 import json
 import logging
 import os
@@ -33,8 +46,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 from typing import Any, Literal, Optional, Union
 
@@ -279,8 +293,9 @@ def _install_pin(pin: str) -> Optional[str]:
 def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
     """Fast-forward to the fetched remote default branch, or say why not.
 
-    Answers ``pulled`` (with the new short SHA, and ``restored``: the live
-    files the range stops tracking, kept and put back), ``refused`` (nothing
+    Answers ``pulled`` (with the new short SHA, ``restored``: the live files
+    the range stops tracking, kept and put back, and ``installed``: the
+    requirement lines installed here, ahead of the restart's own install), ``refused`` (nothing
     was changed), ``failed`` (git refused the merge itself, reported as is, or the
     merge landed but its new ``fleet-helpers`` pin did not install) or
     ``kept-aside`` (the merge landed but a live file it untracked could not be
@@ -339,6 +354,7 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
     logger.info("ℹ️ update pulled %s commit(s) onto %s", check["behind"], check["branch"])
     for path in restored:
         logger.info("ℹ️ update kept %s, which the pull stops tracking", path)
+    installed: list[str] = []
     pin = _helpers_pin(root)
     if pin and pin != pin_before:
         problem = _install_pin(pin)
@@ -348,7 +364,209 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
             return {"state": "failed", "reason": f"the new code is here, but its shared helpers did not install: {problem}",
                     "recovery": "run python -m pip install -r requirements.txt with the app's .venv, then restart"}
         logger.info("ℹ️ update installed the new shared helpers pin")
-    return {"state": "pulled", "sha": sha.out if sha.ok else None, "pulled": check["behind"], "restored": restored}
+        installed.append(pin)
+    return {"state": "pulled", "sha": sha.out if sha.ok else None, "pulled": check["behind"], "restored": restored,
+            "installed": installed}
+
+
+# --- the packages an update needs, installed before the app starts again ---
+
+# A judged value: room for a large wheel on a slow link. The restart waits
+# while pip runs, so a hung install must end.
+INSTALL_TIMEOUT_S = 300
+# Offline, pip's own defaults spend minutes on retries before it gives up.
+_PIP_NETWORK_ARGS = ("--retries", "1", "--timeout", "15")
+_DETAIL_LINES = 6
+
+#: ``ok``: everything already matches. ``installed``: something did not, and pip
+#: put it right. ``skipped``: not this checkout's own environment. ``failed``:
+#: pip failed, or the check itself could not be made.
+SyncState = Literal["ok", "installed", "skipped", "failed"]
+SYNC_OK: SyncState = "ok"
+SYNC_INSTALLED: SyncState = "installed"
+SYNC_SKIPPED: SyncState = "skipped"
+SYNC_FAILED: SyncState = "failed"
+
+#: Installs requirement lines; pip's exit code and the end of what it printed.
+Installer = Callable[[list[str]], tuple[int, str]]
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    state: SyncState
+    #: Everything known about the ending, for the log.
+    detail: str = ""
+    #: The packages pip was asked for, as ``package_label`` names them.
+    packages: tuple[str, ...] = ()
+    #: One line saying why it failed, for the page.
+    reason: str = ""
+
+
+def _requirement(line: str) -> Any:
+    """``line`` parsed by ``packaging``, or by pip's bundled copy when the app does not install its own."""
+    try:
+        module = importlib.import_module("packaging.requirements")
+    except ModuleNotFoundError:
+        module = importlib.import_module("pip._vendor.packaging.requirements")
+    return module.Requirement(line)
+
+
+def _wheel_names() -> Any:
+    """The wheel file name parser, from the same place as :func:`_requirement`."""
+    try:
+        return importlib.import_module("packaging.utils")
+    except ModuleNotFoundError:
+        return importlib.import_module("pip._vendor.packaging.utils")
+
+
+def _requirement_lines(text: str) -> list[str]:
+    lines = [raw.split(" #", 1)[0].strip() for raw in text.splitlines()]
+    return [line for line in lines if line and not line.startswith("#")]
+
+
+def _wheel_version(url: str) -> Optional[str]:
+    utils = _wheel_names()
+    try:
+        return str(utils.parse_wheel_filename(url.split("#", 1)[0].rsplit("/", 1)[-1])[1])
+    except utils.InvalidWheelFilename:
+        return None
+
+
+def package_label(line: str) -> str:
+    """A requirement line as a person reads it: ``name 1.2.0`` for a pin, else ``name >=1.2``."""
+    req = _requirement(line)
+    if req.url is not None:
+        version = _wheel_version(req.url)
+        return f"{req.name} {version}" if version else str(req.name)
+    spec = str(req.specifier)
+    if spec.startswith("==") and "," not in spec:
+        spec = spec[2:]
+    return f"{req.name} {spec}".strip()
+
+
+def _url_matches(dist: metadata.Distribution, url: str) -> bool:
+    """A pinned wheel matches on its version; any other URL only when pip installed from it."""
+    version = _wheel_version(url)
+    if version is not None:
+        return dist.version == version
+    return bool(json.loads(dist.read_text("direct_url.json") or "{}").get("url") == url)
+
+
+def _extras_met(dist: metadata.Distribution, extras: list[str]) -> bool:
+    """Whether the packages ``extras`` pull in are installed too."""
+    for line in dist.requires or []:
+        child = _requirement(line)
+        if child.marker is None or child.marker.evaluate({"extra": ""}):
+            continue
+        if any(child.marker.evaluate({"extra": extra}) for extra in extras):
+            child.marker = None
+            if not _is_met(str(child)):
+                return False
+    return True
+
+
+def _is_met(line: str) -> bool:
+    req = _requirement(line)
+    if req.marker is not None and not req.marker.evaluate():
+        return True
+    try:
+        dist = metadata.distribution(req.name)
+    except metadata.PackageNotFoundError:
+        return False
+    if req.url is not None:
+        met = _url_matches(dist, req.url)
+    else:
+        met = bool(req.specifier.contains(dist.version, prereleases=True))
+    return met and _extras_met(dist, sorted(req.extras))
+
+
+def _unmet(text: str) -> list[str]:
+    """The lines of a requirements text that what is installed does not satisfy."""
+    importlib.invalidate_caches()
+    return [line for line in _requirement_lines(text) if not _is_met(line)]
+
+
+def packages_to_install(text: str) -> list[str]:
+    """The packages a sync against this requirements text would install, as :func:`package_label` names them."""
+    return [package_label(line) for line in _unmet(text)]
+
+
+def _python() -> str:
+    """The console interpreter beside this one: a tray and its children run under ``pythonw``."""
+    console = Path(sys.executable).with_name("python.exe")
+    return str(console) if console.exists() else sys.executable
+
+
+def run_pip(lines: list[str]) -> tuple[int, str]:
+    """Install ``lines``; pip's exit code and the end of what it printed."""
+    done = subprocess.run(
+        [_python(), "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
+         *_PIP_NETWORK_ARGS, *lines],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace", timeout=INSTALL_TIMEOUT_S,
+        creationflags=_NO_WINDOW, check=False,
+    )
+    return done.returncode, "\n".join((done.stdout or "").strip().splitlines()[-_DETAIL_LINES:])
+
+
+def _pip_reason(code: int, output: str) -> str:
+    """pip's own last error line, without its prefix; the exit code when it printed none."""
+    errors = [line.strip()[len("ERROR:"):].strip() for line in output.splitlines()
+              if line.strip().startswith("ERROR:")]
+    return errors[-1] if errors else f"pip exited {code}"
+
+
+def owns_environment(project_root: Path) -> bool:
+    """Whether the running interpreter's environment really sits inside ``project_root``."""
+    return Path(sys.prefix).resolve().parent == project_root.resolve()
+
+
+def _install_lines(requirements: Path, lines: list[str], install: Installer) -> SyncResult:
+    wanted = ", ".join(lines)
+    packages = tuple(package_label(line) for line in lines)
+
+    def failed(reason: str, detail: str) -> SyncResult:
+        return SyncResult(SYNC_FAILED, detail, packages, reason)
+
+    try:
+        code, output = install(lines)
+    except subprocess.TimeoutExpired:
+        reason = f"pip did not finish within {INSTALL_TIMEOUT_S}s"
+        return failed(reason, f"{reason} installing {wanted}")
+    if code != 0:
+        return failed(_pip_reason(code, output), f"pip exited {code} installing {wanted}: {output}")
+    left = _unmet(requirements.read_text(encoding="utf-8"))
+    if left:
+        reason = f"pip reported success but these are still not met: {', '.join(package_label(line) for line in left)}"
+        return failed(reason, reason)
+    return SyncResult(SYNC_INSTALLED, wanted, packages)
+
+
+def sync_requirements(
+    requirements: Path,
+    install: Optional[Installer] = None,
+    on_install: Optional[Callable[[list[str]], None]] = None,
+) -> SyncResult:
+    """Install what ``requirements`` asks for and the environment lacks. Never raises.
+
+    ``on_install`` is told the packages just before pip runs, and is not called
+    when there is nothing to install.
+    """
+    if not owns_environment(requirements.parent):
+        return SyncResult(SYNC_SKIPPED, "this environment belongs to another checkout")
+    if not requirements.is_file():
+        return SyncResult(SYNC_OK, "no requirements file")
+    try:
+        lines = _unmet(requirements.read_text(encoding="utf-8"))
+        if not lines:
+            return SyncResult(SYNC_OK)
+        if on_install is not None:
+            on_install([package_label(line) for line in lines])
+        return _install_lines(requirements, lines, install or run_pip)
+    except Exception as exc:  # noqa: BLE001 -- an unreadable line or package record must not stop the app from starting
+        logger.warning("⚠️ requirements check failed: %s: %s", type(exc).__name__, exc)
+        reason = f"the package check itself failed ({type(exc).__name__}: {exc})"
+        return SyncResult(SYNC_FAILED, reason, (), reason)
 
 
 def terminal_pull(root: Path) -> int:
