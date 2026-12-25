@@ -106,6 +106,15 @@ The local gate's browser slice runs on Chromium; the Mac nightly runs the same s
 
 Its last line is one verdict, and only `pass` is a pass, which takes at least one passed test: pytest exits 0 when every test is skipped, so the verdict is read from the counts in the JUnit report the run writes to a temporary folder. `fail` (exit 1), `unknown` (exit 3, Playwright missing, a declared target absent or no readable report) and `not-run` (exit 7, the targets ran but no test passed; the line above says whether every test was skipped or none was collected) fail the gate; `not-installed` (exit 4, no WebKit build here: `python -m playwright install webkit`), `no-tests` (exit 5) and `no-browser-option` (exit 6, the repo's pytest has no `--browser` option because its browser fixtures drive raw `playwright.sync_api` instead of pytest-playwright, so the tests cannot be pointed at WebKit from outside) print `[NOT RUN]` and are never counted as a pass. The option is found by `pytest <targets> --help`, an unanswered probe is `unknown`. A repo that wants the check adds pytest-playwright and moves its fixtures onto it.
 
+## Cadence per view, and unchanged answers
+
+A hidden tab is not the only waste: a single-page app with several views keeps reading a list while another view is open, and redraws it when nothing changed. The vendored `poll` helper covers both, and neither is a ratchet rule, since source cannot say which view shows which data.
+
+- **`inView`.** A poll names the views that show its data. Elsewhere it reads every `elsewhereMs` (default 30 s), so badges and headers that borrow the data stay roughly right; the app calls `viewChanged()` from its view switch, and a poll coming into view reads once, straight away. Name every view that draws the data, not only its main one.
+- **`onlyChanged(draw, versionOf?)`.** The redraw runs only when the answer differs from the last one drawn. `versionOf` leaves out fields that move on every read (a timestamp, a sample age), or the check never matches.
+
+A read the data needs everywhere (a header every view shows) stays without `inView`.
+
 ## Every limit is a setting
 
 Poll intervals, pool sizes, scan TTLs and concurrency caps are owner settings in the app's Settings, with sensible defaults and a "Light machine" preset, never constants only code can change: a slower computer should be fixable from Settings. The ratchet's floors hold the defaults to a sane range; the middleware reads its budget overrides on every request, so a change applies live. Session or state rows whose process is gone are reconciled out of the hot poll set, so stale history costs no work on every tick.

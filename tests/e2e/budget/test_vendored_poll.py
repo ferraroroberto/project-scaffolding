@@ -185,7 +185,69 @@ def _the_clock_runs_after_a_failed_reading(page: Page, base_url: str) -> None:
     _assert_timers_run_on_a_second_page(page, base_url)
 
 
+# A poll only the "apps" view shows, started on another view. It reads nothing over
+# the network, so the fake clock alone decides how often it runs.
+_VIEW_POLL = (
+    "import { startPoll, viewChanged } from './poll.js';\n"
+    "window.view = 'other';\n"
+    "window.reads = 0;\n"
+    "startPoll(() => { window.reads += 1; }, 4000, { inView: () => window.view === 'apps', elsewhereMs: 30000 });\n"
+    "window.go = (view) => { window.view = view; viewChanged(); };"
+)
+
+
+def _a_poll_is_slow_outside_its_view(page: Page, base_url: str) -> None:
+    page.clock.install()
+    page.goto(_probe(page, base_url, _VIEW_POLL))
+    page.wait_for_function("window.go !== undefined")
+
+    def reads_after(step: str | int) -> int:
+        before = page.evaluate("window.reads")
+        if isinstance(step, int):
+            page.clock.run_for(step)
+        else:
+            page.evaluate(f"window.go('{step}')")
+        return page.evaluate("window.reads") - before
+
+    assert reads_after(61_000) == 2, "30 s apart elsewhere"
+    assert reads_after("apps") == 1, "one catch-up read on the way in"
+    assert reads_after(60_000) == 15, "4 s apart in view"
+    assert reads_after("apps") == 0, "no read without a change of view"
+    assert reads_after("other") == 0
+    assert reads_after(60_000) == 2
+
+
+_REDRAWS = (
+    "import { onlyChanged } from './poll.js';\n"
+    "const drawn = [];\n"
+    "let fail = false;\n"
+    "const draw = onlyChanged((p) => { if (fail) throw new Error('x'); drawn.push(p.n); }, (p) => p.n);\n"
+    "const results = [draw({ n: 1, at: 1 }), draw({ n: 1, at: 2 }), draw({ n: 2 })];\n"
+    "draw.reset();\n"
+    "results.push(draw({ n: 2 }));\n"
+    "fail = true;\n"
+    "try { draw({ n: 3 }); } catch (_) { results.push('threw'); }\n"
+    "fail = false;\n"
+    "results.push(draw({ n: 3 }));\n"
+    "const odd = onlyChanged(() => {});\n"
+    "const loop = {}; loop.self = loop;\n"
+    "results.push(odd(loop), odd(loop));\n"
+    "window.out = { drawn, results };"
+)
+
+
+def _an_unchanged_answer_is_not_redrawn(page: Page, base_url: str) -> None:
+    page.goto(_probe(page, base_url, _REDRAWS))
+    page.wait_for_function("window.out !== undefined")
+    assert page.evaluate("window.out") == {
+        "drawn": [1, 2, 2, 3],
+        "results": [True, False, True, True, "threw", True, True, True],
+    }
+
+
 _CHECKS = (
+    ("a poll is slow outside its view and reads once on the way in", _a_poll_is_slow_outside_its_view),
+    ("an unchanged answer is not redrawn", _an_unchanged_answer_is_not_redrawn),
     ("a reading leaves the context's clock running", _the_clock_runs_after_a_reading),
     ("a failed reading leaves the context's clock running", _the_clock_runs_after_a_failed_reading),
     ("a named flush is allowed once", _a_named_flush_is_allowed_once),
