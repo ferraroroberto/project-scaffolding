@@ -2,6 +2,11 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
+## 1.4.0 (minor)
+
+- New helper `src.logfiles.server_log.spawn_logged`: a launcher keeps its server's stdout and stderr in a size-capped rotating file, so a crash leaves its traceback ([server-logs.md](../webapp/server-logs.md)). Nothing to edit on upgrade.
+- New helper `src.logfiles.log_isolation`: one import in `tests/conftest.py` sends every log file under the checkout to a temp folder for the test run; an app a test boots follows it with `follow_test_redirect()` in its log setup. Nothing to edit on upgrade.
+
 ## 1.3.0 (minor)
 
 - New helper `src.snapshots.read_snapshot`: a slow read answered at once with its last value and age, refreshed once behind the reply and filled at startup; a value never read is `unknown` ([slow-reads.md](../webapp/slow-reads.md)). Nothing to edit on upgrade.

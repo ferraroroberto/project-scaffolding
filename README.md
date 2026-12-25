@@ -7,7 +7,7 @@ Clone this directory, rename it, and start building.
 
 - `app/` — Streamlit UI: entry point + view registry, views, theme.
 - `src/` — non-UI Python (logger, config, pipelines), reusable from the CLI and tests.
-- An **elegant logger** (`src/logger.py`) — one `log.info(...)` call reaches the terminal, a rotating file, and a live Streamlit panel. See [Logger](#logger).
+- An **elegant logger** (`src/logfiles/logger.py`) — one `log.info(...)` call reaches the terminal, a rotating file, and a live Streamlit panel. See [Logger](#logger).
 - `app/.streamlit/config.toml` — dark theme + sane server defaults.
 - A **light-mode toggle** in the sidebar, CSS overlay, no restart. See [Theming](#theming).
 - `launch_app.{bat,sh}` — one-click local launch.
@@ -56,7 +56,7 @@ Clone this directory, rename it, and start building.
 - `brand/` + `scripts/tools/brand_gen.py` — the fleet icon/brand generator (favicon, PWA icons, tray `.ico`, Stream Deck button). See [`brand-icons.md`](docs/webapp/brand-icons.md).
 - `CLAUDE.md` so AI coding agents can extend the project safely; `AGENTS.md` is a one-line pointer to it for non-Claude tools.
 - `.fleet.toml` — this repo's card on the fleet architecture map. **After cloning, replace its values** with your repo's own. Schema: `fleet-config/architecture/README.md`.
-- `scripts/ratchets/*_ratchet.py` (stages: [Verification gate](#verification-gate)) — opt-in baseline-and-ratchet stages, pinned as the versioned `fleet-ratchets` package ([`ratchets-package.md`](docs/ratchets/general/ratchets-package.md)); each fails only past its baseline, with a page in `docs/ratchets/`. Adopting them anywhere with `scripts/tools/adopt_ratchets.py` and `scripts/ratchets/run_ratchets.py`: [`adopting-ratchets.md`](docs/ratchets/general/adopting-ratchets.md). Every rule, by category: [`ratchet-catalog.md`](docs/ratchets/general/ratchet-catalog.md). `src/` helpers: [`fleet-helpers`](docs/shared-code/helpers-package.md).
+- `scripts/ratchets/*_ratchet.py` (stages: [Verification gate](#verification-gate)) — opt-in baseline-and-ratchet stages, pinned as the versioned `fleet-ratchets` package ([`ratchets-package.md`](docs/ratchets/general/ratchets-package.md)); each fails only past its baseline, with a page in `docs/ratchets/`. Adopting them anywhere: [`adopting-ratchets.md`](docs/ratchets/general/adopting-ratchets.md). Every rule, by category: [`ratchet-catalog.md`](docs/ratchets/general/ratchet-catalog.md). `src/` helpers: [`fleet-helpers`](docs/shared-code/helpers-package.md).
 - `scripts/ratchets/test_value_ratchet.py` and, in `scripts/ledger/`, `unit_ledger.py`, `spawn_probe/`, `unit_ledger_pytest.py`, `weekly_burst.py` — opt-in, vendor-verbatim test value family: a per-unit run ledger, a ratchet that runs after the tests (new tests show their value, spawns and flakes only shrink) and the weekly burst for burn/load proofs, the fresh-clone re-run and the coverage map. See [`test-value-ratchet.md`](docs/ratchets/testing/test-value-ratchet.md).
 - `scripts/box_lock_gate.ps1` — vendor-verbatim wrapper that runs the gate under `fleet-config`'s shared box load lock, so a CPU-burn proof waits instead of starving the browser stage. See [Verification gate](#verification-gate).
 - `scripts/tools/gen_verify_skill.py` + `scripts/tools/verify_skill_templates.py` — generator for a web app's own `verify-<app>` skill. See [`verify-skill.md`](docs/testing/verify-skill.md).
@@ -126,13 +126,13 @@ app/
   webapp/static/_vendored/  vendor-verbatim web-app UI components (the folder list lives in `_vendored/README.md`)
 src/
   config.py                 paths + env-driven settings
-  logger.py                 the elegant logger
   no_window.py              the one CREATE_NO_WINDOW flag every spawn imports
   ps_script.py              vendor-verbatim AllSigned-safe PowerShell launcher
   pooled_http.py            vendor-verbatim pooled outbound HTTP client
   ports_scan.py             vendor-verbatim listener scan
   request_timing.py         request-timing middleware
   snapshots/                slow reads
+  logfiles/                 the elegant logger; server and test logs
   runtime_data.py           vendor-verbatim SQLite-location resolver (C:\sqlite\<app>\, off the spinning disk)
   fleet_root.py             vendor-verbatim fleet-root resolver (FLEET_ROOT -> machine config -> checkout parent)
   usage_log.py              vendor-verbatim local-only usage-log router
@@ -256,7 +256,7 @@ One call → three sinks:
 2. Rotating file at `data/logs/app.log` (1 MB × 3 backups).
 3. In-memory ring buffer that Streamlit views can render live via `app.log_panel.stream_to_streamlit` (runs the work on a background thread and streams its logs into a live panel; see `app/views/pipeline_runner.py` for the canonical usage) or one-shot via `app.log_panel.render_log_panel`.
 
-Do not configure root logging elsewhere — it is set up once in `src/logger.py` and is idempotent.
+Do not configure root logging elsewhere — it is set up once in `src/logfiles/logger.py` and is idempotent.
 
 ### Config
 

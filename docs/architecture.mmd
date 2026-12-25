@@ -46,7 +46,7 @@ flowchart TB
 
   subgraph srcdir["src/ — non-UI Python (reusable from CLI + tests)"]
     CONFIG["config.py\npaths + env-driven settings"]
-    LOGGER["logger.py\nterminal + rotating file +\nin-memory ring buffer, one log.info() call\n(never imports streamlit: ruff TID251, #256)"]
+    LOGGER["logfiles/logger.py\nterminal + rotating file +\nin-memory ring buffer, one log.info() call\n(never imports streamlit: ruff TID251, #256)"]
     PSSCRIPT["ps_script.py\nstarts a PowerShell script without weakening the\nexecution policy: -File, or a ScriptBlock under\nAllSigned / Restricted (vendor-verbatim)"]
     NOWINDOW["no_window.py (#209)\nthe ONE CREATE_NO_WINDOW flag\nevery subprocess spawn imports\n(vendor-verbatim files keep a local copy)"]
     PIPELINES["pipelines/\nexample_pipeline.py\none run() per file, returns summary dict"]
@@ -82,6 +82,7 @@ vendor-verbatim; env -> ~/.fleet/fleet.toml (FLEET_HOME redirects)
     USAGELOGSTAR["usage_log_starlette.py\nusage_route(db_path) -> Starlette Route\nvendor-verbatim; hands /api/usage/{rest:path} to a small FastAPI app\nGET summary/time owner-only: loopback or tailnet,\nread from Tailscale-Funnel-Request + X-Forwarded-For"]
     REQTIMING["request_timing.py\nRequestTimingMiddleware (pure ASGI): Server-Timing queue/worker/app,\nslow + in-flight lines, soft/hard budgets per declared class (live overrides)\nTimedExecutor named pools + default_executor(); RequestStats peaks + verdicts\nvendor-verbatim, stdlib only"]
     READSNAP["snapshots/read_snapshot.py\nReadSnapshot.read(): last value + age at once, one refresh behind the reply\nrun_all() fills at startup; never read is unknown\nin the fleet-helpers package, stdlib only"]
+    LOGFILES["logfiles/\nserver_log.py spawn_logged(): a launched server's output in a capped rotating file\nlog_isolation.py: test runs log to a temp folder\nin the fleet-helpers package, stdlib only"]
     BUILDINFO["build_info.py (#199/#246/#247)\nbuild_identity(): git_sha + built_at\ncaptured once at import, bounded retry inside\nthe capture, never re-resolved later\nrepo_root(): the checkout served, vendored or installed"]
     HEALTHROUTES["health_routes.py
 health_router(service=, authorize=, extra=, version=)

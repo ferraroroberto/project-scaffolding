@@ -1,4 +1,4 @@
-"""Unit tests for src/logger.py — namespacing + the in-memory ring buffer."""
+"""Unit tests for src/logfiles/logger.py — namespacing + the in-memory ring buffer."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 import pytest
 
 from src import clear_log_buffer, get_log_buffer, get_logger
-from src.logger import _configure_root
+from src.logfiles.logger import _configure_root
 
 
 def test_get_logger_namespaces_under_app() -> None:
@@ -43,7 +43,7 @@ def test_console_handler_tolerates_emoji_on_cp1252_stdout(
     fake_stdout = io.TextIOWrapper(buf, encoding="cp1252", errors="strict")
 
     # Reset the idempotency flag so _configure_root() runs again with our stream.
-    import src.logger as logger_mod
+    import src.logfiles.logger as logger_mod
     original_configured = logger_mod._CONFIGURED
     logger_mod._CONFIGURED = False
 

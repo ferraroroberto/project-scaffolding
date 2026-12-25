@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import streamlit as st
 
 from src.config import APP_NAME
-from src.logger import get_logger
+from src.logfiles.logger import get_logger
 from views import pipeline_runner, welcome
 
 # ---------------------------------------------------------------------------

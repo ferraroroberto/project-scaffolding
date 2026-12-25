@@ -28,10 +28,12 @@ import threading
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+from src.logfiles.log_isolation import follow_test_redirect
+
 # ---------------------------------------------------------------------------
 # Paths & constants
 # ---------------------------------------------------------------------------
-_LOG_DIR = Path(__file__).resolve().parent.parent / "data" / "logs"
+_LOG_DIR = Path(__file__).resolve().parents[2] / "data" / "logs"
 _LOG_DIR.mkdir(parents=True, exist_ok=True)
 _LOG_FILE = _LOG_DIR / "app.log"
 
@@ -124,6 +126,7 @@ def _configure_root() -> None:
     stream.setFormatter(_ColorFormatter(_FMT, _DATEFMT))
     root.addHandler(stream)
 
+    follow_test_redirect()  # before the file opens: a test-booted app logs to the run's temp folder
     file_h = RotatingFileHandler(
         _LOG_FILE, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
     )

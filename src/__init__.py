@@ -1,6 +1,6 @@
 """Project source code — non-UI modules (pipelines, logger, config)."""
 
-from src.logger import (
+from src.logfiles.logger import (
     clear_log_buffer,
     get_log_buffer,
     get_logger,
