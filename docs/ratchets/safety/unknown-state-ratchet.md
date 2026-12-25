@@ -99,4 +99,4 @@ Run `python scripts/unknown_state_ratchet.py --init`, review the baseline (each 
 
 ## Tests
 
-`tests/ratchets/unknown_state/test_unknown_state_ratchet.py`: every empty value, the unknown states that pass, each non-zero exit form, nested scopes, exemptions and bare markers, and the CLI's init, rise, shrink, not-enabled, unparseable and config-error paths.
+`tests/unit/ratchets/safety/test_unknown_state_ratchet.py`: every empty value, the unknown states that pass, each non-zero exit form, nested scopes, exemptions and bare markers, and the CLI's init, rise, shrink, not-enabled, unparseable and config-error paths.

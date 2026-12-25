@@ -142,4 +142,4 @@ One `git ls-files` per run, then one pass over the in-scope files: on this scaff
 
 ## Tests
 
-`tests/ratchets/test_request_budget_ratchet.py`: a planted hit and the clean form for each rule, the exemption and bare-marker behaviour, every declaration a rule honours, each mode and exit code on throwaway git repos, the "not confirmed" exit, the standalone run with its sibling, and this repo's own table, catalogue entry and gate stage.
+`tests/unit/ratchets/web/test_request_budget_ratchet.py`: a planted hit and the clean form for each rule, the exemption and bare-marker behaviour, every declaration a rule honours, each mode and exit code on throwaway git repos, the "not confirmed" exit, the standalone run with its sibling, and this repo's own table, catalogue entry and gate stage.

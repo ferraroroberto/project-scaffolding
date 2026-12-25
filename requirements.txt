@@ -28,7 +28,7 @@ httpx>=0.27.0
 uvicorn>=0.30.0
 
 # HTTP/2 launch module (app/webapp/serve.py) — a real dependency of every web app
-# that vendors it (hypercorn brings h2); declared here because tests/test_serve.py
+# that vendors it (hypercorn brings h2); declared here because tests/api/serving/test_serve.py
 # boots this repo's own copy. uvicorn above stays for its proxy middleware and
 # the --server uvicorn fallback. cryptography (above) mints the test's TLS cert,
 # and wsproto (a hypercorn dependency) is its websocket client.

@@ -162,4 +162,4 @@ The scaffold enables it for itself with the pattern rules only, so its gate need
 
 ## Tests
 
-`tests/ratchets/personal_data/test_personal_data_ratchet.py`: each rule and each allowed placeholder on in-memory files; a planted term that fails and passes once removed; the no-list, missing-key and narrowed cases; the licence copyright line and each way a hit near it still counts; every mode on a throwaway git repository; the not-confirmed exits; and this repository's own adoption. Every term, handle, address and path in it is invented.
+`tests/unit/ratchets/safety/test_personal_data_ratchet.py`: each rule and each allowed placeholder on in-memory files; a planted term that fails and passes once removed; the no-list, missing-key and narrowed cases; the licence copyright line and each way a hit near it still counts; every mode on a throwaway git repository; the not-confirmed exits; and this repository's own adoption. Every term, handle, address and path in it is invented.

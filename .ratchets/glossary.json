@@ -49,14 +49,14 @@
     {"key": "src/pooled_http.py", "counts": {"avoided-word": 1}},
     {"key": "src/resource_probe.py", "counts": {"avoided-word": 1}},
     {"key": "src/shell_etag.py", "counts": {"avoided-word": 1}},
-    {"key": "tests/ci/test_gate_result.py", "counts": {"avoided-word": 1}},
+    {"key": "tests/unit/gate/test_gate_result.py", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/_e2e_live_guard.py", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/_geometry.py", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/_surface.py", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/fixtures/geometry/compliant.html", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/test_shot_capture.py", "counts": {"avoided-word": 1}},
     {"key": "tests/e2e/test_vendored_components.py", "counts": {"avoided-word": 1}},
-    {"key": "tests/test_verify_box_lock.py", "counts": {"avoided-word": 1}},
+    {"key": "tests/unit/gate/test_verify_box_lock.py", "counts": {"avoided-word": 1}},
     {"key": "tests/unit/core/test_telegram_notify.py", "counts": {"avoided-word": 1}}
   ]
 }

@@ -8,7 +8,7 @@ import pytest
 
 from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules.streamlit_config import Hit, read_config, scan
-from tests.ratchets.security.test_security_ratchet import check, collector
+from tests.unit.ratchets.safety.test_security_ratchet import check, collector
 from tests.unit.security.test_security_categories import line, repo
 
 OPEN = """\

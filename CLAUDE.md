@@ -113,7 +113,7 @@ Diff-keyed gate at finish: checks the touched web UI still conforms to the desig
 *Apply only if the project has a browser e2e suite (`tests/e2e/`) wired into `verify-before-ship.*`.*
 
 - `scripts/classify_e2e.py` routes only the browser phase to `skip`/`static`/`full` from the repo's own `.fleet.toml` `[e2e]` table, worst-wins (optional `[[e2e.surface]]` narrows a single-surface `full` diff to that surface's targets, #258); uncertainty (unmatched path, empty diff, unusable table) always escalates to `full`, CSS/JS route to `full` (a shared stylesheet narrows only when one surface's `selectors` own the changed rules; a lone e2e test module runs itself, #289), and CI always runs the full suite.
-- A new e2e-relevant directory gets its `full` rule in `.fleet.toml` **and** a representative assertion in `tests/test_classify_e2e.py` in the same PR. Full text: `docs/testing/e2e-routing.md` → "Diff-proportionate e2e routing". (`#180`.)
+- A new e2e-relevant directory gets its `full` rule in `.fleet.toml` **and** a representative assertion in `tests/unit/gate/test_classify_e2e.py` in the same PR. Full text: `docs/testing/e2e-routing.md` → "Diff-proportionate e2e routing". (`#180`.)
 ## End-to-end UI testing
 *Apply only if the project serves a browser UI (Streamlit, FastAPI, Flask, etc.).*
 

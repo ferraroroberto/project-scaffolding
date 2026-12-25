@@ -1,6 +1,6 @@
 """Positive and negative samples for the security ratchet's TLS, browser navigation, aiohttp and loader rules.
 
-Same contract as `tests/ratchets/security/_web_rule_samples.py`: each positive line carries `expect: <rule>`; every other line, and every
+Same contract as `tests/unit/ratchets/safety/_web_rule_samples.py`: each positive line carries `expect: <rule>`; every other line, and every
 line of a negative sample, must not match. `MARSHAL_PY` is read by ruff's own code instead of a Semgrep rule.
 """
 

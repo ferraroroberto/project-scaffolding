@@ -181,7 +181,7 @@ After the `202`, the page polls `/api/version` and `/api/restart` every 1.5 s fo
 The checkout's commit is the record's `head`, which the runner reads as the recipe ends, so a checkout moved by any route (this sheet, a `git pull` on the PC, another tab) is compared as it stands. A server whose record has no `head` field leaves only the commit this sheet last pulled to compare with; an answered check or a restart on that commit drops it.
 | refused | `401`/`403` or `409` on the `POST` | "Not allowed from here" / "A restart is already running" |
 
-An unknown result is never shown as success. Pinned by `tests/vendored/test_restart_sheet.py` (the real module under Node), `tests/vendored/test_self_restart.py` (the routes, every runner ending, and a runner that outlives a `taskkill /T` of its parent) and `tests/vendored/test_self_restart_update.py` (every update state and pull refusal against a real checkout with a local bare remote).
+An unknown result is never shown as success. Pinned by `tests/unit/shell/test_restart_sheet.py` (the real module under Node), `tests/api/routers/test_self_restart.py` (the routes, every runner ending, and a runner that outlives a `taskkill /T` of its parent) and `tests/api/routers/test_self_restart_update.py` (every update state and pull refusal against a real checkout with a local bare remote).
 
 ### Adopter test notes
 

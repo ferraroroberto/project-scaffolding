@@ -75,7 +75,7 @@ The error fill is opaque: `color-mix(in srgb, var(--deficit) 75%, black)`. `--de
 | Light | `#cf222e` | `#9b1a22` | 8.18:1 |
 | Dark | `#f85149` | `#ba3d37` | 5.52:1 |
 
-The fill is opaque, so the ratio does not depend on the page behind the toast. The former translucent fill measured 3.73:1 (light `--deficit`) and 2.55:1 (dark `--deficit`) over a white page. `tests/test_toast_contrast.py` recomputes the ratio from `toast.css` for both themes over every page ground in the gallery and fails below 4.5:1.
+The fill is opaque, so the ratio does not depend on the page behind the toast. The former translucent fill measured 3.73:1 (light `--deficit`) and 2.55:1 (dark `--deficit`) over a white page. `tests/unit/styles/test_toast_contrast.py` recomputes the ratio from `toast.css` for both themes over every page ground in the gallery and fails below 4.5:1.
 
 ## Don't diverge
 

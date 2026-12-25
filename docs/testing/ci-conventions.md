@@ -56,7 +56,7 @@ jobs:
 6. e2e on a phone projection (`webkit` + `--device "iPhone 13"`, only tests marked `phone`; "no test collected" is surfaced as a `::warning::` annotation, never a silent pass);
 7. upload `test-results*` (trace + screenshot, `retention-days: 7`) **only on failure**.
 
-It is quiet by design: `permissions: contents: read`, no secret, no third-party service. `tests/test_ci_template.py` asserts those properties on the template itself.
+It is quiet by design: `permissions: contents: read`, no secret, no third-party service. `tests/unit/gate/test_ci_template.py` asserts those properties on the template itself.
 
 **Adopt in one PR:**
 
