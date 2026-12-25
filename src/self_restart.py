@@ -33,6 +33,15 @@ and the recipe's output ``<status_dir>/last.log``. A finished run's record also
 carries ``head``, the checkout's short SHA as the recipe ended (``null`` when
 git could not say), which the page compares with the served build.
 
+**Changed packages are installed first.** Before the recipe, the runner brings
+the checkout's ``.venv`` in line with its ``requirements.txt``
+(``sync_requirements`` in ``src/self_update.py``), while the old app still serves.
+The record's ``install`` says how that went (``installing``, then ``ok``,
+``installed``, ``skipped`` in a linked worktree, or ``failed`` with the
+reason). A failed install never stops the restart. A check that finds the
+checkout ``behind`` lists the ``packages`` the update brings (``null``, with
+``packages_reason``, when that could not be told).
+
 **Auth belongs to the app.** :func:`restart_router` requires a ``guard``
 dependency, the same one the app's other write routes use, and has no
 default, so the routes cannot be mounted open. The POST also requires an
@@ -102,12 +111,24 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, Optional, Union
+from typing import TYPE_CHECKING, Any, Literal, Optional, TextIO, Union
 from urllib.parse import urlsplit
 
 from src.build_info import source_dir
 from src.safe_files.safe_body import limited_json
-from src.self_update import FETCH_TIMEOUT_S, MERGE_TIMEOUT_S, inspect_update, pull_update, run_git
+from src.self_update import (
+    FETCH_TIMEOUT_S,
+    INSTALL_TIMEOUT_S,
+    MERGE_TIMEOUT_S,
+    SYNC_FAILED,
+    SYNC_INSTALLED,
+    inspect_update,
+    owns_environment,
+    packages_to_install,
+    pull_update,
+    run_git,
+    sync_requirements,
+)
 
 if TYPE_CHECKING:
     from fastapi import APIRouter
@@ -237,6 +258,16 @@ class RestartStore:
             return None
         return dict(record, state=derive_restart_state(record, time.time() if now is None else now))
 
+    def update(self, restart_id: str, fields: dict[str, Any]) -> None:
+        """Progress of a run still under way. A failed write is logged, never raised: the restart goes on."""
+        record = self.read() or {}
+        if record.get("id") != restart_id:
+            return
+        try:
+            self.write(dict(record, **fields))
+        except OSError as exc:
+            logger.warning("⚠️ restart %s: its progress could not be recorded: %s", restart_id, exc)
+
     def finish(
         self, restart_id: str, state: str, exit_code: Optional[int], extra: Optional[dict[str, Any]] = None,
     ) -> None:
@@ -274,6 +305,33 @@ def spawn_detached(spec_path: Path, root: Path, python: Optional[str] = None) ->
         )
 
 
+def sync_packages(store: RestartStore, spec: dict[str, Any], out: TextIO) -> dict[str, Any]:
+    """Install what the checkout's requirements ask for; the record's ``install`` entry.
+
+    While pip runs, the record's timeout covers the install too; afterwards its
+    clock starts again, so the recipe keeps the whole of its own timeout.
+    """
+    restart_id, timeout_s = str(spec["id"]), float(spec["timeout_s"])
+
+    def installing(packages: list[str]) -> None:
+        logger.info("ℹ️ restart %s installs %s first", restart_id, ", ".join(packages))
+        store.update(restart_id, {"install": {"state": "installing", "packages": packages},
+                                  "timeout_s": INSTALL_TIMEOUT_S + timeout_s})
+
+    result = sync_requirements(Path(spec["root"]) / "requirements.txt", on_install=installing)
+    entry = {"state": result.state, "packages": list(result.packages), "reason": result.reason}
+    if result.state == SYNC_FAILED:
+        logger.warning("⚠️ restart %s goes on with the old packages: %s", restart_id, result.detail)
+        out.write(f"package install failed: {result.detail}\n")
+    elif result.state == SYNC_INSTALLED:
+        logger.info("✅ restart %s installed %s", restart_id, ", ".join(result.packages))
+        out.write(f"installed {', '.join(result.packages)}\n")
+    # The recipe writes to the same file through its own handle.
+    out.flush()
+    store.update(restart_id, {"install": entry, "started_ts": time.time(), "timeout_s": timeout_s})
+    return entry
+
+
 def run_spec(spec_path: Path) -> str:
     """The runner: run the recipe in the spec, record how it ended, return the state."""
     spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
@@ -283,6 +341,7 @@ def run_spec(spec_path: Path) -> str:
     exit_code: Optional[int] = None
     # runtime-write-exempt: under status_dir, from the app's runtime_data_dir
     with open(store.log_path, "w", encoding="utf-8") as out:
+        install = sync_packages(store, spec, out)
         try:
             done = subprocess.run(
                 list(spec["command"]), cwd=spec["root"], stdin=subprocess.DEVNULL,
@@ -302,9 +361,28 @@ def run_spec(spec_path: Path) -> str:
     head = run_git(Path(spec["root"]), "rev-parse", "--short", "HEAD")
     if not head.ok:
         logger.warning("⚠️ restart %s: could not read the checkout's commit: %s", restart_id, head.reason)
-    store.finish(restart_id, state, exit_code, {"head": head.out if head.ok else None})
+    store.finish(restart_id, state, exit_code, {"head": head.out if head.ok else None, "install": install})
     logger.info("ℹ️ restart %s (%s) ended: %s exit=%s", restart_id, spec.get("target"), state, exit_code)
     return state
+
+
+def check_update(checkout: Path) -> dict[str, Any]:
+    """Fetch and inspect; a ``behind`` answer also names the ``packages`` the restart will install."""
+    result = inspect_update(checkout, fetch=True)
+    if result["state"] != "behind" or not owns_environment(checkout):
+        return result
+    remote = f"origin/{result['branch']}"
+    listed = run_git(checkout, "ls-tree", "--name-only", remote, "--", "requirements.txt")
+    if listed.ok and not listed.out:
+        return dict(result, packages=[])
+    wanted = run_git(checkout, "show", f"{remote}:requirements.txt") if listed.ok else listed
+    if not wanted.ok:
+        return dict(result, packages=None, packages_reason=wanted.reason)
+    try:
+        return dict(result, packages=packages_to_install(wanted.out))
+    except Exception as exc:  # an unreadable line or package record: say so, and still offer the pull
+        logger.warning("⚠️ update check: could not tell which packages it installs: %s: %s", type(exc).__name__, exc)
+        return dict(result, packages=None, packages_reason=f"{type(exc).__name__}: {exc}")
 
 
 class AutoUpdateSetting:
@@ -396,7 +474,7 @@ class StartupCheck:
             return {"state": "unknown", "reason": "another update check or pull did not finish",
                     "auto_update": auto, "checked_at": _now_iso()}
         try:
-            result = dict(inspect_update(self.checkout, fetch=True), auto_update=auto, checked_at=_now_iso())
+            result = dict(check_update(self.checkout), auto_update=auto, checked_at=_now_iso())
             if auto and result["state"] == "behind":
                 running = self.store.current()
                 result["pull"] = pull_update(
@@ -441,6 +519,8 @@ def _public_record(store: RestartStore) -> Optional[dict[str, Any]]:
     # Absent (no runner finished) differs from null (it could not be read).
     if "head" in record:
         shown["head"] = record["head"]
+    if "install" in record:
+        shown["install"] = record["install"]
     if shown["state"] in ("failed", "timeout", "error", "unknown"):
         shown["log_tail"] = store.log_tail()
     return shown
@@ -612,7 +692,7 @@ def _mount_update_routes(router: "APIRouter", checkout: Path, store: RestartStor
         if refused is not None:
             return refused
         try:
-            result = inspect_update(checkout, fetch=True)
+            result = check_update(checkout)
         finally:
             busy.release()
         logger.info("ℹ️ update check: %s (behind %s, ahead %s)", result["state"], result["behind"], result["ahead"])

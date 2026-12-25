@@ -54,6 +54,8 @@ const prompts = {
   none: startupPrompt(null),
   behind: startupPrompt({ state: 'behind', behind: 2 }),
   pulled: startupPrompt({ state: 'behind', pull: { state: 'pulled', sha: 'bbb2222' } }),
+  behindPackages: startupPrompt({ state: 'behind', behind: 2, packages: ['a 1.0'] }),
+  pulledPackages: startupPrompt({ state: 'behind', packages: ['a 1.0', 'b 2.0', 'c 3.0'], pull: { state: 'pulled', sha: 'bbb2222' } }),
   pulledKept: startupPrompt({ state: 'behind', pull: { state: 'pulled', sha: 'bbb2222', restored: ['docs/map.md'] } }),
   keptAside: startupPrompt({ state: 'behind', pull: { state: 'kept-aside', reason: 'could not put back docs/map.md; a copy is kept in T' } }),
   refused: startupPrompt({ state: 'behind', pull: { state: 'refused', reason: 'a restart is running' } }),
@@ -71,7 +73,7 @@ const fresh = { git_sha: 'bbb2222', built_at: '2026-11-21T10:01:00' };
 // One scripted boot: `answers` are the startup-check reads in order (the last
 // repeats; an Error rejects); `pull` and `restart` are the POST answers.
 async function scenario({ answers, pull = null, restart = { status: 202, body: { restart_id: 'r1' } },
-  targets = [{ id: 'app', label: 'Restart app', warning: '' }], taps = 1, dismiss = false }) {
+  targets = [{ id: 'app', label: 'Restart app', warning: '' }], taps = 1, dismiss = false, install = undefined }) {
   body.children = [];
   let clock = 0;
   let reloads = 0;
@@ -88,7 +90,7 @@ async function scenario({ answers, pull = null, restart = { status: 202, body: {
       return next;
     }
     if (url === '/api/restart') {
-      const last = posts.some((p) => p.url === '/api/restart') ? { id: 'r1', state: 'ok', head: 'bbb2222' } : null;
+      const last = posts.some((p) => p.url === '/api/restart') ? { id: 'r1', state: 'ok', head: 'bbb2222', install } : null;
       return { targets, last };
     }
     const next = versions[Math.min(v++, versions.length - 1)];
@@ -147,6 +149,9 @@ const runs = {
   }),
   pullRefused: await scenario({
     answers: [answerBehind], pull: { status: 200, body: { state: 'refused', reason: 'the checkout is dirty' } },
+  }),
+  installFailed: await scenario({
+    answers: [answerPulled], install: { state: 'failed', packages: ['a 1.0'], reason: 'boom' },
   }),
   pulledRestart: await scenario({ answers: [answerPulled] }),
   warned: await scenario({

@@ -618,3 +618,27 @@ def test_an_app_store_and_a_named_startup_target_are_used(pair: tuple[Path, Path
     assert client.get("/api/restart/startup-check").json()["target"] == "worker"
     with pytest.raises(ValueError, match="startup target"):
         restart_router(targets=(APP_TARGET,), status_dir=tmp_path, guard=_guard, startup_target="nope")
+
+
+def test_a_check_lists_the_packages_the_update_brings(
+    pair: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    checkout, upstream = pair
+    client = _client(checkout, tmp_path / "status")
+
+    def check() -> dict[str, Any]:
+        answer: dict[str, Any] = client.post("/api/restart/check", headers=ORIGIN).json()
+        return answer
+
+    _push(upstream, "no requirements file")
+    assert "packages" not in check()  # a borrowed environment: the restart will install nothing
+    monkeypatch.setattr(self_restart, "owns_environment", lambda _root: True)
+    assert check()["packages"] == []
+    _commit(upstream, "requirements.txt", "pytest\nzz-absent==2.0\n", "add a package")
+    _git(upstream, "push", "-q", "origin", "main")
+    assert check()["packages"] == ["zz-absent 2.0"]
+    _commit(upstream, "requirements.txt", "-r other.txt\n", "a line the check cannot read")
+    _git(upstream, "push", "-q", "origin", "main")
+    unread = check()
+    assert (unread["state"], unread["packages"]) == ("behind", None)
+    assert unread["packages_reason"]

@@ -266,3 +266,57 @@ def test_the_readouts_hit_area_grows_upward_only_with_webkit_slack() -> None:
     css = (MODULE.parent / "restart-sheet.css").read_text(encoding="utf-8")
     # Top inset only (bottom 0) so a flush footer gains no scroll; 1px covers line-box snapping.
     assert "inset: calc(1.1em - var(--hit-min, 44px) - 1px) 0 0;" in css
+
+
+INSTALLING = "Installing 2 packages: fleet-helpers 1.0.1, hypercorn >=0.18…"
+
+
+def test_a_restart_says_what_it_installs_and_waits_for_it(probe: dict[str, Any]) -> None:
+    run = probe["installed"]
+    assert INSTALLING in run["said"]
+    assert run["said"].index("Restarting…", run["said"].index(INSTALLING)) > 0
+    assert run["note"] == "Restarted · Build: aaa1111 · 2026-11-21 10:01. Installed 2 packages."
+    # pip ran past the 90 s restart window, and the outcome stays up before the reload covers it.
+    assert run["elapsed"] > 90_000
+    assert run["reloads"] == 1
+    assert run["reloadedAt"] % 1500 == 4000 % 1500
+
+
+def test_a_failed_install_is_said_as_failed_and_not_reloaded_over(probe: dict[str, Any]) -> None:
+    run = probe["install_failed"]
+    assert run["note"] == (
+        "Restarted · Build: aaa1111 · 2026-11-21 10:01. Package install failed: "
+        "No matching distribution found for x; the app started on the old packages."
+    )
+    assert (run["tone"], run["reloads"]) == ("warning", 0)
+
+
+def test_a_failed_restart_never_claims_the_app_started(probe: dict[str, Any]) -> None:
+    run = probe["install_failed_restart_failed"]
+    assert (run["note"], run["tone"]) == ("Restart failed (exit 1). Package install failed: boom.", "error")
+
+
+def test_nothing_to_install_says_nothing_and_reloads_at_once(probe: dict[str, Any]) -> None:
+    run = probe["nothing_to_install"]
+    assert run["note"] == "Restarted · Build: aaa1111 · 2026-11-21 10:01"
+    assert (run["reloads"], run["elapsed"]) == (1, 1500)
+
+
+def test_the_packages_are_listed_before_the_pull_and_counted_after_it(probe: dict[str, Any]) -> None:
+    run = probe["update_with_packages"]
+    assert run["checked"] == (
+        "1 new commit on main. This update also installs 2 packages: fleet-helpers 1.0.1, hypercorn >=0.18."
+    )
+    # One was installed by the pull itself, the other by the restart.
+    assert run["restartNote"].endswith(" Installed 2 packages.")
+
+
+@pytest.mark.parametrize(("state", "text"), [
+    ("behind_no_packages", "1 new commit on main."),
+    ("behind_packages_unknown",
+     "1 new commit on main. Could not tell which packages this update installs: git show failed."),
+    ("behind_many_packages",
+     "1 new commit on main. This update also installs 7 packages: a 1, b 1, c 1, d 1, e 1 and 2 more."),
+])
+def test_planned_packages_wording(probe: dict[str, Any], state: str, text: str) -> None:
+    assert probe["update_states"][state] == {"text": text, "tone": "", "offerPull": True}

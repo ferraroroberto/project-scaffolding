@@ -1286,7 +1286,8 @@ setup_bat       = { src = "scripts/templates/setup.bat", requires = ["installer"
 restart_check   = { src = "src/restart_check.py", requires = ["build_info"] }
 # The page-foot restart sheet's server half: declared targets, detached runner, recorded endings.
 self_restart    = { src = "src/self_restart.py", requires = ["self_update", "build_info", "safe_body"] }
-# The update half of the restart: check, pull with live files kept aside, the terminal pull. Stdlib only,
+# The update half of the restart: check, pull with live files kept aside, the package install before a
+# restart, the terminal pull. Stdlib only at import,
 # so the untrack pull ratchet can load the deployed copy by path.
 self_update     = { src = "src/self_update.py" }
 usage_log       = { src = "src/usage_log.py" }
