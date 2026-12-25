@@ -1,8 +1,8 @@
 [
     {
         "number": 1392,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: deliberate CPU-load proofs stay, weekly and on timing diffs"
     },
     {
@@ -13,56 +13,56 @@
     },
     {
         "number": 1358,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: the ratchets package is built first and proven on the pilots"
     },
     {
         "number": 1357,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: new ratchet rules ship as warnings first"
     },
     {
         "number": 1356,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: security scanners and rules stay unpinned and failures are labelled as the security baseline"
     },
     {
         "number": 1355,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: the release step runs consuming repos' checks before tagging"
     },
     {
         "number": 1354,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: shared code ships as packages pinned by version, not copied"
     },
     {
         "number": 1353,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: tests use one axis, tests/<level>/<domain>/, with levels unit, api and e2e"
     },
     {
         "number": 1352,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: the 40-module limit is retired"
     },
     {
         "number": 1351,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: a branch folder keeps at most 7 loose files and shows at most 20 entries"
     },
     {
         "number": 1309,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: remote-control apps keep six security controls, enforced in three layers"
     },
     {
@@ -133,32 +133,32 @@
     },
     {
         "number": 914,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: polling web apps keep a request budget"
     },
     {
         "number": 912,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: tests read host identity only through a synthetic fixture"
     },
     {
         "number": 891,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: a clean git pull plus restart is the whole update on every machine"
     },
     {
         "number": 858,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: a test-value ratchet gates new tests on value and the suite on deterministic cost"
     },
     {
         "number": 847,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: inset sections everywhere, swipe on inset rows, one Filters & sort sheet"
     },
     {
@@ -169,8 +169,8 @@
     },
     {
         "number": 661,
-        "state": "OPEN",
-        "stateReason": "",
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
         "title": "ADR: the Mac Mini nightly is the fleet's one CI"
     },
     {
