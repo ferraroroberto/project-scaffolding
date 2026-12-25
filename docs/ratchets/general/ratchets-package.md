@@ -47,7 +47,7 @@ Before deleting the copies, run each enabled stage once from the package and com
 
 ## Versioning
 
-Semantic Versioning, starting at 1.0.0: under 0.x every release may break, so a rule that lets a patch or minor update merge itself means nothing before 1.0.0.
+Semantic Versioning, starting at 1.0.0: under 0.x every release may break, so the kind of an update tells a repo nothing before 1.0.0.
 
 - **Major**: a repo that worked yesterday could fail after the change with no edits on its side.
 - **Minor**: new capability; nothing existing breaks.
@@ -57,12 +57,11 @@ Every release has an entry in [ratchets-changelog.md](ratchets-changelog.md) sta
 
 ## Update bot
 
-`fleet_ratchets.update_bot` moves the pin when a newer release is tagged, so a bump costs a review, not an edit. A repo switches it on with a committed table in `.fleet.toml`; the merge switch sits there too, so changing it is itself a reviewed change:
+`fleet_ratchets.update_bot` moves the pin when a newer release is tagged, so a bump costs nobody an edit. A repo switches it on with a committed table in `.fleet.toml`:
 
 ```toml
 [ratchets_update]
 enabled    = true
-# auto_merge = false      # opt out; by default a passing patch or minor merges itself, a major never does
 forge      = "github"     # github (gh) | gitlab (glab) | none (push the branch only)
 remote     = "origin"     # where the bump branch goes and the forge project is read from
 base       = "main"
@@ -77,13 +76,17 @@ Each run, for each repo named with `--repo` (default: the working folder):
 3. It reads the release's changelog entry from the tag. The kind is the version's (major, minor or patch), or the entry's when that is stricter.
 4. It cuts the branch in a temporary worktree off the remote's base, moves the pin, and runs the gate there against the new release: the tagged package is installed into a temporary folder put first on `PYTHONPATH`, so the repo's own `.venv` is never changed. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail.
 5. It pushes the branch and opens the pull request (merge request on GitLab), whose body links the changelog entry, quotes its reason, and states the gate result and the merge decision. The gate's output goes to the bot's own log, never into the pull request.
-6. `auto_merge` is on unless the repo sets it to `false`, which leaves every bump for a person. It merges only when `auto_merge` is on, the bump is a patch or a minor, the release has its changelog entry and the gate passed, and it reports `merged` only once the forge says the request is merged. Everything else stays open for a person.
+6. It merges when the gate passed and the release has its changelog entry, whatever the kind, a major included, and it reports `merged` only once the forge says the request is merged. Everything else stays open for a person and changes nothing on the base branch.
 
-Every run prints one `BUMP=<disabled|none|exists|opened|pushed|merged|error>` line per repo. Exit 0: nothing to do, or a request left as the rules say. Exit 1: the gate failed, or a step did. Exit 2: bad configuration. Exit 3: a result could not be established (gate unknown, merge not confirmed), never a pass.
+The rule is one function, `merge_decision(gate, has_entry)` in `fleet_ratchets.update_bot.bump`. Any other tool that moves a pin, such as app-launcher's Packages card, calls it rather than deciding for itself, so two ways to move a pin cannot disagree. The owner's control is the gate. `auto_merge` is not a key: the bot ignores a leftover one and warns once per repo.
+
+Before the bump, the bot closes its own open pull requests that the pin on the remote's base has already reached, with a comment naming that pin, and deletes their branches. Only a `ratchets-bump/v<X.Y.Z>` branch of the same repo aimed at that base counts, and a close the forge does not confirm is reported unknown.
+
+Each repo runs on its own: an exception, a crash or a timeout in one is that repo's outcome, and the run goes on to the next. A repo prints its `BUMP=<disabled|none|exists|opened|pushed|merged|failed|unknown|error>` line as it ends, and the run closes with a `REPORT` of one line per repo and package: repo, package, from and to version, outcome, reason. The exit comes after every repo was tried and is the worst of them. Exit 0: nothing to do, or a request left as the rules say. Exit 1: the gate failed, or a step did (`failed`). Exit 2: bad configuration (`error`). Exit 3: a result could not be established (gate unknown, merge or close not confirmed, a call that timed out), never a pass.
 
 Where a repo has no CI, a local scheduled job runs it (the fleet runs one daily launcher job over the pinning repos): `python -m fleet_ratchets.update_bot --repo <repo> [--repo <repo> ...]`, or `scripts/ratchets/update_bot/bump.py` from a project-scaffolding checkout, which needs nothing installed. A repo on GitLab sets `forge = "gitlab"` and its GitLab remote and goes through `glab`; `forge = "none"` pushes the branch for a forge the bot does not drive. `--source <repo or URL>` points a run at another release repo, which is how a sandbox release is tried without tagging this one.
 
-The gate builds the new release from its tag, but the security stage also audits the pinned wheel URL, so the wheel has to be attached to the release before the bot's next run: until that URL resolves the gate reads unknown (exit 3) and the pull request stays open. A release whose wheel is attached, and whose changelog entry names its kind, gives a bump pull request with a verdict: a passing patch or minor merges itself where `auto_merge` is on, a passing major stays open, and a failing gate stays open whatever the kind.
+The gate builds the new release from its tag, but the security stage also audits the pinned wheel URL, so the wheel has to be attached to the release before the bot's next run: until that URL resolves the gate reads unknown (exit 3) and the pull request stays open. A release whose wheel is attached, and whose changelog entry names its kind, gives a bump pull request with a verdict: a passing gate merges it and a failing gate leaves it open, whatever the kind.
 
 ## Release step
 
@@ -106,7 +109,7 @@ The label comes from the results alone, never from reading the change:
 | none failed, any unknown (not run, timed out, missing, unreachable, no `.venv`) | unknown | held for the owner; never a pass |
 | all passed | the kind the changelog states (`## <version> (<kind>)`, else `## Unreleased (<kind>)`) | made for a patch or minor; a major, or no stated kind, waits for the owner |
 
-An LLM may draft the changelog text; it never sets the label. When consumers fail, the changelog entry is rewritten as a major before the release goes ahead. The release record is a Markdown file holding the candidate commit, the stated kind, the label with its reason and a per-repo table of result and time; with `--tag` it becomes the tag's message, and the tag is made only when the release is ready and the candidate tree is clean. Pushing the tag and attaching the wheel stay the maintainer's. It prints one `RELEASE=<ready|hold> label=<kind|unknown>` line and exits 0 when every gate passed, 1 when one failed, 2 on bad configuration and 3 when a result could not be established. After the tag, the update bot's green-only auto-merge in each repo is the second net.
+An LLM may draft the changelog text; it never sets the label. When consumers fail, the changelog entry is rewritten as a major before the release goes ahead. The release record is a Markdown file holding the candidate commit, the stated kind, the label with its reason and a per-repo table of result and time; with `--tag` it becomes the tag's message, and the tag is made only when the release is ready and the candidate tree is clean. Pushing the tag and attaching the wheel stay the maintainer's. It prints one `RELEASE=<ready|hold> label=<kind|unknown>` line and exits 0 when every gate passed, 1 when one failed, 2 on bad configuration and 3 when a result could not be established. After the tag, the update bot's merge on a green gate only, in each repo, is the second net.
 
 ## New rules ship warn-first, except security
 
