@@ -495,6 +495,23 @@ def test_the_scaffold_enables_the_stage_with_a_baseline() -> None:
     assert cfg is not None and (REPO_ROOT / cfg.baseline).is_file()
 
 
+def test_the_scaffolds_own_table_fails_on_a_listed_app_name_inside_a_test_literal(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The publish scan runs every term rule, so this repository's gate must fail on the same line."""
+    write(repo, ".fleet.toml", (REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))
+    assert run_mode(repo, init=True) == pd.EXIT_PASS
+    write(repo, "tests/unit/web/test_ids.py", 'IDS = {"record.pane", "settings.flumewidget-calendars"}\n')
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_RISE
+    assert "tests/unit/web/test_ids.py:1: [term-app]" in capsys.readouterr().out
+
+
+def test_the_scaffold_leaves_no_rule_off_and_excludes_nothing() -> None:
+    cfg, _ = pd.load_config(REPO_ROOT)
+    assert cfg is not None and (cfg.rules, cfg.exclude) == (pd.RULES, ())
+
+
 def test_gate_runs_the_stage_after_the_clean_tree_ratchet_and_before_mypy() -> None:
     text = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     before, stage, mypy = (text.index(s) for s in (
