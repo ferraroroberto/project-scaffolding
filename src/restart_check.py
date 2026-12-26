@@ -83,11 +83,15 @@ def fetch_version(port: int, path: str = DEFAULT_VERSION_PATH) -> Identity | Non
     insecure.check_hostname = False
     # security-exempt: loopback only, where a self-signed certificate is the normal case
     insecure.verify_mode = ssl.CERT_NONE
+    # The empty ProxyHandler keeps HTTP(S)_PROXY away from loopback; a proxy cannot reach it.
+    # Built here, not imported from loopback_http: this file is vendored verbatim and stdlib-only.
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=insecure)
+    )
     for scheme in ("https", "http"):
         url = f"{scheme}://127.0.0.1:{port}{path}"
         try:
-            # security-exempt: a fixed loopback address; only the scheme and this app's port vary
-            with urllib.request.urlopen(url, timeout=_PROBE_TIMEOUT_S, context=insecure) as resp:
+            with opener.open(url, timeout=_PROBE_TIMEOUT_S) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
         except (OSError, ValueError, urllib.error.URLError) as exc:
             _log.debug("version probe %s failed: %s", scheme, exc)
