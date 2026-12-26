@@ -30,7 +30,7 @@ A convention that can be checked mechanically is enforced by a baseline-and-ratc
 - one `docs/<name>-ratchet.md` explaining the rule and how to fix a hit, shipped with the package and published as its own `[components]` entry, kept at the same path in an adopter, and named in the script's failure output;
 - a legitimate single exception carries `<rule>-exempt: <reason>`.
 
-A new convention arrives as a ratchet PR here, then a `fleet-ratchets` release that the update bot brings to each repo, warn-first until it switches the rule on; adopters go in green on an `--init` baseline and burn it down. A one-off lint, hook or checklist item needs a stated reason it cannot be a ratchet. A rule that cannot be checked mechanically stays prose and says why. A repo's `CLAUDE.md` does not restate a ratchet's rule: it points at the vendored doc, with only what is local to the repo.
+A new convention arrives as a ratchet PR here, then a `fleet-ratchets` release that the update bot brings to each repo, warn-first until it switches the rule on (the two exceptions: [new rules](ratchets/general/ratchets-package.md#new-rules-ship-warn-first-with-two-exceptions)); adopters go in green on an `--init` baseline and burn it down. A one-off lint, hook or checklist item needs a stated reason it cannot be a ratchet. A rule that cannot be checked mechanically stays prose and says why. A repo's `CLAUDE.md` does not restate a ratchet's rule: it points at the vendored doc, with only what is local to the repo.
 
 Why: prose rules and review steps drift, while a ratchet is deterministic, baselines existing debt instead of blocking on it, and fails the ship the moment a measure rises. Shipping the one explanation with the script keeps the two from drifting apart in an adopter, and stops each repo re-telling the rule in its own words.
 
@@ -400,7 +400,7 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1355
 
 ### Security scanners and rules stay unpinned; failures are labelled as the security baseline
 
-Scanners and their rules are fully unpinned. A new security rule fails the ratchet on purpose and forces a fix; security is the one exception to warn-first. Every such failure states that it comes from the security baseline.
+Scanners and their rules are fully unpinned. A new security rule fails the ratchet on purpose and forces a fix; security is an exception to warn-first, and the only other one is the UX surface ratchet's missing ids and walks. Every such failure states that it comes from the security baseline.
 
 Why: security is the current priority, so a new finding surfaces at once rather than waiting for a release, and the label tells a security failure from any other at a glance.
 
