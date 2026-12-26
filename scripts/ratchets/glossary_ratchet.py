@@ -99,7 +99,7 @@ LABEL = "glossary ratchet"
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "fleet_glossary", "glossary", "exclude"}
+_CONFIG_KEYS = {"enabled", "baseline", "fleet_glossary", "glossary", "exclude", _baseline.MAY_BE_EMPTY}
 
 _ENTRY = re.compile(r"^\*\*([^*]+?)\*\*:\s*(.*?)\s*\\?\s*$")
 _BARE_TERM = re.compile(r"^\*\*[^*]+\*\*\s*:?\s*\\?\s*$")
@@ -452,9 +452,9 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], pattern: re.Pa
     tree = Tree()
     if pattern is None:
         return tree
-    for path in tracked_files(root):
-        if not in_scope(path, cfg, vendored):
-            continue
+    files = [path for path in tracked_files(root) if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "glossary_ratchet").check(files)
+    for path in files:
         text = read_text(root, path)
         if text is None:
             tree.skipped += 1

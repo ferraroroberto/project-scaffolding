@@ -109,6 +109,7 @@ def test_adopt_copies_declares_inits_and_is_idempotent(tmp_path: Path, capsys: p
 
 def test_a_sibling_in_its_own_folder_is_copied_and_declared_by_its_stem(tmp_path: Path) -> None:
     target = git_repo(tmp_path / "t")
+    (target / "README.md").write_text("# App\n", encoding="utf-8")
     assert ar.main([str(target), "--ratchets", "doc_refs"]) == ar.EXIT_OK  # `--init` loads the sibling
     rel = "scripts/doc_refs/doc_refs_trees.py"
     assert (target / rel).read_bytes() == (REPO_ROOT / "scripts" / "ratchets" / "doc_refs" / "doc_refs_trees.py").read_bytes()

@@ -122,7 +122,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 _CONFIG_KEYS = {"enabled", "baseline", "rules", "browser_paths", "server_paths", "handler_dirs", "stat_cache",
-                "poll_wrappers", "fetch_wrappers", "exclude"}
+                "poll_wrappers", "fetch_wrappers", "exclude", _baseline.MAY_BE_EMPTY}
 _BUDGET_KEYS = {"loops", "visible_requests_per_minute"}
 _LOOP_KEYS = {"path", "function", "interval_s", "why"}
 _NAME = re.compile(r"[A-Za-z_$][\w$]*")
@@ -290,6 +290,10 @@ def matches_any(text: str, globs: tuple[str, ...]) -> bool:
     return any(_glob_regex(g).match(text) for g in globs)
 
 
+def _in_glob(path: str, glob: str) -> bool:
+    return matches_any(path, (glob,))
+
+
 def _under(path: str, prefix: str) -> bool:
     prefix = prefix.replace("\\", "/").strip("/")
     return path == prefix or path.startswith(prefix + "/")
@@ -375,8 +379,13 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> Tree:
     seen_loops: set[tuple[str, str]] = set()
     app: tuple[str, int] | None = None
     uses_middleware = False
-    for path in tracked_files(root):
-        kind = file_kind(path, cfg, vendored)
+    paths = tracked_files(root)
+    kinds = {path: kind for path in paths if (kind := file_kind(path, cfg, vendored)) is not None}
+    browser, server = ([path for path, kind in kinds.items() if kind == side] for side in ("browser", "server"))
+    _baseline.ScanGuard(root, "request_budget_ratchet").declared("browser_paths", browser, _in_glob).declared(
+        "server_paths", server, _in_glob).targets(cfg.handler_dirs, server, _under).check(list(kinds))
+    for path in paths:
+        kind = kinds.get(path)
         # The middleware import may live in any tracked Python file outside tests and vendored copies.
         if kind is None and not (path.endswith(".py") and not is_test_path(path)
                                  and not any(_under(path, d) for d in vendored)):

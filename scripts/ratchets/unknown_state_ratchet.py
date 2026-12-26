@@ -96,7 +96,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 GIT_TIMEOUT_S = 60
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude"}
+_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", _baseline.MAY_BE_EMPTY}
 _EMPTY_CALLS = frozenset({"list", "dict", "set", "tuple", "frozenset"})
 _MARKER = re.compile(r"\b(except-empty|exit-empty)-exempt\b:?[ \t]*(.*)")
 _COMMENT_ONLY = re.compile(r"^\s*#")
@@ -187,9 +187,12 @@ def _matches(path: str, globs: list[str]) -> bool:
 
 def scanned_files(root: Path, cfg: dict[str, Any]) -> list[str]:
     vendored = cfg.get("vendored", [])
-    return [f for f in tree_files(root)
-            if f.endswith(".py") and _matches(f, cfg["include"]) and not _matches(f, cfg["exclude"])
-            and not any(f == d or f.startswith(d + "/") for d in vendored)]
+    files = [f for f in tree_files(root)
+             if f.endswith(".py") and _matches(f, cfg["include"]) and not _matches(f, cfg["exclude"])
+             and not any(f == d or f.startswith(d + "/") for d in vendored)]
+    _baseline.ScanGuard(root, "unknown_state_ratchet").declared(
+        "include", files, lambda path, glob: _matches(path, [glob])).check(files)
+    return files
 
 
 # ------------------------------------------------------------------- scan

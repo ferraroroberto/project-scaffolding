@@ -88,6 +88,29 @@ comment ratchet: .ratchets/comment.json now has 0 entr(ies), 0 finding(s) (1 low
 | 1 | A count rose, or the baseline file is missing | fails |
 | 2 | Bad configuration, baseline or arguments | fails |
 | 3 | **Not confirmed**: the check could not run (a tool, sibling module or file missing, `git` unusable). Its own state, never folded into a pass | fails |
+| 4 | **`EMPTY_SCAN`**: a scan target matched no files, so nothing was checked. The message names the target | fails |
+
+### A scan that reads nothing
+
+A ratchet that points at a folder whose files moved away has no hits, and would pass for the wrong reason. So every ratchet that reads a set of files goes through one shared guard (`ScanGuard` in `ratchet_baseline.py`). It prints how many files were read, in total and under each target the repository declares, and exits 4 when a declared target, or the whole scan, matched none:
+
+```
+comment ratchet: scanned 41 file(s) (src/: 41, scripts/old/: 0)
+comment ratchet: EMPTY_SCAN: scan target "scripts/old/" matched no files, so nothing there was checked
+```
+
+A declared target is an entry the repository itself writes in a key that names what to read: `include`, `paths`, `print_paths`, `must_use` `paths`, `code_folders`, `browser_paths`, `server_paths`, `handler_dirs`, `test_paths`, `probes`, `captures`, `skill_dirs` or `unit_roots`. A ratchet's built-in default is not one: a repository without `docs/` passes as long as the ratchet reads something. `--init` and `--update-baseline` stop too, so an empty scan never writes or shrinks a baseline.
+
+When a target may be empty, say so with the reason, and the ratchet passes and prints it. Use `"."` for the whole scan:
+
+```toml
+[comment_ratchet]
+enabled      = true
+include      = ["src/", "tools/"]
+may_be_empty = { "tools/" = "the first tool arrives with the importer" }
+```
+
+An entry that names no target of that ratchet is a configuration error (exit 2), so a declaration cannot outlive its target. Four ratchets have no scan to guard, because they judge named files or a running app, and a missing file is already their finding: install standard, start here, clean tree and untrack pull. `run_ratchets.py` prints the stage as `EMPTY SCAN` and exits 1.
 
 Every baseline lives in the `.ratchets/` folder at the repository root, one `<name>.json` per ratchet, so the root shows what the project is rather than its debt records. Every ratchet resolves the path through one shared sibling, `scripts/ratchet_baseline.py`, vendored with each. A ratchet that finds its baseline at the old root path (`.<name>-ratchet-baseline.json`) moves it into `.ratchets/` on its next run and says so; commit the move. It never keeps two copies: when both exist it stops with exit 2 and leaves both untouched until one is deleted. A `baseline` key in `.fleet.toml` that names the old root path is read as the new default, so an adopter's existing table needs no edit; any other `baseline` value is used as written.
 

@@ -22,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 def repo(root: Path, gitignore: str | None) -> Path:
     git(root, "init", "-q")
     write(root, ".fleet.toml", f'[conventions_ratchet]\nenabled = true\nrules = ["{RULE}"]\n')
+    write(root, "src/app.py", "VALUE = 1\n")
     if gitignore is not None:
         write(root, ".gitignore", gitignore)
     return root

@@ -16,6 +16,9 @@ It also holds the warn-first switch: a rule a ratchet ships after the package's 
 And it answers which shared `src/` helpers the repo takes from the pinned `fleet-helpers` package
 instead of holding a copy, for the ratchets that would otherwise look for the copy.
 
+And it holds the scan guard: a check whose scan target matched no file read nothing, so it exits 4
+(`EMPTY_SCAN`), never a pass, unless `may_be_empty` in the ratchet's table names the target and why.
+
 Vendor-verbatim (manifest key `ratchet_baseline`), stdlib-only, no import of any ratchet.
 Mechanism: docs/ratchets/general/ratchet-catalog.md in project-scaffolding.
 """
@@ -23,7 +26,11 @@ Mechanism: docs/ratchets/general/ratchet-catalog.md in project-scaffolding.
 from __future__ import annotations
 
 import importlib.util
+import sys
+import tomllib
+from collections.abc import Callable, Collection, Iterable
 from pathlib import Path, PurePosixPath
+from typing import NoReturn
 
 FOLDER = ".ratchets"
 #: The `[<name>_ratchet]` key a repo lists a warn-first rule under to make it fail like any other.
@@ -36,6 +43,12 @@ WARN_FIRST: dict[str, tuple[str, ...]] = {
     "structure_ratchet": ("loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain",
                           "security-tests"),
 }
+
+EXIT_CONFIG, EXIT_EMPTY_SCAN = 2, 4
+#: The `[<name>_ratchet]` key that maps a scan target which may match no file to the reason.
+MAY_BE_EMPTY = "may_be_empty"
+#: The name of the target every scan has: all the files the ratchet reads in this repo.
+WHOLE_SCAN = "."
 
 
 def installed(script: Path) -> bool:
@@ -130,3 +143,71 @@ def resolve(root: Path, baseline: str, default: str, label: str) -> Path | None:
     legacy.replace(path)
     print(f"{label}: moved {legacy.name} to {baseline} -- commit the move")
     return path
+
+
+# -------------------------------------------------------------- scan guard
+
+def _stop(message: str, code: int) -> NoReturn:
+    """End the ratchet's run: no caller can go on to a verdict about files it never read."""
+    print(message)
+    sys.exit(code)
+
+
+class ScanGuard:
+    """How many files each scan target of one ratchet matched, and the refusal to pass on none.
+
+    `declared` adds the targets the repo itself wrote under a config key; a ratchet's built-in default
+    is not one, so a repo without `docs/` is judged on the whole scan. `check` closes the scan.
+    """
+
+    def __init__(self, root: Path, table_name: str) -> None:
+        self._table_name = table_name
+        self._label = table_name.replace("_", " ")
+        path = root / ".fleet.toml"
+        data = tomllib.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+        table = data.get(table_name)
+        self._table: dict[str, object] = table if isinstance(table, dict) else {}
+        self._counts: dict[str, int] = {}
+
+    def declared(self, key: str, files: Collection[str], match: Callable[[str, str], bool]) -> ScanGuard:
+        """Count the `files` under each target the repo lists in `key`; nothing when the key is absent."""
+        value = self._table.get(key)
+        return self.targets(value if isinstance(value, list) else (), files, match)
+
+    def targets(self, names: Iterable[str], files: Collection[str], match: Callable[[str, str], bool]) -> ScanGuard:
+        """Count the `files` under each named target; a target counted twice keeps its larger count."""
+        for name in names:
+            self._counts[name] = max(self._counts.get(name, 0), sum(match(f, name) for f in files))
+        return self
+
+    def check(self, files: Collection[str]) -> None:
+        """Print the counts; exit 4 when a target matched nothing and is not declared so."""
+        allowed = self._allowed()
+        stale = sorted(set(allowed) - set(self._counts) - {WHOLE_SCAN})
+        if stale:
+            _stop(f"{self._label}: CONFIG ERROR: [{self._table_name}] {MAY_BE_EMPTY} names no scan target: "
+                  f"{', '.join(stale)} (targets here: {', '.join([WHOLE_SCAN, *self._counts])})", EXIT_CONFIG)
+        each = ", ".join(f"{name}: {n}" for name, n in self._counts.items())
+        print(f"{self._label}: scanned {len(files)} file(s)" + (f" ({each})" if each else ""))
+        # The repo's own targets name an empty scan better than the whole does, so the whole speaks only without one.
+        empty = [name for name, n in self._counts.items() if not n] or ([] if files else [WHOLE_SCAN])
+        for name in empty:
+            if name in allowed:
+                print(f"{self._label}: {self._named(name)} matched no files, declared {MAY_BE_EMPTY}: {allowed[name]}")
+        blocked = [self._named(name) for name in empty if name not in allowed]
+        if blocked:
+            _stop(
+                f"{self._label}: EMPTY_SCAN: {', '.join(blocked)} matched no files, so nothing there was checked\n"
+                f"  Point the target at the folder the files moved to, or, when it may be empty, say why: "
+                f'{MAY_BE_EMPTY} = {{ "<target>" = "<reason>" }} in [{self._table_name}]', EXIT_EMPTY_SCAN)
+
+    @staticmethod
+    def _named(name: str) -> str:
+        return f'the whole scan ("{WHOLE_SCAN}")' if name == WHOLE_SCAN else f'scan target "{name}"'
+
+    def _allowed(self) -> dict[str, str]:
+        value = self._table.get(MAY_BE_EMPTY, {})
+        if not isinstance(value, dict) or not all(isinstance(v, str) and v.strip() for v in value.values()):
+            _stop(f"{self._label}: CONFIG ERROR: [{self._table_name}] {MAY_BE_EMPTY} must map a scan target "
+                  "to the reason it may match no files", EXIT_CONFIG)
+        return {str(name): str(why).strip() for name, why in value.items()}

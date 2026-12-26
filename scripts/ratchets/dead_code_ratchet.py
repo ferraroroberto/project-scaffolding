@@ -135,7 +135,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "min_confidence", "entry_decorators", "allow"}
+_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "min_confidence", "entry_decorators", "allow", _baseline.MAY_BE_EMPTY}
 _WORD = re.compile(r"[A-Za-z_]\w*")
 _SYMBOLIC_STRING = re.compile(r"[A-Za-z_][\w.:]*")
 #: A call or an attribute inside any other string: JavaScript a webview runs (`api.set_theme(x)`), a code sample.
@@ -584,7 +584,10 @@ def dead_tree(root: Path, cfg: Config, vendored: tuple[str, ...],
     """Dead, non-allowed definitions per in-scope file (only files with at least one)."""
     scans: dict[str, FileScan] = {}
     mentions: set[str] = set()
-    for path in tracked_files(root):
+    paths = tracked_files(root)
+    files = [path for path in paths if path.endswith(".py") and in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "dead_code_ratchet").declared("include", files, _under).check(files)
+    for path in paths:
         if matches_any(path, BUILTIN_EXCLUDES):
             continue
         if path.endswith(".py"):

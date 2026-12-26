@@ -135,7 +135,7 @@ JS_SUFFIXES: tuple[str, ...] = scan.JS_SUFFIXES
 
 EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 
-_CONFIG_KEYS = {"enabled", "baseline", "map", "page", "rules", "paths", "captures", "exclude"}
+_CONFIG_KEYS = {"enabled", "baseline", "map", "page", "rules", "paths", "captures", "exclude", _baseline.MAY_BE_EMPTY}
 
 
 class ConfigError(RuntimeError):
@@ -275,6 +275,10 @@ def _glob_regex(glob: str) -> re.Pattern[str]:
 
 def matches_any(text: str, globs: tuple[str, ...]) -> bool:
     return any(_glob_regex(g).match(text) for g in globs)
+
+
+def _in_glob(path: str, glob: str) -> bool:
+    return matches_any(path, (glob,))
 
 
 def _under(path: str, prefix: str) -> bool:
@@ -463,7 +467,11 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], map_text: str)
     code: list[Site] = []
     from_vendored: list[Site] = []
     tests: dict[str, str] = {}
-    for path in _git.tracked_files(root):
+    paths = _git.tracked_files(root)
+    files = [path for path in paths if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "ux_surface_ratchet").declared("paths", files, _in_glob).declared(
+        "captures", [path for path in paths if is_capture_file(path, cfg)], _in_glob).check(files)
+    for path in paths:
         if is_capture_file(path, cfg):
             tests[path] = _read_text(root, path) or ""
         elif in_scope(path, cfg, vendored):

@@ -24,7 +24,7 @@ value, runtime write) run only there.
 Exit codes (a state is never folded into a pass):
 
   0  every enabled stage passed
-  1  a stage found a new hit, or the test command failed
+  1  a stage found a new hit or scanned no files (EMPTY SCAN), or the test command failed
   2  a configuration error, or no ratchet is enabled at all
   3  NOT CONFIRMED: a stage could not establish its result (its own exit 3, a
      script missing beside this one, a stage that could not start or timed out)
@@ -71,6 +71,8 @@ PER_FILE_STAGES = ("static", "comment", "structure", "conventions", "glossary")
 STAGE_TIMEOUT_S = 1800
 EXIT_PASS, EXIT_FAIL, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 STATE = {EXIT_PASS: "PASS", EXIT_FAIL: "FAIL", EXIT_CONFIG: "CONFIG ERROR", EXIT_NOT_CONFIRMED: "NOT CONFIRMED"}
+#: A stage's own exit 4 (`EMPTY_SCAN`); a test command's exit 4 means something else, so only stages read it.
+STAGE_STATE = {**STATE, 4: "EMPTY SCAN"}
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
@@ -87,7 +89,7 @@ def enabled_stages(root: Path) -> list[str]:
             and data[f"{s}_ratchet"].get("enabled") is True]
 
 
-def run_step(label: str, cmd: list[str], root: Path, timeout: float) -> int:
+def run_step(label: str, cmd: list[str], root: Path, timeout: float, states: dict[int, str] = STATE) -> int:
     """Run one step with its output streaming through; an unstartable or hung step is exit 3."""
     print(f"\n>> {label}", flush=True)
     try:
@@ -99,7 +101,7 @@ def run_step(label: str, cmd: list[str], root: Path, timeout: float) -> int:
     except subprocess.TimeoutExpired:
         print(f"{label}: still running after {timeout:.0f}s -- stopped")
         code = EXIT_NOT_CONFIRMED
-    print(f"[{STATE.get(code, f'exit {code}')}] {label}", flush=True)
+    print(f"[{states.get(code, f'exit {code}')}] {label}", flush=True)
     return code
 
 
@@ -116,7 +118,7 @@ def stage(root: Path, name: str, *extra: str) -> int:
         print(f"\n>> {label}\n{label}: scripts/{script.name} is missing though [{name}_ratchet] is enabled")
         print(f"[NOT CONFIRMED] {label}")
         return EXIT_NOT_CONFIRMED
-    return run_step(label, [sys.executable, str(script), *extra], root, STAGE_TIMEOUT_S)
+    return run_step(label, [sys.executable, str(script), *extra], root, STAGE_TIMEOUT_S, STAGE_STATE)
 
 
 def guarded_tests(root: Path, tests: list[str]) -> list[str] | None:
@@ -173,7 +175,8 @@ def run(root: Path, tests: list[str] | None, tests_timeout: float) -> int:
         results.append(("tests", run_step("tests: " + " ".join(tests), command, root, tests_timeout)))
     print("\nsummary:")
     for name, code in results:
-        print(f"  {STATE.get(code, f'exit {code}'):<13} {name}")
+        states = STATE if name == "tests" else STAGE_STATE
+        print(f"  {states.get(code, f'exit {code}'):<13} {name}")
     final = worst([c for _, c in results])
     print(f"run ratchets: {STATE.get(final, 'FAIL')}")
     return final

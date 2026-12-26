@@ -106,7 +106,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "resolvers", "include_tests", "exclude", "hub_ports"}
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "resolvers", "include_tests", "exclude", "hub_ports", _baseline.MAY_BE_EMPTY}
 CODE_SUFFIXES = (".py", ".ps1", ".psm1", ".bat", ".cmd", ".sh", ".js", ".mjs", ".cjs", ".ts")
 #: Full-line comment openers per suffix; a line starting with one is prose.
 _COMMENT_OPENERS: dict[str, tuple[str, ...]] = {
@@ -447,9 +447,9 @@ class Tree:
 
 def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> Tree:
     tree = Tree()
-    for path in tracked_files(root):
-        if not in_scope(path, cfg, vendored):
-            continue
+    files = [path for path in tracked_files(root) if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "port_host_ratchet").check(files)
+    for path in files:
         text = _read_text(root, path)
         if text is None:
             continue

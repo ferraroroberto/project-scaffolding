@@ -87,7 +87,7 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 _CONFIG_KEYS = {
     "enabled", "baseline", "max_file_lines", "max_function_lines", "near_limit_ratio",
-    "layers", "exclude", "asset_folders", "switch_on",
+    "layers", "exclude", "asset_folders", "switch_on", _baseline.MAY_BE_EMPTY,
 }
 #: Settings and baseline kinds of a rule that no longer exists: read and ignored, so an older repo still runs.
 RETIRED_KEYS = frozenset({"max_dir_modules"})
@@ -722,6 +722,8 @@ def measure_tree(
 ) -> dict[str, Finding]:
     """Every finding among the tracked `paths`, keyed by its baseline key; band members into `band`."""
     found: dict[str, Finding] = {}
+    # Every extension counts: the folder and layout rules judge the files the size checks do not read.
+    _baseline.ScanGuard(root, "structure_ratchet").check([p for p in paths if not excluded(p, cfg, vendored)])
     for path in paths:
         if not in_scope(path, cfg, vendored):
             continue

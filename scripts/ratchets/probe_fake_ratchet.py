@@ -106,7 +106,7 @@ PLATFORM_WORDS: dict[str, frozenset[str]] = {
     "linux": frozenset({"linux"}),
 }
 
-_CONFIG_KEYS = {"enabled", "baseline", "probes", "platforms", "test_paths", "base_ref"}
+_CONFIG_KEYS = {"enabled", "baseline", "probes", "platforms", "test_paths", "base_ref", _baseline.MAY_BE_EMPTY}
 _EXEMPT = re.compile(r"probe-fake-exempt\b:?[ \t]*(.*)")
 _TOKEN = re.compile(r"[A-Z]+(?![a-z])|[A-Za-z][a-z]*|\d+")
 # Calls whose string arguments say why a test does not run, never what it fakes.
@@ -229,6 +229,10 @@ def _matches(rel: str, globs: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(rel, g) or PurePosixPath(rel).match(g) for g in globs)
 
 
+def _in_glob(rel: str, glob: str) -> bool:
+    return _matches(rel, [glob])
+
+
 def is_test_module(rel: str, test_paths: list[str]) -> bool:
     name = PurePosixPath(rel).name
     return (name.startswith("test_") or name.endswith("_test.py")) and name.endswith(".py") \
@@ -331,6 +335,8 @@ def scan(root: Path, cfg: dict[str, Any], *, with_diff: bool = True) -> tuple[di
     files = tree_files(root)
     probes = [f for f in files if f.endswith(".py") and _matches(f, cfg["probes"])]
     tests = {f: module_facts(read_text(root, f), f) for f in files if is_test_module(f, cfg["test_paths"])}
+    _baseline.ScanGuard(root, "probe_fake_ratchet").declared("probes", probes, _in_glob).declared(
+        "test_paths", list(tests), _in_glob).check(probes)
     hits: dict[str, str] = {}
     notes: list[str] = []
     for probe in probes:

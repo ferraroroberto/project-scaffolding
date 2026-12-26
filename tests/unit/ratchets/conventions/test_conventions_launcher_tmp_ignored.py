@@ -22,6 +22,7 @@ def repo(root: Path, gitignore: str | None, rules: tuple[str, ...] = (RULE,)) ->
     git(root, "init", "-q")
     listed = ", ".join(f'"{rule}"' for rule in rules)
     write(root, ".fleet.toml", f"[conventions_ratchet]\nenabled = true\nrules = [{listed}]\n")
+    write(root, "src/app.py", "VALUE = 1\n")
     if gitignore is not None:
         write(root, ".gitignore", gitignore)
     return root

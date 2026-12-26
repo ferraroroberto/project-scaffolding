@@ -130,6 +130,8 @@ BUILTIN_EXCLUDES = (
     "**/*.min.js",
 )
 JSCPD_FORMATS = "python,javascript"
+#: The files those formats are, and the ones ruff reads.
+SCANNED_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".jsx")
 #: Always selected: the unused-name detector, keyed `unused:`.
 UNUSED_RULES = ("F401", "F841")
 #: The import-order code, keyed `order:` and reported in its own category.
@@ -185,7 +187,7 @@ EXIT_PASS, EXIT_NEW, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_FLEET_KEYS = {"enabled", "baseline", "min_lines", "min_tokens", "exclude", "ruff_rules", "duplicates", "ruff"}
+_FLEET_KEYS = {"enabled", "baseline", "min_lines", "min_tokens", "exclude", "ruff_rules", "duplicates", "ruff", _baseline.MAY_BE_EMPTY}
 #: Which detector produced a key, by its prefix: the half a `duplicates`/`ruff` switch owns.
 _RUFF_PREFIXES = ("unused:", "lint:", "order:")
 
@@ -535,7 +537,19 @@ def run_ruff(root: Path, cfg: Config, files: tuple[str, ...] = ()) -> list[Findi
     return parse_ruff(items, root, BUILTIN_EXCLUDES + cfg.exclude)
 
 
+def scanned_files(root: Path, cfg: Config) -> list[str]:
+    """The tracked or not-ignored files the two tools read; the tools walk the tree and never say how many."""
+    proc = _run(["git", "--no-optional-locks", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                root, "git ls-files")
+    if proc.returncode != 0:
+        raise NotConfirmed(f"git ls-files exited {proc.returncode}: {_tail(proc.stderr)}")
+    suffixes = SCANNED_SUFFIXES if cfg.duplicates else (".py",)
+    return [path for path in proc.stdout.split("\0")
+            if path.endswith(suffixes) and not is_excluded(path, BUILTIN_EXCLUDES + cfg.exclude)]
+
+
 def collect(root: Path, cfg: Config) -> dict[str, Finding]:
+    _baseline.ScanGuard(root, "static_ratchet").check(scanned_files(root, cfg))
     found = (run_jscpd(root, cfg) if cfg.duplicates else []) + (run_ruff(root, cfg) if cfg.ruff else [])
     return {f.key: f for f in found}
 

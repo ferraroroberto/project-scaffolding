@@ -69,7 +69,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 _CONFIG_KEYS = {"enabled", "baseline", "skill_dirs", "extra_files", "ci_expectations", "agents_pointer",
-                "claude_md_max_lines", "repeated_text_words", "repeated_text_global", "repeated_text_exclude"}
+                "claude_md_max_lines", "repeated_text_words", "repeated_text_global", "repeated_text_exclude", _baseline.MAY_BE_EMPTY}
 
 #: R-14 -- (unit, limit) per file kind; a skill reference doc has no cap.
 SIZE_CAPS: dict[str, tuple[str, int]] = {
@@ -775,6 +775,10 @@ def repeat_hits(root: Path, cfg: Config, docs: list[Doc]) -> dict[str, list[Hit]
 
 def scan_tree(root: Path, cfg: Config) -> Scan:
     docs = inventory(root, cfg)
+    shape = shape_hits(root, cfg)
+    read = [doc.path for doc in docs]
+    _baseline.ScanGuard(root, "instruction_ratchet").declared(  # a missing CLAUDE.md that S-01 names is a finding, not silence
+        "skill_dirs", read, lambda path, folder: path.startswith(folder.strip("/") + "/")).check(read or list(shape))
     hits: dict[str, list[Hit]] = {}
     sizes: dict[str, int] = {}
     for doc in docs:
@@ -787,7 +791,7 @@ def scan_tree(root: Path, cfg: Config) -> Scan:
             hits[doc.path] = violations
         if size is not None:
             sizes[doc.path] = size
-    for path, found_shape in [*shape_hits(root, cfg).items(), *repeat_hits(root, cfg, docs).items()]:
+    for path, found_shape in [*shape.items(), *repeat_hits(root, cfg, docs).items()]:
         hits.setdefault(path, []).extend(found_shape)
     return Scan(len(docs), hits, sizes)
 

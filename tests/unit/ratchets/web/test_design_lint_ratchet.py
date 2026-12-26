@@ -95,7 +95,7 @@ class Fixture:
         commit(self.scaffold, {NAV: "// v1\n", SPRITE: '<symbol id="a">one</symbol>\n'})
         commit(self.scaffold, {NAV: "// v2\n", SPRITE: '<symbol id="a">two</symbol>\n<symbol id="b">b</symbol>\n'})
         self.app = repo(base / "app")
-        commit(self.app, {".fleet.toml": FLEET, NAV: "// v2\n"})
+        commit(self.app, {".fleet.toml": FLEET, NAV: "// v2\n", "app/webapp/static/app.js": "// app\n"})
         self.applies("yes")
         self.contracts(row("focus-visible-ring", "PASS", "fine"))
 

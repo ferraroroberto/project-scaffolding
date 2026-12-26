@@ -106,7 +106,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "code_folders", "exclude", "safe_calls"}
+_CONFIG_KEYS = {"enabled", "baseline", "code_folders", "exclude", "safe_calls", _baseline.MAY_BE_EMPTY}
 
 
 class ConfigError(RuntimeError):
@@ -309,9 +309,11 @@ def tracked_files(root: Path) -> list[str]:
 def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, list[Hit]]:
     """Hits per in-scope `.py` file (only files with at least one)."""
     found: dict[str, list[Hit]] = {}
-    for path in tracked_files(root):
-        if not in_scope(path, cfg, vendored):
-            continue
+    tracked = tracked_files(root)
+    files = [path for path in tracked if in_scope(path, cfg, vendored)]
+    # A code folder is where a write is refused, so any tracked file in it proves the folder is still there.
+    _baseline.ScanGuard(root, "runtime_write_ratchet").declared("code_folders", tracked, _under).check(files)
+    for path in files:
         try:
             source = (root / path).read_bytes()
         except FileNotFoundError:
