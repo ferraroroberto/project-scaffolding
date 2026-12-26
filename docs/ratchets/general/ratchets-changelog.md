@@ -2,8 +2,9 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
 
+- **The update bot bumps a repo that commits the release wheel** (`<package> @ file:<folder>/<wheel>`): one commit replaces the wheel and the pin line and moves the wheel's SHA-256 wherever a tracked file carries it, after checking the download against the release's published digest. A wheel that cannot be fetched or verified is a `failed` step with no pull request. Release URL pins move as before.
 - The port host ratchet's own two regexes no longer read as a Windows drive path, so a repo whose contract scans its `scripts/` folder can carry a copy of the script. What the ratchet matches is unchanged.
 
 ## 4.0.0 (major)
