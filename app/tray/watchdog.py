@@ -332,6 +332,8 @@ def _exited_child(pid: int) -> bool:
     exit status for the owner's ``Popen``; a Python without it (macOS before
     3.13) has to reap, after which that ``Popen`` reports return code 0.
     """
+    if sys.platform == "win32":
+        return False  # no zombies, and ``os`` has none of the wait calls
     try:
         if hasattr(os, "waitid"):
             options = os.WEXITED | os.WNOHANG | os.WNOWAIT
