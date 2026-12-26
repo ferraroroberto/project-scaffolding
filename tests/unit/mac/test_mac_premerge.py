@@ -2,7 +2,7 @@
 
 The point is the three-way verdict: a pass (a flaky retry included) lets the
 merge go, a fail blocks it, and anything the run could not establish (no host,
-an unreachable Mac, a busy Mac, no result) is unknown, never a pass. Untrusted
+an unreachable Mac, a Mac still busy after the wait, no result) is unknown, never a pass. Untrusted
 values never reach the remote shell unchecked.
 """
 
@@ -95,8 +95,8 @@ def test_a_failing_run_blocks() -> None:
         (FakeSsh(returncode=255, stderr="ssh: connect to host refused\n"), "ssh could not connect"),
         (FakeSsh(raises=True), "ran past the time cap"),
         (FakeSsh(stdout="half a log\n", returncode=0), "gave no verdict"),
-        (FakeSsh(stdout="MAC_PREMERGE=unknown reason=the Mac is busy (owner=nightly-9-x age=12)\n", returncode=3),
-         "the Mac is busy"),
+        (FakeSsh(stdout="MAC_PREMERGE=unknown reason=lock-wait-expired waited=900 (owner=nightly-9-x age=12)\n",
+                 returncode=3), "lock-wait-expired"),
     ],
 )
 def test_anything_unestablished_is_unknown(ssh: FakeSsh, reason: str) -> None:
@@ -167,9 +167,10 @@ def test_the_remote_call_carries_the_branch_commit_and_table() -> None:
         "https://github.com/someone/project-scaffolding.git", "main", "3.14",
         str(mp.DEFAULT_BUDGET_S), str(mp.DEFAULT_INSTALL_CAP_S), "20261203T000000Z",
         "requirements.txt", "tests/e2e --e2e-autoboot", "tests/e2e/a.py::t tests/e2e/b.py", "config",
+        str(mp.LOCK_WAIT_S),
     ]
     assert script == mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
-    assert timeout == mp.DEFAULT_BUDGET_S + mp.DEFAULT_INSTALL_CAP_S + mp.SSH_SLACK_S
+    assert timeout == mp.DEFAULT_BUDGET_S + mp.DEFAULT_INSTALL_CAP_S + mp.LOCK_WAIT_S + mp.SSH_SLACK_S
 
 
 def test_a_pull_request_head_is_fetched_by_its_pull_ref() -> None:
@@ -199,9 +200,9 @@ def _remote_args(argv: Sequence[str]) -> list[str] | None:
     if bash is None or sys.platform == "win32" and "system32" in bash.lower():
         return None
     script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
-    block = re.search(r"^EMPTY_ARG=.*?^BUNDLE=\$\{14:-\}\n", script, re.S | re.M)
+    block = re.search(r"^EMPTY_ARG=.*?^BUNDLE=\$\{15:-\}\n", script, re.S | re.M)
     assert block, "the script maps the empty-argument word back before using its arguments"
-    names = "REPO ADOPTER_URL SHA SCAFFOLD_URL SCAFFOLD_REF PYVER BUDGET INSTALL_CAP STAMP REQS E2E TESTS SAMPLES BUNDLE"
+    names = "REPO ADOPTER_URL SHA SCAFFOLD_URL SCAFFOLD_REF PYVER BUDGET INSTALL_CAP STAMP REQS E2E TESTS SAMPLES LOCK_WAIT BUNDLE"
     show = "\n".join(f'printf "<%s>\\n" "${n}"' for n in names.split())
     done = subprocess.run(
         [bash, "-c", f"set -u\n{block.group(0)}\n{show}", "bash", *argv],
@@ -213,7 +214,7 @@ def _remote_args(argv: Sequence[str]) -> list[str] | None:
 
 def test_the_mac_script_maps_the_empty_word_back_without_shifting_arguments() -> None:
     sent = ["r", "u", "s", "su", "ref", "3.14", "600", "900", "stamp", "requirements.txt",
-            "tests/e2e --e2e-autoboot", "", ""]
+            "tests/e2e --e2e-autoboot", "", "", "900"]
     got = _remote_args([mp.EMPTY_ARG if a == "" else a for a in sent])
     if got is None:
         pytest.skip("no bash to run the Mac script's argument block")
@@ -231,9 +232,11 @@ def test_the_last_verdict_line_wins() -> None:
     assert mp.verdict_of("MAC_PREMERGE=passing\n") is None
 
 
-def test_the_remote_script_never_waits_for_the_lock_and_releases_it() -> None:
+def test_the_remote_script_waits_for_the_lock_and_releases_it() -> None:
     script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
-    assert "acquire --lock \"$LOCK\" --owner \"$OWNER\" --wait 0" in script
+    assert "acquire --lock \"$LOCK\" --owner \"$OWNER\" --wait \"$left\"" in script
+    assert "waited=$WAITED" in script, "a pass says how long it waited"
+    assert mp.LOCK_WAIT_S == 900
     assert "trap cleanup EXIT" in script and "release --lock" in script
     assert "Runner.Worker" in script, "a running nightly job makes the check unknown"
     assert "-mtime +14" in script, "the venv cache and results are pruned after 14 days"
@@ -295,7 +298,7 @@ def test_an_orphaned_worker_still_counts_and_is_reported_as_orphaned(tmp_path: P
 
 def test_the_busy_reason_carries_the_matched_worker() -> None:
     script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
-    assert script.count('(Runner.Worker $worker)') == 2, "both looks name the pid and age they matched"
+    assert 'Runner.Worker $worker"' in script, "the expired wait names the pid and age it matched"
     assert "pgrep -f Runner.Worker" not in script
 
 
@@ -312,6 +315,90 @@ def test_the_script_reaches_ssh_as_lf_bytes(monkeypatch: pytest.MonkeyPatch) -> 
     assert seen["input"] == b"set -u\nverdict() {\n}\n"
     assert not seen.get("text") and "encoding" not in seen
     assert done is not None and (done.stdout, done.stderr) == ("MAC_PREMERGE=pass\n", "log\n")
+
+
+# A lock that frees FREE_AFTER seconds after it is first asked for, so only a long enough --wait gets it.
+_FAKE_LOCK = """
+fake_lock() {
+  local cmd=$2 wait=0
+  echo "$cmd" >>"$CALLS"
+  [ "$cmd" = acquire ] || return 0
+  shift 2
+  while [ $# -gt 0 ]; do [ "$1" = --wait ] && wait=$2; shift; done
+  if [ "$wait" -ge "$FREE_AFTER" ]; then
+    sleep "$FREE_AFTER"; echo "LOCK=acquired owner=me"
+  else
+    sleep "$wait"; echo "LOCK=held owner=nightly-9-x age=12"
+  fi
+}
+"""
+
+
+def _take_mac(tmp_path: Path, *, bound: int, free_after: int = 0, worker_looks: int = 0) -> tuple[str, list[str]]:
+    """Run the script's own `take_mac` with a fake lock and a runner busy for the first *worker_looks* looks."""
+    calls, looks = tmp_path / "calls", tmp_path / "looks"
+    calls.touch()
+    looks.touch()
+    code = (
+        _script_functions("verdict", "finish", "take_mac")
+        + _FAKE_LOCK
+        + f"CALLS='{calls.as_posix()}' LOOKS='{looks.as_posix()}' FREE_AFTER={free_after}\n"
+        + 'runner_worker() { echo x >>"$LOOKS"\n'
+        + f'  [ "$(wc -l <"$LOOKS")" -gt {worker_looks} ] || echo "pid=4 age=00:01 parent=listener"; }}\n'
+        + f"TOOLS=fake_lock MAC_LOCK=unused LOCK=unused OWNER=me STALE=60 POLL=1 WAITED=0 HAVE_LOCK=0 LOCK_WAIT={bound}\n"
+        + '(take_mac && echo "GOT waited=$WAITED held=$HAVE_LOCK") || echo "exit=$?"'
+    )
+    return _bash(code), calls.read_text(encoding="utf-8").split()
+
+
+def test_a_held_lock_is_waited_for_within_the_bound(tmp_path: Path) -> None:
+    out, _ = _take_mac(tmp_path, bound=30, free_after=2)
+    got = re.fullmatch(r"GOT waited=(\d+) held=1", out)
+    assert got and int(got.group(1)) >= 1, out
+
+
+def test_a_lock_held_past_the_bound_is_lock_wait_expired(tmp_path: Path) -> None:
+    out, _ = _take_mac(tmp_path, bound=2, free_after=30)
+    assert re.fullmatch(
+        r"MAC_PREMERGE=unknown reason=lock-wait-expired waited=\d+ \(owner=nightly-9-x age=12\)\nexit=3", out,
+    ), out
+
+
+def test_a_nightly_job_is_waited_out_and_the_lock_is_not_held_meanwhile(tmp_path: Path) -> None:
+    out, calls = _take_mac(tmp_path, bound=30, worker_looks=2)
+    assert out.startswith("GOT waited=") and out.endswith("held=1"), out
+    assert calls == ["acquire"]
+
+
+def test_a_job_that_starts_as_the_lock_is_taken_gets_the_lock_back(tmp_path: Path) -> None:
+    calls_file, looks = tmp_path / "calls", tmp_path / "looks"
+    code_worker = 1  # idle on the first look, busy on the look after the lock
+    calls_file.touch()
+    looks.touch()
+    out = _bash(
+        _script_functions("verdict", "finish", "take_mac")
+        + _FAKE_LOCK
+        + f"CALLS='{calls_file.as_posix()}' LOOKS='{looks.as_posix()}' FREE_AFTER=0\n"
+        + 'runner_worker() { echo x >>"$LOOKS"\n'
+        + f'  [ "$(wc -l <"$LOOKS")" -ne {code_worker + 1} ] || echo "pid=4 age=00:01 parent=listener"; }}\n'
+        + "TOOLS=fake_lock MAC_LOCK=unused LOCK=unused OWNER=me STALE=60 POLL=1 WAITED=0 HAVE_LOCK=0 LOCK_WAIT=30\n"
+        + 'take_mac && echo "held=$HAVE_LOCK"'
+    )
+    assert out == "held=1"
+    assert calls_file.read_text(encoding="utf-8").split() == ["acquire", "release", "acquire"]
+
+
+def test_a_nightly_job_past_the_bound_is_lock_wait_expired_without_taking_the_lock(tmp_path: Path) -> None:
+    out, calls = _take_mac(tmp_path, bound=1, worker_looks=99)
+    assert "reason=lock-wait-expired" in out and "Runner.Worker pid=4" in out and out.endswith("exit=3"), out
+    assert calls == []
+
+
+def test_an_unreachable_mac_or_no_host_is_answered_without_a_second_try() -> None:
+    ssh = FakeSsh(returncode=mp.SSH_UNREACHABLE, stderr="ssh: connect refused\n")
+    assert "lock-wait" not in _check(ssh)[1] and len(ssh.calls) == 1
+    silent = FakeSsh()
+    assert _check(silent, host=None)[0] == 3 and silent.calls == []
 
 
 # ---------------------------------------------------------------- a private adopter: PC credentials, bundle to the Mac
@@ -348,7 +435,7 @@ def test_a_public_adopter_never_reaches_the_authenticated_path() -> None:
     assert code == 0
     assert bundler.calls == []
     (argv, script, _), = ssh.calls
-    assert len(argv) == 9 + 13, "the anonymous path sends the same thirteen arguments as before"
+    assert len(argv) == 9 + 14, "the anonymous path sends fourteen arguments and no bundle word"
     assert script == mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
 
 
@@ -366,20 +453,20 @@ def test_the_bundle_reaches_the_mac_script_and_nothing_else_changes() -> None:
     ssh = FakeSsh(stdout="MAC_PREMERGE=pass\n")
     _private(ssh)
     (argv, script, timeout), = ssh.calls
-    assert argv[9 + 13] == "bundle" and len(argv) == 9 + 14
+    assert argv[9 + 14] == "bundle" and len(argv) == 9 + 15
     plain = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
     encoded = base64.encodebytes(BUNDLE).decode("ascii").rstrip("\n")
     assert script == plain.replace(mp.BUNDLE_SLOT, encoded)
     assert base64.b64decode(encoded) == BUNDLE
     assert mp.BUNDLE_SLOT not in script
-    assert timeout == mp.DEFAULT_BUDGET_S + mp.DEFAULT_INSTALL_CAP_S + mp.SSH_SLACK_S + len(BUNDLE) // mp.BUNDLE_BYTES_PER_S
+    assert timeout == mp.DEFAULT_BUDGET_S + mp.DEFAULT_INSTALL_CAP_S + mp.LOCK_WAIT_S + mp.SSH_SLACK_S + len(BUNDLE) // mp.BUNDLE_BYTES_PER_S
 
 
 def test_the_mac_script_has_one_quoted_slot_and_no_credential_parameter() -> None:
     script = mp.REMOTE_SCRIPT.read_text(encoding="utf-8")
     assert script.count(mp.BUNDLE_SLOT) == 1
     assert f"<<'PREMERGE_BUNDLE_END'\n{mp.BUNDLE_SLOT}\nPREMERGE_BUNDLE_END\n" in script, "a quoted here-document: nothing expands"
-    assert max(int(n) for n in re.findall(r"\$\{(\d+)", script)) == 14, "the script reads arguments 1-14 only"
+    assert max(int(n) for n in re.findall(r"\$\{(\d+)", script)) == 15, "the script reads arguments 1-15 only"
     assert not re.search(r"[A-Z_]*(TOKEN|PASSW|SECRET|CRED)[A-Z_]*", script), "no variable or argument holds a credential"
     assert not TOKEN_SHAPED.search(script)
 
