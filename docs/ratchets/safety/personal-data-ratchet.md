@@ -158,7 +158,7 @@ A rule added after the ratchets package's 1.0.0 is warn-first: its hits print as
 
 Then `scripts/tools/adopt_ratchets.py <target> --ratchets personal_data` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/adopting-ratchets.md)).
 
-The scaffold enables it for itself with the pattern rules only, so its gate needs no machine-local file.
+The scaffold enables it for itself with every rule, because a scan run before publishing it reads every term too: a rule left `OFF` here would pass the gate and be blocked there. Its gate therefore needs a term list on the machine; a clone with no private terms uses one with five empty lists.
 
 ## Tests
 

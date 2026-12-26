@@ -886,14 +886,14 @@ timeout_s = 90
 # Personal data ratchet. scripts/verify-before-ship.ps1 runs
 # scripts/ratchets/personal_data_ratchet.py, which fails when a tracked file gains an
 # absolute local path, a personal email address or the owner's handle used as a
-# value beyond the committed baseline. The term rules read a list outside the
-# repo (~/.config/personal-data/terms.toml, never committed); the scaffold lists
-# the pattern rules only, so its gate needs no machine-local file and prints the
-# term rules as OFF. Opt-in per repo through this table.
+# value, or a term from a list outside the repo (PERSONAL_DATA_TERMS, else
+# ~/.config/personal-data/terms.toml, never committed), beyond the committed
+# baseline. Every rule is on: this repo is public, and a scan before publishing
+# runs them all. A machine with no term list gets "not confirmed" (exit 3).
+# Opt-in per repo through this table.
 # Mechanism + limits: docs/ratchets/safety/personal-data-ratchet.md.
 [personal_data_ratchet]
 enabled = true
-rules   = ["user-path", "personal-email", "handle-default", "bare-exempt"]
 
 # ---------------------------------------------------------------------------
 # Glossary ratchet. scripts/verify-before-ship.ps1 runs

@@ -178,7 +178,7 @@ scripts/
     port_host_ratchet.py        gate stage: port and machine-local host literals outside the config resolver may not rise
     install_standard_ratchet.py gate stage: missing install-standard pieces may not rise
     clean_tree_ratchet.py       gate stage: paths a start smoke writes into `git status` may not rise
-    personal_data_ratchet.py    gate stage: personal data may not rise
+    personal_data_ratchet.py    gate stage: personal data; needs a term list
     glossary_ratchet.py         gate stage: avoided words may not rise
     unknown_state_ratchet.py    gate stage: failures as empty may not rise
     start_here_ratchet.py       gate stage: a missing start-here or quick-reference page may not rise

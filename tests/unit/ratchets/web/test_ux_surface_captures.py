@@ -13,7 +13,7 @@ import pytest
 from scripts.ratchets import ux_surface_ratchet as us
 
 IMPORT = "from tests.e2e._surface import surface\n"
-IDS = {"history.take-menu", "record.pane", "search.pane", "settings.agent", "settings.life-os-calendars",
+IDS = {"history.take-menu", "record.pane", "search.pane", "settings.agent", "settings.team-calendars",
        "settings.display", "strip.filter-sheet", "lifeos.sources", "today.detail-split", "home.empty"}
 
 
