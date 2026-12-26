@@ -95,7 +95,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "allow_refs", "retired", "trees", "trees_missing"}
+_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "allow_refs", "retired", "trees", "trees_missing", _baseline.MAY_BE_EMPTY}
 _RETIRED_KEYS = {"term", "why"}
 #: A retired term matches only as a whole name: a longer word or kebab-case name containing it is another name.
 _NAME_CHARS = r"\w-"
@@ -687,6 +687,8 @@ def dangling_tree(root: Path, cfg: Config, vendored: tuple[str, ...], port: int 
     """Dangling, non-allowed references (and omissions) per in-scope file; `stats` tallies layout trees."""
     files = tracked_files(root)
     tree = build_tree(files, port, _baseline.packaged_helpers(root))
+    read = [f for f in files if in_scope(f, cfg, vendored)]
+    _baseline.ScanGuard(root, "doc_refs_ratchet").declared("include", read, _under).check(read)
     root_py = frozenset(f[:-3] for f in files if "/" not in f and f.endswith(".py"))
     retired_only = skill_scope(root, files, cfg, vendored, tree, root_py) if cfg.retired else set()
     candidates: dict[str, list[Ref]] = {}
@@ -712,8 +714,7 @@ def dangling_tree(root: Path, cfg: Config, vendored: tuple[str, ...], port: int 
     local = {k.removesuffix(f"/{_PROBE}") for k in hits}
     found = {}
     for path, refs in candidates.items():
-        kept = [r for r in refs if r.key not in local]
-        if kept:
+        if kept := [r for r in refs if r.key not in local]:
             found[path] = kept
     return found
 

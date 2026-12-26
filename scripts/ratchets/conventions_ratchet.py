@@ -190,7 +190,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude", "exclude_by_rule", "print_paths", "secret_helpers", "git_wrappers", "must_use"}
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude", "exclude_by_rule", "print_paths", "secret_helpers", "git_wrappers", "must_use", _baseline.MAY_BE_EMPTY}
 _MUST_USE_KEYS = {"call", "helper", "why", "paths"}
 
 
@@ -664,9 +664,11 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, l
         check_state_machines(root, cfg)
     reported: set[str] = set()
     paths = tracked_files(root)
-    for path in paths:
-        if not in_scope(path, cfg, vendored):
-            continue
+    files = [path for path in paths if in_scope(path, cfg, vendored)]
+    modules = [path for path in files if path.endswith(".py")]
+    _baseline.ScanGuard(root, "conventions_ratchet").declared("print_paths", modules, _under).targets(
+        [folder for entry in cfg.must_use for folder in entry.paths], modules, _under).check(files)
+    for path in files:
         try:
             source = (root / path).read_bytes()
         except FileNotFoundError:
@@ -694,8 +696,7 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, l
     for rule, (args, message) in _readers.IGNORE_RULES.items():
         if rule not in cfg.rules:
             continue
-        proc = _git(root, list(args))
-        if proc.returncode not in (0, 1):
+        if (proc := _git(root, list(args))).returncode not in (0, 1):
             raise NotConfirmed(f"git check-ignore {args[-1]} exited {proc.returncode}")
         if not _ignored_by_repo(proc.returncode, proc.stdout):
             found.setdefault(".gitignore", []).append(Hit(".gitignore", 1, rule, message))

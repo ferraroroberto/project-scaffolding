@@ -138,7 +138,7 @@ EXIT_PASS, EXIT_NEW, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _KEYS = {"enabled", "baseline", "tools", "semgrep_configs", "ruff_rules", "requirements", "severity", "exclude", "base_ref",
-         "require_contract", "require_controls", "fail_on_listed", "not_applicable"}
+         "require_contract", "require_controls", "fail_on_listed", "not_applicable", _baseline.MAY_BE_EMPTY}
 _RULE_CODE = re.compile(r"S[0-9]{3}\Z")
 
 
@@ -732,9 +732,7 @@ def touched_files(root: Path, base_ref: str) -> set[str] | None:
     base = git("merge-base", "HEAD", base_ref)
     changed = git("diff", "--name-only", base.strip()) if base else None
     new = git("ls-files", "--others", "--exclude-standard")
-    if changed is None or new is None:
-        return None
-    return {ln.strip() for ln in (changed + new).splitlines() if ln.strip()}
+    return None if changed is None or new is None else {ln.strip() for ln in (changed + new).splitlines() if ln.strip()}
 
 
 def classify(new: list[Finding], touched: set[str] | None,
@@ -827,6 +825,8 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
             print(f"security ratchet: BASELINE ERROR: {exc}")
             return EXIT_CONFIG
 
+    if (files := listed_files(root)) is not None:  # when git cannot say, the secret scan reports it as not run
+        _baseline.ScanGuard(root, "security_ratchet").check([f for f in files if not is_excluded(f, BUILTIN_EXCLUDES + cfg.exclude)])
     scan = collect(root, cfg)
     current, not_run = scan.found, scan.not_run
     counts = Counter((f.category, k in baseline) for k, f in current.items())

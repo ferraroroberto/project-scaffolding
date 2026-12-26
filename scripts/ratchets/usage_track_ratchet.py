@@ -128,7 +128,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "paths", "exclude", "builders"}
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "paths", "exclude", "builders", _baseline.MAY_BE_EMPTY}
 
 
 @dataclass(frozen=True)
@@ -272,6 +272,10 @@ def matches_any(text: str, globs: tuple[str, ...]) -> bool:
     return any(_glob_regex(g).match(text) for g in globs)
 
 
+def _in_glob(path: str, glob: str) -> bool:
+    return matches_any(path, (glob,))
+
+
 def _under(path: str, prefix: str) -> bool:
     prefix = prefix.replace("\\", "/").strip("/")
     return path == prefix or path.startswith(prefix + "/")
@@ -360,6 +364,8 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], adapter: str |
         if file not in known:
             raise ConfigError(f"[usage_track_ratchet] builder `{name}` names {file}, which git does not list")
     tree = Tree({}, False, False, packaged_adapter=_ADAPTER_KEY in _baseline.packaged_helpers(root))
+    files = [path for path in paths if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "usage_track_ratchet").declared("paths", files, _in_glob).check(files)
     for path in paths:
         if in_scope(path, cfg, vendored):
             text = _read_text(root, path)

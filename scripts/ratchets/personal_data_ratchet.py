@@ -121,7 +121,7 @@ LABEL = "personal data ratchet"
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude", _baseline.SWITCH_ON}
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "exclude", _baseline.SWITCH_ON, _baseline.MAY_BE_EMPTY}
 
 _PLACEHOLDERS = frozenset({"<root>", "<you>", "me", "you", "sample"})
 _PROJECT_ROOTS = r"(?:projects?|automation|code|dev|repos?|git|github|src|work|workspace)"
@@ -551,9 +551,9 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms) 
     if any((root / path).resolve() == listed for path in files):
         raise ConfigError("the term list is a file git would commit -- move it outside the repository")
     tree = Tree()
+    files = [path for path in files if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "personal_data_ratchet").check(files)
     for path in files:
-        if not in_scope(path, cfg, vendored):
-            continue
         text = read_text(root, path)
         if text is None:
             tree.skipped += 1

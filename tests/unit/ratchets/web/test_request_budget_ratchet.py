@@ -246,6 +246,7 @@ def repo(tmp_path: Path) -> Path:
     git(tmp_path, "init", "-q")
     write(tmp_path, ".fleet.toml", "[request_budget_ratchet]\nenabled = true\nhandler_dirs = ['app/webapp/routers']\n")
     write(tmp_path, "app/webapp/static/main.js", "startPoll(read, 5000);\n")
+    write(tmp_path, "app/webapp/routers/board.py", "VALUE = 1\n")
     return tmp_path
 
 

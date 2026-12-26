@@ -173,7 +173,7 @@ def load_config(root: Path) -> Config | None:
         return None
     cfg = Config()
     for key, value in table.items():
-        if key == "enabled":
+        if key in ("enabled", _baseline.MAY_BE_EMPTY):
             continue
         if not hasattr(cfg, key):
             raise ConfigError(f"[test_value_ratchet] has an unknown key {key!r}")
@@ -732,6 +732,13 @@ def _check(args: argparse.Namespace, root: Path, cfg: Config, baseline: Row, now
     if not rules or any(r not in ALL_RULES for r in rules):
         print(f"--rules takes a subset of {', '.join(ALL_RULES)}")
         return 2
+    listing = _git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *cfg.unit_roots])
+    if listing is None:
+        print("NOT CONFIRMED: git could not list the files under unit_roots")
+        return 3
+    files = [path for path in listing.split("\0") if path.endswith(".py")]
+    _baseline.ScanGuard(root, "test_value_ratchet").declared(
+        "unit_roots", files, lambda path, folder: path.startswith(folder.rstrip("/") + "/")).check(files)
     ledger = read_jsonl(args.ledger) if args.ledger and args.ledger.exists() else None
     tree: str | None = args.tree
     if args.run_id:

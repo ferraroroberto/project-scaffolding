@@ -111,7 +111,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "rules", "marker", "test_paths", "exclude"}
+_CONFIG_KEYS = {"enabled", "baseline", "rules", "marker", "test_paths", "exclude", _baseline.MAY_BE_EMPTY}
 #: Modules that exist only on Windows; `win32` is a prefix (win32api, win32gui, win32con, win32com...).
 WIN_MODULES = frozenset({"winreg", "_winreg", "msvcrt", "winsound", "pywintypes", "pythoncom", "wmi", "comtypes"})
 WIN_MODULE_PREFIX = "win32"
@@ -252,6 +252,10 @@ def _glob_regex(glob: str) -> re.Pattern[str]:
 
 def matches_any(text: str, globs: tuple[str, ...]) -> bool:
     return any(_glob_regex(g).match(text) for g in globs)
+
+
+def _in_glob(path: str, glob: str) -> bool:
+    return matches_any(path, (glob,))
 
 
 def _under(path: str, prefix: str) -> bool:
@@ -636,9 +640,9 @@ class Tree:
 
 def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> Tree:
     tree = Tree()
-    for path in tracked_files(root):
-        if not in_scope(path, cfg, vendored):
-            continue
+    files = [path for path in tracked_files(root) if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "windows_only_ratchet").declared("test_paths", files, _in_glob).check(files)
+    for path in files:
         text = _read_text(root, path)
         if text is None:
             continue

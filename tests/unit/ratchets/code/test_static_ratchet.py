@@ -27,6 +27,7 @@ import pytest
 
 from scripts.ratchets import static_ratchet as sr
 from src.no_window import NO_WINDOW
+from tests._git_repo import git
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ROOT = REPO_ROOT  # parse_* only use it to relativise absolute paths
@@ -289,7 +290,9 @@ def test_diff_splits_new_from_gone() -> None:
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A root with the stage enabled; detectors are stubbed via `current`."""
+    git(tmp_path, "init", "-q")
     (tmp_path / ".fleet.toml").write_text("[static_ratchet]\nenabled = true\n", encoding="utf-8")
+    (tmp_path / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
     monkeypatch.setattr(sr, "tool_versions", lambda: {"jscpd": sr.JSCPD_VERSION, "ruff": "test"})
     return tmp_path
 
@@ -502,6 +505,7 @@ def py_module(name: str, block: str, extra: str = "") -> str:
 
 @pytest.fixture
 def tree(tmp_path: Path) -> Path:
+    git(tmp_path, "init", "-q")
     (tmp_path / ".fleet.toml").write_text("[static_ratchet]\nenabled = true\n", encoding="utf-8")
     (tmp_path / "one.py").write_text(py_module("one", py_block("alpha")), encoding="utf-8")
     (tmp_path / "two.py").write_text(py_module("two", py_block("beta")), encoding="utf-8")

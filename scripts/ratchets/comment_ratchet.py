@@ -144,7 +144,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "docstrings", "history_phrases", "extra_history_patterns"}
+_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "docstrings", "history_phrases", "extra_history_patterns", _baseline.MAY_BE_EMPTY}
 _REF = re.compile(r"(?<![&#])#(\d{1,5})\b")
 _HISTORY = re.compile(
     r"\b(?:" + "|".join(p.replace(" ", r"\s+") for p in HISTORY_PHRASES) + r")\b|" + "|".join(HISTORY_PATTERNS),
@@ -805,8 +805,7 @@ def tracked_files(root: Path) -> list[str]:
     try:
         proc = subprocess.run(
             ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root, capture_output=True, env=env,
-            stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, timeout=GIT_TIMEOUT_S, check=False,
-        )
+            stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, timeout=GIT_TIMEOUT_S, check=False)
     except subprocess.TimeoutExpired as exc:
         raise NotConfirmed(f"git ls-files timed out after {GIT_TIMEOUT_S}s") from exc
     except OSError as exc:
@@ -820,9 +819,9 @@ def tracked_files(root: Path) -> list[str]:
 def count_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, list[Ref]]:
     """``{baseline key: findings}`` for every in-scope file and rule with at least one finding."""
     found: dict[str, list[Ref]] = {}
-    for path in tracked_files(root):
-        if not in_scope(path, cfg, vendored):
-            continue
+    files = [path for path in tracked_files(root) if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "comment_ratchet").declared("include", files, _under).check(files)
+    for path in files:
         try:
             raw = (root / path).read_bytes()
         except FileNotFoundError:

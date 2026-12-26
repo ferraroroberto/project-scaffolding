@@ -126,7 +126,7 @@ EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
-_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "readme_max_bytes", "allow_refs"}
+_CONFIG_KEYS = {"enabled", "baseline", "include", "exclude", "readme_max_bytes", "allow_refs", _baseline.MAY_BE_EMPTY}
 
 _REF = re.compile(r"(?<![&#/])#(\d{1,5})(?![\w-])")
 #: Whatever precedes a reference on its line and reads as its repo prefix (`owner/repo`).
@@ -510,9 +510,9 @@ def count_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> Scan:
     venv_commands = venv_convention(root)
     found: dict[str, list[Marker]] = {}
     readme_size: int | None = None
-    for path in tracked_files(root):
-        if not in_scope(path, cfg, vendored):
-            continue
+    files = [path for path in tracked_files(root) if in_scope(path, cfg, vendored)]
+    _baseline.ScanGuard(root, "docs_ratchet").declared("include", files, _under).check(files)
+    for path in files:
         try:
             raw = (root / path).read_bytes()
         except FileNotFoundError:

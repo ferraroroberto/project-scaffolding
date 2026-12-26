@@ -94,7 +94,9 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 #: Rows that are not the app's to fix at the change that trips them: printed, never counted.
 REPORT_ONLY = frozenset({"spec-contrast", "accepted-exception"})
-_CONFIG_KEYS = {"enabled", "baseline"}
+_CONFIG_KEYS = {"enabled", "baseline", _baseline.MAY_BE_EMPTY}
+#: The app files the lint judges.
+UI_SUFFIXES = (".css", ".html", ".js")
 _LINE_NUMBER = re.compile(r"(\.[A-Za-z]{2,5}):\d+")
 _RANKED = re.compile(r"\b(\d+px)x(\d+)\b")  # `22pxx3`: the value and how many rules use it
 _COUNTS = re.compile(r"\b(\d+) [^\d,;:()]*?\(s\)|\bshowing \d+ of (\d+)")
@@ -376,6 +378,8 @@ def vendored_findings(tools: Tools, root: Path, surface: str, forks: list[str],
 
 def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[list[Finding], list[str]]:
     with working_tree_index(root) as env:
+        listed = _git(root, "ls-files", "-z", extra_env=env).decode("utf-8", "replace").split("\0")
+        _baseline.ScanGuard(root, "design_lint_ratchet").check([p for p in listed if p.lower().endswith(UI_SUFFIXES)])
         contracts, contract_notes = contract_findings(lint(tools, root, "contracts", surface, env))
         copies, copy_notes = vendored_findings(tools, root, surface, declared_forks(data), env)
     return contracts + copies, contract_notes + copy_notes

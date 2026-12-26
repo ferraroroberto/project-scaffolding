@@ -9,7 +9,7 @@ A ratchet measures one kind of debt (issue references in comments, oversized fil
 | Need | For | Without it |
 |---|---|---|
 | Python 3.11 or newer | every ratchet (`tomllib`) | the scripts do not start |
-| `git`, target is a git work tree | every ratchet except static reads its file list from `git ls-files` | exit 3, not confirmed |
+| `git`, target is a git work tree | every ratchet reads its file list from `git ls-files` | exit 3, not confirmed |
 | `ruff` installed for the same Python | the static ratchet only | static is not adopted |
 | Node with `npx` and network on first use | the static ratchet's duplicate check only | set `duplicates = false`; the check reports OFF |
 | The scanners the security ratchet lists in `tools` (`ruff` in the repo's environment; `semgrep` and `pip-audit` as isolated tools on `PATH`; a gitleaks binary on `PATH`) and network for the Semgrep registry and the advisory databases | the security ratchet only | leave the tool out of `tools`; a listed tool that is missing is exit 3 |
@@ -151,6 +151,7 @@ Every ratchet and the runner share one contract; a state is never folded into a 
 | 1 | a count rose above the baseline, or the baseline file is missing | fails |
 | 2 | bad configuration, baseline or arguments | fails |
 | 3 | **not confirmed**: the check could not run (a sibling or tool missing, git unusable, a file it cannot read) | fails |
+| 4 | **`EMPTY_SCAN`**: a scan target matched no files, so nothing was checked; point it at the right folder, or declare it in `may_be_empty` ([how](ratchet-catalog.md#a-scan-that-reads-nothing)) | fails |
 
 The runner adds two states of its own: no enabled ratchet at all is exit 2, and a failing test command is exit 1. A check that is switched off (`duplicates = false`, a probe without `--tests`) prints **OFF**, never "clean".
 
