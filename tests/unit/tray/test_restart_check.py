@@ -8,10 +8,12 @@ that it exits non-zero unless a different process serves ``HEAD``.
 
 from __future__ import annotations
 
+import http.server
 import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -224,11 +226,11 @@ class _Resp:
 def _record_urls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     urls: list[str] = []
 
-    def urlopen(url: str, **_kwargs: Any) -> _Resp:
+    def open_url(_opener: object, url: str, **_kwargs: Any) -> _Resp:
         urls.append(url)
         return _Resp(b'{"git_sha": "abc1234", "pid": 7}')
 
-    monkeypatch.setattr(restart_check.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(restart_check.urllib.request.OpenerDirector, "open", open_url)
     return urls
 
 
@@ -244,6 +246,31 @@ def test_fetch_version_reads_a_named_path(monkeypatch: pytest.MonkeyPatch) -> No
     assert urls == ["https://127.0.0.1:8000/admin/api/version"]
 
 
+class _Version(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802 - the name http.server calls
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps(OLD).encode())
+
+    def log_message(self, *_args: object) -> None:
+        return None
+
+
+def test_fetch_version_ignores_the_environment_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A loopback probe sent to a proxy reads a healthy app as dead, and the restart as unverified."""
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:9")  # discard port: nothing listens
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    monkeypatch.delenv("no_proxy", raising=False)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Version)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert restart_check.fetch_version(server.server_address[1]) == OLD
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_restart_probes_the_named_version_path_before_and_after(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -252,8 +279,8 @@ def test_restart_probes_the_named_version_path_before_and_after(
     answers = iter([{"git_sha": HEAD, "pid": 1}, {"git_sha": HEAD, "pid": 2}])
     monkeypatch.setattr(restart_check, "resolve_git_sha", lambda _root: HEAD)
     monkeypatch.setattr(
-        restart_check.urllib.request, "urlopen",
-        lambda url, **_k: urls.append(url) or _Resp(json.dumps(next(answers)).encode()),
+        restart_check.urllib.request.OpenerDirector, "open",
+        lambda _opener, url, **_k: urls.append(url) or _Resp(json.dumps(next(answers)).encode()),
     )
     code = restart_check.restart(
         8000, 5.0, tray_bat=_bat(tmp_path), run=_Run(), version_path="/admin/api/version",
