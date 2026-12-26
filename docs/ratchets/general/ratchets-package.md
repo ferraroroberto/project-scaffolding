@@ -111,7 +111,7 @@ The label comes from the results alone, never from reading the change:
 
 An LLM may draft the changelog text; it never sets the label. When consumers fail, the changelog entry is rewritten as a major before the release goes ahead. The release record is a Markdown file holding the candidate commit, the stated kind, the label with its reason and a per-repo table of result and time; with `--tag` it becomes the tag's message, and the tag is made only when the release is ready and the candidate tree is clean. Pushing the tag and attaching the wheel stay the maintainer's. It prints one `RELEASE=<ready|hold> label=<kind|unknown>` line and exits 0 when every gate passed, 1 when one failed, 2 on bad configuration and 3 when a result could not be established. After the tag, the update bot's merge on a green gate only, in each repo, is the second net.
 
-## New rules ship warn-first, except security
+## New rules ship warn-first, with two exceptions
 
 A rule a ratchet adds after 1.0.0 is listed in `WARN_FIRST` in `ratchet_baseline.py`. Until a repo switches it on, the ratchet prints its hits as `WARN (warn-first rule, not failing)`, keeps them out of the baseline, and does not fail; so a release that adds a rule is a minor, not a major. To switch one on, add its name to `switch_on` in the ratchet's table, then run that ratchet once with `--update-baseline --allow-additions`: the baseline absorbs what exists, and from then on a new hit fails like any other.
 
@@ -121,4 +121,6 @@ enabled   = true
 switch_on = ["<rule>"]
 ```
 
-The security ratchet is the one exception. Its scanners (ruff's bandit codes, Semgrep with its registry packs, pip-audit, gitleaks) and their rules are not pinned by the package, and the rules in `security_rules/` are never warn-first: a rule a scanner or the package adds is judged like any new finding, so a new High finding, or one in a file the change touches, fails at once. Every such failure prints a `security ratchet: FAIL (security baseline)` line, so a gate log tells it apart from any other stage's failure.
+The security ratchet is one exception. Its scanners (ruff's bandit codes, Semgrep with its registry packs, pip-audit, gitleaks) and their rules are not pinned by the package, and the rules in `security_rules/` are never warn-first: a rule a scanner or the package adds is judged like any new finding, so a new High finding, or one in a file the change touches, fails at once. Every such failure prints a `security ratchet: FAIL (security baseline)` line, so a gate log tells it apart from any other stage's failure.
+
+The [UX surface ratchet](../web/ux-surface-ratchet.md) is the other, by the owner's decision. A surface with no id, an id with no map entry and an entry with no `walk` fail from the release that brings the rule, and no baseline holds one: a missing id carried as debt is what the design review then keeps reporting. Such a release is a major.
