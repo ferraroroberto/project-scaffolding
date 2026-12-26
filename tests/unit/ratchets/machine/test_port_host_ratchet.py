@@ -13,6 +13,7 @@ Three layers, mirroring `test_windows_only_ratchet.py`:
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -253,6 +254,13 @@ def test_a_file_it_cannot_read_through_is_not_confirmed(
 
 
 test_git_that_cannot_list_the_tree_is_not_confirmed = git_failure_test(ph, run_mode)
+
+
+def test_the_ratchets_own_source_never_reads_as_a_drive_path() -> None:
+    # A skill-pack adopter that vendors the script scans it for drive paths and cannot edit the copy.
+    drive_path = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]")
+    source = Path(ph.__file__).read_text(encoding="utf-8").splitlines()
+    assert [n for n, line in enumerate(source, 1) if drive_path.search(line)] == []
 
 
 def test_the_script_runs_standalone(repo: Path) -> None:

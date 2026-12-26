@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (patch)
+
+- The port host ratchet's own two regexes no longer read as a Windows drive path, so a repo whose contract scans its `scripts/` folder can carry a copy of the script. What the ratchet matches is unchanged.
+
 ## 4.0.0 (major)
 
 - **The UX surface ratchet no longer baselines a missing id.** `unmarked-surface`, `invalid-surface-id` and `unmapped-surface` fail on any hit; `--init` and `--update-baseline` do not record one, and a count an older baseline holds for one absorbs nothing. **Migration:** fix each hit, or give a genuine one-off a `<rule>-exempt: <reason>`.

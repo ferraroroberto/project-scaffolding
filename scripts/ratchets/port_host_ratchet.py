@@ -123,7 +123,7 @@ _PORT = r"(\d{2,5})(?![\d.])"
 # A host followed by `:port`: loopback, any-address, an IPv4, a tailnet name, or an
 # interpolated host (`{host}`, `${host}`, `%HOST%`) whose port is still a literal.
 _HOST_PORT = re.compile(
-    r"(?:(?i:\blocalhost|(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}|\[::1?\]|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net)"
+    r"(?:(?i:(?:\blocalhost)|(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}|\[::1?\]|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net)"
     r"|\}|%)\s*:\s*" + _PORT)
 # A port name given a number: `PORT=`, `--port 8130`, `DEFAULT_PORT = `, `-Ports "…"`, `"port": `,
 # `port: int = `, camelCase `webappPort = `. `report` / `export` are not names ending in `port`.
@@ -133,7 +133,7 @@ _PRIVATE_V4 = re.compile(
     r"(?<![\w.])(10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))"
     r"\.(\d{1,3})\.(\d{1,3})(?![\w.]|/\d)")
 # A loopback host and port: the shape of a local hub address.
-_LOOPBACK_PORT = re.compile(r"(?:(?i:\blocalhost)|(?<![\w.])127\.0\.0\.1|\[::1\])\s*:\s*" + _PORT)
+_LOOPBACK_PORT = re.compile(r"(?:(?i:(?:\blocalhost))|(?<![\w.])127\.0\.0\.1|\[::1\])\s*:\s*" + _PORT)
 _TAILNET_NAME = re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b")
 _EXEMPT = re.compile(r"port-host-exempt\b:?(.*)")
 
