@@ -6,6 +6,7 @@ and the package install, so they run offline; the gate is a real subprocess with
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import subprocess
@@ -381,3 +382,74 @@ def test_a_non_ascii_gate_line_does_not_stop_the_run_on_a_cp1252_stdout(tmp_path
     out = raw.getvalue().decode("utf-8")
     assert f"gate| {chr(0x274C)} red" in out
     assert "repo=second" in out
+
+# ---------------------------------------------------------------- committed wheel
+
+OLD_WHEEL, NEW_WHEEL = b"old wheel bytes\x00", b"new wheel bytes\x00"
+GITHUB = "https://github.com/o/r"
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _wheel(version: str) -> str:
+    return f"assets/wheels/fleet_ratchets-{version}-py3-none-any.whl"
+
+
+@pytest.fixture
+def committed(fleet: dict, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
+    """The fleet repo pinning a committed 1.0.0 wheel, with a GitHub release publishing the 1.1.0 asset."""
+    repo = fleet["repo"]
+    (repo / "assets/wheels").mkdir(parents=True)
+    (repo / _wheel("1.0.0")).write_bytes(OLD_WHEEL)
+    write(repo, "requirements.txt", f"fleet-ratchets @ file:./{_wheel('1.0.0')}\n")
+    write(repo, "test_wheel.py", f'SHA256 = "{_sha(OLD_WHEEL)}"\n')
+    git(repo, "add", "-A")
+    _commit(repo, "vendor the wheel")
+    git(repo, "push", "-q", "origin", "main")
+
+    served: dict[str, object] = {"digest": f"sha256:{_sha(NEW_WHEEL)}"}
+
+    def get(url: str, step: str) -> bytes:
+        if not url.startswith("https://api.github.com/"):
+            return NEW_WHEEL
+        assert url.endswith("/repos/o/r/releases/tags/ratchets-v1.1.0")
+        asset = {"name": Path(_wheel("1.1.0")).name, "browser_download_url": f"{GITHUB}/dl", **served}
+        return json.dumps({"assets": [asset]}).encode()
+
+    monkeypatch.setattr(bot, "http_get", get)
+    monkeypatch.setattr(bot, "released", lambda source, package: ["1.1.0"])
+    monkeypatch.setattr(bot, "fetch_release", lambda source, ver, dest, package: ("minor", "Adds the update bot."))
+    return {**fleet, "served": served}
+
+
+def test_a_committed_wheel_is_replaced_in_the_one_bump_commit(committed: dict) -> None:
+    assert bot.main(["--repo", str(committed["repo"]), "--source", GITHUB]) == 0
+    remote, branch = committed["remote"], "ratchets-bump/v1.1.0"
+    assert bot.pinned(_git_out(remote, "show", f"{branch}:requirements.txt")) == "1.1.0"
+    changed = _git_out(remote, "diff", "--name-status", "--no-renames", "main", branch).split()
+    assert changed == ["D", _wheel("1.0.0"), "A", _wheel("1.1.0"), "M", "requirements.txt", "M", "test_wheel.py"]
+    assert _git_out(remote, "rev-list", "--count", f"main..{branch}").strip() == "1"
+    assert _git_out(remote, "show", f"{branch}:{_wheel('1.1.0')}") == NEW_WHEEL.decode()
+    assert _sha(NEW_WHEEL) in _git_out(remote, "show", f"{branch}:test_wheel.py")
+
+
+@pytest.mark.parametrize("digest", [f"sha256:{'0' * 64}", None])
+def test_an_unverified_wheel_opens_nothing_and_fails_the_step(
+    committed: dict, capsys: pytest.CaptureFixture[str], digest: str | None
+) -> None:
+    committed["served"]["digest"] = digest
+    assert bot.main(["--repo", str(committed["repo"]), "--source", GITHUB]) == 1
+    assert "BUMP=failed" in capsys.readouterr().out
+    assert committed["calls"]["open"] == []
+    assert _branches(committed["remote"]) == ["main"]
+
+
+def test_a_wheel_that_cannot_be_fetched_fails_the_step(committed: dict, monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(url: str, step: str) -> bytes:
+        raise bot.StepError(f"{step}: unreachable")
+
+    monkeypatch.setattr(bot, "http_get", refuse)
+    assert bot.main(["--repo", str(committed["repo"]), "--source", GITHUB]) == 1
+    assert _branches(committed["remote"]) == ["main"]

@@ -20,7 +20,9 @@ needed to read). When a newer `ratchets-v<X.Y.Z>` exists it:
    reports it merged.
 
 A bump branch already on the remote means a pull request is open or was handled: the bot reports it
-and does nothing more, so a daily job never opens a second one. A bump pull request the repo's pin has
+and does nothing more, so a daily job never opens a second one. A repo that commits the release wheel and pins
+it as `file:<path>` gets the new release asset in that folder, checked against its published digest, in the same
+commit as the pin; the old wheel is deleted. A bump pull request the repo's pin has
 already reached is closed. Each repo runs on its own: whatever goes wrong in one is that repo's outcome and
 the next one still runs. Every repo gets a `BUMP=` line as it ends and a line of the closing report. Exit,
 after every repo was tried: 0 nothing to do, or a pull request left as the rules say; 1 the gate failed or a
@@ -33,6 +35,8 @@ Standard library only. Reference: docs/ratchets/general/ratchets-package.md ("Up
 from __future__ import annotations
 
 import argparse
+import hashlib
+import http.client
 import json
 import os
 import re
@@ -42,6 +46,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import urllib.request
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -102,6 +107,13 @@ class Package:
     def pin(self) -> re.Pattern[str]:
         name = self.name.replace("-", "[-_]")
         return re.compile(rf"^\s*{name}\s*@\s*\S*{re.escape(self.tag_prefix)}(\d+\.\d+\.\d+)", re.MULTILINE)
+
+    @property
+    def wheel_pin(self) -> re.Pattern[str]:
+        """A wheel committed in the repo, pinned by a relative `file:` path: (path, version)."""
+        name = self.name.replace("-", "[-_]")
+        return re.compile(rf"^\s*{name}\s*@\s*file:(?!/)([^\s#;]*{self.module}-(\d+\.\d+\.\d+)-[^\s/#;]*\.whl)",
+                          re.MULTILINE)
 
 
 RATCHETS = Package("fleet-ratchets", "ratchets", ".", ("{python}", "-m", "fleet_ratchets.run_ratchets"),
@@ -183,21 +195,38 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
     )
 
 
+def _pin_match(requirements: str, package: Package) -> tuple[re.Match[str], int] | None:
+    """The package's pin line and the group holding its version: a release URL, else a committed wheel."""
+    m = package.pin.search(requirements)
+    if m:
+        return m, 1
+    m = package.wheel_pin.search(requirements)
+    return (m, 2) if m else None
+
+
 def pinned(requirements: str, package: Package = RATCHETS) -> str:
     """The version the requirements text pins; ValueError when the package has no pin line."""
-    m = package.pin.search(requirements)
-    if not m:
-        raise ValueError(f"no `{package.name} @ ...{package.tag_prefix}<version>...` pin line")
-    return m[1]
+    found = _pin_match(requirements, package)
+    if not found:
+        raise ValueError(f"no `{package.name} @ ...{package.tag_prefix}<version>...` or "
+                         f"`{package.name} @ file:<path>/{package.module}-<version>-...whl` pin line")
+    return found[0][found[1]]
+
+
+def committed_wheel(requirements: str, package: Package = RATCHETS) -> str | None:
+    """The repo path of the wheel the pin names, or None when the pin is a release URL."""
+    found = _pin_match(requirements, package)
+    return found[0][1] if found and found[0].re == package.wheel_pin else None
 
 
 def repin(requirements: str, old: str, new: str, package: Package = RATCHETS) -> str:
     """The requirements text with the pin line moved from `old` to `new` (tag and wheel name alike)."""
-    m = package.pin.search(requirements)
-    if not m:
+    found = _pin_match(requirements, package)
+    if not found:
         raise ValueError("no pin line to move")
-    start = requirements.rfind("\n", 0, m.start(1)) + 1
-    end = requirements.find("\n", m.end(1))
+    m, group = found
+    start = requirements.rfind("\n", 0, m.start(group)) + 1
+    end = requirements.find("\n", m.end(group))
     end = len(requirements) if end == -1 else end
     line = requirements[start:end]
     prefix, wheel = package.tag_prefix, package.module
@@ -242,7 +271,7 @@ def merge_decision(gate: str, has_entry: bool) -> tuple[bool, str]:
 
 
 def run(cmd: list[str], cwd: Path | None = None, *, timeout: int = CALL_TIMEOUT_S,
-        env: dict[str, str] | None = None, step: str = "") -> str:
+        env: dict[str, str] | None = None, step: str = "", ok: tuple[int, ...] = (0,)) -> str:
     """Run a command; its stdout, or StepError naming the step, the exit and the last error line."""
     try:
         res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -251,7 +280,7 @@ def run(cmd: list[str], cwd: Path | None = None, *, timeout: int = CALL_TIMEOUT_
         raise StepTimeout(f"{step or cmd[0]}: no answer in {timeout} s") from exc
     except OSError as exc:
         raise StepError(f"{step or cmd[0]}: {type(exc).__name__}: {exc}") from exc
-    if res.returncode != 0:
+    if res.returncode not in ok:
         last = (res.stderr.strip() or res.stdout.strip()).splitlines()[-1:] or [""]
         raise StepError(f"{step or cmd[0]}: exit {res.returncode}: {last[0]}")
     return res.stdout
@@ -421,6 +450,63 @@ def fetch_release(source: str, ver: str, dest: Path, package: Package = RATCHETS
     return changelog_entry(log.read_text(encoding="utf-8"), ver) if log.is_file() else None
 
 
+def http_get(url: str, step: str) -> bytes:
+    """The body of an https URL, read with no forge account; StepError naming the step when it cannot be had."""
+    if not url.startswith("https://"):
+        raise StepError(f"{step}: not an https URL")
+    request = urllib.request.Request(url, headers={"User-Agent": "fleet-update-bot"})
+    try:
+        with urllib.request.urlopen(request, timeout=CALL_TIMEOUT_S) as response:  # noqa: S310 -- https only, above
+            return response.read()
+    except (OSError, http.client.HTTPException) as exc:
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+            raise StepTimeout(f"{step}: no answer in {CALL_TIMEOUT_S} s") from exc
+        raise StepError(f"{step}: {type(exc).__name__}: {exc}") from exc
+
+
+def release_wheel(source: str, tag: str, name: str) -> bytes:
+    """The release's `name` asset, only when its bytes match the SHA-256 the release publishes for it."""
+    m = re.fullmatch(r"https://github\.com/([^/]+/[^/]+?)(?:\.git)?/?", source)
+    if not m:
+        raise StepError("read release asset: only a GitHub source publishes a digest to check a wheel against")
+    meta = http_get(f"https://api.github.com/repos/{m[1]}/releases/tags/{tag}", "read release")
+    try:
+        asset = next((a for a in json.loads(meta)["assets"] if a["name"] == name), None)
+        if asset is None:
+            raise StepError(f"read release asset: release {tag} has no {name}")
+        url, digest = asset["browser_download_url"], str(asset.get("digest") or "")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise StepError(f"read release: unexpected answer ({type(exc).__name__})") from exc
+    if not digest.startswith("sha256:"):
+        raise StepError(f"verify release asset: release {tag} publishes no SHA-256 for {name}")
+    data = http_get(url, "download release asset")
+    if hashlib.sha256(data).hexdigest() != digest.removeprefix("sha256:"):
+        raise StepError(f"verify release asset: {name} does not match its published SHA-256")
+    return data
+
+
+def move_wheel(tree: Path, source: str, tag: str, old: str, new: str) -> None:
+    """Stage the release wheel at `new` in place of the committed one at `old`.
+
+    A tracked file that pins the old wheel's SHA-256 (a test, a `.sha256` file) gets the new one.
+    """
+    old_path, new_path = tree / old, tree / new
+    if not old_path.is_file() or not new_path.resolve().is_relative_to(tree.resolve()):
+        raise StepError(f"replace wheel: the pin's {old} is not a wheel committed in this repo")
+    data = release_wheel(source, tag, new_path.name)
+    stale = hashlib.sha256(old_path.read_bytes()).hexdigest()
+    run(["git", "rm", "-q", "--", old], tree, step="remove old wheel")
+    new_path.parent.mkdir(parents=True, exist_ok=True)
+    new_path.write_bytes(data)  # runtime-write-exempt: the release asset, in the bot's temp worktree
+    run(["git", "add", "-f", "--", new], tree, step="stage wheel")
+    named = run(["git", "grep", "-z", "-l", "-I", "-F", stale], tree, step="find wheel digest", ok=(0, 1))
+    for name in filter(None, named.split("\0")):
+        path = tree / name
+        moved = path.read_bytes().replace(stale.encode(), hashlib.sha256(data).hexdigest().encode())
+        path.write_bytes(moved)  # runtime-write-exempt: the pinned digest, in the bot's temp worktree
+        run(["git", "add", "--", name], tree, step="stage wheel digest")
+
+
 def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> Outcome:
     """Do one bump in `work` (a scratch folder the caller removes); the outcome for the `BUMP=` line."""
     kind, package = bump_kind(old, new), cfg.package
@@ -434,7 +520,11 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
     run(["git", "worktree", "add", "-q", "-b", branch, str(tree), head], root, step="add worktree")
     try:
         req = tree / cfg.requirements
-        moved = repin(req.read_text(encoding="utf-8"), old, new, package)
+        text = req.read_text(encoding="utf-8")
+        moved, wheel = repin(text, old, new, package), committed_wheel(text, package)
+        if wheel:
+            new_wheel = committed_wheel(moved, package) or wheel
+            move_wheel(tree, cfg.source, f"{package.tag_prefix}{new}", wheel, new_wheel)
         req.write_text(moved, encoding="utf-8", newline="\n")  # runtime-write-exempt: the pin, in the bot's temp worktree
         run(["git", "add", cfg.requirements], tree, step="stage pin")
         run(["git", "commit", "-q", "-m", f"chore: bump {package.name} to {new}", "-m",

@@ -53,7 +53,7 @@ Every release has an entry in [helpers-changelog.md](helpers-changelog.md) stati
 
 ### Update bot
 
-The same bot and daily job move this pin. The table takes the keys of `[ratchets_update]`; `gate` is required, since only the app's own tests exercise a helper:
+The same bot and daily job move this pin, a [committed wheel](../ratchets/general/ratchets-package.md#update-bot) included. The table takes the keys of `[ratchets_update]`; `gate` is required, since only the app's own tests exercise a helper:
 
 ```toml
 [helpers_update]
