@@ -2,20 +2,21 @@
 # The Mac half of the pre-merge check, sent by scripts/ci/mac_premerge.py over
 # `ssh <host> bash -s -- <args>` (docs/testing/mac-runner.md, "Pre-merge check").
 # It runs a branch's e2e tests on the Mac's WebKit with the nightly's settings
-# and ends on one line: MAC_PREMERGE=pass|fail|unknown [flaky=N] [reason=...].
+# and ends on one line: MAC_PREMERGE=pass|fail|unknown [flaky=N] [waited=N] [reason=...].
 #
 # Arguments (each already checked against a conservative character set by the
 # PC half; the lists are space-joined tokens and may be empty):
 #   1 repo  2 adopter url  3 adopter sha  4 scaffold url  5 scaffold branch
 #   6 python version  7 test budget s  8 install cap s  9 run stamp
 #   10 requirements  11 e2e args  12 test ids  13 samples folder
-#   14 the word "bundle" when the PC spliced a git bundle into this script (a private
-#      adopter), else absent
+#   14 lock wait s  15 the word "bundle" when the PC spliced a git bundle into this script
+#      (a private adopter), else absent
 # No argument or variable here carries a credential: a private adopter's tree arrives
 # inside the script text, read by the PC with its own git credentials.
 #
-# Holds the shared Mac lock (scripts/ci/mac_lock.py) for the whole run and
-# never waits for it: a busy Mac is unknown, not a queue. The checkout is
+# Holds the shared Mac lock (scripts/ci/mac_lock.py) for the whole run. A busy Mac
+# (a nightly job, or the lock held) is waited for up to the lock wait, then is
+# unknown: the merge is never blocked by it. The checkout is
 # disposable; the venv is cached per repo and requirements hash, pruned after
 # 14 days. Junit files and traces stay in ~/mac-premerge-results on the Mac.
 # macOS ships bash 3.2: no arrays under `set -u` when empty, no mapfile.
@@ -42,13 +43,17 @@ REPO=$(unempty "$1") ADOPTER_URL=$(unempty "$2") SHA=$(unempty "$3")
 SCAFFOLD_URL=$(unempty "$4") SCAFFOLD_REF=$(unempty "$5") PYVER=$(unempty "$6")
 BUDGET=$(unempty "$7") INSTALL_CAP=$(unempty "$8") STAMP=$(unempty "$9")
 REQS=$(unempty "${10}") E2E=$(unempty "${11}") TESTS=$(unempty "${12}") SAMPLES=$(unempty "${13}")
-BUNDLE=${14:-}
+LOCK_WAIT=$(unempty "${14}")
+BUNDLE=${15:-}
 
 LOCK="$HOME/.mac-ci-lock"
 OWNER="premerge-$REPO-$STAMP"
 # The longest holder is a nightly adopter job (its 90-minute cap); a lock older
 # than that lost its holder.
 STALE=6000
+# How often a running nightly job is looked at again while waiting.
+POLL=10
+WAITED=0
 # user-path-exempt: the fixed folder setup-python installs into on macOS
 TOOLCACHE=/Users/runner/hostedtoolcache/Python
 CACHE_ROOT="$HOME/mac-premerge-cache"
@@ -63,7 +68,7 @@ verdict() {
 
 cleanup() {
   if [ "$HAVE_LOCK" = 1 ]; then
-    "$TOOLS" "$WORK/scaffold/scripts/ci/mac_lock.py" release --lock "$LOCK" --owner "$OWNER" >&2 || true
+    "$TOOLS" "$MAC_LOCK" release --lock "$LOCK" --owner "$OWNER" >&2 || true
   fi
   rm -rf "$WORK"
 }
@@ -148,10 +153,39 @@ runner_worker() {
     }'
 }
 
-worker=$(runner_worker)
-if [ -n "$worker" ]; then
-  finish unknown "reason=the nightly runner is running a job (Runner.Worker $worker)" 3
-fi
+# Takes the lock once no nightly job is running, waiting up to $LOCK_WAIT seconds in all; sets
+# WAITED. The lock is never held while waiting on a job: a nightly job may be waiting for it.
+take_mac() {
+  local began left worker lock_line busy
+  began=$(date +%s)
+  while :; do
+    left=$(( LOCK_WAIT - ($(date +%s) - began) ))
+    [ "$left" -gt 0 ] || left=0
+    worker=$(runner_worker)
+    if [ -z "$worker" ]; then
+      lock_line=$("$TOOLS" "$MAC_LOCK" acquire --lock "$LOCK" --owner "$OWNER" --wait "$left" --stale "$STALE")
+      case $lock_line in
+        LOCK=acquired*) HAVE_LOCK=1 ;;
+        LOCK=held*) busy=${lock_line#LOCK=held }; break ;;
+        *) finish unknown "reason=could not take the Mac lock" 3 ;;
+      esac
+      # The runner may have picked up a job between the first look and the lock.
+      worker=$(runner_worker)
+      if [ -z "$worker" ]; then
+        WAITED=$(( $(date +%s) - began ))
+        return 0
+      fi
+      "$TOOLS" "$MAC_LOCK" release --lock "$LOCK" --owner "$OWNER" >&2 || true
+      HAVE_LOCK=0
+    fi
+    busy="the nightly runner is running a job, Runner.Worker $worker"
+    left=$(( LOCK_WAIT - ($(date +%s) - began) ))
+    [ "$left" -gt 0 ] || break
+    [ "$left" -lt "$POLL" ] || left=$POLL
+    sleep "$left"
+  done
+  finish unknown "reason=lock-wait-expired waited=$(( $(date +%s) - began )) ($busy)" 3
+}
 
 TOOLS=$(toolcache_python 3.13 || toolcache_python 3.14 || toolcache_python 3.12)
 [ -n "$TOOLS" ] || finish unknown "reason=no Python 3.12+ in the runner's toolcache" 3
@@ -164,17 +198,8 @@ if ! (cd "$WORK/scaffold" && anon_git init -q && anon_git fetch -q --depth 1 --n
   finish unknown "reason=could not fetch the scaffold scripts" 3
 fi
 
-lock_line=$("$TOOLS" "$WORK/scaffold/scripts/ci/mac_lock.py" acquire --lock "$LOCK" --owner "$OWNER" --wait 0 --stale "$STALE")
-case $lock_line in
-  LOCK=acquired*) HAVE_LOCK=1 ;;
-  LOCK=held*) finish unknown "reason=the Mac is busy (${lock_line#LOCK=held })" 3 ;;
-  *) finish unknown "reason=could not take the Mac lock" 3 ;;
-esac
-# The runner may have picked up a job between the first look and the lock.
-worker=$(runner_worker)
-if [ -n "$worker" ]; then
-  finish unknown "reason=the nightly runner is running a job (Runner.Worker $worker)" 3
-fi
+MAC_LOCK="$WORK/scaffold/scripts/ci/mac_lock.py"
+take_mac
 
 if [ "$BUNDLE" = bundle ]; then
   # The PC replaces the slot line with the base64 of a one-commit bundle (the tested tree); the
@@ -254,8 +279,8 @@ result=$(echo "$line" | sed -n 's/^LEG=e2e result=\([a-z-]*\).*/\1/p')
 flaky=$(echo "$line" | sed -n 's/.* flaky=\([0-9]*\).*/\1/p')
 
 case $result in
-  pass) finish pass "seconds=$spent" 0 ;;
-  flaky) finish pass "flaky=${flaky:-0} seconds=$spent" 0 ;;
+  pass) finish pass "seconds=$spent waited=$WAITED" 0 ;;
+  flaky) finish pass "flaky=${flaky:-0} seconds=$spent waited=$WAITED" 0 ;;
   fail) finish fail "seconds=$spent" 1 ;;
   no-plugin) finish unknown "reason=pytest-playwright is not installed on the branch" 3 ;;
   unknown) finish unknown "reason=${line#*reason=}" 3 ;;

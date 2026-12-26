@@ -13,17 +13,19 @@ on a pull request in this public repo, so this runs from the lane's own
 
 The PC half reads the branch's ``[ci.nightly]`` table from one anonymous shallow
 fetch, then sends ``mac_premerge_remote.sh`` to the Mac, which takes the shared
-Mac lock (never waiting), runs the tests on WebKit with the nightly's settings
+Mac lock (waiting up to ``LOCK_WAIT_S`` for a busy Mac), runs the tests on WebKit with the nightly's settings
 in a disposable checkout with a cached venv, and reports. A private adopter's
 anonymous fetch fails, so the PC retries with its own git credentials and sends
 the tested tree to the Mac as a git bundle inside the script text; no credential
 ever leaves the PC. The last line is the verdict:
 
 * ``MAC_PREMERGE=pass`` (exit 0): every test passed, or failed once and passed
-  on the retry (``flaky=N``, reported, not blocking);
+  on the retry (``flaky=N``, reported, not blocking); ``waited=N`` is the seconds
+  spent waiting for a busy Mac;
 * ``MAC_PREMERGE=fail`` (exit 1): a test failed twice; blocks the merge;
 * ``MAC_PREMERGE=unknown reason=...`` (exit 3): no host configured, Mac
-  unreachable, nightly running or lock held, the budget ran out, no result, the
+  unreachable (never waited for), a nightly job or the lock still there after the
+  wait (``reason=lock-wait-expired``), the budget ran out, no result, the
   branch unreadable (anonymously and with the PC's credentials), the bundle not
   delivered. Never a pass; recorded in the finish report, not blocking.
 
@@ -62,7 +64,9 @@ DEFAULT_BUDGET_S = 600
 # A cold venv install happens once per requirements change; it gets its own cap
 # so a first run's pip install is not charged to the tests.
 DEFAULT_INSTALL_CAP_S = 900
-# Clones, lock, WebKit check and SSH setup on top of the two caps.
+# How long the Mac script waits for a busy Mac (a nightly job, or the lock held).
+LOCK_WAIT_S = 900
+# Clones, lock, WebKit check and SSH setup on top of the caps and the wait.
 SSH_SLACK_S = 300
 SSH_CONNECT_TIMEOUT_S = 15
 SSH_UNREACHABLE = 255
@@ -257,12 +261,13 @@ def check(
         repo, url, sha, f"https://github.com/{owner}/project-scaffolding.git", scaffold_ref,
         table["python"], str(budget_s), str(install_cap_s), run_stamp,
         " ".join(table["requirements"]), " ".join(table["e2e"]), " ".join(ids), table["samples"],
+        str(LOCK_WAIT_S),
     ]
     try:
         script = REMOTE_SCRIPT.read_text(encoding="utf-8")
     except OSError:
         return unknown("the Mac-side script is missing from this checkout")
-    timeout = budget_s + install_cap_s + SSH_SLACK_S
+    timeout = budget_s + install_cap_s + LOCK_WAIT_S + SSH_SLACK_S
     if bundle is not None:
         args.append(BUNDLE_ARG)
         bundled = with_bundle(script, bundle)
