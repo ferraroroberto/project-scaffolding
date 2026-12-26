@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -15,14 +16,19 @@ from src import resource_probe
 from src.no_window import NO_WINDOW
 from src.resource_probe import SampleUnavailable, sample_process, start_breadcrumb
 
+needs_sampler = pytest.mark.skipif(
+    sys.platform != "win32" and not sys.platform.startswith("linux"), reason="the probe has no sampler for this platform",
+)
 BREADCRUMB = re.compile(r"resources threads=\d+ handles=\d+ rss=\d+\.\dMB")
 
 
+@needs_sampler
 def test_sample_counts_this_process() -> None:
     sample = sample_process(include_children=False)
     assert sample.threads >= 1 and sample.handles >= 1 and sample.rss_bytes > 0 and sample.processes == 1
 
 
+@needs_sampler
 def test_sample_sees_a_new_thread() -> None:
     before = sample_process(include_children=False).threads
     park = threading.Event()
@@ -35,6 +41,7 @@ def test_sample_sees_a_new_thread() -> None:
         thread.join()
 
 
+@needs_sampler
 def test_children_are_counted_by_default() -> None:
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], creationflags=NO_WINDOW)
     try:
@@ -71,14 +78,17 @@ def test_linux_sampler_reads_a_proc_tree(tmp_path: Path) -> None:
         resource_probe._sample_linux(404, True, tmp_path)
 
 
+@needs_sampler
 def test_breadcrumb_logs_the_counts_on_an_interval(caplog: pytest.LogCaptureFixture) -> None:
     logger = logging.getLogger("test_resource_breadcrumb")
     with caplog.at_level(logging.INFO, logger=logger.name):
         stop = start_breadcrumb(logger, interval_seconds=0.05)
         try:
-            deadline = threading.Event()
+            pause = threading.Event()
+            give_up = time.monotonic() + 20
             while sum(1 for r in caplog.records if BREADCRUMB.search(r.getMessage())) < 2:
-                assert not deadline.wait(0.05) and len(caplog.records) < 200, "breadcrumb never repeated"
+                assert time.monotonic() < give_up and len(caplog.records) < 200, "breadcrumb never repeated"
+                pause.wait(0.05)
         finally:
             stop.set()
 

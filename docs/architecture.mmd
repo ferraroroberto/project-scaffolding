@@ -476,7 +476,13 @@ called by /issue-finish over SSH, never a GitHub trigger
 a private adopter is read with the PC's own git credentials and bundled to the Mac
 MAC_PREMERGE=pass|fail|unknown; fail blocks, unknown is recorded
 scripts/ci/mac_lock.py: the one mkdir lock shared with the nightly"]
+  REMOTEGATE["scripts/ci/remote_gate.py + remote_gate_host.py + remote_gate_skips.py
+a repo's [ci.remote_gate] commands on a registered macOS or Linux host, over SSH
+the working tree's exact content goes as a git bundle, checked by hash on the host
+REMOTE_GATE=pass|fail|unknown + one line per test or stage not run
+docs/testing/remote-gate-hosts.md: host setup, table, reason codes"]
   MACDOC -.->|sets up the runner for| NIGHTLYMAC
+  REMOTEGATE -.->|shares the Mac lock with| NIGHTLYMAC
   MACPREMERGE -.->|shares the Mac lock with| NIGHTLYMAC
   CLAUDEMD -.->|documents the Actions precondition for| GATEWATCH
   CONVDOCS -.->|documents the adoption steps for| CITEMPLATE

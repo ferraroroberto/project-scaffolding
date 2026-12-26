@@ -99,15 +99,11 @@ Fetch = Callable[[str, Path, str], tuple[str | None, str | None, str]]
 Bundler = Callable[[Path, str], tuple[bytes | None, str]]
 
 
-def _ssh(argv: Sequence[str], script: str, timeout: float) -> subprocess.CompletedProcess[str] | None:
-    """Run ssh with *script* on stdin; None when it cannot start or runs past *timeout*.
-
-    The script goes as bytes: a text-mode pipe on Windows writes every newline
-    as CRLF, and bash on the Mac then fails on the first line.
-    """
+def ssh_bytes(argv: Sequence[str], data: bytes, timeout: float) -> subprocess.CompletedProcess[str] | None:
+    """Run ssh with *data* on stdin; None when it cannot start or runs past *timeout*."""
     try:
         done = subprocess.run(
-            list(argv), input=script.encode("utf-8"), capture_output=True,
+            list(argv), input=data, capture_output=True,
             creationflags=NO_WINDOW, timeout=timeout, check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -116,6 +112,11 @@ def _ssh(argv: Sequence[str], script: str, timeout: float) -> subprocess.Complet
         done.args, done.returncode,
         done.stdout.decode("utf-8", errors="replace"), done.stderr.decode("utf-8", errors="replace"),
     )
+
+
+def _ssh(argv: Sequence[str], script: str, timeout: float) -> subprocess.CompletedProcess[str] | None:
+    """``ssh_bytes`` for a script: a text-mode pipe on Windows writes CRLF, which bash on the Mac cannot run."""
+    return ssh_bytes(argv, script.encode("utf-8"), timeout)
 
 
 def origin_owner(root: Path = REPO_ROOT) -> str | None:

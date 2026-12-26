@@ -36,7 +36,7 @@ import http.server, pathlib, sys
 port, data_dir = int(sys.argv[1]), pathlib.Path(sys.argv[2])
 (data_dir / "state.db").write_text("ok")
 target = pathlib.Path("WRITE")
-if str(target) != "WRITE":
+if target.name != "WRITE":
     target.write_text("boot")
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):

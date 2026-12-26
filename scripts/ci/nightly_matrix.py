@@ -72,13 +72,15 @@ PROBE_TIMEOUT_S = 120
 
 
 # ------------------------------------------------------------------ git
-def _git(cwd: Path, *args: str, authenticated: bool = False) -> subprocess.CompletedProcess[str] | None:
+def _git(
+    cwd: Path, *args: str, authenticated: bool = False, extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str] | None:
     """Run git anonymously (no credential helper, no prompt); None on spawn failure or timeout.
 
     *authenticated* keeps the machine's own credential helper but still never prompts, so a
     private read uses the credentials already configured and a missing one fails at once.
     """
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
+    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0", **(extra_env or {})}
     if authenticated:
         env["GCM_INTERACTIVE"] = "never"
     helper = [] if authenticated else ["-c", "credential.helper="]
