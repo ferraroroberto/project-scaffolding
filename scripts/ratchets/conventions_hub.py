@@ -1,11 +1,16 @@
-"""The `hub-client-id` rule of the conventions ratchet: a hub call or hub client that sends no `X-Client-Id`.
+"""The rules of the conventions ratchet about calls to local services: `hub-client-id` and `loopback-env`.
+
+`hub-client-id`: a hub call or hub client that sends no `X-Client-Id`.
 
 Every fleet app that calls a local LLM hub names itself on every request with `X-Client-Id: <repo>/<feature>`
 (the architecture decision "hub callers identify themselves"), so a hub's request and error rows say who
 sent them. This reader finds the hub calls stdlib `ast` can see in one module and reports each one whose
 call site sets no such header. `scripts/conventions_ratchet.py` loads it from beside itself only when a
-repo enables the rule (manifest key `conventions_hub`). Nothing here reads a config, a baseline or git.
-Stdlib only.
+repo enables either rule (manifest key `conventions_hub`). Nothing here reads a config, a baseline or git.
+
+`loopback-env`: an HTTP call to a literal loopback address that still reads the environment's proxy and CA
+settings (`HTTPS_PROXY`, `REQUESTS_CA_BUNDLE`), so a healthy local app reads as dead behind a proxy. The fix is
+`trust_env=False` or the shared `src.safe_files.loopback_http`. Stdlib only.
 """
 
 from __future__ import annotations
@@ -217,3 +222,179 @@ def hub_client_id_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[as
     walker = _HubCalls(tree)
     walker.visit(tree)
     return walker.hits
+
+
+# ---- loopback-env
+LOOPBACK_ENV_RULE = "loopback-env"
+
+_LB_MODULES = frozenset({"requests", "httpx", "urllib", "urllib.request", "src.pooled_http", "src.safe_files.loopback_http"})
+_LB_VERBS = frozenset({"get", "post", "put", "patch", "delete", "head", "options", "request", "stream"})
+#: The calls that open a connection with no client object to configure; `trust_env` cannot be passed to the first.
+_LB_MODULE_CALLS = frozenset({f"requests.{verb}" for verb in _LB_VERBS - {"stream"}})
+_LB_HTTPX_CALLS = frozenset({f"httpx.{verb}" for verb in _LB_VERBS})
+_LB_CLIENTS = frozenset({"requests.Session", "requests.session", "httpx.Client", "httpx.AsyncClient",
+                      "src.pooled_http.build_session", "src.pooled_http.SESSION"})
+#: Helpers that return a client already set to ignore the environment.
+_LB_SAFE_BUILDERS = frozenset({"src.safe_files.loopback_http.loopback_session", "src.safe_files.loopback_http.LOOPBACK_SESSION"})
+_LB_URL = re.compile(r"https?://(?:127(?:\.\d{1,3}){3}|localhost|\[::1\])(?![\w.\-])", re.IGNORECASE)
+_LB_FIX = ("pass trust_env=False or call through src.safe_files.loopback_http (`loopback_request`, `loopback_session`), "
+        "so a set HTTPS_PROXY or REQUESTS_CA_BUNDLE cannot reach a local app")
+
+
+
+def _env_off(call: ast.Call) -> bool:
+    """Does the call say `trust_env=False`? A `**` spread may carry it, so it counts: missed, never invented."""
+    if any(kw.arg is None for kw in call.keywords):
+        return True
+    return any(kw.arg == "trust_env" and not (isinstance(kw.value, ast.Constant) and kw.value.value is True)
+               for kw in call.keywords)
+
+
+class _LoopbackCalls(ast.NodeVisitor):
+    def __init__(self, tree: ast.Module) -> None:
+        self.aliases: dict[str, str] = {}
+        # (scope, dotted target) -> values assigned there; `self.x` lives in the module scope, shared by a class's methods.
+        self._assigns: dict[tuple[int, str], list[ast.expr]] = {}
+        self._params: dict[int, set[str]] = {}  # a function's parameters: a name it takes is never what a sibling assigned
+        self.scopes: list[ast.AST] = [tree]
+        self.env_off: set[str] = set()  # `<client>.trust_env = False`
+        self.hits: list[tuple[ast.AST, str, str]] = []
+        self._collect(tree, tree)
+
+    def _collect(self, node: ast.AST, scope: ast.AST) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.Assign, ast.AnnAssign)) and child.value is not None:
+                for target in child.targets if isinstance(child, ast.Assign) else [child.target]:
+                    name = _dotted(target) if isinstance(target, (ast.Name, ast.Attribute)) else ""
+                    if not name:
+                        continue
+                    home = scope if isinstance(target, ast.Name) else self.scopes[0]
+                    self._assigns.setdefault((id(home), name), []).append(child.value)
+                    if (name.endswith(".trust_env") and isinstance(child.value, ast.Constant)
+                            and child.value.value is False):
+                        self.env_off.add(name.rsplit(".", 1)[0])
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                args = child.args
+                self._params[id(child)] = {a.arg for a in [*args.posonlyargs, *args.args, *args.kwonlyargs,
+                                                           *([args.vararg] if args.vararg else []),
+                                                           *([args.kwarg] if args.kwarg else [])]}
+            self._collect(child, child if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else scope)
+
+    def assigned(self, name: str) -> list[ast.expr]:
+        """What a name holds: in the innermost function that assigns it (none when it is that function's parameter), else at module level."""
+        for scope in reversed(self.scopes):
+            if name in self._params.get(id(scope), ()):
+                return []
+            found = self._assigns.get((id(scope), name))
+            if found:
+                return found
+        return []
+
+    def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        self.scopes.append(node)
+        self.generic_visit(node)
+        self.scopes.pop()
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def _resolve(self, node: ast.expr) -> str:
+        head, _, rest = _dotted(node).partition(".")
+        target = self.aliases.get(head)
+        if target is None:
+            return ""
+        return f"{target}.{rest}" if rest else target
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            if alias.name in _LB_MODULES or alias.name.split(".")[0] in _LB_MODULES:
+                self.aliases[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else \
+                    alias.name.split(".")[0]
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        if node.module in _LB_MODULES and not node.level:
+            for alias in node.names:
+                self.aliases[alias.asname or alias.name] = f"{node.module}.{alias.name}"
+
+    def _loopback(self, node: ast.expr | None, depth: int = 0) -> bool:
+        """Is this expression, as far as the code shows, a loopback url? A name counts when every value it holds is."""
+        if node is None or depth > 4:
+            return False
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str) and bool(_LB_URL.match(node.value))
+        if isinstance(node, ast.JoinedStr):
+            head = node.values[0] if node.values else None
+            return isinstance(head, ast.Constant) and self._loopback(head, depth + 1)
+        if isinstance(node, ast.BinOp):
+            return self._loopback(node.left, depth + 1)
+        if isinstance(node, (ast.Name, ast.Attribute)):
+            values = self.assigned(_dotted(node))
+            return bool(values) and all(self._loopback(v, depth + 1) for v in values)
+        return False
+
+    def _request(self, node: ast.expr) -> bool:
+        """`urlopen(req)` where `req` is a `Request` built on a loopback url."""
+        values = [node] if isinstance(node, ast.Call) else self.assigned(_dotted(node)) \
+            if isinstance(node, (ast.Name, ast.Attribute)) else []
+        return any(isinstance(v, ast.Call) and self._resolve(v.func) == "urllib.request.Request"
+                   and self._loopback(self._url(v, 0)) for v in values)
+
+    @staticmethod
+    def _url(call: ast.Call, position: int) -> ast.expr | None:
+        url = next((kw.value for kw in call.keywords if kw.arg == "url"), None)
+        return url if url is not None else call.args[position] if len(call.args) > position else None
+
+    def _unsafe_client(self, receiver: ast.expr) -> bool:
+        """Is the receiver a client this module built, or imported, that reads the environment?"""
+        name = _dotted(receiver)
+        if not name or name in self.env_off:
+            return False
+        values = self.assigned(name)
+        if not values and self._resolve(receiver) in _LB_CLIENTS:
+            return True  # an imported client object (`from src.pooled_http import SESSION`)
+        kinds = [self._resolve(v.func) if isinstance(v, ast.Call) else self._resolve(v) for v in values]
+        if not any(k in _LB_CLIENTS for k in kinds) or any(k in _LB_SAFE_BUILDERS for k in kinds):
+            return False
+        return not any(isinstance(v, ast.Call) and _env_off(v) for v in values)
+
+    def _hit(self, node: ast.AST, what: str) -> None:
+        self.hits.append((node, LOOPBACK_ENV_RULE, f"{what} reads the environment's proxy and CA settings; {_LB_FIX}"))
+
+    def visit_Call(self, node: ast.Call) -> None:
+        name = self._resolve(node.func)
+        func = node.func
+        if name in _LB_MODULE_CALLS:
+            if self._loopback(self._url(node, 1 if name == "requests.request" else 0)):
+                self._hit(node, f"`{name}(<loopback url>)`")
+        elif name in _LB_HTTPX_CALLS:
+            if self._loopback(self._url(node, 1 if name == "httpx.request" else 0)) and not _env_off(node):
+                self._hit(node, f"`{name}(<loopback url>)`")
+        elif name in ("httpx.Client", "httpx.AsyncClient"):
+            base = next((kw.value for kw in node.keywords if kw.arg == "base_url"), None)
+            if self._loopback(base) and not _env_off(node):
+                self._hit(node, f"`{name}(base_url=<loopback url>)`")
+        elif name == "urllib.request.urlopen":
+            url = self._url(node, 0)
+            if url is not None and (self._loopback(url) or self._request(url)):
+                self._hit(node, "`urlopen(<loopback url>)`")
+        elif name == "src.pooled_http.pooled_request":
+            if (self._loopback(self._url(node, 1)) and not any(kw.arg in (None, "session") for kw in node.keywords)):
+                self._hit(node, "`pooled_request(<loopback url>)` on the default session")
+        elif isinstance(func, ast.Attribute) and func.attr in _LB_VERBS and name not in _LB_MODULE_CALLS:
+            url = self._url(node, 1 if func.attr in ("request", "stream") else 0)
+            if self._loopback(url) and self._unsafe_client(func.value):
+                self._hit(node, f"`.{func.attr}(<loopback url>)` on a client with the environment on")
+        self.generic_visit(node)
+
+
+def loopback_env_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[ast.AST, str, str]]:
+    """`(node, rule, message)` for every call to a literal loopback url that has not turned the environment off."""
+    if LOOPBACK_ENV_RULE not in rules:
+        return []
+    walker = _LoopbackCalls(tree)
+    walker.visit(tree)
+    return walker.hits
+
+
+def local_call_hits(tree: ast.Module, rules: frozenset[str]) -> list[tuple[ast.AST, str, str]]:
+    """The hits of whichever of the two rules this module reads is on."""
+    return [*hub_client_id_hits(tree, rules), *loopback_env_hits(tree, rules)]

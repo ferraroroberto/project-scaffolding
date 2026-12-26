@@ -971,6 +971,19 @@ client = Anthropic(api_key="local-dummy", base_url=hub_url,
                    default_headers={"X-Client-Id": "example-app/ocr"})
 ```
 
+#### `loopback-env`
+
+An HTTP call to a literal loopback url (`127.x.x.x`, `localhost`, `[::1]`) that still reads the environment's proxy and CA settings: a `requests` module call, an `httpx` call or client without `trust_env=False`, a `urllib` `urlopen`, a `pooled_request` on the default session, or a verb on a session built without `trust_env = False`. A url the scanner cannot see, a `**` spread and test modules are not read. Read by the sibling `conventions_hub.py`, loaded only while the rule is on. Marker: `# loopback-env-exempt: <reason>`, for a test of proxy handling.
+
+```python
+# bad
+requests.get("http://127.0.0.1:8000/healthz", timeout=3)
+
+# fixed: the shared helper ignores HTTPS_PROXY and REQUESTS_CA_BUNDLE
+from src.safe_files.loopback_http import loopback_request
+loopback_request("GET", "http://127.0.0.1:8000/healthz", timeout=3)
+```
+
 #### `static-mount`
 
 A `fastapi.staticfiles.StaticFiles` or `starlette.staticfiles.StaticFiles` call, or a class with one as a base, in any file but `static_mount.py`. On for every repository that enables the stage, with no `rules` entry and no `must_use` table, so a new web app is covered from adoption; an existing mount is recorded in the baseline and moved to the vendored `StampedStaticFiles` later. `exclude_by_rule` keeps one path out. Marker: `# static-mount-exempt: <reason>`.
