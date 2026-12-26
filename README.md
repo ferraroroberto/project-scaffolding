@@ -168,7 +168,7 @@ scripts/
     runtime_write_resolve.py    runtime_write_ratchet's sibling: resolves where each write target points
     usage_track_ratchet.py      gate stage: untracked controls and sheets, and built tracking ids, may not rise
     usage_track_scan.py         usage_track_ratchet's sibling: the HTML and JS readers
-    ux_surface_ratchet.py       gate stage: data-surface ids and the docs/ux-surfaces.yaml entries may not drift apart
+    ux_surface_ratchet.py       gate stage: every surface has its data-surface id, map entry and walk (siblings in ux_surface/)
     ux_surface_map.py           ux_surface_ratchet's sibling: reads docs/ux-surfaces.yaml, generates its never-committed page
     design_lint_ratchet.py      gate stage: design drift may not rise
     request_budget_ratchet.py   gate stage: fixed-rate or fast polls and loops, per-request scans, default-pool submits may not rise

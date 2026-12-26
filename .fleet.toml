@@ -581,6 +581,7 @@ allow_refs = [
     "scripts/instruction_*.py",
     "scripts/usage_track_scan.py",
     "scripts/ux_surface_map.py",
+    "scripts/ux_surface/*",
     "scripts/request_budget_scan.py",
     "scripts/runtime_write_resolve.py",
     "scripts/security_rules",
@@ -722,10 +723,11 @@ exclude = [
 # UX surface ratchet. scripts/verify-before-ship.ps1 runs
 # scripts/ratchets/ux_surface_ratchet.py, which fails when a web app's HTML or JS gains a
 # surface root (a <dialog>, a dialog/menu/tabpanel role, a popover) with no
-# `data-surface` id, an id with no entry in its docs/ux-surfaces.yaml, a map
-# entry no element carries, a duplicated or non-constant id or a link to no
-# entry, beyond the committed baseline; also on a map that does not render and
-# on a change that commits the generated page. Opt-in per repo through this table, like
+# `data-surface` id, a non-constant id, an id or an e2e capture name with no
+# entry in its docs/ux-surfaces.yaml, or an entry with no `walk` (none of them
+# can be baselined), or a map entry no element carries, a duplicated id or a
+# link to no entry beyond the committed baseline; also on a map that does not
+# render and on a change that commits the generated page. Opt-in per repo through this table, like
 # [usage_track_ratchet]. Off here: the scaffold serves no web app, so it has no
 # surface map; its docs/ux-surface-map.md is the convention, not a generated page.
 # Mechanism + limits: docs/ratchets/web/ux-surface-ratchet.md.
@@ -1187,8 +1189,8 @@ conventions_ratchet_doc = { src = "docs/ratchets/code/conventions-ratchet.md" }
 # implicit-state-machine readers; the hub-client-id reader); `requires` makes /propagate-vendored carry all four.
 usage_track_ratchet_doc = { src = "docs/ratchets/web/usage-track-ratchet.md" }
 # usage_track_ratchet loads this sibling (the HTML and JS readers); `requires` makes /propagate-vendored carry both.
-# ux_surface_ratchet reads JS through usage_track_scan's tokenizer and the YAML map through ux_surface_map (also
-# the page generator adopters run); `requires` makes /propagate-vendored carry all three.
+# ux_surface_ratchet reads JS through usage_track_scan's tokenizer, the YAML map through ux_surface_map (also the
+# page generator adopters run) and the HTML, the e2e tests and git through the modules in ux_surface/.
 ux_surface_ratchet_doc = { src = "docs/ratchets/web/ux-surface-ratchet.md" }
 design_lint_ratchet_doc = { src = "docs/ratchets/web/design-lint-ratchet.md" }
 request_budget_ratchet_doc = { src = "docs/ratchets/web/request-budget-ratchet.md" }

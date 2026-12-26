@@ -2,6 +2,13 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## 4.0.0 (major)
+
+- **The UX surface ratchet no longer baselines a missing id.** `unmarked-surface`, `invalid-surface-id` and `unmapped-surface` fail on any hit; `--init` and `--update-baseline` do not record one, and a count an older baseline holds for one absorbs nothing. **Migration:** fix each hit, or give a genuine one-off a `<rule>-exempt: <reason>`.
+- **New rule `undeclared-walk`, on by default and never baselined:** every `docs/ux-surfaces.yaml` entry says how the design review's walk opens it, with a `walk` of `trigger`, `state` and `from`, or `none: <reason>` ([the schema](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ux-surface-map.md#how-a-walk-opens-it)). **Migration:** add a `walk` to every entry in the change that moves the pin. An earlier version refuses the key as unknown, so the entries cannot come first.
+- `unmapped-surface` also reads the e2e tests: a name given to `surface(page, "<name>")` that no map entry lists is a hit, which catches a run-time state or a phone variant the markup does not announce. The new key `captures` names the tests, `tests/e2e/**` by default. **Migration:** give the name an entry, or use the id of the surface it is a state of. A repo's own test that compared those names with the map can go.
+- `unmarked-surface` also fails a `data-surface` on an element whose markup says `aria-hidden="true"`. No adopter had one at release.
+
 ## 3.2.0 (minor)
 
 - **The update bot has one merge rule: a bump whose gate passes merges, a major included.** A failing or unknown gate and a release with no changelog entry still leave the pull request open. `auto_merge` is retired in `[ratchets_update]` and `[helpers_update]`: the bot ignores it, `false` included, and warns once per repo. **Migration:** delete the line; a repo that must hold bumps back sets `enabled = false`.

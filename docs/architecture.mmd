@@ -187,10 +187,12 @@ consumer sample's gates run against the candidate (fail = major, unknown = hold)
     WRATCHET["runtime_write_ratchet.py (vendor-verbatim, stdlib ast)\nwrite targets resolving under code folders may not rise\nvs .ratchets/runtime-write.json; unresolved = exit 3\n--snapshot/--probe: no new runtime file under code folders after the tests\nloads sibling runtime_write_resolve.py: the path resolver\nopt-in via .fleet.toml [runtime_write_ratchet]"]
     UTRATCHET["usage_track_ratchet.py (vendor-verbatim, stdlib html.parser + JS tokenizer)\ncontrols with no constant data-track, dialogs with no data-track-view,\ntracking ids built at run time may not rise per file and rule\nvs .ratchets/usage-track.json; usage-log-wired never baselined\nloads sibling usage_track_scan.py: the HTML + JS readers\nopt-in via .fleet.toml [usage_track_ratchet]; exit 3 = not confirmed"]
     USRATCHET["ux_surface_ratchet.py (vendor-verbatim, stdlib html.parser + shared JS tokenizer)
-surface roots with no constant data-surface, ids with no docs/ux-surfaces.yaml entry,
-entries no element carries, duplicated ids, dangling links, a committed page
+surface roots with no constant data-surface, ids and e2e capture names with no
+docs/ux-surfaces.yaml entry, entries with no walk, a committed page: always fail;
+entries no element carries, duplicated ids, dangling links
 may not rise per file and rule vs .ratchets/ux-surface.json;
-reads JS through usage_track_scan.py, the YAML map through ux_surface_map.py
+reads the e2e tests through ux_surface/ux_surface_captures.py,
+JS through usage_track_scan.py, the YAML map through ux_surface_map.py
 (which also generates docs/ux-surface-map.md: one Mermaid diagram per area, never committed)
 opt-in via .fleet.toml [ux_surface_ratchet]; exit 3 = not confirmed"]
     ADOPTKIT["adopt_ratchets.py + run_ratchets.py (not vendored, stdlib)

@@ -44,11 +44,19 @@ areas:
 # `none:` with the reason the surface has no element of its own. `reach`,
 # `holds`, `does` and `states` are lists; `why`, `phone` and `desktop` are
 # text; `links` are the ways out of this surface and draw the diagrams.
+#
+# `walk` says how a design-review walk opens the surface, and every entry has
+# one: `state: initial` when it is there as the app opens, another `state` name
+# for an app state or fixture (`update-pending`), `trigger` for the selector to
+# click (or a list, in order), `from` for the surface to open first. A surface
+# no walk can open says `none:` with the reason.
 surfaces:
   - id: chrome.nav
     area: chrome
     title: Nav
     root: data-surface
+    walk:
+      state: initial
     reach:
       - always on screen
     holds:
@@ -66,6 +74,8 @@ surfaces:
     area: home
     title: Home list
     root: data-surface
+    walk:
+      trigger: '[data-tab="home"]'
     reach:
       - the Home tab
       - the first visit lands here
@@ -80,6 +90,8 @@ surfaces:
     area: settings
     title: Settings
     root: data-surface
+    walk:
+      trigger: '[data-tab="settings"]'
     reach:
       - the Settings tab
     holds:
@@ -95,5 +107,7 @@ surfaces:
     title: Keyboard shortcuts
     root:
       none: keys act on the page, not on an element of their own
+    walk:
+      none: a key press draws nothing of its own
     holds:
       - replace with each key and what it does

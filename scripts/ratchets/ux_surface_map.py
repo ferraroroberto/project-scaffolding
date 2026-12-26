@@ -348,6 +348,17 @@ class Link:
 
 
 @dataclass(frozen=True)
+class SurfaceWalk:
+    """How a walk opens a surface: put the app in `state`, open the `parent` surface, then click `trigger` in order."""
+
+    line: int
+    none: str | None = None  # None: it can be walked; else the reason it cannot ("" = no reason)
+    state: str = ""
+    parent: str = ""
+    trigger: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Surface:
     id: str
     area: str
@@ -362,6 +373,7 @@ class Surface:
     phone: str = ""
     desktop: str = ""
     links: tuple[Link, ...] = ()
+    walk: SurfaceWalk | None = None  # None: the entry does not say how it is opened
 
     @property
     def rootless(self) -> bool:
@@ -398,7 +410,8 @@ _TOP_KEYS = {"app", "notes", "walk", "areas", "surfaces"}
 _WALK_KEYS = {"date", "build", "widths", "themes"}
 _AREA_KEYS = {"id", "title", "notes"}
 _SURFACE_KEYS = {"id", "area", "title", "root", "links", "reach", "holds", "does", "states", "why", "phone",
-                 "desktop"}
+                 "desktop", "walk"}
+_SURFACE_WALK_KEYS = {"none", "state", "from", "trigger"}
 _LINK_KEYS = {"to", "via"}
 
 
@@ -456,6 +469,23 @@ class _Schema:
                 return reason.strip()
         raise self.fail(line, f"{what} `root` is `{ROOT_ELEMENT}` or `none: <reason>`")
 
+    def surface_walk(self, node: Mapping, what: str) -> SurfaceWalk | None:
+        if node.get("walk") is None:
+            return None
+        line = node.key_lines["walk"]
+        what = f"{what} `walk`"
+        walk = self.mapping(node["walk"], line, what, _SURFACE_WALK_KEYS, ())
+        if "none" in walk:
+            if len(walk) > 1:
+                raise self.fail(line, f"{what} is `none: <reason>` or a way to open it, not both")
+            return SurfaceWalk(line, none=self.text(walk, "none", what))
+        state = self.text(walk, "state", what)
+        if state and not SURFACE_ID.match(state):
+            raise self.fail(walk.key_lines["state"], f"{what}: state {state!r} is not a name (the form of an id)")
+        many = isinstance(walk.get("trigger"), Sequence)
+        clicks = self.texts(walk, "trigger", what) if many else (self.text(walk, "trigger", what),)
+        return SurfaceWalk(line, None, state, self.text(walk, "from", what), tuple(c for c in clicks if c))
+
     def surface(self, node: Any, line: int, areas: dict[str, Area]) -> Surface:
         node = self.mapping(node, line, "a surface", _SURFACE_KEYS, ("id", "area", "title", "root"))
         ident = self.text(node, "id", "a surface")
@@ -472,7 +502,8 @@ class _Schema:
                        reach=self.texts(node, "reach", what), holds=self.texts(node, "holds", what),
                        does=self.texts(node, "does", what), states=self.texts(node, "states", what),
                        why=self.text(node, "why", what), phone=self.text(node, "phone", what),
-                       desktop=self.text(node, "desktop", what), links=tuple(links))
+                       desktop=self.text(node, "desktop", what), links=tuple(links),
+                       walk=self.surface_walk(node, what))
 
     def load(self, top: Mapping) -> SurfaceMap:
         self.mapping(top, 1, "the map", _TOP_KEYS, ("app", "walk", "areas"))
@@ -580,6 +611,18 @@ def _field(name: str, items: tuple[str, ...]) -> list[str]:
     return [f"- **{name}:**", *(f"  - {item}" for item in items)]
 
 
+def _walk_text(walk: SurfaceWalk | None) -> tuple[str, ...]:
+    """How a walk opens the surface, as the page's one line; nothing when the entry does not say."""
+    if walk is None:
+        return ()
+    if walk.none is not None:
+        return (f"none — {walk.none}" if walk.none else "none",)
+    steps = [f"in state `{walk.state}`"] if walk.state else []
+    steps += [f"from `{walk.parent}`"] if walk.parent else []
+    steps += [f"click {', then '.join(f'`{c}`' for c in walk.trigger)}"] if walk.trigger else []
+    return (", ".join(steps),) if steps else ()
+
+
 def render(smap: SurfaceMap, source: str) -> str:
     """The page for `smap`, generated from the file at `source` (repo-relative)."""
     anchors = _Anchors()
@@ -629,7 +672,7 @@ def render(smap: SurfaceMap, source: str) -> str:
         for s in own:
             root = f"none — {s.root_none}" if s.root_none else ("none" if s.root_none == "" else "`data-surface`")
             out += ["", f"### {_surface_heading(s)}", "", f"- **Root:** {root}"]
-            for name, items in (("Reach", s.reach), ("Holds", s.holds), ("Does", s.does), ("States", s.states),
+            for name, items in (("Reach", s.reach), ("Walk", _walk_text(s.walk)), ("Holds", s.holds), ("Does", s.does), ("States", s.states),
                                 ("Phone", (s.phone,) if s.phone else ()),
                                 ("Desktop", (s.desktop,) if s.desktop else ()), ("Why", (s.why,) if s.why else ())):
                 out += _field(name, items)
