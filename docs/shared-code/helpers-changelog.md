@@ -4,6 +4,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 
 ## Unreleased (minor)
 
+- `safe_body`: a body read with `limited_body` or `limited_json` stays on the request, so a later `body()`, `json()` or limited read gets the same bytes instead of `RuntimeError: Stream consumed`; a later limited read with a smaller limit still answers 413. On upgrade, an app that kept the bytes on the request itself to read twice can drop that workaround.
 - New helper `src.safe_files.loopback_http`: `loopback_request`, `loopback_session` and `loopback_opener` call this machine's own listeners with `trust_env=False`, so a set `HTTPS_PROXY` or CA bundle cannot turn a healthy local app into a dead one; a url that is not loopback is refused. Nothing to edit on upgrade; the conventions ratchet's `loopback-env` rule finds the calls to move.
 - `restart_check` reads `/api/version` without the environment's proxy, so a set `HTTP_PROXY` or `HTTPS_PROXY` no longer makes a healthy restart report as not verified. Nothing to edit on upgrade.
 - `self_update` gains `sync_requirements`, which `self_restart` runs before every restart it starts: requirement lines the `.venv` lacks are installed first, and the run record says how that went. A failed install never stops the restart; a linked worktree is skipped. Nothing to edit on upgrade; an app that ran such a sync itself can drop its copy.

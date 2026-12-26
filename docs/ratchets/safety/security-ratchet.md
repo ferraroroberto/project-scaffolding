@@ -301,6 +301,8 @@ Two helpers hold what the redaction and escaping rules send code to, and a third
 
 `src/safe_files/safe_body.py` is the fix the two size rules name. Each function takes the limit as an argument, because sizes differ per route, and answers 413 above it, whether or not the caller declared a length.
 
+A body read this way stays on the request, so it can be read again: a later `body()`, `json()` or limited read gets the same bytes, and a smaller limit still refuses.
+
 | Function | Use it for |
 |---|---|
 | `await limited_body(request, max_bytes)` | the raw body, instead of `request.body()` |

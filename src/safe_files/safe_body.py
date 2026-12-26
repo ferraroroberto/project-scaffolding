@@ -11,6 +11,9 @@ answers by itself. A declared length above the limit is refused before a byte is
 as well, because a caller may declare no length or a wrong one. The limit has no default: what fits a
 settings form does not fit a photo.
 
+A body read this way stays on the request, as after `request.body()`: a later `body()`, `json()` or limited
+read gets the same bytes, and a later limited read keeps to its own limit.
+
 `limited_json` raises `ValueError` for a body that is not JSON, as `request.json()` does. Catch `ValueError`
 around it, not `Exception`, which would also swallow the 413.
 
@@ -49,7 +52,9 @@ async def limited_body(request: Request, max_bytes: int) -> bytes:
         if len(body) + len(chunk) > max_bytes:
             _refuse("request body")
         body += chunk
-    return bytes(body)
+    # Where Starlette's `body()`, `json()` and `stream()` look, so the request can be read again.
+    request._body = bytes(body)
+    return request._body
 
 
 async def limited_json(request: Request, max_bytes: int) -> Any:
