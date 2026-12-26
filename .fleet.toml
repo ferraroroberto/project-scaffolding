@@ -692,7 +692,7 @@ allow   = [
 enabled = true
 rules   = ["no-window", "logging-not-print", "no-drive-path", "secret-compare", "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout",
            "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-monkeypatch", "state-literal", "state-set-repeat", "state-write",
-           "env-ignored", "launcher-tmp-ignored", "hub-client-id", "no-constant-getter"]
+           "env-ignored", "launcher-tmp-ignored", "hub-client-id", "loopback-env", "no-constant-getter"]
 # Every constant-time compare goes through the password module, which compares bytes.
 secret_helpers = ["src/password.py"]
 
@@ -1293,6 +1293,7 @@ shot_baseline   = { src = "scripts/shot_baseline.py" }
 # Dot-sourced at the top of a gate script; holds the shared box load lock for the run.
 box_lock_gate   = { src = "scripts/box_lock_gate.ps1" }
 pooled_http     = { src = "src/pooled_http.py" }
+# Calls to this machine's own listeners that ignore the environment's proxy and CA settings (conventions ratchet, loopback-env rule).
 # A URL a caller or a setting named: public addresses only, every redirect hop re-checked, the address pinned (docs/ratchets/safety/security-ratchet.md).
 safe_outbound   = { src = "src/safe_outbound.py" }
 # A caller's file name kept inside one folder, an archive unpacked through it; a file used only when its digest matches; export cells that never run as a formula (docs/ratchets/safety/security-ratchet.md).
@@ -1303,6 +1304,7 @@ safe_export     = { src = "src/safe_files/safe_export.py" }
 safe_redact     = { src = "src/safe_files/safe_redact.py" }
 safe_markup     = { src = "src/safe_files/safe_markup.py" }
 # A request body, JSON body or upload read up to a limit, 413 above it (docs/ratchets/safety/security-ratchet.md).
+loopback_http   = { src = "src/safe_files/loopback_http.py", requires = ["pooled_http"] }
 safe_body       = { src = "src/safe_files/safe_body.py" }
 # One acceptance per webhook delivery id inside a freshness window, refusals with their own reasons (docs/ratchets/safety/security-ratchet.md).
 webhook_replay  = { src = "src/webhook_replay.py" }

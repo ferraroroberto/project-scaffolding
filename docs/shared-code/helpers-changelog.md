@@ -4,6 +4,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 
 ## Unreleased (minor)
 
+- New helper `src.safe_files.loopback_http`: `loopback_request`, `loopback_session` and `loopback_opener` call this machine's own listeners with `trust_env=False`, so a set `HTTPS_PROXY` or CA bundle cannot turn a healthy local app into a dead one; a url that is not loopback is refused. Nothing to edit on upgrade; the conventions ratchet's `loopback-env` rule finds the calls to move.
 - `self_update` gains `sync_requirements`, which `self_restart` runs before every restart it starts: requirement lines the `.venv` lacks are installed first, and the run record says how that went. A failed install never stops the restart; a linked worktree is skipped. Nothing to edit on upgrade; an app that ran such a sync itself can drop its copy.
 - `POST /api/restart/check` lists the `packages` an update brings, and a pull names what it `installed`. The sheet text needs the `page-foot` component from the same change; an older copy ignores the new fields.
 

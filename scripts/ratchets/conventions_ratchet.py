@@ -40,7 +40,7 @@ The rules (each one quotes its global-instruction line in docs/ratchets/code/con
   * `host-identity` -- a test reading the real account name or home folder (`getpass.getuser()`,
     `Path.home()`, `expanduser("~")`, `USERNAME`/`HOME` from the environment); test modules only;
   * `state-monkeypatch` -- a test's `<patcher>.setattr(<x>.state, ...)`, which pytest 9.2 undoes by deleting the attribute: use a fixture;
-  * `hub-client-id` -- a local LLM hub call or client that sets no `X-Client-Id` header (`conventions_hub.py`);
+  * `hub-client-id`, `loopback-env` -- a local LLM hub call with no `X-Client-Id`; a loopback call that reads the proxy env (`conventions_hub.py`);
   * `state-literal`, `state-set-repeat`, `state-write` -- implicit-state-machine suspects in Python and
     JS/TS, read by `conventions_state.py`; a module `[[state_machines]]` declares is never reported;
   * `env-ignored` -- the repo's own `.gitignore` leaves `.env` unignored, or a `.env` is committed. It is
@@ -136,7 +136,7 @@ _DRIVE, _SYSTEM_DRIVE, _DRIVE_ROOT = _readers.DRIVE, _readers.SYSTEM_DRIVE, _rea
 _state = _load_sibling("conventions_state")  # the implicit-state-machine readers
 STATE_RULES = frozenset(_state.STATE_RULES)
 _hub_hits: Callable[..., list[tuple[ast.AST, str, str]]] = lambda tree, rules: (  # noqa: E731 -- loads on demand
-    _load_sibling("conventions_hub").hub_client_id_hits(tree, rules) if "hub-client-id" in rules else [])
+    _load_sibling("conventions_hub").local_call_hits(tree, rules) if {"hub-client-id", "loopback-env"} & rules else [])
 StateMachine = _state.StateMachine
 
 BASELINE_VERSION = 1
@@ -149,7 +149,7 @@ GIT_TIMEOUT_S = 120
 RULES = ("no-window", "logging-not-print", "no-drive-path", "secret-compare", "git-wrapper",
          "password-input-vendored", "nav-standalone-head", "chip-class", "login-lockout", "no-pwsh-stub",
          "must-use", "subprocess-timeout", "browser-per-iteration", "sleep-poll", "path-sep", "host-identity", "state-monkeypatch", "state-literal", "state-set-repeat", "state-write",
-         "env-ignored", "launcher-tmp-ignored", "hub-client-id", "no-constant-getter", "static-mount")
+         "env-ignored", "launcher-tmp-ignored", "hub-client-id", "loopback-env", "no-constant-getter", "static-mount")
 #: The rules every enabled stage runs unnamed, and the vendored mount's file name: the one place a `StaticFiles` is built.
 DEFAULT_RULES, STATIC_MOUNT_MODULE = ("static-mount",), "static_mount.py"
 #: The rules a test module is held to; fixtures legitimately spell drive paths, raw compares and raw git.

@@ -84,7 +84,7 @@ Diff-keyed gate at finish: checks the touched web UI still conforms to the desig
 ## Outbound-connection discipline
 *Apply only if the project has a long-lived process (a tray, daemon, webapp or poll loop) that calls another local app, an external API or hardware over HTTP or TCP.*
 
-- **Reuse connections** through the vendored `src/pooled_http.py` (manifest key `pooled_http`) — a bare `requests.get`/`requests.post` inside a poll loop, a health check or per-item fan-out is a defect (Windows ephemeral-port exhaustion, `fleet-config#440`).
+- **Reuse connections** through the vendored `src/pooled_http.py` (manifest key `pooled_http`) — a bare `requests.get`/`requests.post` inside a poll loop, a health check or per-item fan-out is a defect (Windows ephemeral-port exhaustion, `fleet-config#440`). A call to `127.0.0.1`, `::1` or `localhost` goes through `src/safe_files/loopback_http.py` (key `loopback_http`), which ignores the environment's proxy and CA settings; the `loopback-env` conventions rule flags one that does not.
 - **Back off what is failing** and **cap the fan-out** (`asyncio.Semaphore(N)`) — prose only, no vendored helper.
 - **Do not leak child processes:** an e2e suite closes every browser/context it opens, even on a failed run; the `tests/e2e/_browser_sweep.py` sweep classifies before it kills, reports what it can't establish as unknown, and never kills by image name.
 - Full text, including the three sweep findings any rewrite must keep: `docs/processes/long-lived-process-conventions.md` → "Outbound-connection discipline".

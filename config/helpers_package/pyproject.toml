@@ -46,6 +46,7 @@ bypass-selection = true
 "../../src/resource_probe.py" = "fleet_helpers/modules/resource_probe.py"
 "../../src/restart_check.py" = "fleet_helpers/modules/restart_check.py"
 "../../src/runtime_data.py" = "fleet_helpers/modules/runtime_data.py"
+"../../src/safe_files/loopback_http.py" = "fleet_helpers/modules/safe_files/loopback_http.py"
 "../../src/safe_files/safe_body.py" = "fleet_helpers/modules/safe_files/safe_body.py"
 "../../src/safe_files/safe_download.py" = "fleet_helpers/modules/safe_files/safe_download.py"
 "../../src/safe_files/safe_export.py" = "fleet_helpers/modules/safe_files/safe_export.py"
