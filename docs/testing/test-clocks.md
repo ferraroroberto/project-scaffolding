@@ -34,19 +34,19 @@ Most hits are harmless, because most are injected clocks. Triage each file by on
 
 ## Prove it by shifting the clock
 
-A red under a shifted clock names the tests that depend on today's date. Run every suite twice with the folder `scripts/tools/clock_probe/`, once with `CLOCK_PROBE_DAYS=0` and once with the default shift of 800 days. A test that fails only in the shifted run is a candidate.
+A red under a shifted clock names the tests that depend on today's date. Run every suite twice with `scripts/tools/clock_probe_plugin.py`, once with `CLOCK_PROBE_DAYS=0` and once with the default shift of 800 days. A test that fails only in the shifted run is a candidate.
 
 ```powershell
 $probe = "$env:TEMP\clock-probe"
 & <repo>\.venv\Scripts\python.exe -m pip install --target $probe time-machine
-$env:PYTHONPATH = "<clone>;<project-scaffolding>\scripts\tools\clock_probe;$probe"
+$env:PYTHONPATH = "<clone>;<project-scaffolding>\scripts\tools;$probe"
 $env:CLOCK_PROBE_DAYS = "800"   # then "0"
 & <repo>\.venv\Scripts\python.exe -m pytest tests -p clock_probe_plugin -p no:cacheprovider --continue-on-collection-errors
 ```
 
 - **Nothing to install in the probed repo.** `time-machine` goes in a throwaway folder. It patches the clock in C, so collection does not crash the way it can under `freezegun`.
 - **Probe a clone, with `USERPROFILE`, `LOCALAPPDATA`, `APPDATA`, `TEMP` and `FLEET_DATA_ROOT` pointed at empty folders.** To a retention sweep running 800 days ahead, every real file is expired.
-- **Standalone test scripts** run as `python <script>`: the folder's `sitecustomize.py` shifts them, and every Python child that inherits the environment.
+- **Standalone test scripts** run as `python <script>`: for those, write a `sitecustomize.py` into the throwaway folder, `Set-Content $probe\sitecustomize.py "import clock_probe_plugin; clock_probe_plugin.start()"`, which shifts them and every Python child that inherits the environment.
 - **A clone lacks gitignored files.** Copy in the machine-local config a suite reads, or those files fail at both dates and nothing is learned from them.
 - **Run every test folder, not only `tests/`.** Suites also live beside skills and starters, and a folder whose modules collide or import a sibling repo runs on its own, with that path on `PYTHONPATH`.
 

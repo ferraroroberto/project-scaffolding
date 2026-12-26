@@ -10,9 +10,9 @@ run to compare against. File times move with the clock (``os.stat`` adds the
 shift, ``os.scandir`` entries included, and ``os.utime`` removes it), else every
 just-written file reads as 800 days old.
 
-``pytest -p clock_probe_plugin`` shifts the test process. With this folder on
-``PYTHONPATH``, ``sitecustomize.py`` also shifts every Python child that
-inherits the environment, which covers suites made of standalone scripts.
+``pytest -p clock_probe_plugin`` shifts the test process. A ``sitecustomize.py``
+in the throwaway folder that calls :func:`start` also shifts every Python child
+that inherits the environment, which covers suites made of standalone scripts.
 """
 
 import datetime as dt
@@ -109,7 +109,7 @@ def _shift_file_times(seconds):
 
 
 def start():
-    """Shift this process once; the plugin and ``sitecustomize`` both call it."""
+    """Shift this process once; the plugin and a ``sitecustomize`` both call it."""
     global _traveller
     days = int(os.environ.get("CLOCK_PROBE_DAYS", DEFAULT_DAYS))
     if days and _traveller is None:
