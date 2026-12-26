@@ -104,3 +104,25 @@ def test_an_upload_of_unknown_size_is_counted_as_it_is_read() -> None:
         asyncio.run(limited_upload(UploadFile(source, size=None), LIMIT))
     assert refused.value.status_code == 413 and source.tell() == LIMIT + 1
     assert asyncio.run(limited_upload(UploadFile(io.BytesIO(b"x" * LIMIT)), LIMIT)) == b"x" * LIMIT
+
+
+def test_a_body_can_be_read_again_after_a_limited_read() -> None:
+    async def read_twice() -> None:
+        request, _ = _request([b'{"a": ', b"1}"], {})
+        assert await limited_json(request, 20) == {"a": 1}
+        assert await limited_json(request, 20) == {"a": 1}
+        assert await request.body() == b'{"a": 1}'
+
+    asyncio.run(read_twice())
+
+
+@pytest.mark.parametrize("first", [limited_body, None])
+def test_a_later_read_keeps_to_its_own_smaller_limit(first: object) -> None:
+    async def read_twice() -> None:
+        request, _ = _request([b"x" * 8], {})
+        await (limited_body(request, 10) if first else request.body())
+        with pytest.raises(HTTPException) as refused:
+            await limited_body(request, 4)
+        assert refused.value.status_code == 413
+
+    asyncio.run(read_twice())
