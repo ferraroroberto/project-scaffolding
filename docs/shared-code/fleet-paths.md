@@ -42,6 +42,20 @@ From a shell:
 
 prints every path with its source and reason, and exits 0 when all resolve, 3 when any is `unknown`.
 
+## Data folders
+
+A folder that holds data is not a fleet path. `fleet_paths` does not resolve it and `fleet.toml` has no key for it: the installer rewrites that file whole, and each kind already has one owner.
+
+| Folder | Resolved by | When nothing is set |
+|---|---|---|
+| Runtime data (SQLite and other fsync-heavy state) | `src/runtime_data.py`: the app's own overrides, then `FLEET_DATA_ROOT` | its documented per-OS default |
+| Temp and scratch files | the operating system: `tempfile.gettempdir()` in Python, the session's scratch folder or the shell's temp variable in agent text; `TMP`/`TEMP` or `TMPDIR` moves it | the system default |
+| Backup destinations | the backup tool's machine-local config | not configured: the tool says so, because a destination on another drive cannot be derived |
+| Cloud-sync folders | the reading app's ignored config, else the variable the sync client sets (`OneDrive`) | not configured |
+| Archive and download folders | the reading app's ignored config | not configured |
+
+"Not configured" is its own reported state. A literal drive path is never the fallback, even one checked for existence first, because it answers only on the machine it was written on. A tracked sample file shows the key with a placeholder value.
+
 ## Relation to `fleet_root.py`
 
 `src/fleet_root.py` is the older fleet-root resolver that the [conventions ratchet](../ratchets/code/conventions-ratchet.md)'s `no-drive-path` fix points at, and `google_oauth` needs it. It keeps its public API (`fleet_root()` returning a `Path`, `FleetRootError`, `fleet_config_path()`) and delegates to `fleet_paths`, so every adopter that imports it keeps working; its manifest key `requires` `fleet_paths`.
