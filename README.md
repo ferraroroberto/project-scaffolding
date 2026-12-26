@@ -71,7 +71,7 @@ Clone this directory, rename it, and start building.
 - [`repo-layout.md`](docs/repo-standards/repo-layout.md) — where code goes: canonical tree, placement rules, extra roots per repo shape.
 - [`docs/layout.md`](docs/layout.md) — this repo's own layout: its folders and where new code goes.
 - `docs/testing/playwright-ui-testing.md` — the two-loop browser-testing recipe (headed agent verification + optional headless regression suite).
-- `docs/testing/test-clocks.md` — no fixed date as "now" in tests: grep recipe, fixes.
+- `docs/testing/test-clocks.md` — no fixed date as "now" in tests: grep recipe, fixes, the shifted-clock probe (`scripts/tools/clock_probe/`).
 - `docs/processes/shared-chrome-profile.md` — serializing access to a persistent Chrome profile shared across jobs.
 - `docs/processes/windows-tray.md` — canonical `tray.bat` shape: idempotent single-instance start, orphan-proof `--restart`.
 - `docs/webapp/app-onboarding.md` — playbook for a new self-hosted PWA app from this scaffold.
