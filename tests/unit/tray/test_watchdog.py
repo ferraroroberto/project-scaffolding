@@ -9,6 +9,7 @@ and the tree kill are pinned per platform with a fake OS, whatever host runs the
 from __future__ import annotations
 
 import ctypes
+import os
 import signal
 import subprocess
 import sys
@@ -555,7 +556,10 @@ def test_a_child_that_already_exited_is_named_and_replaced_at_once() -> None:
     assert world.stopped == []
 
 
-def test_a_child_that_survives_its_stop_blocks_the_spawn() -> None:
+def test_a_child_that_survives_its_stop_blocks_the_spawn(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(watchdog.time, "sleep", lambda _s: None)
     world = _SlowBootWorld(bind_after_s=10_000.0, survives_stop=True)
     log: list[str] = []
     guard = _guard(world, log, window=60.0)
@@ -632,6 +636,134 @@ def test_a_boot_slower_than_the_window_is_backed_off_until_it_answers() -> None:
     assert watchdog.state is WatchState.HEALTHY
 
 
+# ------------------------------------------------- stopping a POSIX child
+
+
+class _PosixChildren:
+    """A fake POSIX process table: an exited child stays a zombie until reaped.
+
+    ``exit_after_s`` is how long a child takes to exit once signalled; ``None``
+    means it ignores the signal.
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, exit_after_s: float | None) -> None:
+        self.now = 0.0
+        self.exit_after_s = exit_after_s
+        self.exits_at: dict[int, float] = {}  # every unreaped pid, running or zombie
+        self._next = 1000
+        monkeypatch.setattr(watchdog.sys, "platform", "linux")
+        monkeypatch.setattr(watchdog.os, "kill", self.kill)
+        monkeypatch.setattr(watchdog.os, "waitid", self.waitid, raising=False)
+        for name in ("P_PID", "WEXITED", "WNOHANG", "WNOWAIT"):
+            monkeypatch.setattr(watchdog.os, name, 1, raising=False)
+        monkeypatch.setattr(watchdog.time, "sleep", self.sleep)
+
+    def kill(self, pid: int, sig: int) -> None:
+        if pid not in self.exits_at:
+            raise ProcessLookupError
+        if sig and self.exit_after_s is not None:
+            self.exits_at[pid] = self.now + self.exit_after_s
+
+    def waitid(self, _idtype: int, pid: int, _options: int) -> object | None:
+        if pid not in self.exits_at:
+            raise ChildProcessError
+        return object() if self.now >= self.exits_at[pid] else None
+
+    def spawn(self) -> int:
+        self._next += 1
+        self.exits_at[self._next] = float("inf")
+        return self._next
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+    def guard(self, log: list[str]) -> RespawnGuard:
+        return RespawnGuard(log.append, 60.0, clock=lambda: self.now)
+
+
+def test_a_child_that_exits_late_and_unreaped_is_replaced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _PosixChildren(monkeypatch, exit_after_s=2.0)
+    guard = world.guard([])
+    guard.respawn(world.spawn)
+    old = guard.pid
+    world.now += 61.0
+
+    assert guard.respawn(world.spawn) is RespawnOutcome.SPAWNED
+    assert guard.pid != old
+
+
+def test_a_child_that_ignores_the_stop_blocks_the_spawn_after_a_bounded_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _PosixChildren(monkeypatch, exit_after_s=None)
+    guard = world.guard([])
+    guard.respawn(world.spawn)
+    old = guard.pid
+    world.now += 61.0
+
+    with pytest.raises(RuntimeError, match="survived its stop"):
+        guard.respawn(world.spawn)
+    assert guard.pid == old and list(world.exits_at) == [old]
+    assert world.now - 61.0 == pytest.approx(10.0)
+
+
+def test_a_child_that_crashed_unreaped_is_not_read_as_still_starting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = _PosixChildren(monkeypatch, exit_after_s=0.0)
+    log: list[str] = []
+    guard = world.guard(log)
+    guard.respawn(world.spawn)
+    old = guard.pid
+    assert old is not None
+    world.exits_at[old] = world.now  # died during import, inside the window
+
+    assert not guard.is_starting()
+    assert guard.respawn(world.spawn) is RespawnOutcome.SPAWNED
+    assert f"previous webapp pid {old} already exited" in log
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no zombie processes")
+@pytest.mark.parametrize("has_waitid", [True, False], ids=["waitid", "waitpid-only"])
+def test_a_real_unreaped_child_is_replaced(
+    monkeypatch: pytest.MonkeyPatch, has_waitid: bool
+) -> None:
+    """Nothing here waits on the child, so the guard meets the zombie itself."""
+    if not has_waitid:
+        monkeypatch.delattr(watchdog.os, "waitid", raising=False)
+    slow_exit = (
+        "import signal, sys, time\n"
+        "signal.signal(signal.SIGTERM, lambda *a: (time.sleep(0.5), sys.exit(3)))\n"
+        "print(flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    children: list[subprocess.Popen[bytes]] = []
+
+    def spawn() -> int:
+        child = subprocess.Popen(
+            [sys.executable, "-c", slow_exit], stdout=subprocess.PIPE, creationflags=NO_WINDOW
+        )
+        children.append(child)
+        assert child.stdout is not None
+        child.stdout.readline()  # the handler is installed
+        return child.pid
+
+    guard = RespawnGuard(lambda _m: None, 0.0)
+    try:
+        guard.respawn(spawn)
+        assert guard.respawn(spawn) is RespawnOutcome.SPAWNED
+        if has_waitid and hasattr(os, "waitid"):
+            assert children[0].wait(timeout=30) == 3  # the status was left for its owner
+    finally:
+        for child in children:
+            child.kill()
+            child.wait(timeout=30)
+            if child.stdout is not None:
+                child.stdout.close()
+
+
 # ------------------------------------------- pid probe and tree kill, per platform
 
 
@@ -656,6 +788,7 @@ def test_posix_process_identity_reads_signal_zero(
 
     monkeypatch.setattr(watchdog.sys, "platform", platform)
     monkeypatch.setattr(watchdog.os, "kill", kill)
+    monkeypatch.setattr(watchdog, "_exited_child", lambda _pid: False, raising=False)
 
     assert process_identity(4242) == token
     assert sent == [(4242, 0)]  # a probe, never a real signal
