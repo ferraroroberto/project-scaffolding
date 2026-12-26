@@ -496,7 +496,7 @@ def move_wheel(tree: Path, source: str, tag: str, old: str, new: str) -> None:
     data = release_wheel(source, tag, new_path.name)
     stale = hashlib.sha256(old_path.read_bytes()).hexdigest()
     run(["git", "rm", "-q", "--", old], tree, step="remove old wheel")
-    new_path.parent.mkdir(parents=True, exist_ok=True)
+    new_path.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: git rm took the emptied folder of the temp worktree
     new_path.write_bytes(data)  # runtime-write-exempt: the release asset, in the bot's temp worktree
     run(["git", "add", "-f", "--", new], tree, step="stage wheel")
     named = run(["git", "grep", "-z", "-l", "-I", "-F", stale], tree, step="find wheel digest", ok=(0, 1))
