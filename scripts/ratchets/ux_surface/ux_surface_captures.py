@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 #: Text of a name only known at run time; no surface id can hold it.
 HOLE = "\0"
@@ -29,10 +30,12 @@ HOOK_MODULE, HOOK = "_surface", "surface"
 #: Patterns kept per call; a table past it is read as computed rather than multiplied out.
 _MAX_PATTERNS = 200
 
-_Function = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
-_Scope = _Function | ast.Module
-_Arg = tuple[int, str]  # a parameter as (position, name)
+if TYPE_CHECKING:  # annotations only: a `|` of types fails when an older Python evaluates it
+    _Function = ast.FunctionDef | ast.AsyncFunctionDef | ast.Lambda
+    _Scope = _Function | ast.Module
+    _Arg = tuple[int, str]  # a parameter as (position, name)
+
 #: The hook's `name` argument: `surface(page, name)`.
 _HOOK_ARG: _Arg = (1, "name")
 
@@ -54,13 +57,10 @@ class _Item:
     index: int | None
 
 
-_Bound = ast.expr | _Item | None  # None: bound to something this reader does not follow
-
-
 class _File:
     def __init__(self, tree: ast.Module) -> None:
         self.scopes: dict[ast.AST, _Scope] = {}  # node -> the function or module it sits in
-        self.bound: dict[_Scope, dict[str, list[_Bound]]] = {}
+        self.bound: dict[_Scope, dict[str, list[ast.expr | _Item | None]]] = {}  # None: bound to something not followed
         self.functions: dict[str, _Function] = {}
         self.hooks: set[str] = set()
         self.calls: list[ast.Call] = []
@@ -104,7 +104,7 @@ class _File:
         for child in ast.iter_child_nodes(node):
             self._index(child, inner)
 
-    def _lookup(self, name: ast.Name) -> tuple[_Scope, list[_Bound]] | None:
+    def _lookup(self, name: ast.Name) -> tuple[_Scope, list[ast.expr | _Item | None]] | None:
         """The innermost scope that binds `name`, with everything bound to it there."""
         scope = self.scopes[name]
         while name.id not in self.bound.get(scope, {}):
@@ -141,7 +141,7 @@ class _File:
             out = {text for bound in found[1] for text in self._bound_values(bound, seen)}
         return out if len(out) <= _MAX_PATTERNS else {HOLE}
 
-    def _bound_values(self, bound: _Bound, seen: frozenset[int]) -> set[str]:
+    def _bound_values(self, bound: ast.expr | _Item | None, seen: frozenset[int]) -> set[str]:
         if not isinstance(bound, _Item):
             return self.values(bound, seen)
         out: set[str] = set()
