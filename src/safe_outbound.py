@@ -21,7 +21,7 @@ PC; it never opens the LAN. Proxies from the environment are not used, since a p
 connect step bypass the address check.
 
 Every refusal raises `OutboundRefused` with its own `reason`, so a log tells a private target from a
-redirect loop. Reference: docs/security-ratchet.md ("Safe remote control").
+redirect loop. Reference: docs/ratchets/safety/security-ratchet.md ("Safe remote control").
 
 Vendor-verbatim: adopters copy this file byte-identical into their own `src/` (manifest key
 `safe_outbound`). Stdlib only, Python 3.9+.

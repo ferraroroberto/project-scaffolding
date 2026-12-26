@@ -12,7 +12,7 @@ changes nothing.
 Turn it on with `-p scripts.unit_ledger_pytest` on the gate's pytest command line (the repo root on
 `sys.path`, as `pythonpath = .` in pytest.ini gives).
 
-Contract and adoption: docs/test-value-ratchet.md in project-scaffolding.
+Contract and adoption: docs/ratchets/testing/test-value-ratchet.md in project-scaffolding.
 """
 
 from __future__ import annotations
