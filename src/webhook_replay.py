@@ -14,7 +14,7 @@ its action again. `ReplayGuard` is checked after the signature and before the ac
 The timestamp must be one the signature covers (the provider's signed timestamp header), or a
 replayer simply sends a new one. Ids live in memory: a restart forgets them, and the freshness
 window is what still bounds a replay across one. Each refusal has its own reason. Reference:
-docs/security-ratchet.md ("Safe remote control").
+docs/ratchets/safety/security-ratchet.md ("Safe remote control").
 
 Vendor-verbatim: adopters copy this file byte-identical into their own `src/` (manifest key
 `webhook_replay`). Stdlib only, Python 3.9+.

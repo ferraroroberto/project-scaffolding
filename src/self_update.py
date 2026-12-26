@@ -30,7 +30,7 @@ timeout; a held index lock is reported, never removed.
 ``src/self_restart.py`` mounts these behind ``POST /api/restart/check`` and
 ``/pull`` and the startup check. This module is the deployed Pull every later
 update arrives through, so at import it needs only the standard library: the
-untrack pull ratchet (docs/untrack-pull-ratchet.md) loads it by path from the
+untrack pull ratchet (docs/ratchets/safety/untrack-pull-ratchet.md) loads it by path from the
 target branch and replays a branch's untrack against it.
 
 Vendor-verbatim: adopters copy this file byte-identical into their own

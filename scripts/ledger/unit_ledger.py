@@ -30,7 +30,7 @@ location and is never committed.
 `run` exits with the command's own exit code and prints `UNIT_LEDGER=recorded run_id=... units=N` or
 `UNIT_LEDGER=not_recorded reason=...` last; a ledger problem never changes the gate's verdict.
 
-stdlib only. Contract and adoption: docs/test-value-ratchet.md in project-scaffolding.
+stdlib only. Contract and adoption: docs/ratchets/testing/test-value-ratchet.md in project-scaffolding.
 """
 
 from __future__ import annotations
