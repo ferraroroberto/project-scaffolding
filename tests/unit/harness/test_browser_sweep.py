@@ -43,6 +43,7 @@ def test_running_orphan_in_scope_is_nominated_for_the_kill() -> None:
     assert sweep.classify(_helper(), SCOPE) == sweep.VERDICT_KILLED
 
 
+@pytest.mark.windows_only  # a backslash path has no parent folders under a POSIX Path
 def test_helper_in_a_subdirectory_of_the_scope_is_in_scope() -> None:
     assert sweep.classify(_helper(cwd=r"E:\apps\demo-wt-1\tests"), SCOPE) == (
         sweep.VERDICT_KILLED

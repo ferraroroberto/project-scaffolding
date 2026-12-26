@@ -254,7 +254,7 @@ The anonymous fetch of a private repo fails, so only then does the PC retry with
 
 The nightly is unchanged: its selection job stays anonymous, so a private repo is never a nightly adopter.
 
-**The Mac lock.** `scripts/ci/mac_lock.py` is one `mkdir` lock at `~/.mac-ci-lock`, shared by the pre-merge check and the nightly. Each nightly adopter job takes it before installing and frees it with `if: always()`, waiting up to 40 minutes for a pre-merge run in flight. A lock older than its longest possible holder is broken as stale: 40 minutes for the nightly, which only ever waits on a pre-merge run, and 100 minutes for the pre-merge check, which may meet a nightly adopter job. `release` frees only the caller's own lock.
+**The Mac lock.** `scripts/ci/mac_lock.py` is one `mkdir` lock at `~/.mac-ci-lock`, shared by the pre-merge check, the nightly and the [remote gate](remote-gate-hosts.md), which holds it for at most 38 minutes. Each nightly adopter job takes it before installing and frees it with `if: always()`, waiting up to 40 minutes for a pre-merge run or a remote gate in flight. A lock older than its longest possible holder is broken as stale: 40 minutes for the nightly, which only ever waits on a pre-merge run or a remote gate, and 100 minutes for the pre-merge check, which may meet a nightly adopter job. `release` frees only the caller's own lock.
 
 ## Re-register or remove
 

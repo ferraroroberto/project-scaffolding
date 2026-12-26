@@ -19,6 +19,9 @@ from src.resource_probe import SampleUnavailable
 from tests.soak import _resource_soak as soak
 
 FIXTURE = Path(__file__).parent.parent / "fixtures" / "soak_app.py"
+needs_sampler = pytest.mark.skipif(
+    sys.platform != "win32" and not sys.platform.startswith("linux"), reason="the probe has no sampler for this platform",
+)
 ROUTES = ["/api/poll", "/api/status"]
 
 
@@ -47,6 +50,7 @@ def run_main(pid: int, base: str, routes: list[str] = ROUTES) -> int:
     return soak.main(args)
 
 
+@needs_sampler
 def test_fixed_app_passes(capsys: pytest.CaptureFixture[str]) -> None:
     with booted("clean") as (pid, base):
         assert run_main(pid, base) == soak.EXIT_PASS
@@ -55,6 +59,7 @@ def test_fixed_app_passes(capsys: pytest.CaptureFixture[str]) -> None:
     assert "SOAK threads" in out and "SOAK handles" in out and "SOAK rss" in out, "numbers, never a bare pass"
 
 
+@needs_sampler
 @pytest.mark.parametrize(("mode", "grew"), [("threads", "threads"), ("handles", "handles")])
 def test_leaking_app_fails_naming_the_count(mode: str, grew: str, capsys: pytest.CaptureFixture[str]) -> None:
     with booted(mode) as (pid, base):
@@ -64,6 +69,7 @@ def test_leaking_app_fails_naming_the_count(mode: str, grew: str, capsys: pytest
     assert f"LEAK: {grew}" in out
 
 
+@needs_sampler
 def test_report_carries_the_growth_numbers() -> None:
     with booted("threads") as (pid, base):
         report = soak.run_soak(pid, base, ROUTES, warmup=2, cycles=10)
