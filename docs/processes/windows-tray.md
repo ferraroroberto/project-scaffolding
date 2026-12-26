@@ -203,6 +203,8 @@ The port-reclaim and single-instance guarantees make a *restart* deterministic; 
 - `spawn` returns the new pid **without waiting for readiness** (`manager.start(wait=False).pid`); readiness is the probe's job. A spawn made elsewhere (the tray-menu restart) is reported with `guard.track(pid)`.
 - Liveness is checked by process identity (creation time on Windows), so a pid the OS reused for another process is never stopped.
 
+**A stopped child gets a bounded wait, not an instant check.** On macOS and Linux `SIGTERM` only asks, and an exited child stays a zombie that still answers signal 0 until its parent reaps it. The guard therefore reads an exited, unreaped child as gone and polls for up to 10 s after the stop; only a child still running then blocks the spawn.
+
 **`rearm()` is what stops a failed respawn going silent forever.** The watchdog is edge-triggered: `on_wedge` fires once and does not fire again until a *recovery* re-arms it. A handler that respawned and failed would therefore wait for a recovery that a genuinely-dead process can never produce on its own. Calling `rearm()` from inside the handler says "I acted; re-evaluate me next tick".
 
 **The watchdog is a declared four-state machine** (`WatchState`, read-only through `watchdog.state`; the one transition function is `next_watch_state`, declared as `tray-watchdog` in `.fleet.toml` `[[state_machines]]`). A tooltip or status route reads `state`; it never re-derives the mode from private fields.
