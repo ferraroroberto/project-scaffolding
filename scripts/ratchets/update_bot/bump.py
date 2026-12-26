@@ -451,12 +451,13 @@ def fetch_release(source: str, ver: str, dest: Path, package: Package = RATCHETS
 
 
 def http_get(url: str, step: str) -> bytes:
-    """The body of an https URL, read with no forge account; StepError naming the step when it cannot be had."""
-    if not url.startswith("https://"):
-        raise StepError(f"{step}: not an https URL")
+    """The body of a GitHub URL, read with no forge account; StepError naming the step when it cannot be had."""
+    if not url.startswith(("https://api.github.com/", "https://github.com/")):
+        raise StepError(f"{step}: not a GitHub URL")
     request = urllib.request.Request(url, headers={"User-Agent": "fleet-update-bot"})
     try:
-        with urllib.request.urlopen(request, timeout=CALL_TIMEOUT_S) as response:  # noqa: S310 -- https only, above
+        # security-exempt: the host is one of the two GitHub constants checked above, never a stored or caller URL
+        with urllib.request.urlopen(request, timeout=CALL_TIMEOUT_S) as response:  # noqa: S310
             return response.read()
     except (OSError, http.client.HTTPException) as exc:
         if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
@@ -474,12 +475,12 @@ def release_wheel(source: str, tag: str, name: str) -> bytes:
         asset = next((a for a in json.loads(meta)["assets"] if a["name"] == name), None)
         if asset is None:
             raise StepError(f"read release asset: release {tag} has no {name}")
-        url, digest = asset["browser_download_url"], str(asset.get("digest") or "")
+        digest = str(asset.get("digest") or "")
     except (ValueError, KeyError, TypeError) as exc:
         raise StepError(f"read release: unexpected answer ({type(exc).__name__})") from exc
     if not digest.startswith("sha256:"):
         raise StepError(f"verify release asset: release {tag} publishes no SHA-256 for {name}")
-    data = http_get(url, "download release asset")
+    data = http_get(f"https://github.com/{m[1]}/releases/download/{tag}/{name}", "download release asset")
     if hashlib.sha256(data).hexdigest() != digest.removeprefix("sha256:"):
         raise StepError(f"verify release asset: {name} does not match its published SHA-256")
     return data

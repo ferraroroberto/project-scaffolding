@@ -413,9 +413,10 @@ def committed(fleet: dict, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]
 
     def get(url: str, step: str) -> bytes:
         if not url.startswith("https://api.github.com/"):
+            assert url == f"{GITHUB}/releases/download/ratchets-v1.1.0/{Path(_wheel('1.1.0')).name}"
             return NEW_WHEEL
         assert url.endswith("/repos/o/r/releases/tags/ratchets-v1.1.0")
-        asset = {"name": Path(_wheel("1.1.0")).name, "browser_download_url": f"{GITHUB}/dl", **served}
+        asset = {"name": Path(_wheel("1.1.0")).name, **served}
         return json.dumps({"assets": [asset]}).encode()
 
     monkeypatch.setattr(bot, "http_get", get)
