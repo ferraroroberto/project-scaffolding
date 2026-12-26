@@ -80,11 +80,12 @@
                          [usage_track_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/ratchets/web/usage-track-ratchet.md)
      12b. ux surface ratchet — scripts/ratchets/ux_surface_ratchet.py: fails when a web
-                         app's HTML or JS gains a surface root with no
-                         data-surface id, an id with no entry in
-                         docs/ux-surfaces.yaml, a map entry no element
-                         carries, a duplicated or non-constant id or a link to
-                         no entry, beyond the committed baseline; also a map
+                         app's HTML or JS has a surface root with no
+                         data-surface id, a non-constant id, an id or an e2e
+                         capture name with no entry in docs/ux-surfaces.yaml
+                         or an entry with no walk (none can be baselined), or
+                         gains a map entry no element carries, a duplicated id
+                         or a link to no entry; also a map
                          that does not render, and a change that commits the
                          generated docs/ux-surface-map.md; opt-in via .fleet.toml
                          [ux_surface_ratchet]; exit 3 = "not confirmed", a

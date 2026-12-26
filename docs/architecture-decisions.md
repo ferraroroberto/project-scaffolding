@@ -74,7 +74,7 @@ Every fleet web app keeps one [UX surface map](ux-surface-map.md) as a structure
 
 Why: a layout change or a design review can only check every surface when there is a complete list of them, and a list kept by memory drifts; tying it to the code makes it stay true. One structured source keeps the prose and the diagrams from drifting apart, lets an agent read an entry without parsing paragraphs, and keeps each area's diagram small enough to read.
 
-Enforcement: the [UX surface ratchet](ratchets/web/ux-surface-ratchet.md) fails the ship on a surface root with no id, an id with no entry, an entry no element carries, a duplicated id, a link to no entry, a map the page cannot be generated from, or a change that commits the page; existing gaps sit in each app's baseline and only shrink. The design-review and e2e walk reports a surface it opened that carries no id.
+Enforcement: the [UX surface ratchet](ratchets/web/ux-surface-ratchet.md) fails the ship on a surface root with no id, an id or an e2e capture name with no entry, and an entry that does not say how a walk opens it, and no baseline can hold one of those: an id left for later is what the design review then keeps reporting. An entry no element carries, a duplicated id and a link to no entry sit in each app's baseline and only shrink; a map the page cannot be generated from, or a change that commits the page, fails too. The design-review and e2e walk reports a surface it opened that carries no id.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/838
 

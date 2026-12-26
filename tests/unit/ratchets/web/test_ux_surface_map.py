@@ -127,6 +127,30 @@ def test_a_map_outside_the_schema_is_an_error(text: str, says: str) -> None:
         um.load(text, "m.yaml")
 
 
+@pytest.mark.parametrize(
+    ("walk", "says"),
+    [
+        pytest.param("      click: .x\n", "unknown key", id="unknown-key"),
+        pytest.param("      none: a key\n      state: initial\n", "not both", id="none-and-a-way"),
+        pytest.param("      state: Update pending\n", "is not a name", id="state-is-prose"),
+        pytest.param("      trigger:\n        - a: b\n", "list of text items", id="trigger-not-text"),
+    ],
+)
+def test_a_malformed_walk_is_an_error(walk: str, says: str) -> None:
+    with pytest.raises(um.MapError, match=says):
+        um.load(HEAD + surface("a", extra="    walk:\n" + walk), "m.yaml")
+
+
+def test_the_page_says_how_a_walk_opens_each_surface() -> None:
+    page = um.render(um.load(
+        HEAD + surface("a", extra="    walk:\n      state: initial\n")
+        + surface("b", extra='    walk:\n      state: seeded\n      from: a\n      trigger: [".x", ".y"]\n')
+        + surface("c", extra="    walk:\n      none: a gesture\n"), "m.yaml"), "m.yaml")
+    assert "- **Walk:** in state `initial`\n" in page
+    assert "- **Walk:** in state `seeded`, from `a`, click `.x`, then `.y`\n" in page
+    assert "- **Walk:** none — a gesture\n" in page
+
+
 def test_a_root_none_keeps_its_reason_and_a_bare_none_is_not_rootless() -> None:
     text = HEAD + surface("a").replace("root: data-surface", "root:\n      none: a gesture") + surface("b").replace(
         "root: data-surface", "root:\n      none:")

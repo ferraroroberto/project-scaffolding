@@ -1,11 +1,12 @@
-"""Ratchet on the UX surface map: every `data-surface` id in the code has a map entry, and back.
+"""Gate on the UX surface map: every surface carries a `data-surface` id with a map entry, and back.
 
 A web app's `docs/ux-surfaces.yaml` lists every surface a person can reach,
 one entry per stable id; the code marks each surface root with the same id as
-`data-surface="<id>"`. This stage reads the app's HTML and JS and the map,
-counts each rule's hits per file against a committed baseline, and fails only
-when a count rises. Existing debt never blocks work, but it cannot grow. It
-also renders the map on every run, so a map the page cannot be generated from
+`data-surface="<id>"`. This stage reads the app's HTML and JS, the names its e2e
+tests give the surfaces they open, and the map. A surface with no id, an id or
+a name with no entry and an entry that does not say how a walk opens it fail
+outright; the other rules' hits are counted per file against a committed
+baseline and fail only when a count rises. It also renders the map on every run, so a map the page cannot be generated from
 fails; the page itself is a build output that is never committed.
 
 The rules (docs/ratchets/web/ux-surface-ratchet.md quotes the convention each one holds):
@@ -13,12 +14,17 @@ The rules (docs/ratchets/web/ux-surface-ratchet.md quotes the convention each on
   * `unmarked-surface` -- an element that is a surface by its markup (a
     `<dialog>`, a `role` of dialog/alertdialog/menu/tabpanel, a `popover`
     attribute; in HTML, in a JS string or template, or from `createElement`
-    with that role or `popover` set in the same block) with no `data-surface`;
+    with that role or `popover` set in the same block) with no `data-surface`,
+    or a `data-surface` in markup on an element that is `aria-hidden="true"`,
+    where no walk sees it;
   * `invalid-surface-id` -- a `data-surface` value, a `dataset.surface =` or
     `setAttribute('data-surface', ...)` value that is not a string literal
     matching the id pattern (or a module-level `const` bound to one), or a map
     entry whose id does not match it;
-  * `unmapped-surface` -- an id the code declares that no map entry lists;
+  * `unmapped-surface` -- an id the code declares, or a name an e2e test gives
+    `surface(page, "<name>")`, that no map entry lists;
+  * `undeclared-walk` -- a map entry that does not say how a walk opens it: a
+    `walk:` with a `trigger` or a `state`, or `none: <reason>`;
   * `stale-entry` -- a map entry no code declares, unless its `root:` is
     `none: <reason>`;
   * `duplicate-surface` -- an id declared on more than one element in the
@@ -29,8 +35,12 @@ The rules (docs/ratchets/web/ux-surface-ratchet.md quotes the convention each on
     page (diffed from the merge base with `origin/main`), and is listed without
     failing while the change leaves it alone.
 
+`unmarked-surface`, `invalid-surface-id`, `unmapped-surface` and
+`undeclared-walk` are never baselined either: any hit fails, and no mode
+records one.
+
 A single hit keeps its exception with a `<rule>-exempt: <reason>` comment (`//`
-in JS, `<!-- -->` in HTML, `#` in the map) on its own line or in the comment
+in JS, `<!-- -->` in HTML, `#` in the map or a test) on its own line or in the comment
 block right above it; a marker with no reason exempts nothing.
 
 Opt-in, per adopter, in its own `.fleet.toml`:
@@ -40,23 +50,24 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     baseline = ".ratchets/ux-surface.json"            # default
     map      = "docs/ux-surfaces.yaml"                         # default: the source
     page     = "docs/ux-surface-map.md"                        # default: the build output, git-ignored
-    rules    = ["unmarked-surface", "invalid-surface-id", "unmapped-surface", "stale-entry", "duplicate-surface",
-                "dangling-link", "committed-page"]              # default: all
+    rules    = ["unmarked-surface", "invalid-surface-id", "unmapped-surface", "undeclared-walk", "stale-entry",
+                "duplicate-surface", "dangling-link", "committed-page"]  # default: all
     paths    = ["app/webapp/static/**", "app/webapp/templates/**"]  # default
+    captures = ["tests/e2e/**"]                                # default: the Python tests that call `surface()`
     exclude  = ["app/webapp/static/vendor/**"]                 # globs; never scanned
 
-Exit codes: 0 pass or not enabled; 1 a count rose, the map or the baseline is
+Exit codes: 0 pass or not enabled; 1 a hit no baseline takes, a count rose, the map or the baseline is
 missing or invalid, or a mode was refused; 2 bad configuration, baseline or arguments; 3
 NOT CONFIRMED (`git` unusable, a file that cannot be read or decoded, a JS file
-whose strings, comments or braces do not close, a committed page with no merge
+whose strings, comments or braces do not close, a test that does not parse, a committed page with no merge
 base to tell whether the change touches it) -- the gate fails on it. Modes:
 `check`, `--init`, `--update-baseline` (shrink only),
 `--update-baseline --allow-additions` (shows in review).
 
 Vendor-verbatim (manifest key `ux_surface_ratchet`), stdlib-only; it reads JS
 through the usage track ratchet's tokenizer, `usage_track_scan.py` (manifest key
-`usage_track_scan`), and the map through `ux_surface_map.py` (manifest key
-`ux_surface_map`). Procedure and limits: docs/ratchets/web/ux-surface-ratchet.md.
+`usage_track_scan`), the map through `ux_surface_map.py` (manifest key
+`ux_surface_map`) and the rest through the modules in `ux_surface/`. Procedure and limits: docs/ratchets/web/ux-surface-ratchet.md.
 """
 
 from __future__ import annotations
@@ -65,37 +76,37 @@ import argparse
 import importlib
 import importlib.util
 import json
-import os
 import re
-import subprocess
 import sys
 import tomllib
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
-from html.parser import HTMLParser
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any
 
 
 def _load_sibling(name: str) -> ModuleType:
-    """A sibling module, loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
+    """A sibling module (`x` or `folder/x`), loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
     try:
         if __package__:  # imported as a package member (the tests)
-            return importlib.import_module(f"{__package__}.{name}")
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+            return importlib.import_module(f"{__package__}.{name.replace('/', '.')}")
+        spec = importlib.util.spec_from_file_location(name.rpartition("/")[2], Path(__file__).parent / f"{name}.py")
         assert spec is not None and spec.loader is not None
         module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)  # a dataclass resolves its module by name
         spec.loader.exec_module(module)
         return module
     except (ImportError, OSError, SyntaxError):
         print(f"ux surface ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor it with its "
-              "siblings (manifest keys ux_surface_ratchet, usage_track_scan, ux_surface_map, ratchet_baseline)")
+              "siblings (usage_track_scan, ux_surface_map, the ux_surface/ folder, ratchet_baseline)")
         sys.exit(3)
 
 
 scan = _load_sibling("usage_track_scan")
 smap = _load_sibling("ux_surface_map")
+_code = _load_sibling("ux_surface/ux_surface_code")  # the ids and unmarked roots of one HTML or JS file
+_git = _load_sibling("ux_surface/ux_surface_git")
+_captures = _load_sibling("ux_surface/ux_surface_captures")  # the names the e2e tests give what they open
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
 NotConfirmed: type[RuntimeError] = scan.NotConfirmed
 
@@ -106,30 +117,25 @@ DEFAULT_BASELINE = ".ratchets/ux-surface.json"
 DEFAULT_MAP: str = smap.DEFAULT_MAP
 DEFAULT_PAGE: str = smap.DEFAULT_PAGE
 DEFAULT_PATHS = ("app/webapp/static/**", "app/webapp/templates/**")
+DEFAULT_CAPTURES = ("tests/e2e/**",)
 #: Always excluded, whatever the adopter's own `exclude` adds; a minified file is third-party output.
 BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**", "**/*.min.js")
-GIT_TIMEOUT_S = 120
-#: The ref a change is measured from when deciding whether it touches a committed page.
-BASE_REF = "origin/main"
 
-RULES = ("unmarked-surface", "invalid-surface-id", "unmapped-surface", "stale-entry", "duplicate-surface",
-         "dangling-link", "committed-page")
-ATTR = "data-surface"
+RULES = ("unmarked-surface", "invalid-surface-id", "unmapped-surface", "undeclared-walk", "stale-entry",
+         "duplicate-surface", "dangling-link", "committed-page")
+#: Every hit fails, whatever the baseline holds: a missing id or walk is never debt to carry.
+#: (`committed-page` is judged on its own, by `_report_page`, and never counted.)
+NEVER_BASELINED = frozenset({"unmarked-surface", "invalid-surface-id", "unmapped-surface", "undeclared-walk"})
+ATTR: str = _code.ATTR
 #: The e2e capture hook's name form (tests/e2e/_surface.py), so one id names a surface in the map, the
 #: markup and the `surface(page, ...)` capture.
 SURFACE_ID: re.Pattern[str] = smap.SURFACE_ID
-#: Roles that make an element a surface by its markup; screens and drill-ins are surfaces by declaration only.
-SURFACE_ROLES = frozenset({"dialog", "alertdialog", "menu", "tabpanel"})
 HTML_SUFFIXES: tuple[str, ...] = scan.HTML_SUFFIXES
 JS_SUFFIXES: tuple[str, ...] = scan.JS_SUFFIXES
 
 EXIT_PASS, EXIT_RISE, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 
-# Vendor-verbatim module: derives the flag locally (the shared `src/no_window.py`
-# would not resolve in a consumer tree), the documented exception.
-_NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-
-_CONFIG_KEYS = {"enabled", "baseline", "map", "page", "rules", "paths", "exclude"}
+_CONFIG_KEYS = {"enabled", "baseline", "map", "page", "rules", "paths", "captures", "exclude"}
 
 
 class ConfigError(RuntimeError):
@@ -144,6 +150,7 @@ class Config:
     paths: tuple[str, ...] = DEFAULT_PATHS
     exclude: tuple[str, ...] = ()
     page: str = DEFAULT_PAGE
+    captures: tuple[str, ...] = DEFAULT_CAPTURES
 
 
 @dataclass(frozen=True)
@@ -217,7 +224,8 @@ def parse_config(toml_text: str) -> Config | None:
     if source == page:
         raise ConfigError("[ux_surface_ratchet] map and page must be different files")
     return Config(_baseline.configured(_str(table, "baseline", DEFAULT_BASELINE), DEFAULT_BASELINE), tuple(r for r in RULES if r in rules),
-                  source, paths, _str_list(table, "exclude", ()), page)
+                  source, paths, _str_list(table, "exclude", ()), page,
+                  _str_list(table, "captures", DEFAULT_CAPTURES))
 
 
 def vendored_dests(toml_text: str) -> tuple[str, ...]:
@@ -296,175 +304,8 @@ def in_vendored_scope(path: str, vendored: tuple[str, ...]) -> bool:
 
 # ------------------------------------------------------------- code reader
 
-@dataclass
-class _Found:
-    """One file's raw findings: (line, end line, rule, message) hits and the ids it declares."""
-
-    hits: list[tuple[int, int, str, str]] = field(default_factory=list)
-    sites: list[tuple[str, int, int]] = field(default_factory=list)  # (id, line, end line)
-
-    def hit(self, line: int, rule: str, message: str, end: int | None = None) -> None:
-        self.hits.append((line, end if end is not None else line, rule, message))
-
-    def declare(self, value: str, line: int, what: str, end: int | None = None) -> None:
-        if is_surface_id(value):
-            self.sites.append((value, line, end if end is not None else line))
-        else:
-            self.hit(line, "invalid-surface-id", f"{what} {value!r} is not a constant surface id", end)
-
-
 def is_surface_id(value: str) -> bool:
     return SURFACE_ID.match(value) is not None
-
-
-def is_surface_root(tag: str, attrs: dict[str, str]) -> bool:
-    return tag == "dialog" or "popover" in attrs or attrs.get("role", "").strip().lower() in SURFACE_ROLES
-
-
-class _Markup(HTMLParser):
-    """`data-surface` ids and unmarked surface roots in one HTML document or fragment."""
-
-    def __init__(self, found: _Found, line_offset: int, path: str | None) -> None:
-        super().__init__(convert_charrefs=True)
-        self.found, self.line_base, self.path = found, line_offset, path
-        self.script: list[str] | None = None  # chunks of an open inline JS script (documents only)
-        self.script_line = 0
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._start(tag, {k: v or "" for k, v in attrs})
-
-    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        self._start(tag, {k: v or "" for k, v in attrs})
-
-    def _start(self, tag: str, attrs: dict[str, str]) -> None:
-        line = self.getpos()[0] + self.line_base
-        end = line + (self.get_starttag_text() or "").count("\n")
-        if ATTR in attrs:
-            self.found.declare(attrs[ATTR], line, f"<{tag} {ATTR}>", end)
-        elif is_surface_root(tag, attrs):
-            self.found.hit(line, "unmarked-surface", f"<{tag}> is a surface root with no {ATTR}", end)
-        if tag == "script" and self.path is not None and "src" not in attrs \
-                and attrs.get("type", "").strip().lower() in ("", "module", "text/javascript", "application/javascript"):
-            self.script, self.script_line = [], end
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag == "script" and self.script is not None and self.path is not None:
-            _scan_js("".join(self.script), self.path, self.script_line, self.found)
-            self.script = None
-
-    def handle_data(self, data: str) -> None:
-        if self.script is not None:
-            self.script.append(data)
-
-
-def _scan_markup(text: str, found: _Found, line_offset: int, path: str | None) -> None:
-    parser = _Markup(found, line_offset, path)
-    parser.feed(text)
-    parser.close()
-
-
-class _Js:
-    """The JS forms over one token list: markup in strings, `dataset.surface`, `setAttribute`, `createElement`."""
-
-    def __init__(self, toks: list[Any], closes: dict[int, int], found: _Found) -> None:  # `scan.Tok`, loaded by path
-        self.toks, self.closes, self.found = toks, closes, found
-        self.consts = self._module_consts()
-
-    def _at(self, i: int, kind: str, text: str | None = None) -> bool:
-        if not 0 <= i < len(self.toks):
-            return False
-        return self.toks[i].kind == kind and (text is None or self.toks[i].text == text)
-
-    def _literal(self, i: int) -> str | None:
-        """The string value at `i` when it stands alone as the expression: a literal, or a module constant."""
-        if not 0 <= i < len(self.toks):
-            return None
-        tok = self.toks[i]
-        nxt = self.toks[i + 1] if i + 1 < len(self.toks) else None
-        if nxt is not None and not (nxt.kind == "punct" and nxt.text in ";,)}]") and nxt.line == tok.line:
-            return None  # `'a' + x`, `x.y`, a call: computed
-        if tok.kind == "str" or (tok.kind == "tpl" and not tok.holes):
-            return str(tok.text)
-        if tok.kind == "name":
-            return self.consts.get(tok.text)
-        return None
-
-    def _module_consts(self) -> dict[str, str]:
-        """`const NAME = '<id>'` at module level."""
-        out = {}
-        for i, tok in enumerate(self.toks):
-            if (tok.kind == "name" and tok.text == "const" and tok.block == -1 and self._at(i + 1, "name")
-                    and self._at(i + 2, "punct", "=") and i + 3 < len(self.toks)):
-                value = self.toks[i + 3]
-                after = self.toks[i + 4] if i + 4 < len(self.toks) else None
-                closed = after is None or after.line > value.line or (after.kind == "punct" and after.text in ";,")
-                if closed and (value.kind == "str" or (value.kind == "tpl" and not value.holes)):
-                    out[self.toks[i + 1].text] = value.text
-        return out
-
-    def _value(self, at: int, value_at: int, what: str) -> None:
-        value = self._literal(value_at)
-        line = self.toks[at].line
-        if value is None:
-            self.found.hit(line, "invalid-surface-id", f"{what} is not a constant surface id")
-        else:
-            self.found.declare(value, line, what)
-
-    def scan(self) -> None:
-        for i, tok in enumerate(self.toks):
-            if tok.kind in ("str", "tpl") and "<" in tok.text and re.search(r"<[A-Za-z]", tok.text):
-                _scan_markup(tok.text, self.found, tok.line - 1, None)
-            elif tok.kind == "name" and (self._at(i - 1, "punct", ".") or self._at(i - 1, "op", "?.")):
-                self._member(i, tok.text)
-
-    def _member(self, i: int, name: str) -> None:
-        if name == "dataset" and self._at(i + 1, "punct", ".") and self._at(i + 2, "name", "surface") \
-                and self._at(i + 3, "punct", "="):
-            self._value(i, i + 4, "`dataset.surface =` value")
-        elif name == "setAttribute" and self._at(i + 1, "punct", "(") and self._at(i + 2, "str", ATTR) \
-                and self._at(i + 3, "punct", ","):
-            self._value(i, i + 4, f"`setAttribute('{ATTR}', ...)` value")
-        elif name == "createElement" and self._at(i + 1, "punct", "(") and self._at(i + 2, "str") \
-                and self._at(i + 3, "punct", ")"):
-            self._created(i, self.toks[i + 2].text.lower())
-
-    def _bound_name(self, dot: int) -> str | None:
-        """`NAME = document.createElement(...)`: NAME, from the `.` before `createElement`."""
-        start = dot - 1
-        while self._at(start - 1, "punct", ".") and self._at(start - 2, "name"):
-            start -= 2
-        if self._at(start - 1, "punct", "=") and self._at(start - 2, "name"):
-            return str(self.toks[start - 2].text)
-        return None
-
-    def _created(self, i: int, tag: str) -> None:
-        name = self._bound_name(i - 1)
-        attrs = self._attrs_set(name, i) if name else {}
-        if ATTR not in attrs and is_surface_root(tag, attrs):
-            self.found.hit(self.toks[i].line, "unmarked-surface",
-                           f"createElement('{tag}') is a surface root and gets no {ATTR} in its block")
-
-    def _attrs_set(self, name: str, start: int) -> dict[str, str]:
-        """Attributes the code sets on `name` after `start`, in the same block (nested blocks included)."""
-        block = self.toks[start].block
-        end = self.closes.get(block, len(self.toks)) if block >= 0 else len(self.toks)
-        attrs: dict[str, str] = {}
-        for j in range(start + 1, end):
-            if not (self._at(j, "name", name) and self._at(j + 1, "punct", ".") and self._at(j + 2, "name")):
-                continue
-            member = self.toks[j + 2].text
-            if member == "dataset" and self._at(j + 4, "name", "surface") and self._at(j + 5, "punct", "="):
-                attrs[ATTR] = ""
-            elif member == "setAttribute" and self._at(j + 3, "punct", "(") and self._at(j + 4, "str"):
-                attrs[self.toks[j + 4].text.lower()] = self._literal(j + 6) or ""
-            elif member in ("role", "popover") and self._at(j + 3, "punct", "="):
-                attrs[member] = self._literal(j + 4) or ""
-        return attrs
-
-
-def _scan_js(text: str, path: str, line: int, found: _Found) -> None:
-    toks, closes = scan.tokenize_js(text, path, line)
-    _Js(toks, closes, found).scan()
 
 
 def scan_code(text: str, path: str, rules: tuple[str, ...]) -> tuple[list[Hit], list[Site]]:
@@ -472,11 +313,11 @@ def scan_code(text: str, path: str, rules: tuple[str, ...]) -> tuple[list[Hit], 
 
     Raises `NotConfirmed` when a JS source (a file, or an inline script) does not tokenize.
     """
-    found = _Found()
+    found = _code.Found(scan.tokenize_js, is_surface_id)
     if path.lower().endswith(JS_SUFFIXES):
-        _scan_js(text, path, 1, found)
+        _code.scan_js(text, path, 1, found)
     else:
-        _scan_markup(text, found, 0, path)
+        _code.scan_markup(text, found, 0, path)
     lines = text.splitlines()
     hits = [Hit(path, line, rule, message) for line, end, rule, message in found.hits
             if rule in rules and not scan.is_exempt(rule, lines, line, end)]
@@ -487,14 +328,77 @@ def scan_code(text: str, path: str, rules: tuple[str, ...]) -> tuple[list[Hit], 
 # -------------------------------------------------------------- map reader
 
 def read_map(smap_obj: Any, path: str) -> tuple[list[Site], list[Hit]]:
-    """(the map's entries, as sites; its `invalid-surface-id` and `dangling-link` hits) from a loaded map."""
+    """(the map's entries, as sites; its `invalid-surface-id`, `dangling-link` and `undeclared-walk` hits) from a loaded map."""
     sites = [Site(s.id, path, s.line, s.rootless) for s in smap_obj.surfaces]
-    known = {s.id for s in smap_obj.surfaces}
+    by_id = {s.id: s for s in smap_obj.surfaces}
     hits = [Hit(path, s.line, "invalid-surface-id", f"map entry id {s.id!r} is not a valid surface id")
             for s in smap_obj.surfaces if not is_surface_id(s.id)]
     hits += [Hit(path, link.line, "dangling-link", f"`{s.id}` links to `{link.to}`, which no entry lists")
-             for s in smap_obj.surfaces for link in s.links if link.to not in known]
+             for s in smap_obj.surfaces for link in s.links if link.to not in by_id]
+    hits += [Hit(path, s.line, "undeclared-walk", f"`{s.id}` {fault}")
+             for s in smap_obj.surfaces if (fault := walk_fault(s, by_id))]
     return sites, hits
+
+
+def walk_fault(surface: Any, by_id: dict[str, Any]) -> str | None:
+    """Why a map entry does not say how a walk opens it, or None when it does."""
+    walk = surface.walk
+    if walk is None:
+        return "does not say how a walk opens it (`walk:` with a `trigger` or a `state`, or `none: <reason>`)"
+    if walk.none is not None:
+        return None if walk.none else "has a `walk` of `none` with no reason"
+    if not (walk.trigger or walk.state):
+        return "has a `walk` with neither a `trigger` nor a `state`"
+    seen = {surface.id}
+    while walk is not None and walk.parent:
+        parent = walk.parent
+        if parent not in by_id:
+            return f"is walked from `{parent}`, which no entry lists"
+        if parent in seen:
+            return f"is walked from `{parent}`, which closes a circle"
+        seen.add(parent)
+        walk = by_id[parent].walk
+        if walk is not None and walk.none is not None:
+            return f"is walked from `{parent}`, whose own `walk` is `none`"
+    return None
+
+
+# ---------------------------------------------------------- capture reader
+
+def is_capture_file(path: str, cfg: Config) -> bool:
+    """A Python test that may call the capture hook; the hook's own module only defines it."""
+    return (path.endswith(".py") and matches_any(path, cfg.captures) and not matches_any(path, BUILTIN_EXCLUDES)
+            and PurePosixPath(path).name != f"{_captures.HOOK_MODULE}.py")
+
+
+def _fits(name: str, ids: set[str]) -> bool:
+    """Is `name` a map id or, with parts only known at run time, could it be one?"""
+    if _captures.HOLE not in name:
+        return name in ids
+    pattern = re.compile(".+".join(re.escape(part) for part in name.split(_captures.HOLE)))
+    return any(pattern.fullmatch(i) for i in ids)
+
+
+def scan_captures(text: str, path: str, ids: set[str]) -> tuple[list[Hit], int]:
+    """(hits of the names one test file gives the surfaces it opens, not exempted; how many names are computed)."""
+    try:
+        found, computed = _captures.read_captures(text)
+    except (SyntaxError, ValueError, RecursionError) as exc:
+        raise NotConfirmed(f"{path}: cannot be parsed as Python: {exc}") from exc
+    hits: list[Hit] = []
+    lines = text.splitlines()
+    for capture in found:
+        for name in capture.names:
+            if _fits(name, ids):
+                continue
+            if _captures.HOLE in name or is_surface_id(name):
+                shown = name.replace(_captures.HOLE, "{...}")
+                rule, message = "unmapped-surface", f"a test opens `{shown}`, which no entry in the surface map lists"
+            else:
+                rule, message = "invalid-surface-id", f"`surface(page, {name!r})` does not name a valid surface id"
+            if not any(smap.is_exempt(rule, lines, line) for line in range(capture.line, capture.end + 1)):
+                hits.append(Hit(path, capture.line, rule, message))
+    return hits, computed
 
 
 # ----------------------------------------------------------------- matching
@@ -526,50 +430,13 @@ def cross_check(code: list[Site], entries: list[Site], rules: tuple[str, ...],
     return hits
 
 
-# --------------------------------------------------------------------- git
-
-def _git(root: Path, args: list[str]) -> subprocess.CompletedProcess[bytes]:
-    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")  # a read-only sweep must not leave index locks
-    try:
-        return subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, env=env, stdin=subprocess.DEVNULL,
-            creationflags=_NO_WINDOW, timeout=GIT_TIMEOUT_S, check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise NotConfirmed(f"git {args[0]} timed out after {GIT_TIMEOUT_S}s") from exc
-    except OSError as exc:
-        raise NotConfirmed(f"git could not start: {exc}") from exc
-
-
-def tracked_files(root: Path) -> list[str]:
-    """Repo-relative, forward-slash paths of every tracked or untracked-but-not-ignored file."""
-    args = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
-    proc = _git(root, args)
-    if proc.returncode != 0:
-        detail = proc.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise NotConfirmed(f"git {' '.join(args)} exited {proc.returncode}: {detail[-1] if detail else '(no output)'}")
-    return sorted(p for p in proc.stdout.decode("utf-8", "replace").split("\0") if p)
-
-
-def page_touched(root: Path, page: str) -> bool | None:
-    """Does the change add or edit `page`? None when there is no merge base to measure it from."""
-    others = _git(root, ["ls-files", "--others", "--exclude-standard", "--", page])
-    if others.returncode != 0:
-        return None
-    if others.stdout.strip():
-        return True
-    base = _git(root, ["merge-base", "HEAD", BASE_REF])
-    if base.returncode != 0:
-        return None
-    changed = _git(root, ["diff", "--name-only", base.stdout.decode("ascii", "replace").strip(), "--", page])
-    return bool(changed.stdout.strip()) if changed.returncode == 0 else None
-
+# ------------------------------------------------------------- whole tree
 
 def committed_page(root: Path, cfg: Config) -> tuple[bool, bool | None]:
     """(git tracks the page or would add it; does the change touch it, None when unknown)."""
-    if "committed-page" not in cfg.rules or cfg.page not in tracked_files(root) or not (root / cfg.page).is_file():
+    if "committed-page" not in cfg.rules or cfg.page not in _git.tracked_files(root) or not (root / cfg.page).is_file():
         return False, False
-    return True, page_touched(root, cfg.page)
+    return True, _git.page_touched(root, cfg.page)
 
 
 def _read_text(root: Path, path: str) -> str | None:
@@ -584,16 +451,22 @@ def _read_text(root: Path, path: str) -> str | None:
         raise NotConfirmed(f"{path}: is not UTF-8 (byte {exc.start})") from exc
 
 
-def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], map_text: str) -> dict[str, list[Hit]]:
-    """Every baselined rule's hits across the in-scope HTML/JS files and the map, exempt markers applied, by file.
+def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], map_text: str) -> tuple[dict[str, list[Hit]], int]:
+    """(every counted rule's hits, exempt markers applied, by file; how many surface names could not be read).
+
+    The files are the in-scope HTML and JS, the e2e tests and the map. A name a test builds at run time is
+    counted, so an unchecked one is never reported as a match.
 
     Raises `smap.MapError` when the map is outside the YAML subset or the schema.
     """
     hits: list[Hit] = []
     code: list[Site] = []
     from_vendored: list[Site] = []
-    for path in tracked_files(root):
-        if in_scope(path, cfg, vendored):
+    tests: dict[str, str] = {}
+    for path in _git.tracked_files(root):
+        if is_capture_file(path, cfg):
+            tests[path] = _read_text(root, path) or ""
+        elif in_scope(path, cfg, vendored):
             text = _read_text(root, path)
             if text is not None:
                 file_hits, sites = scan_code(text, path, cfg.rules)
@@ -606,6 +479,11 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], map_text: str)
     loaded = smap.load(map_text, cfg.map)
     smap.render(loaded, cfg.map)  # output discarded: no page is committed, so this is the proof one can be built
     entries, map_hits = read_map(loaded, cfg.map)
+    ids, computed = {s.id for s in entries}, 0
+    for path, text in tests.items():
+        capture_hits, unread = scan_captures(text, path, ids)
+        hits += [h for h in capture_hits if h.rule in cfg.rules]
+        computed += unread
     map_lines = map_text.splitlines()
     texts: dict[str, list[str]] = {}
     for h in [*map_hits, *cross_check(code, entries, cfg.rules, tuple(from_vendored))]:
@@ -621,7 +499,7 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], map_text: str)
     found: dict[str, list[Hit]] = defaultdict(list)
     for h in sorted(hits, key=lambda h: (h.path, h.line, h.rule)):
         found[h.path].append(h)
-    return dict(found)
+    return dict(found), computed
 
 
 # ---------------------------------------------------------------- baseline
@@ -669,8 +547,18 @@ def render_baseline(counts: Counts) -> str:
     return f'{{\n  "version": {BASELINE_VERSION},\n  "entries": {body}\n}}\n'
 
 
+def baselined(counts: Counts) -> Counts:
+    """`counts` without the rules no baseline may absorb."""
+    kept = {path: Counter({r: n for r, n in rules.items() if r not in NEVER_BASELINED}) for path, rules in counts.items()}
+    return {path: rules for path, rules in kept.items() if rules}
+
+
 def diff(current: Counts, baseline: Counts) -> tuple[Counts, int]:
-    """(per file, the rule counts beyond the baseline; how many baselined hits are gone)."""
+    """(per file, the rule counts beyond the baseline; how many baselined hits are gone).
+
+    A count an older baseline holds for a rule that is no longer baselined absorbs nothing.
+    """
+    baseline = baselined(baseline)
     added: Counts = {}
     gone = 0
     for path in sorted(set(current) | set(baseline)):
@@ -694,11 +582,22 @@ def _report_added(added: Counts, found: dict[str, list[Hit]], baseline: Counts) 
         for rule in RULES:
             if not extra[rule]:
                 continue
-            had = baseline.get(path, Counter())[rule]
-            print(f"  {path}: [{rule}] {had + extra[rule]} hit(s), baseline {had}:")
+            had = 0 if rule in NEVER_BASELINED else baseline.get(path, Counter())[rule]
+            held = "never baselined" if rule in NEVER_BASELINED else f"baseline {had}"
+            print(f"  {path}: [{rule}] {had + extra[rule]} hit(s), {held}:")
             for h in found[path]:
                 if h.rule == rule:
                     print(f"    {path}:{h.line}: [{rule}] {h.message}")
+
+
+def _report_never(current: Counts, debt: Counts, found: dict[str, list[Hit]]) -> int:
+    """After a baseline was written: the hits it does not take, which still fail the gate."""
+    left, _ = diff(current, debt)
+    if not left:
+        return EXIT_PASS
+    _report_added(left, found, debt)
+    print("ux surface ratchet: these are never baselined -- fix each hit, or give it `<rule>-exempt: <reason>`")
+    return EXIT_RISE
 
 
 def _report_page(cfg: Config, present: bool, touched: bool | None) -> int:
@@ -711,7 +610,7 @@ def _report_page(cfg: Config, present: bool, touched: bool | None) -> int:
               f"which is never committed -- {fix}")
         return EXIT_RISE
     if touched is None:
-        print(f"ux surface ratchet: NOT CONFIRMED: {cfg.page}: [committed-page] no merge base with {BASE_REF} to "
+        print(f"ux surface ratchet: NOT CONFIRMED: {cfg.page}: [committed-page] no merge base with {_git.BASE_REF} to "
               f"tell whether the change touches it -- fetch it, or {fix}")
         return EXIT_NOT_CONFIRMED
     print(f"ux surface ratchet: {cfg.page}: [committed-page] -- listed, not failing, while the change leaves it "
@@ -726,7 +625,8 @@ def _check(cfg: Config, found: dict[str, list[Hit]], current: Counts, baseline: 
         _report_added(added, found, baseline)
         print(f"  Give each surface root a constant {ATTR} id and one entry in {cfg.map} (docs/ux-surface-map.md; "
               "the rules: docs/ratchets/web/ux-surface-ratchet.md); remove an entry with its surface. A hit that must stay carries "
-              "`<rule>-exempt: <reason>`; or (reviewed) raise the baseline with `--update-baseline --allow-additions`.")
+              "`<rule>-exempt: <reason>`; `--update-baseline --allow-additions` (reviewed) raises only a rule that "
+              "is baselined.")
         return EXIT_RISE
     if page:
         return page
@@ -785,34 +685,37 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
             print(f"ux surface ratchet: FAIL: the surface map {cfg.map} is missing -- copy "
                   "docs/templates/ux-surfaces.yaml from project-scaffolding and fill it (docs/ux-surface-map.md)")
             return EXIT_RISE
-        found = scan_tree(root, cfg, vendored, map_text)
+        found, computed = scan_tree(root, cfg, vendored, map_text)
         page = committed_page(root, cfg)
     except smap.MapError as exc:
         print(f"ux surface ratchet: FAIL: the surface map is invalid: {exc}")
         print("  (fix the map: docs/ux-surface-map.md lists the schema, scripts/ux_surface_map.py the YAML subset)")
         return EXIT_RISE
-    except NotConfirmed as exc:
+    except (NotConfirmed, _git.GitError) as exc:
         print(f"ux surface ratchet: NOT CONFIRMED: {exc}")
         print("  (the tree could not be read through, so this is neither a pass nor a clean tree)")
         return EXIT_NOT_CONFIRMED
     current = current_counts(found)
+    debt = baselined(current)
 
     if init:
-        _write(baseline_path, current)
-        print(f"ux surface ratchet: wrote {cfg.baseline} with {_total(current)} hit(s) in {len(current)} file(s)")
-        return EXIT_PASS
+        _write(baseline_path, debt)
+        print(f"ux surface ratchet: wrote {cfg.baseline} with {_total(debt)} hit(s) in {len(debt)} file(s)")
+        return _report_never(current, debt, found)
     if not update:
+        if computed:
+            print(f"ux surface ratchet: {computed} surface name(s) the e2e tests build at run time: not checked")
         return _check(cfg, found, current, baseline, _report_page(cfg, *page))
-    added, gone = diff(current, baseline)
+    added, gone = diff(debt, baseline)
     if added and not allow_additions:
         _report_added(added, found, baseline)
         print("ux surface ratchet: nothing written -- fix the code or the map, or raise the baseline "
               "with --allow-additions")
         return EXIT_RISE
-    _write(baseline_path, current)
-    print(f"ux surface ratchet: {cfg.baseline} now has {_total(current)} hit(s) in {len(current)} file(s) "
+    _write(baseline_path, debt)
+    print(f"ux surface ratchet: {cfg.baseline} now has {_total(debt)} hit(s) in {len(debt)} file(s) "
           f"({gone} dropped, {_total(added)} added)")
-    return EXIT_PASS
+    return _report_never(current, debt, found)
 
 
 def main(argv: list[str] | None = None) -> int:

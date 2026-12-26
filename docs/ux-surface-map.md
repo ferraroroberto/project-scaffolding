@@ -47,6 +47,9 @@ surfaces:
     area: today
     title: Row menu
     root: data-surface
+    walk:                     # how the design review's walk opens it
+      from: today.list
+      trigger: .task-row .row-kebab
     reach:
       - the row's kebab
       - a right-click
@@ -69,6 +72,7 @@ surfaces:
 | `area` | yes | The `id` of one of `areas`; the entry is listed and drawn in that area. |
 | `title` | yes | The name a person sees. |
 | `root` | yes | `data-surface` when an element in the code carries the id; `none:` with a reason when the surface has no element of its own (a gesture, a key, a state drawn inside another surface's root). A `none:` with no reason still counts as an element the code must carry. |
+| `walk` | yes | How the design review's walk opens it ([below](#how-a-walk-opens-it)). An entry without one still loads, and fails the ratchet. |
 | `reach` | no | Every way to get there: tap paths, keys, deep links, what opens it automatically. |
 | `holds` | no | What is on it, in order. |
 | `does` | no | What each control does, by its visible label. |
@@ -78,6 +82,34 @@ surfaces:
 | `links` | no | The ways out of this surface: `to:` the id reached, `via:` the control or path (optional). They draw the diagrams and the link index. |
 
 `reach`, `holds`, `does`, `states` and `links` are lists; the other values are text. An unknown key, a missing required one or an `area` that is not listed is an error naming its line, so a typo never drops a field quietly.
+
+### How a walk opens it
+
+The design review measures the surfaces its walk opens, so each entry says how to open it. `reach` is for a person; `walk` is for a script.
+
+| Key | What it says |
+|---|---|
+| `state` | A named app state or fixture to start from, in the form of an id: `update-pending`, `empty-list`. `initial` is the app as it first opens. Left out, the walk starts from `initial`. |
+| `from` | The `id` of the surface to open first, by its own `walk`. |
+| `trigger` | The CSS selector to click, or a list of them clicked in order. |
+| `none` | The reason no walk can open it. Used alone. |
+
+```yaml
+    walk:                     # there as the app opens
+      state: initial
+
+    walk:                     # a menu behind another surface
+      from: settings.sheet
+      trigger: ["#foldersRow", ".folder-row .row-kebab"]
+
+    walk:                     # a state with no control that leads to it
+      state: update-pending
+
+    walk:                     # out of reach, and why
+      none: a swipe draws nothing of its own
+```
+
+An entry needs a `trigger` or a `state`, or `none` with its reason; `from` alone does not open anything. The ratchet checks the shape and that `from` leads to a walkable entry. Whether the selector matches and the state can be set up shows when the walk runs. The map's own top-level `walk` is something else: the record of the last check by hand.
 
 The file is read by a strict YAML subset, so the ratchet stays stdlib-only in every adopter and keeps the line numbers and comments its hits and exemptions need. Everything the subset accepts is plain YAML any editor or YAML tool reads the same way; what it refuses (anchors, aliases, tags, flow mappings, a plain value that spans lines) is an error naming the line. In practice: indent with spaces, keep a value on one line or put long prose in a `>` block, and quote a value that starts with a backtick, quote or bracket, holds `: `, or reads as `yes`, `no`, `true`, `false`, `on`, `off` or `null`. The full subset is in the module's docstring.
 
@@ -125,14 +157,14 @@ menu.dataset.surface = 'today.row-menu';
 
 A change that adds, removes, renames or reshapes a user-visible surface updates the map in the same PR, including the entry's `why` when the choice was deliberate, and adds or removes the matching `data-surface`. A surface's entry and its attribute appear and disappear together.
 
-The gate holds this deterministically: the [UX surface ratchet](ratchets/web/ux-surface-ratchet.md) fails a change that adds a surface root with no `data-surface`, an id with no entry, an entry no element carries, one id on two surfaces or a link to no entry, beyond the app's committed baseline; it also fails a map the page cannot be generated from, and a change that commits the page. It sees what the markup and the JS declare; a screen or state built with no id at all is caught by the design-review and e2e walk, which reports every surface it opened that carries no `data-surface`.
+The gate holds this deterministically: the [UX surface ratchet](ratchets/web/ux-surface-ratchet.md) fails a change that adds a surface root with no `data-surface`, an id with no entry, a name an e2e test captures that no entry lists, and an entry that does not say how a walk opens it. None of those can be baselined. An entry no element carries, one id on two surfaces and a link to no entry fail beyond the app's committed baseline; it also fails a map the page cannot be generated from, and a change that commits the page. It sees what the markup, the JS and the tests declare; a screen or state with no id and no test is caught by the design review's walk, which reports every surface it opened that carries no `data-surface`.
 
 ## Starting a map
 
-1. Copy [templates/ux-surfaces.yaml](templates/ux-surfaces.yaml) to the app's `docs/ux-surfaces.yaml`, and vendor `scripts/ux_surface_map.py`.
+1. Copy [templates/ux-surfaces.yaml](templates/ux-surfaces.yaml) to the app's `docs/ux-surfaces.yaml`, and pin the [fleet-ratchets package](ratchets/general/ratchets-package.md).
 2. Walk the running app on a phone and a desktop width, light and dark: open every tab, every control that opens something, every Settings row, every gated feature on and off, and the empty and error states. Write one entry per surface as you go.
 3. Read the markup and the JS for surfaces the walk did not reach (a dialog only an error opens, a picker only one path uses) and add them.
-4. Give each surface root its `data-surface`.
+4. Give each surface root its `data-surface`, and each entry its `walk`.
 5. Add each entry's `links` last, from the entries, and record the walk (date, build, widths, themes).
 6. Add `docs/ux-surface-map.md` to `.gitignore` and commit the map. `python scripts/ux_surface_map.py` writes the page to check the diagrams.
 

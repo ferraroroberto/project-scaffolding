@@ -5,9 +5,10 @@ Three layers, mirroring `test_usage_track_ratchet.py`:
 1. **Readers** on in-memory sources: the code reader finds `data-surface` ids and
    unmarked surface roots in HTML, inline scripts, JS strings and templates and
    `createElement` blocks; the YAML map reader finds entries, root-less ones,
-   invalid ids and dangling links; the cross-check names a missing entry, a
+   invalid ids, dangling links and entries with no walk; the cross-check names a missing entry, a
    stale entry and a duplicate id. (The YAML subset and the generator have
-   their own tests, `test_ux_surface_map.py`.)
+   their own tests, `test_ux_surface_map.py`, and so does the reader of the
+   e2e tests' capture names, `test_ux_surface_captures.py`.)
 2. **Ratchet behaviour** on throwaway git repos: each named failure is red
    first and green once fixed, every mode, and the "not confirmed" exit for
    anything that cannot be read through. A missing prerequisite is a hard
@@ -50,13 +51,18 @@ MAP_HEAD = ("app: test\nwalk:\n  date: 2026-01-01\n  build: abc\n  widths: [390]
             "areas:\n  - id: home\n    title: Home\nsurfaces:\n")
 
 
-def entry(ident: str, *, root: str = "data-surface", links: tuple[str, ...] = (), before: str = "") -> str:
+#: A walk declaration every entry can carry: the surface is there when the app opens.
+WALK = "    walk:\n      state: initial\n"
+
+
+def entry(ident: str, *, root: str = "data-surface", links: tuple[str, ...] = (), before: str = "",
+          walk: str = WALK) -> str:
     """One surface in the YAML map, in area `home`; `before` is a comment block above it."""
     text = f"{before}  - id: {ident}\n    area: home\n    title: {ident}\n"
     text += f"    root: {root}\n" if root == "data-surface" else f"    root:\n      none: {root}\n"
     if links:
         text += "    links:\n" + "".join(f"      - to: {to}\n" for to in links)
-    return text
+    return text + walk
 
 
 def yaml_map(*surfaces: str) -> str:
@@ -114,6 +120,14 @@ def test_html_declares_ids_and_flags_unmarked_surface_roots() -> None:
            '<div role="alertdialog" data-surface="home.confirm"></div>\n</main>\n')
     assert code(src) == (["unmarked-surface:2", "unmarked-surface:4", "unmarked-surface:5"],
                          ["home.list:1", "home.tab:6", "home.confirm:7"])
+
+
+def test_an_id_on_an_aria_hidden_element_is_unmarked() -> None:
+    """The shape of a read-out drawn over a screen: it has its id, and no walk can see it."""
+    hidden = '<div data-surface="screen.readout" aria-hidden="{}" hidden></div>'
+    assert code(hidden.format("true")) == (["unmarked-surface:1"], ["screen.readout:1"])
+    assert code(hidden.format("false")) == ([], ["screen.readout:1"])
+    assert code('<button data-surface="a"><svg aria-hidden="true"></svg></button>') == ([], ["a:1"])
 
 
 def test_an_inline_script_is_read_as_js_on_its_own_lines() -> None:
@@ -176,10 +190,10 @@ def test_js_that_does_not_close_is_not_confirmed(body: str, says: str) -> None:
 
 def test_map_entries_carry_their_item_line_and_rootless_needs_a_reason() -> None:
     text = yaml_map(entry("home.list"), entry("keys.global", root="keys act on the page"),
-                    "  - id: state.bare\n    area: home\n    title: Bare\n    root:\n      none:\n",
+                    "  - id: state.bare\n    area: home\n    title: Bare\n    root:\n      none:\n" + WALK,
                     entry("Bad Id"))
-    assert entries(text) == ["home.list:11", "keys.global:15 rootless", "state.bare:20", "Bad Id:25",
-                             "invalid-surface-id:25"]
+    assert entries(text) == ["home.list:11", "keys.global:17 rootless", "state.bare:24", "Bad Id:31",
+                             "invalid-surface-id:31"]
 
 
 def test_a_link_to_an_id_no_entry_lists_is_a_dangling_link_on_the_link_line() -> None:
@@ -193,6 +207,33 @@ def test_the_shipped_template_loads_and_has_a_rootless_entry() -> None:
     assert not hits
     assert {s.id for s in sites} == {"chrome.nav", "home.list", "settings.sheet", "keys.global"}
     assert [s.id for s in sites if s.rootless] == ["keys.global"]
+
+
+@pytest.mark.parametrize(
+    ("walk", "says"),
+    [
+        pytest.param("", "does not say how a walk opens it", id="no-walk"),
+        pytest.param("    walk:\n", "does not say how a walk opens it", id="empty-walk"),
+        pytest.param("    walk:\n      none:\n", "`none` with no reason", id="none-without-a-reason"),
+        pytest.param("    walk:\n      from: home.menu\n", "neither a `trigger` nor a `state`", id="only-a-parent"),
+        pytest.param("    walk:\n      from: home.gone\n      trigger: .x\n", "`home.gone`, which no entry lists",
+                     id="unknown-parent"),
+        pytest.param("    walk:\n      from: home.list\n      trigger: .x\n", "closes a circle", id="its-own-parent"),
+        pytest.param("    walk:\n      from: home.key\n      trigger: .x\n", "whose own `walk` is `none`",
+                     id="parent-not-walkable"),
+        pytest.param(WALK, None, id="initial-state"),
+        pytest.param("    walk:\n      state: update-pending\n", None, id="named-state"),
+        pytest.param('    walk:\n      trigger: "#open"\n', None, id="one-click"),
+        pytest.param('    walk:\n      from: home.menu\n      trigger: [".a", ".b"]\n', None, id="clicks-from-a-parent"),
+        pytest.param("    walk:\n      none: only a real deploy shows it\n", None, id="none-with-a-reason"),
+    ],
+)
+def test_a_map_entry_must_say_how_a_walk_opens_it(walk: str, says: str | None) -> None:
+    others = entry("home.menu") + entry("home.key", walk="    walk:\n      none: a key\n")
+    smap = um.load(yaml_map(entry("home.list", walk=walk), others), MAP)
+    hits = us.read_map(smap, MAP)[1]
+    assert [(h.rule, h.line) for h in hits] == ([("undeclared-walk", 11)] if says else [])
+    assert says is None or says in hits[0].message
 
 
 # ------------------------------------------------------------- cross-check
@@ -232,6 +273,8 @@ def test_an_id_listed_twice_in_the_map_is_a_duplicate() -> None:
 TABLE = "[ux_surface_ratchet]\nenabled = true\n"
 MAP = "docs/ux-surfaces.yaml"
 PAGE = "docs/ux-surface-map.md"
+E2E = "tests/e2e/test_home.py"
+CAPTURE = "from tests.e2e._surface import surface\ndef test_x(page): surface(page, '{}')\n"
 GOOD_MAP = yaml_map(entry("home.list"))
 GOOD_HTML = '<main data-surface="home.list">\n<p>hi</p>\n</main>\n'
 #: The line of the next entry appended to GOOD_MAP.
@@ -292,6 +335,12 @@ def test_a_matching_app_inits_empty_and_passes(repo: Path, capsys: pytest.Captur
         pytest.param(MAP, yaml_map(entry("home.list", links=("home.gone",))), "dangling-link",
                      f"{MAP}:16", (MAP, yaml_map(entry("home.list", links=("home.list",)))),  # the `- to:` line
                      id="dangling-link"),
+        pytest.param(MAP, yaml_map(entry("home.list", walk="")), "undeclared-walk", f"{MAP}:11", (MAP, GOOD_MAP),
+                     id="undeclared-walk"),
+        pytest.param(HTML, GOOD_HTML + "<dialog></dialog>\n", "unmarked-surface", f"{HTML}:4", (HTML, GOOD_HTML),
+                     id="unmarked-surface"),
+        pytest.param(E2E, CAPTURE.format("home.list-phone"), "unmapped-surface", f"{E2E}:2",
+                     (E2E, CAPTURE.format("home.list")), id="unmapped-capture"),
     ],
 )
 def test_each_named_failure_is_red_then_green_once_fixed(
@@ -393,24 +442,51 @@ def test_a_map_outside_the_subset_fails_and_names_its_line(repo: Path, capsys: p
 
 
 def test_baselined_debt_passes_and_a_second_hit_fails(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    write(repo, HTML, GOOD_HTML + "<dialog></dialog>\n")
+    write_map(repo, GOOD_MAP + entry("home.gone"))
     assert run_mode(repo, init=True) == us.EXIT_PASS
     assert run_mode(repo) == us.EXIT_PASS
-    write(repo, HTML, GOOD_HTML + "<dialog></dialog>\n<div role=\"menu\"></div>\n")
+    write_map(repo, GOOD_MAP + entry("home.gone") + entry("home.lost"))
     assert run_mode(repo) == us.EXIT_RISE
-    assert f"{HTML}: [unmarked-surface] 2 hit(s), baseline 1" in capsys.readouterr().out
+    assert f"{MAP}: [stale-entry] 2 hit(s), baseline 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("rel", "text", "rule"),
+    [
+        pytest.param(HTML, GOOD_HTML + "<dialog></dialog>\n", "unmarked-surface", id="unmarked"),
+        pytest.param(HTML, GOOD_HTML + '<p data-surface="{{ x }}"></p>\n', "invalid-surface-id", id="invalid"),
+        pytest.param(HTML, GOOD_HTML + '<p data-surface="home.new"></p>\n', "unmapped-surface", id="unmapped"),
+        pytest.param(MAP, yaml_map(entry("home.list", walk="")), "undeclared-walk", id="no-walk"),
+    ],
+)
+def test_a_missing_id_entry_or_walk_is_never_baselined(
+    repo: Path, capsys: pytest.CaptureFixture[str], rel: str, text: str, rule: str
+) -> None:
+    """Not by `--init`, not by a raise, and not by a count a baseline from before the rule was strict still holds."""
+    write(repo, rel, text)
+    assert run_mode(repo, init=True) == us.EXIT_RISE, "the baseline is written, and the run says what it did not take"
+    assert run_mode(repo) == us.EXIT_RISE
+    assert run_mode(repo, update=True, allow=True) == us.EXIT_RISE
+    baseline = repo / us.DEFAULT_BASELINE
+    assert '"entries": []' in baseline.read_text(encoding="utf-8")
+    baseline.write_text(f'{{"version": 1, "entries": [{{"key": "{rel}", "counts": {{"{rule}": 5}}}}]}}', encoding="utf-8")
+    capsys.readouterr()
+    assert run_mode(repo) == us.EXIT_RISE
+    assert f"{rel}: [{rule}] 1 hit(s), never baselined" in capsys.readouterr().out
+    assert run_mode(repo, update=True) == us.EXIT_RISE
+    assert '"entries": []' in baseline.read_text(encoding="utf-8")
 
 
 def test_update_baseline_shrinks_only_and_allow_additions_adds(repo: Path) -> None:
-    write(repo, HTML, GOOD_HTML + "<dialog></dialog>\n")
+    write_map(repo, GOOD_MAP + entry("home.gone"))
     run_mode(repo, init=True)
-    write(repo, HTML, GOOD_HTML + "<div popover></div>\n<div popover></div>\n")
+    write_map(repo, GOOD_MAP + entry("home.gone") + entry("home.lost"))
     before = (repo / us.DEFAULT_BASELINE).read_text(encoding="utf-8")
     assert run_mode(repo, update=True) == us.EXIT_RISE
     assert (repo / us.DEFAULT_BASELINE).read_text(encoding="utf-8") == before, "a refused update writes nothing"
     assert run_mode(repo, update=True, allow=True) == us.EXIT_PASS
-    assert '"unmarked-surface": 2' in (repo / us.DEFAULT_BASELINE).read_text(encoding="utf-8")
-    write(repo, HTML, GOOD_HTML)
+    assert '"stale-entry": 2' in (repo / us.DEFAULT_BASELINE).read_text(encoding="utf-8")
+    write_map(repo, GOOD_MAP)
     assert run_mode(repo, update=True) == us.EXIT_PASS
     assert '"entries": []' in (repo / us.DEFAULT_BASELINE).read_text(encoding="utf-8")
 
@@ -465,6 +541,7 @@ def test_an_id_a_vendored_component_stamps_keeps_its_map_entry_from_being_stale(
     [
         pytest.param("app/webapp/static/bad.js", b"const a = 'open;\n", "a string that never closes", id="js"),
         pytest.param("app/webapp/static/bad.html", b"<p>caf\xe9</p>\n", "is not UTF-8", id="not-utf8"),
+        pytest.param(E2E, b"def test_x(:\n", "cannot be parsed as Python", id="test-does-not-parse"),
     ],
 )
 def test_a_file_that_cannot_be_read_through_is_not_confirmed_in_every_mode(

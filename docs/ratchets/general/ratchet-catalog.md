@@ -1258,7 +1258,7 @@ app.include_router(health_router(service="my-app", authorize=is_signed_in))
 
 ## UX surfaces
 
-[ux-surface-ratchet.md](../web/ux-surface-ratchet.md). A web app's [UX surface map](../../ux-surface-map.md) lists every surface under a stable id, and the code marks each surface root with the same id as `data-surface`. The map is `docs/ux-surfaces.yaml`, and `scripts/ux_surface_map.py` generates the readable `docs/ux-surface-map.md` from it, a git-ignored build output that is never committed. This ratchet reads the app's HTML and JavaScript and the map, and counts, per file and rule, where they disagree: a code rule against the HTML or JS file, a map rule against the map. It renders the map on every run, so a map no page can be made from fails. **Every rule is on by default**; `rules` narrows them. A missing or invalid map is not baselined: the check fails until the template is copied or the map is fixed. Neither is `committed-page`, which has no exception. **Except** one hit with `<rule>-exempt: <reason>` in a `//` comment in JavaScript, a `<!-- -->` comment in HTML or a `#` comment in the map, on its own line or in the comment block right above it. Or by `exclude`.
+[ux-surface-ratchet.md](../web/ux-surface-ratchet.md). A web app's [UX surface map](../../ux-surface-map.md) lists every surface under a stable id, and the code marks each surface root with the same id as `data-surface`. The map is `docs/ux-surfaces.yaml`, and `scripts/ux_surface_map.py` generates the readable `docs/ux-surface-map.md` from it, a git-ignored build output that is never committed. This ratchet reads the app's HTML and JavaScript, the names its e2e tests give the surfaces they open, and the map, and finds where they disagree. `unmarked-surface`, `invalid-surface-id`, `unmapped-surface` and `undeclared-walk` always fail; no baseline absorbs them. `stale-entry`, `duplicate-surface` and `dangling-link` are counted per file and may not rise. It renders the map on every run, so a map no page can be made from fails. **Every rule is on by default**; `rules` narrows them. A missing or invalid map fails until the template is copied or the map is fixed. `committed-page` is never baselined and has no exception. **Except** one hit with `<rule>-exempt: <reason>` in a `//` comment in JavaScript, a `<!-- -->` comment in HTML or a `#` comment in the map or a test, on its own line or in the comment block right above it. Or by `exclude`.
 
 ```toml
 [ux_surface_ratchet]
@@ -1270,7 +1270,7 @@ paths   = ["app/webapp/static/**", "app/webapp/templates/**"]   # the default
 
 #### `unmarked-surface`
 
-An element that is a surface by its markup (a `<dialog>`, a `role` of dialog, alertdialog, menu or tabpanel, a `popover` attribute) with no `data-surface`. In JavaScript it also reads a surface inside a string or template literal, and a `createElement` root (tag `dialog`, or a role or `popover` set in the same block) that never gets `dataset.surface` or `setAttribute('data-surface', ...)` in that block.
+An element that is a surface by its markup (a `<dialog>`, a `role` of dialog, alertdialog, menu or tabpanel, a `popover` attribute) with no `data-surface`. In JavaScript it also reads a surface inside a string or template literal, and a `createElement` root (tag `dialog`, or a role or `popover` set in the same block) that never gets `dataset.surface` or `setAttribute('data-surface', ...)` in that block. An element whose markup carries both `data-surface` and `aria-hidden="true"` is a hit too: no walk sees that id.
 
 ```html
 <!-- bad -->
@@ -1294,10 +1294,11 @@ menu.dataset.surface = 'today.row-menu';
 
 #### `unmapped-surface`
 
-An id the code declares that no map entry lists.
+An id the code declares, or a name an e2e test gives `surface(page, "<name>")`, that no map entry lists. The test side catches a state or a phone variant nothing in the markup announces.
 
 ```yaml
-# bad: the code has data-surface="strip.quick-add", the map has no entry
+# bad: the code has data-surface="strip.quick-add", or a test calls
+# surface(page, "strip.quick-add"), and the map has no entry
 
 # fixed
   - id: strip.quick-add
@@ -1306,6 +1307,27 @@ An id the code declares that no map entry lists.
     root: data-surface
     reach:
       - the + button
+```
+
+#### `undeclared-walk`
+
+A map entry that does not say how the design review's walk opens it: a `walk` with a `trigger` (and `from`, the surface to open first) or a `state`, or `none` with a reason.
+
+```yaml
+# bad: no walk
+  - id: today.row-menu
+    area: today
+    title: Row menu
+    root: data-surface
+
+# fixed
+  - id: today.row-menu
+    area: today
+    title: Row menu
+    root: data-surface
+    walk:
+      from: today.list
+      trigger: .task-row .row-kebab
 ```
 
 #### `stale-entry`
