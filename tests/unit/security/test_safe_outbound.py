@@ -82,7 +82,10 @@ Route = Callable[[http.server.BaseHTTPRequestHandler], None]
 def server(routes: dict[str, Route], seen: list[dict[str, str]]) -> Iterator[int]:
     class Handler(http.server.BaseHTTPRequestHandler):
         def _serve(self) -> None:
-            seen.append({"method": self.command, "path": self.path, **{k.lower(): v for k, v in self.headers.items()}})
+            # Unread body bytes make Windows reset the connection on close, ahead of the response.
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            seen.append({"method": self.command, "path": self.path, "body": body.decode(),
+                         **{k.lower(): v for k, v in self.headers.items()}})
             routes[self.path](self)
 
         do_GET = do_POST = _serve  # noqa: N815 - the stdlib handler's method names
@@ -162,6 +165,7 @@ def test_credentials_stay_with_their_origin_and_a_303_becomes_a_get() -> None:
             fetch(f"http://127.0.0.1:{port}/post", method="POST", body=b"{}", allow_loopback=True,
                   headers={"Authorization": "Bearer x", "Content-Type": "application/json", "X-Trace": "1"})
     assert first[0]["authorization"] == "Bearer x" and first[0]["method"] == "POST"
+    assert first[0]["body"] == "{}"  # the fixture consumed the request before answering it
     assert second[0]["method"] == "GET" and "authorization" not in second[0] and "content-type" not in second[0]
     assert second[0]["x-trace"] == "1"
 
