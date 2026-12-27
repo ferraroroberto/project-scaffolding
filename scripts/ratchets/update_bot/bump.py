@@ -24,10 +24,10 @@ and does nothing more, so a daily job never opens a second one. A repo that comm
 it as `file:<path>` gets the new release asset in that folder, checked against its published digest, in the same
 commit as the pin; the old wheel is deleted. A bump pull request the repo's pin has
 already reached is closed. Each repo runs on its own: whatever goes wrong in one is that repo's outcome and
-the next one still runs. Every repo gets a `BUMP=` line as it ends and a line of the closing report. Exit,
-after every repo was tried: 0 nothing to do, or a pull request left as the rules say; 1 the gate failed or a
-step failed; 2 bad configuration; 3 a result could not be established (gate unknown, merge or close not confirmed,
-a call that timed out).
+the next one still runs. Every repo gets a `BUMP=` line as it ends and a line of the closing report, and a
+`HELD=` line names each bump whose gate did not pass. The exit says whether the bot itself worked, after every
+repo was tried: 0 nothing to do, or a pull request left as the rules say, a held one included; 1 a step failed;
+2 bad configuration; 3 a result could not be established (merge or close not confirmed, a call that timed out).
 
 Standard library only. Reference: docs/ratchets/general/ratchets-package.md ("Update bot") in project-scaffolding.
 """
@@ -142,6 +142,7 @@ class Outcome:
     detail: str
     old: str = ""  # the version the repo pins, and the one the bump moves it to
     new: str = ""
+    held: str = ""  # the gate result (fail | unknown) that left the bump for a person
 
 
 @dataclass(frozen=True)
@@ -202,6 +203,10 @@ def _pin_match(requirements: str, package: Package) -> tuple[re.Match[str], int]
         return m, 1
     m = package.wheel_pin.search(requirements)
     return (m, 2) if m else None
+
+
+def is_pinned(requirements: str, package: Package = RATCHETS) -> bool:
+    return _pin_match(requirements, package) is not None
 
 
 def pinned(requirements: str, package: Package = RATCHETS) -> str:
@@ -405,15 +410,25 @@ def install_release(src: Path, overlay: Path, package: Package = RATCHETS) -> No
          "--target", str(overlay), str(src / package.folder)], timeout=CALL_TIMEOUT_S, step="install release")
 
 
-def run_gate(cfg: Config, root: Path, tree: Path, overlay: Path) -> tuple[str, str]:
-    """(pass | fail | unknown, detail) of the configured gate, run in `tree` against the overlay package."""
+def gate_call(cfg: Config, root: Path, overlay: Path) -> tuple[list[str], dict[str, str]] | None:
+    """The configured gate's command and environment against the overlay package; None when the repo has no `.venv`.
+
+    The caller's own `PYTHONPATH` is left out: a folder it names could shadow the repo's modules and fail its gate.
+    """
     python = venv_python(root)
     if not python.is_file():
+        return None
+    return ([part.replace("{python}", str(python)) for part in cfg.gate],
+            {**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(overlay),
+             "PATH": os.pathsep.join((str(python.parent), os.environ.get("PATH", "")))})
+
+
+def run_gate(cfg: Config, root: Path, tree: Path, overlay: Path) -> tuple[str, str]:
+    """(pass | fail | unknown, detail) of the configured gate, run in `tree` against the overlay package."""
+    call = gate_call(cfg, root, overlay)
+    if call is None:
         return "unknown", "the repo has no .venv to run the gate in"
-    cmd = [part.replace("{python}", str(python)) for part in cfg.gate]
-    env = {**os.environ, "PYTHONUTF8": "1",
-           "PYTHONPATH": os.pathsep.join(p for p in (str(overlay), os.environ.get("PYTHONPATH", "")) if p),
-           "PATH": os.pathsep.join((str(python.parent), os.environ.get("PATH", "")))}
+    cmd, env = call
     try:
         res = subprocess.run(cmd, cwd=tree, capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=cfg.gate_timeout, env=env, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
@@ -541,12 +556,13 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
 
         run(["git", "push", "-q", cfg.remote, f"{branch}:{branch}"], tree, step="push bump branch")
         summary = f"version={new} kind={kind} gate={gate[0]} ({gate[1]})"
+        held = "" if gate[0] == "pass" else gate[0]
         if cfg.forge == "none":
-            return Outcome("pushed", _gate_exit(gate[0]), f"{summary} merged=no reason=no forge to merge through")
+            return Outcome("pushed", 0, f"{summary} merged=no reason=no forge to merge through", held=held)
         url = forge_open(cfg, root, branch, f"chore: bump {package.name} to {new}",
                          body_text(cfg, old, new, kind, entry, gate, decision))
         if not decision[0]:
-            return Outcome("opened", _gate_exit(gate[0]), f"{summary} merged=no reason={decision[1]} url={url}")
+            return Outcome("opened", 0, f"{summary} merged=no reason={decision[1]} url={url}", held=held)
         if forge_merge(cfg, root, branch):
             return Outcome("merged", 0, f"{summary} merged=yes url={url}")
         return Outcome("opened", 3, f"{summary} merged=unknown reason=the forge did not report it merged url={url}")
@@ -567,10 +583,6 @@ def remove_tree(path: Path) -> None:
         shutil.rmtree(path)
     except OSError as exc:
         print(f"  cleanup| could not remove the scratch folder: {exc}", flush=True)
-
-
-def _gate_exit(gate: str) -> int:
-    return {"pass": 0, "fail": 1}.get(gate, 3)
 
 
 def check_repo(root: Path, source: str | None, package: Package = RATCHETS) -> Outcome:
@@ -648,6 +660,9 @@ def report(rows: list[tuple[str, str, Outcome]]) -> str:
     lines = [f"REPORT {len(rows)} result(s): repo | package | from -> to | outcome | reason"]
     for repo, package, out in rows:
         lines.append(f"  {repo} | {package} | {out.old or '?'} -> {out.new or '?'} | {out.state} | {out.detail}")
+    held = [f"{repo} {package} {out.new} gate={out.held}" for repo, package, out in rows if out.held]
+    if held:
+        lines.append(f"HELD={len(held)} bump(s) left open for a person: {'; '.join(held)}")
     return "\n".join(lines)
 
 

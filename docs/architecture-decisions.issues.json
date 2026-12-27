@@ -1,5 +1,11 @@
 [
     {
+        "number": 1501,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: the release step runs every adopter's checks before tagging"
+    },
+    {
         "number": 1392,
         "state": "CLOSED",
         "stateReason": "COMPLETED",
@@ -32,7 +38,7 @@
     {
         "number": 1355,
         "state": "CLOSED",
-        "stateReason": "COMPLETED",
+        "stateReason": "NOT_PLANNED",
         "title": "ADR: the release step runs consuming repos' checks before tagging"
     },
     {

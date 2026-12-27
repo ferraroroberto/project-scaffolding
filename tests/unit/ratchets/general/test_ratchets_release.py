@@ -1,7 +1,7 @@
 """Tests for the fleet-ratchets release step: the label rule, the changelog kind, and a run end to end.
 
 The end-to-end cases build a candidate checkout and adopter repos with bare remotes under a temporary
-fleet root, so they run offline; the package install is stood in for by a marker module the consumer
+fleet root, so they run offline; the package install is stood in for by a marker module the adopter
 gates import, which proves the gate ran against the candidate, and each gate is a real subprocess.
 """
 
@@ -18,8 +18,12 @@ from scripts.tools import ratchets_release as rel
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
 
+PIN = "fleet-ratchets @ https://example.invalid/ratchets-v1.0.0/fleet_ratchets-1.0.0-py3-none-any.whl\n"
 PASS_GATE = '["{python}", "-c", "import candidate_marker"]'
 FAIL_GATE = '["{python}", "-c", "import candidate_marker, sys; sys.exit(1)"]'
+# Red against the candidate only: the release the repo pins has no `candidate_only` module.
+BROKEN_GATE = ('["{python}", "-c", "import importlib.util as u, sys; '
+               'sys.exit(1 if u.find_spec(\'candidate_only\') else 0)"]')
 CHANGELOG = "# fleet-ratchets changelog\n\n## Unreleased (minor)\n\nAdds a thing.\n\n## 1.0.0 (major)\n\nFirst.\n"
 
 
@@ -75,27 +79,26 @@ def test_the_version_entry_wins_over_unreleased_and_unreleased_is_the_fallback()
     assert rel.stated_kind("# log\n\n## 1.0.0 (major)\n", "1.1.0") is None
 
 
-@pytest.mark.parametrize("table", ["", "[ratchets_release]\n", "[ratchets_release]\nconsumers = []\n",
-                                   '[ratchets_release]\nconsumers = ["a", "a"]\n'])
-def test_a_missing_or_malformed_sample_is_refused(tmp_path: Path, table: str) -> None:
-    (tmp_path / ".fleet.toml").write_text(table, encoding="utf-8")
-    with pytest.raises(ValueError):
-        rel.load_consumers(tmp_path)
+def test_a_repo_already_red_is_named_but_does_not_block() -> None:
+    v = rel.decide([_r("a", "pass"), _r("b", rel.PRE_EXISTING)], "minor")
+    assert (v.label, v.ready, v.exit) == ("minor", True, 0)
+    assert "already red" in v.reason and "(b)" in v.reason
 
 
-def test_this_repo_declares_the_six_repo_sample() -> None:
-    assert rel.load_consumers(rel.SCAFFOLD_ROOT) == [
-        "app-launcher", "app-launcher-lite", "fleet-config", "task-os", "local-llm-hub", "voice-transcriber"]
+def test_only_already_red_repos_vouch_for_nothing() -> None:
+    v = rel.decide([_r("a", rel.PRE_EXISTING)], "minor")
+    assert (v.label, v.ready, v.exit) == ("unknown", False, 3)
 
 
 # ---------------------------------------------------------------- end to end
 
-def _consumer(fleet: Path, name: str, gate: str) -> Path:
+def _adopter(fleet: Path, name: str, gate: str) -> Path:
     remote = fleet / f"{name}.git"
     git(fleet, "init", "-q", "--bare", "-b", "main", str(remote))
     repo = fleet / name
     _init(repo)
     write(repo, ".fleet.toml", f"[ratchets_update]\nenabled = true\ngate = {gate}\n")
+    write(repo, "requirements.txt", PIN)
     git(repo, "commit", "-q", "-m", "init")
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "-q", "origin", "main")
@@ -104,23 +107,26 @@ def _consumer(fleet: Path, name: str, gate: str) -> Path:
 
 @pytest.fixture
 def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
-    """A candidate at 1.1.0 (Unreleased minor) whose sample is `good` and `bad`, both on a temporary fleet root."""
+    """A candidate at 1.1.0 (Unreleased minor) with the adopters `good` and `bad` on a temporary fleet root."""
     cand = tmp_path / "candidate"
     _init(cand)
     write(cand, "pyproject.toml", '[project]\nname = "fleet-ratchets"\nversion = "1.1.0"\n')
     write(cand, "docs/ratchets/general/ratchets-changelog.md", CHANGELOG)
-    write(cand, ".fleet.toml", '[ratchets_release]\nconsumers = ["good", "bad"]\n')
     git(cand, "commit", "-q", "-m", "candidate")
     fleet = tmp_path / "fleet"
     fleet.mkdir()
-    _consumer(fleet, "good", PASS_GATE)
-    _consumer(fleet, "bad", PASS_GATE)
+    _adopter(fleet, "good", PASS_GATE)
+    _adopter(fleet, "bad", PASS_GATE)
 
     def install(src: Path, overlay: Path, package: object) -> None:
         overlay.mkdir(parents=True)
         (overlay / "candidate_marker.py").write_text("", encoding="utf-8")
+        if src == cand:
+            (overlay / "candidate_only.py").write_text("", encoding="utf-8")
 
     monkeypatch.setattr(bot, "install_release", install)
+    monkeypatch.setattr(bot, "fetch_release", lambda source, ver, dest, package: None)
+    monkeypatch.setattr(rel, "SLOT_RUNNER", tmp_path / "no-runner")  # the machine's gate queue is not under test
     monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
     return {"cand": cand, "fleet": fleet, "record": tmp_path / "out" / "record.md"}
 
@@ -142,25 +148,72 @@ def test_a_clean_candidate_with_every_gate_green_is_ready_and_tagged(release: di
     assert "| good | pass |" in record and "| bad | pass |" in record and "Label: **minor**" in record
     assert _tags(release["cand"]) == ["ratchets-v1.1.0"]
     assert "| good | pass |" in _git_out(release["cand"], "tag", "-l", "-n99", "ratchets-v1.1.0")
-    for name in ("good", "bad"):  # the detached worktree is gone and the consumer's own checkout untouched
+    for name in ("good", "bad"):  # the detached worktree is gone and the adopter's own checkout untouched
         assert len(_git_out(release["fleet"] / name, "worktree", "list").splitlines()) == 1
         assert _git_out(release["fleet"] / name, "status", "--porcelain") == ""
 
 
-def test_a_failing_candidate_is_labelled_major_and_not_tagged(release: dict, capsys: pytest.CaptureFixture[str]) -> None:
-    bad = release["fleet"] / "bad"
-    write(bad, ".fleet.toml", f"[ratchets_update]\nenabled = true\ngate = {FAIL_GATE}\n")
-    git(bad, "commit", "-q", "-m", "stricter")
-    git(bad, "push", "-q", "origin", "main")
+def _set_gate(repo: Path, gate: str) -> None:
+    write(repo, ".fleet.toml", f"[ratchets_update]\nenabled = true\ngate = {gate}\n")
+    git(repo, "commit", "-q", "-m", "gate")
+    git(repo, "push", "-q", "origin", "main")
+
+
+def test_a_candidate_that_breaks_one_adopter_nobody_listed_is_refused_as_a_minor(
+        release: dict, capsys: pytest.CaptureFixture[str]) -> None:
+    _set_gate(release["fleet"] / "bad", BROKEN_GATE)
     assert _main(release, "--tag") == 1
     out = capsys.readouterr().out
     assert "RELEASE=hold label=major" in out and "TAG=held" in out
     record = release["record"].read_text(encoding="utf-8")
     assert "| bad | fail |" in record and "| good | pass |" in record and "Label: **major**" in record
+    assert "passes on the release it pins" in record
     assert _tags(release["cand"]) == []
 
 
-def test_an_unreachable_consumer_is_unknown_and_stops_the_tag(release: dict, capsys: pytest.CaptureFixture[str]) -> None:
+def test_an_adopter_red_on_its_own_base_is_reported_apart_and_the_release_goes_ahead(release: dict) -> None:
+    _set_gate(release["fleet"] / "bad", FAIL_GATE)
+    assert _main(release, "--tag") == 0
+    assert "| bad | pre-existing red |" in release["record"].read_text(encoding="utf-8")
+    assert _tags(release["cand"]) == ["ratchets-v1.1.0"]
+    assert len(_git_out(release["fleet"] / "bad", "worktree", "list").splitlines()) == 1
+
+
+def test_a_failure_whose_pinned_release_cannot_be_checked_still_blocks(release: dict,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    def gone(source: str, ver: str, dest: Path, package: object) -> None:
+        raise bot.StepError("fetch release tag: exit 128")
+
+    monkeypatch.setattr(bot, "fetch_release", gone)
+    _set_gate(release["fleet"] / "bad", FAIL_GATE)
+    assert _main(release, "--tag") == 1
+    assert "| bad | fail |" in release["record"].read_text(encoding="utf-8")
+
+
+def test_adopters_are_the_repos_that_pin_the_package(release: dict) -> None:
+    fleet = release["fleet"]
+    for name in ("no-pin", "pin-only", "unreadable"):
+        _init(fleet / name)
+    (fleet / "pin-only" / "requirements-dev.txt").write_text(PIN, encoding="utf-8")
+    (fleet / "unreadable" / ".fleet.toml").write_text("[ratchets_update\n", encoding="utf-8")
+    git(fleet / "good", "worktree", "add", "-q", "--detach", str(fleet / "good-wt-1"))
+    assert rel.find_adopters(fleet, bot.RATCHETS) == ["bad", "good", "pin-only", "unreadable"]
+    with pytest.raises(ValueError):
+        rel.find_adopters(fleet / "no-pin", bot.RATCHETS)
+
+
+@pytest.mark.parametrize(("code", "state"), [(0, "pass"), (1, "fail"), (3, "unknown"), (124, "unknown"), (127, "unknown")])
+def test_the_gate_queues_through_the_slot_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, state: str) -> None:
+    runner = tmp_path / "gate_evidence.py"
+    runner.write_text(f"import sys\nassert sys.argv[1] == 'run' and '--' in sys.argv\nsys.exit({code})\n", encoding="utf-8")
+    monkeypatch.setattr(rel, "SLOT_RUNNER", runner)
+    monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
+    cfg = bot.load_config(tmp_path, None)
+    got, detail = rel.run_slotted_gate(cfg, tmp_path, tmp_path, tmp_path / "overlay")
+    assert got == state and rel._PUBLIC_DETAIL.match(detail)
+
+
+def test_an_unreachable_adopter_is_unknown_and_stops_the_tag(release: dict, capsys: pytest.CaptureFixture[str]) -> None:
     (release["fleet"] / "bad.git").rename(release["fleet"] / "moved.git")  # its remote is gone
     assert _main(release, "--tag") == 3
     out = capsys.readouterr().out
@@ -169,13 +222,13 @@ def test_an_unreachable_consumer_is_unknown_and_stops_the_tag(release: dict, cap
     assert _tags(release["cand"]) == []
 
 
-def test_a_missing_or_excluded_consumer_is_unknown(release: dict, tmp_path: Path) -> None:
-    write(release["cand"], ".fleet.toml", '[ratchets_release]\nconsumers = ["good", "bad", "gone"]\n')
-    git(release["cand"], "commit", "-q", "-m", "three")
+def test_an_unreadable_or_excluded_adopter_is_unknown(release: dict, tmp_path: Path) -> None:
+    _init(release["fleet"] / "broken")
+    (release["fleet"] / "broken" / ".fleet.toml").write_text("[ratchets_update\n", encoding="utf-8")
     assert _main(release, "--exclude", "bad") == 3
     record = release["record"].read_text(encoding="utf-8")
     assert "| bad | unknown | 0s | not run: excluded by the operator |" in record
-    assert "| gone | unknown |" in record and str(tmp_path) not in record
+    assert "| broken | unknown |" in record and str(tmp_path) not in record
 
 
 def test_a_dirty_candidate_passes_but_is_not_tagged(release: dict, capsys: pytest.CaptureFixture[str]) -> None:
@@ -193,5 +246,5 @@ def test_a_gate_detail_that_could_name_a_path_is_not_recorded(release: dict, mon
     assert "the gate could not start" in record and str(tmp_path) not in record
 
 
-def test_an_exclude_outside_the_sample_is_a_configuration_error(release: dict) -> None:
+def test_an_exclude_that_is_no_adopter_is_a_configuration_error(release: dict) -> None:
     assert _main(release, "--exclude", "nope") == 2
