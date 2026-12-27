@@ -74,7 +74,7 @@ Each run, for each repo named with `--repo` (default: the working folder):
 1. It reads the pinned version and lists the source's `ratchets-v<X.Y.Z>` tags over plain git, so reading needs no forge account and works from any host. Nothing newer: `BUMP=none`.
 2. A `ratchets-bump/v<X.Y.Z>` branch already on the remote means the bump is open or was handled: `BUMP=exists`, and nothing more, so a daily job never opens a second one.
 3. It reads the release's changelog entry from the tag. The kind is the version's (major, minor or patch), or the entry's when that is stricter.
-4. It cuts the branch in a temporary worktree off the remote's base, moves the pin, and runs the gate there against the new release: the tagged package is installed into a temporary folder put first on `PYTHONPATH`, so the repo's own `.venv` is never changed. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail.
+4. It cuts the branch in a temporary worktree off the remote's base, moves the pin, and runs the gate there against the new release: the tagged package is installed into a temporary folder that is the gate's whole `PYTHONPATH`, so the repo's own `.venv` is never changed and a path the caller had set cannot shadow the repo's modules. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail.
 5. It pushes the branch and opens the pull request (merge request on GitLab), whose body links the changelog entry, quotes its reason, and states the gate result and the merge decision. The gate's output goes to the bot's own log, never into the pull request.
 6. It merges when the gate passed and the release has its changelog entry, whatever the kind, a major included, and it reports `merged` only once the forge says the request is merged. Everything else stays open for a person and changes nothing on the base branch.
 
@@ -84,7 +84,7 @@ The rule is one function, `merge_decision(gate, has_entry)` in `fleet_ratchets.u
 
 Before the bump, the bot closes its own open pull requests that the pin on the remote's base has already reached, with a comment naming that pin, and deletes their branches. Only a `ratchets-bump/v<X.Y.Z>` branch of the same repo aimed at that base counts, and a close the forge does not confirm is reported unknown.
 
-Each repo runs on its own: an exception, a crash or a timeout in one is that repo's outcome, and the run goes on to the next. A repo prints its `BUMP=<disabled|none|exists|opened|pushed|merged|failed|unknown|error>` line as it ends, and the run closes with a `REPORT` of one line per repo and package: repo, package, from and to version, outcome, reason. The exit comes after every repo was tried and is the worst of them. Exit 0: nothing to do, or a request left as the rules say. Exit 1: the gate failed, or a step did (`failed`). Exit 2: bad configuration (`error`). Exit 3: a result could not be established (gate unknown, merge or close not confirmed, a call that timed out), never a pass.
+Each repo runs on its own: an exception, a crash or a timeout in one is that repo's outcome, and the run goes on to the next. A repo prints its `BUMP=<disabled|none|exists|opened|pushed|merged|failed|unknown|error>` line as it ends, and the run closes with a `REPORT` of one line per repo and package: repo, package, from and to version, outcome, reason. A bump whose gate failed or was unknown is left open and named in a last `HELD=<n>` line; it does not fail the job, because the bot did its work and the release step gated every adopter before the tag. The exit comes after every repo was tried and is the worst of them. Exit 0: nothing to do, or a request left as the rules say, a held one included. Exit 1: a step failed (`failed`). Exit 2: bad configuration (`error`). Exit 3: a result could not be established (merge or close not confirmed, a call that timed out), never a pass.
 
 Where a repo has no CI, a local scheduled job runs it (the fleet runs one daily launcher job over the pinning repos): `python -m fleet_ratchets.update_bot --repo <repo> [--repo <repo> ...]`, or `scripts/ratchets/update_bot/bump.py` from a project-scaffolding checkout, which needs nothing installed. A repo on GitLab sets `forge = "gitlab"` and its GitLab remote and goes through `glab`; `forge = "none"` pushes the branch for a forge the bot does not drive. `--source <repo or URL>` points a run at another release repo, which is how a sandbox release is tried without tagging this one.
 
@@ -92,26 +92,30 @@ The gate builds the new release from its tag, but the security stage also audits
 
 ## Release step
 
-Before `ratchets-v<version>` is tagged, the checks of a sample of consuming repos run against the candidate, because what breaks a consumer (a stricter rule, a new required file, a moved path, a changed output) shows only in that consumer's own checks. The sample is the `[ratchets_release] consumers` list in this repo's `.fleet.toml`, the one place it is kept.
+Before `ratchets-v<version>` is tagged, the checks of all adopters run against the candidate, because what breaks an adopter (a stricter rule, a new required file, a moved path, a changed output) shows only in that adopter's own checks. The adopters are read from the fleet, not from a list: every repo under the fleet root that pins the package in a root `requirements*.txt` or has its update table switched on. A repo with no checkout on this machine cannot be seen, so read the `ADOPTERS=` line the run opens with.
 
 <!-- bare-command-exempt: the maintainer's own environment, from a project-scaffolding checkout -->
 ```
-python scripts/tools/ratchets_release.py                    # gate the sample against this checkout, write the release record
+python scripts/tools/ratchets_release.py                    # gate all adopters against this checkout, write the release record
 python scripts/tools/ratchets_release.py --tag              # and create the annotated tag when the release is ready
-python scripts/tools/ratchets_release.py --exclude <repo>   # a consumer not to run now; it is reported unknown
+python scripts/tools/ratchets_release.py --exclude <repo>   # an adopter not to run now; it is reported unknown
 ```
 
-For each consumer it reads the repo's `[ratchets_update]` gate and timeout (a repo without the table runs `{python} -m fleet_ratchets.run_ratchets`), the same gate the update bot runs on the bump; adds a detached worktree of the repo's remote base in a temporary folder, so the consumer's checkout and running services are never touched; and runs the gate there with the repo's own `.venv`, the candidate installed into a temporary folder first on `PYTHONPATH`. Consumers live under the fleet root (`--fleet-root` overrides it).
+For each adopter it reads the repo's `[ratchets_update]` gate and timeout (a repo without the table runs `{python} -m fleet_ratchets.run_ratchets`), the same gate the update bot runs on the bump; adds a detached worktree of the repo's remote base in a temporary folder, so the adopter's checkout and running services are never touched; and runs the gate there with the repo's own `.venv`, the candidate installed into a temporary folder that is the gate's `PYTHONPATH`. `--fleet-root` names another folder of checkouts.
+
+A gate that fails runs once more, in a second worktree, against the release the repo pins today. If that fails too, the repo is a `pre-existing red`: named in the record and not held against the candidate. Such a repo says nothing about the candidate, so fix it before trusting the bump there. If the pinned release passes, the gate runs against the candidate once more and only a second failure counts, because one flaky test among all the adopters would otherwise hold every release; the record marks a pass on the second run as flaky, with the first run's exit.
+
+`--jobs` gates (4 by default) run at once, each queued for one of the machine's gate slots through fleet-config's `gate_evidence.py`; where that is not installed they run without a queue. They always run on this machine: a [gate host](../../testing/remote-gate-hosts.md) runs a repo's committed gate with its pinned packages, so its pass would say nothing about the candidate.
 
 The label comes from the results alone, never from reading the change:
 
-| Consumer results | Label | Tag |
+| Adopter results | Label | Tag |
 |---|---|---|
-| any gate failed | major | held: a release that breaks a consumer waits for the owner |
-| none failed, any unknown (not run, timed out, missing, unreachable, no `.venv`) | unknown | held for the owner; never a pass |
-| all passed | the kind the changelog states (`## <version> (<kind>)`, else `## Unreleased (<kind>)`) | made for a patch or minor; a major, or no stated kind, waits for the owner |
+| any gate failed | major | held: a release that breaks an adopter waits for the owner |
+| none failed, any unknown (not run, timed out, unreadable, unreachable, no `.venv`), or no pass at all | unknown | held for the owner; never a pass |
+| all passed, pre-existing reds aside | the kind the changelog states (`## <version> (<kind>)`, else `## Unreleased (<kind>)`) | made for a patch or minor; a major, or no stated kind, waits for the owner |
 
-An LLM may draft the changelog text; it never sets the label. When consumers fail, the changelog entry is rewritten as a major before the release goes ahead. The release record is a Markdown file holding the candidate commit, the stated kind, the label with its reason and a per-repo table of result and time; with `--tag` it becomes the tag's message, and the tag is made only when the release is ready and the candidate tree is clean. Pushing the tag and attaching the wheel stay the maintainer's. It prints one `RELEASE=<ready|hold> label=<kind|unknown>` line and exits 0 when every gate passed, 1 when one failed, 2 on bad configuration and 3 when a result could not be established. After the tag, the update bot's merge on a green gate only, in each repo, is the second net.
+An LLM may draft the changelog text; it never sets the label. When adopters fail, the changelog entry is rewritten as a major before the release goes ahead. The release record is a Markdown file holding the candidate commit, the stated kind, the label with its reason and a per-repo table of result and time; with `--tag` it becomes the tag's message, and the tag is made only when the release is ready and the candidate tree is clean. Pushing the tag and attaching the wheel stay the maintainer's. It prints one `RELEASE=<ready|hold> label=<kind|unknown>` line and exits 0 when no adopter broke, 1 when one did, 2 on bad configuration and 3 when a result could not be established. After the tag, the update bot's merge on a green gate only, in each repo, is the second net.
 
 ## New rules ship warn-first, with two exceptions
 

@@ -178,7 +178,7 @@ def _branches(remote: Path) -> list[str]:
 def test_a_failing_major_is_opened_and_left_open(fleet: dict, capsys: pytest.CaptureFixture[str]) -> None:
     repo, calls = fleet["repo"], fleet["calls"]
     _set(repo, 'gate = ["{python}", "-c", "raise SystemExit(1)"]\n', pin="1.0.1")
-    assert bot.main(["--repo", str(repo), "--source", str(fleet["src"])]) == 1
+    assert bot.main(["--repo", str(repo), "--source", str(fleet["src"])]) == 0
     out = capsys.readouterr().out
     assert "BUMP=opened" in out and "version=2.0.0 kind=major gate=fail" in out
     assert calls["merge"] == []
@@ -329,18 +329,26 @@ def test_a_repo_whose_config_cannot_be_decoded_does_not_stop_the_next_one(
     assert "BUMP=error repo=broken" in out and "BUMP=merged repo=repo" in out
 
 
-@pytest.mark.parametrize(("code", "state", "exit_code"), [(1, "fail", 1), (3, "unknown", 3)])
-def test_a_failing_or_unknown_gate_leaves_the_pr_open_and_reported(
+@pytest.mark.parametrize(("code", "state"), [(1, "fail"), (3, "unknown")])
+def test_a_failing_or_unknown_gate_is_held_and_reported_and_does_not_fail_the_job(
     fleet: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int, state: str,
-    exit_code: int,
 ) -> None:
     monkeypatch.setattr(bot, "released", lambda source, package: ["1.0.0", "1.0.1"])
     _set(fleet["repo"], f'gate = ["{{python}}", "-c", "raise SystemExit({code})"]\n')
-    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == exit_code
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
     out = capsys.readouterr().out
     assert "BUMP=opened" in out and f"gate={state}" in out and "merged=no" in out
+    assert f"HELD=1 bump(s) left open for a person: repo fleet-ratchets 1.0.1 gate={state}" in out
     assert fleet["calls"]["merge"] == []
     assert f"**Gate:** {state}" in fleet["calls"]["open"][0]
+
+
+def test_the_callers_pythonpath_never_reaches_the_gate(fleet: dict, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "callers_module.py").write_text("", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    probe = "import importlib.util as u; raise SystemExit(1 if u.find_spec('callers_module') else 0)"
+    cfg = _cfg(gate=("{python}", "-c", probe))
+    assert bot.run_gate(cfg, fleet["repo"], fleet["repo"], tmp_path / "overlay") == ("pass", "exit 0")
 
 
 def test_a_merge_the_forge_does_not_confirm_is_unknown(fleet: dict, monkeypatch: pytest.MonkeyPatch,

@@ -1085,14 +1085,6 @@ enabled   = true
 shots_dir = "tests/e2e/shots"
 capture   = ["-m", "pytest", "tests/e2e/test_shot_capture.py::test_gallery_shots", "-q", "-p", "no:cacheprovider"]
 
-# The fleet-ratchets release step's consumer sample: before `ratchets-v<version>`
-# is tagged, scripts/tools/ratchets_release.py runs each of these repos' gates
-# against the candidate; any failure makes the release a major for the owner.
-# Names are checkouts under the fleet root. Rule: docs/ratchets/general/ratchets-package.md
-# ("Release step").
-[ratchets_release]
-consumers = ["app-launcher", "app-launcher-lite", "fleet-config", "task-os", "local-llm-hub", "voice-transcriber"]
-
 # ---------------------------------------------------------------------------
 # [components] -- the canonical catalog of this scaffold's vendor-verbatim
 # components. ONLY project-scaffolding carries this table; an adopter

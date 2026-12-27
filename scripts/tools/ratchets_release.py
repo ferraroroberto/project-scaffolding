@@ -1,20 +1,28 @@
-"""The shared-package release step (`--package ratchets`, the default, or `helpers`): run the consumer sample's gates against a candidate before it is tagged.
+"""The shared-package release step (`--package ratchets`, the default, or `helpers`): run every adopter's gate against a candidate before it is tagged.
 
 What breaks a consuming repo is a stricter rule, a new required file, a moved path or a changed output,
-and only that repo's own checks reveal it; so before `ratchets-v<version>` is tagged, each repo of the
-consumer sample (the `[ratchets_release] consumers` list of this repo's `.fleet.toml`) runs its gate
-against the candidate. For each consumer it:
+and only that repo's own checks reveal it; so before `ratchets-v<version>` is tagged, every repo under the
+fleet root that pins the package, or has its update table switched on, runs its gate against the candidate.
+There is no hand-kept list: the pins are the list. For each adopter it:
 
-1. reads the consumer's `[ratchets_update]` table (its gate and timeout; a repo with no table runs the
+1. reads the adopter's `[ratchets_update]` table (its gate and timeout; a repo with no table runs the
    default `{python} -m fleet_ratchets.run_ratchets`), exactly as the update bot will on the bump;
-2. fetches the consumer's remote base and adds a detached worktree of it in a temporary folder, so the
-   consumer's own checkout, branch and running services are never touched;
+2. fetches the adopter's remote base and adds a detached worktree of it in a temporary folder, so the
+   adopter's own checkout, branch and running services are never touched;
 3. runs the gate there with the repo's own `.venv`, the candidate package installed into a temporary
-   folder first on `PYTHONPATH`. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail; a
-   consumer that is missing, unreachable or has no `.venv` is unknown.
+   folder first on `PYTHONPATH`. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail; an
+   adopter that is unreadable, unreachable or has no `.venv` is unknown;
+4. when that failed, runs the same gate in a second worktree against the release the repo pins today. If that
+   fails too the repo is a `pre-existing red`: reported, and not held against the candidate. If it passes, the
+   gate runs against the candidate once more, and only a second failure counts: one flaky test among all the
+   adopters would otherwise hold every release. A pass on the second run says so in the record.
+
+`--jobs` gates run at once, each queued for one of the machine's gate slots through fleet-config's
+`gate_evidence.py` where it is installed. They stay on this machine: a gate host runs a repo's committed gate
+with its pinned packages, so its pass would say nothing about the candidate.
 
 The label comes from the results alone: any failure makes the release a major, which waits for the
-owner; any unknown result holds the release for the owner too, never a pass; when every gate passes the
+owner; any unknown result holds the release for the owner too, never a pass; when every other gate passes the
 label is the kind the changelog states (`## <version> (<kind>)`, else `## Unreleased (<kind>)`), and a
 major still waits for the owner. The release record (a Markdown file, also the tag's message) holds the
 per-repo result and time. `--tag` creates the annotated tag only when the release is ready and the
@@ -24,7 +32,7 @@ Prints one `RELEASE=<ready|hold> label=<kind|unknown>` line. Exit: 0 every gate 
 or a step did; 2 bad configuration; 3 a result could not be established.
 
 Run from a project-scaffolding checkout: `python scripts/tools/ratchets_release.py [--candidate <checkout>]
-[--fleet-root <folder>] [--exclude <repo>] [--record <file>] [--tag]`. Reference: docs/ratchets/general/ratchets-package.md
+[--fleet-root <folder>] [--exclude <repo>] [--jobs <n>] [--record <file>] [--tag]`. Reference: docs/ratchets/general/ratchets-package.md
 ("Release step").
 """
 
@@ -32,10 +40,13 @@ from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,18 +55,34 @@ sys.path.insert(0, str(SCAFFOLD_ROOT))  # a script's own dir is sys.path[0], not
 
 from scripts.ratchets.update_bot import bump as bot  # noqa: E402 -- needs the sys.path line above
 from src.fleet_root import FleetRootError, fleet_root  # noqa: E402 -- needs the sys.path line above
+from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
 
-TABLE = "ratchets_release"  # one consumer sample serves both packages
+PRE_EXISTING = "pre-existing red"
+#: Keeps the gate slots full without a queue so long that a waiting gate gives up on its slot.
+DEFAULT_JOBS = 4
+#: fleet-config's runner: it queues a gate for a slot and ends one that passes its ceiling with exit 124.
+SLOT_RUNNER = Path.home() / ".claude" / "skills" / "_lib" / "gate_evidence.py"
+TIMED_OUT_EXIT = 124
+NOT_STARTED_EXIT = 127
+#: On top of the gate's own ceiling: the runner's longest wait for a slot (45 minutes) and its bookkeeping.
+SLOT_WAIT_S = 3600
 _UNRELEASED = re.compile(r"^## Unreleased \((major|minor|patch)\)\s*$", re.MULTILINE)
 _PROJECT_VERSION = re.compile(r'^version\s*=\s*"(\d+\.\d+\.\d+)"', re.MULTILINE)
 # A gate detail goes into the release record and the tag, which are public text: only these shapes are kept.
 _PUBLIC_DETAIL = re.compile(r"^(exit -?\d+|the gate passed its \d+ s timeout|the repo has no \.venv to run the gate in)$")
+_PRINT_LOCK = threading.Lock()
+
+
+def _say(*lines: str) -> None:
+    """Print whole lines: gates finish on several threads, and a bare print can interleave."""
+    with _PRINT_LOCK:
+        print("\n".join(lines), flush=True)
 
 
 @dataclass(frozen=True)
 class Result:
     repo: str
-    state: str  # pass | fail | unknown
+    state: str  # pass | fail | pre-existing red | unknown
     seconds: float
     detail: str
 
@@ -68,16 +95,23 @@ class Verdict:
     exit: int
 
 
-def load_consumers(root: Path) -> list[str]:
-    """The consumer sample from `[ratchets_release] consumers`; ValueError when it is missing or malformed."""
-    path = root / ".fleet.toml"
-    table = tomllib.loads(path.read_text(encoding="utf-8")).get(TABLE, {}) if path.is_file() else {}
-    consumers = table.get("consumers")
-    if not isinstance(consumers, list) or not consumers or not all(isinstance(c, str) and c for c in consumers):
-        raise ValueError(f"[{TABLE}] consumers must be a non-empty list of repo names")
-    if len(set(consumers)) != len(consumers):
-        raise ValueError(f"[{TABLE}] consumers names a repo twice")
-    return consumers
+def is_adopter(repo: Path, package: bot.Package) -> bool:
+    """Does the checkout pin the package, or have its update table switched on? A config nobody can read counts."""
+    try:
+        if bot.load_config(repo, None, package).enabled:
+            return True
+        return any(bot.is_pinned(f.read_text(encoding="utf-8", errors="replace"), package)
+                   for f in repo.glob("requirements*.txt"))
+    except (ValueError, OSError):
+        return True  # the check reports it unknown; leaving it out would read as "nothing to break here"
+
+
+def find_adopters(root: Path, package: bot.Package) -> list[str]:
+    """Every adopter checkout under the fleet root, linked worktrees left out; ValueError when there is none."""
+    found = [p.name for p in sorted(root.iterdir()) if (p / ".git").is_dir() and is_adopter(p, package)]
+    if not found:
+        raise ValueError(f"no repo under the fleet root pins {package.name}")
+    return found
 
 
 def candidate_version(root: Path, package: bot.Package = bot.RATCHETS) -> str:
@@ -98,55 +132,123 @@ def stated_kind(changelog: str, ver: str) -> tuple[str, str] | None:
 
 
 def decide(results: list[Result], stated: str | None) -> Verdict:
-    """The label and whether the tag may be made, from pass/fail/unknown alone and the changelog's kind."""
+    """The label and whether the tag may be made, from the gate results alone and the changelog's kind."""
     failed = [r.repo for r in results if r.state == "fail"]
-    unknown = [r.repo for r in results if r.state != "pass" and r.state != "fail"]
+    red = [r.repo for r in results if r.state == PRE_EXISTING]
+    unknown = [r.repo for r in results if r.state not in ("pass", "fail", PRE_EXISTING)]
+    aside = f"; {len(red)} already red on their own base, not counted ({', '.join(red)})" if red else ""
     if failed:
-        return Verdict("major", False, f"{len(failed)} consumer gate(s) failed ({', '.join(failed)}): a release "
-                       "that breaks a consumer is a major and waits for the owner", 1)
+        return Verdict("major", False, f"{len(failed)} adopter gate(s) failed ({', '.join(failed)}): a release "
+                       f"that breaks an adopter is a major and waits for the owner{aside}", 1)
     if unknown:
-        return Verdict("unknown", False, f"{len(unknown)} consumer result(s) could not be established "
-                       f"({', '.join(unknown)}): the release waits for the owner", 3)
+        return Verdict("unknown", False, f"{len(unknown)} adopter result(s) could not be established "
+                       f"({', '.join(unknown)}): the release waits for the owner{aside}", 3)
+    if not any(r.state == "pass" for r in results):
+        return Verdict("unknown", False, f"no adopter gate passed, so nothing vouches for the candidate{aside}", 3)
     if stated is None:
-        return Verdict("unknown", False, "every consumer gate passed, but the changelog states no kind for this "
-                       "version: the release waits for its entry", 3)
+        return Verdict("unknown", False, "no adopter gate broke, but the changelog states no kind for this "
+                       f"version: the release waits for its entry{aside}", 3)
     if stated == "major":
-        return Verdict("major", False, "every consumer gate passed; the changelog states a major, which waits "
-                       "for the owner", 0)
-    return Verdict(stated, True, f"every consumer gate passed; the changelog states a {stated}", 0)
+        return Verdict("major", False, "no adopter gate broke; the changelog states a major, which waits "
+                       f"for the owner{aside}", 0)
+    return Verdict(stated, True, f"no adopter gate broke; the changelog states a {stated}{aside}", 0)
 
 
-def check_consumer(repo: str, path: Path, overlay: Path, work: Path, package: bot.Package = bot.RATCHETS) -> Result:
-    """Run one consumer's gate against the installed candidate in a detached worktree of its remote base."""
-    start = time.monotonic()
-
-    def done(state: str, detail: str) -> Result:
-        return Result(repo, state, time.monotonic() - start, detail)
-
-    if not (path / ".git").exists():
-        return done("unknown", "no checkout of the repo under the fleet root")
+def run_slotted_gate(cfg: bot.Config, path: Path, tree: Path, overlay: Path) -> tuple[str, str]:
+    """`bot.run_gate`'s answer, with the gate queued for one of the machine's gate slots first."""
+    call = bot.gate_call(cfg, path, overlay)
+    if call is None or not SLOT_RUNNER.is_file():
+        return bot.run_gate(cfg, path, tree, overlay)
+    cmd = [sys.executable, str(SLOT_RUNNER), "run", "--label", "release", "--repo", str(tree),
+           "--timeout-s", str(cfg.gate_timeout), "--", *call[0]]
+    timed_out = "unknown", f"the gate passed its {cfg.gate_timeout} s timeout"
     try:
-        cfg = bot.load_config(path, None, package)
-    except (ValueError, OSError, tomllib.TOMLDecodeError) as exc:
-        return done("unknown", f"its [{package.table}] table is unusable: {type(exc).__name__}")
-    if package is not bot.RATCHETS and not cfg.enabled:
-        return done("unknown", f"it has no enabled [{package.table}] table, so no gate exercises the candidate")
-    tree = work / repo
+        res = subprocess.run(cmd, cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                             errors="replace", timeout=cfg.gate_timeout + SLOT_WAIT_S, env=call[1],
+                             stdin=subprocess.DEVNULL, creationflags=NO_WINDOW, check=False)
+    except subprocess.TimeoutExpired:
+        return timed_out
+    except OSError as exc:
+        return "unknown", f"the gate could not start: {exc}"
+    if res.returncode != 0:
+        _say(*(f"  {path.name}| {line}" for line in res.stdout.splitlines()[-bot.GATE_TAIL_LINES:]))
+    if res.returncode == TIMED_OUT_EXIT:
+        return timed_out
+    state = {0: "pass", 3: "unknown", NOT_STARTED_EXIT: "unknown"}.get(res.returncode, "fail")
+    return state, f"exit {res.returncode}"
+
+
+class PinnedReleases:
+    """Installs of the releases adopters pin today, each fetched once however many repos pin it."""
+
+    def __init__(self, work: Path, package: bot.Package) -> None:
+        self._work, self._package, self._lock = work, package, threading.Lock()
+        self._done: dict[str, Path] = {}
+
+    def overlay(self, cfg: bot.Config, tree: Path) -> Path:
+        """The install of the version `tree` pins; StepError or ValueError when it cannot be had."""
+        ver = bot.pinned((tree / cfg.requirements).read_text(encoding="utf-8"), self._package)
+        with self._lock:
+            if ver not in self._done:
+                base = Path(tempfile.mkdtemp(prefix=f"pinned-{ver}-", dir=self._work))
+                bot.fetch_release(cfg.source, ver, base / "source", self._package)
+                bot.install_release(base / "source", base / "site-packages", self._package)
+                self._done[ver] = base / "site-packages"
+            return self._done[ver]
+
+
+def gate_on(cfg: bot.Config, path: Path, head: str, tree: Path, overlay: Path | PinnedReleases) -> tuple[str, str]:
+    """(state, detail) of the repo's gate in a new detached worktree of `head`, removed again afterwards."""
     try:
-        bot.run(["git", "fetch", "-q", cfg.remote, cfg.base], path, step="fetch base branch")
-        head = bot.run(["git", "rev-parse", "FETCH_HEAD"], path, step="read base").strip()
         bot.run(["git", "worktree", "add", "-q", "--detach", str(tree), head], path, step="add worktree")
-    except bot.StepError as exc:
-        return done("unknown", f"unreachable: {exc.args[0].split(':', 1)[0]} did not complete")
+    except bot.StepError:
+        return "unknown", "unreachable: add worktree did not complete"
     try:
-        print(f"  {repo}: gate on {cfg.base}@{head[:12]}", flush=True)
-        state, detail = bot.run_gate(cfg, path, tree, overlay)
-        return done(state, detail if _PUBLIC_DETAIL.match(detail) else "the gate could not start")
+        folder = overlay.overlay(cfg, tree) if isinstance(overlay, PinnedReleases) else overlay
+        state, detail = run_slotted_gate(cfg, path, tree, folder)
+        return state, detail if _PUBLIC_DETAIL.match(detail) else "the gate could not start"
+    except (bot.StepError, ValueError, OSError):
+        return "unknown", "the release it pins did not install"
     finally:
         try:
             bot.run(["git", "worktree", "remove", "--force", str(tree)], path, step="remove worktree")
         except bot.StepError as exc:
-            print(f"  cleanup| {exc}", flush=True)
+            _say(f"  cleanup| {exc}")
+
+
+def check_adopter(repo: str, path: Path, overlay: Path, pins: PinnedReleases, work: Path,
+                  package: bot.Package = bot.RATCHETS) -> Result:
+    """Gate one adopter's remote base against the candidate and, when that fails, against the release it pins."""
+    start = time.monotonic()
+
+    def done(state: str, detail: str) -> Result:
+        _say(f"  {repo}: {state} ({detail})")
+        return Result(repo, state, time.monotonic() - start, detail)
+
+    try:
+        cfg = bot.load_config(path, None, package)
+    except (ValueError, OSError) as exc:  # a TOML or an encoding error is a ValueError
+        return done("unknown", f"its [{package.table}] table is unusable: {type(exc).__name__}")
+    if package is not bot.RATCHETS and not cfg.enabled:
+        return done("unknown", f"it has no enabled [{package.table}] table, so no gate exercises the candidate")
+    try:
+        bot.run(["git", "fetch", "-q", cfg.remote, cfg.base], path, step="fetch base branch")
+        head = bot.run(["git", "rev-parse", "FETCH_HEAD"], path, step="read base").strip()
+    except bot.StepError as exc:
+        return done("unknown", f"unreachable: {exc.args[0].split(':', 1)[0]} did not complete")
+    _say(f"  {repo}: gate on {cfg.base}@{head[:12]}")
+    state, detail = gate_on(cfg, path, head, work / repo, overlay)
+    if state != "fail":
+        return done(state, detail)
+    before, why = gate_on(cfg, path, head, work / f"{repo}-pinned", pins)
+    if before == "fail":
+        return done(PRE_EXISTING, f"{detail}; also fails on the release it pins ({why})")
+    if before == "pass":
+        again, second = gate_on(cfg, path, head, work / f"{repo}-again", overlay)
+        if again == "pass":  # a break fails both times; one test that trips on a busy machine does not
+            return done("pass", f"{second} on a second run; flaky: the first was {detail}")
+        return done("fail", f"{detail}, then {second}; passes on the release it pins")
+    return done("fail", f"{detail}; the release it pins could not be checked ({why})")
 
 
 def duration(seconds: float) -> str:
@@ -170,23 +272,28 @@ def record_text(ver: str, commit: str, clean: bool, stated: tuple[str, str] | No
             f"{rows}\n")
 
 
-def run_sample(candidate: Path, consumers: list[str], root: Path, excluded: set[str],
-               package: bot.Package = bot.RATCHETS) -> list[Result]:
-    """Install the candidate once, then gate every consumer in turn against it."""
+def run_adopters(candidate: Path, adopters: list[str], root: Path, excluded: set[str],
+                 package: bot.Package = bot.RATCHETS, jobs: int = DEFAULT_JOBS) -> list[Result]:
+    """Install the candidate once, then gate every adopter against it, `jobs` at a time; results in list order."""
     work = Path(tempfile.mkdtemp(prefix=f"{package.slug}-release-"))
     try:
         overlay = work / "overlay" / "site-packages"
         try:
             bot.install_release(candidate, overlay, package)
         except bot.StepError:
-            return [Result(c, "unknown", 0.0, "the candidate did not install") for c in consumers]
-        results = []
-        for repo in consumers:
+            return [Result(a, "unknown", 0.0, "the candidate did not install") for a in adopters]
+        pins = PinnedReleases(work, package)
+
+        def check(repo: str) -> Result:
             if repo in excluded:
-                results.append(Result(repo, "unknown", 0.0, "not run: excluded by the operator"))
-                continue
-            results.append(check_consumer(repo, root / repo, overlay, work, package))
-        return results
+                return Result(repo, "unknown", 0.0, "not run: excluded by the operator")
+            try:
+                return check_adopter(repo, root / repo, overlay, pins, work, package)
+            except Exception as exc:  # noqa: BLE001 -- one repo must never lose the results of the others
+                return Result(repo, "unknown", 0.0, f"the check stopped: {type(exc).__name__}")
+
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            return list(pool.map(check, adopters))
     finally:
         bot.remove_tree(work)
 
@@ -202,18 +309,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="which package to release (default: ratchets)")
     ap.add_argument("--candidate", type=Path, default=SCAFFOLD_ROOT,
                     help="the project-scaffolding checkout to release (default: this one)")
-    ap.add_argument("--fleet-root", type=Path, help="the folder holding the consumer checkouts (default: the fleet root)")
+    ap.add_argument("--fleet-root", type=Path, help="the folder holding the adopter checkouts (default: the fleet root)")
     ap.add_argument("--exclude", action="append", default=[], metavar="REPO",
-                    help="a consumer not to run (repeatable); it is reported unknown, never a pass")
+                    help="an adopter not to run (repeatable); it is reported unknown, never a pass")
+    ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"gates in flight at once (default: {DEFAULT_JOBS})")
     ap.add_argument("--record", type=Path, help="where to write the release record (default: a temporary file)")
     ap.add_argument("--tag", action="store_true", help="create the annotated release tag when the release is ready")
     args = ap.parse_args(argv)
     candidate = args.candidate.resolve()
     package = next(p for p in bot.PACKAGES if p.slug == args.package)
     try:
-        consumers = load_consumers(candidate)
+        if args.jobs < 1:
+            raise ValueError("--jobs must be at least 1")
         ver = candidate_version(candidate, package)
         root = (args.fleet_root or fleet_root()).resolve()
+        adopters = find_adopters(root, package)
         log = candidate / package.changelog
         stated = stated_kind(log.read_text(encoding="utf-8"), ver) if log.is_file() else None
         commit = bot.run(["git", "rev-parse", "HEAD"], candidate, step="read candidate").strip()
@@ -221,12 +331,13 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError, tomllib.TOMLDecodeError, FleetRootError, bot.StepError) as exc:
         print(f"RELEASE=error {exc}", flush=True)
         return 2
-    unknown_names = sorted(set(args.exclude) - set(consumers))
+    unknown_names = sorted(set(args.exclude) - set(adopters))
     if unknown_names:
-        print(f"RELEASE=error --exclude names a repo outside the sample: {', '.join(unknown_names)}", flush=True)
+        print(f"RELEASE=error --exclude names a repo that is no adopter: {', '.join(unknown_names)}", flush=True)
         return 2
 
-    results = run_sample(candidate, consumers, root, set(args.exclude), package)
+    print(f"ADOPTERS={len(adopters)} {', '.join(adopters)}", flush=True)
+    results = run_adopters(candidate, adopters, root, set(args.exclude), package, args.jobs)
     verdict = decide(results, stated[0] if stated else None)
     record = args.record or Path(tempfile.gettempdir()) / f"{package.slug}-release-{ver}.md"
     text = record_text(ver, commit, clean, stated, results, verdict, package)

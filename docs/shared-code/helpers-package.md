@@ -49,7 +49,7 @@ Every release has an entry in [helpers-changelog.md](helpers-changelog.md) stati
 
 ### Release step
 
-`scripts/tools/ratchets_release.py --package helpers` runs the consumer sample against the candidate under the same rules as the ratchets. A consumer without an enabled `[helpers_update]` table is unknown, because nothing there exercises the candidate.
+`scripts/tools/ratchets_release.py --package helpers` runs the gates of all adopters against the candidate under the same rules as the ratchets. An adopter without an enabled `[helpers_update]` table is unknown, because nothing there exercises the candidate.
 
 ### Update bot
 

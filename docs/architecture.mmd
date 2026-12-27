@@ -178,8 +178,8 @@ released as tag ratchets-v<version> (docs/ratchets/general/ratchets-package.md);
 update_bot/: opens the bump pull request in a pinning repo,
 merges any passing bump (merge_decision, the rule every pin mover calls),
 closes the ones the pin has reached;
-scripts/tools/ratchets_release.py: before the tag, the [ratchets_release]
-consumer sample's gates run against the candidate (fail = major, unknown = hold)"]
+scripts/tools/ratchets_release.py: before the tag, every
+adopter's gate runs against the candidate (fail = major, unknown = hold)"]
     RATCHET["static_ratchet.py (vendor-verbatim, #410)\nfails only on NEW duplicates (jscpd) / unused code\n(ruff F401,F841) / bug + security patterns (ruff B,S) vs .ratchets/static.json\nopt-in via .fleet.toml [static_ratchet]; exit 3 = not confirmed"]
     CRATCHET["comment_ratchet.py (vendor-verbatim, #411)\nfails when a file's count of #NNN refs inside comments\n(py/js/css/ps1) rises vs .ratchets/comment.json\nopt-in via .fleet.toml [comment_ratchet]; exit 3 = not confirmed"]
     DRATCHET["docs_ratchet.py (vendor-verbatim)\nfails when the root README passes its byte budget or a file's\ncount of history markers (#NNN refs, dated/changelog headings)\nin README.md + docs/ rises vs .ratchets/docs.json\nopt-in via .fleet.toml [docs_ratchet]; exit 3 = not confirmed"]

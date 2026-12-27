@@ -388,15 +388,15 @@ Enforcement: the ratchet scripts and `src/` helpers ship as `fleet-ratchets` and
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1354
 
-### The release step runs consuming repos' checks before tagging
+### The release step runs every adopter's checks before tagging
 
-Before a version is tagged, the checks of the sample of consuming repos listed in `.fleet.toml` `[ratchets_release] consumers` run against it. Any failure makes the release a major and it waits for the owner; all passing makes it a minor or patch as the changelog states. The label comes only from pass or fail, never from an LLM; an LLM may draft the changelog text.
+Before a version of `fleet-ratchets` or `fleet-helpers` is tagged, the checks of all adopters run against it, read from the pins of the repos under the fleet root and never from a list. A repo the version breaks makes the release a major and it waits for the owner; a result that cannot be established holds it too; all passing makes it a minor or patch as the changelog states. A repo already red on the release it pins is named and not counted. The label comes only from pass or fail, never from an LLM; an LLM may draft the changelog text.
 
-Why: a check of removed or renamed public functions would have caught none of the 20 changes that broke consumers in 90 days; what breaks them is stricter rules, new required files, moved paths and changed outputs, which only real consumers' checks reveal.
+Why: a check of removed or renamed public functions would have caught none of the 20 changes that broke consumers in 90 days; what breaks them is stricter rules, new required files, moved paths and changed outputs, which only real consumers' checks reveal. A sample protects only the repos in it: a release that passed one broke five adopters outside it.
 
-Enforcement: the release step itself, with the update bot's green-only auto-merge as the second net.
+Enforcement: the release step itself ([Release step](ratchets/general/ratchets-package.md#release-step)), with the update bot's green-only auto-merge as the second net.
 
-Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1355
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1501
 
 ### Security scanners and rules stay unpinned; failures are labelled as the security baseline
 
