@@ -237,6 +237,18 @@ def _check_icon_tile_contract(gallery: Page) -> None:
     assert _style(gallery, "#demoTileBlue .icon", "width") == "24px"
 
 
+# Does the element own the first and last pixel rows of its 44px target, and a
+# point just outside its left and right edges? Whole pixels: Chromium rounds a
+# half-pixel hit test into the neighbouring target.
+_HIT_EDGES_JS = """el => {
+  el.scrollIntoView({ block: 'center' });
+  const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+  const out = (44 - b.height) / 2;
+  return [[x, b.top - out], [x, b.bottom + out - 1], [b.left - 1, y], [b.right + 1, y]]
+    .map(([px, py]) => document.elementFromPoint(px, py) === el);
+}"""
+
+
 def _check_button_contract(gallery: Page) -> None:
     """button: four tiers + shared disabled recipe + outlined danger (fleet-config#296, #1403)."""
     # primary: solid accent fill, accent-fg text, spec's 48px min-height.
@@ -258,6 +270,11 @@ def _check_button_contract(gallery: Page) -> None:
     assert _style(gallery, "#demoButtonSurface", "backgroundColor") == "rgb(246, 248, 250)"
     assert _style(gallery, "#demoButtonSurface", "height") == "36px"
     assert _style(gallery, "#demoButtonSurface", "color") == "rgb(101, 109, 118)"
+    # ghost + surface: a 44px hit area around the 36px box, none of it sideways.
+    # Read from hit testing: `_geometry` adds an inset to the border box, but the
+    # browser places the pseudo-element inside the border.
+    for selector in ("#demoButtonGhost", "#demoButtonSurface"):
+        assert gallery.eval_on_selector(selector, _HIT_EDGES_JS) == [True, True, False, False], selector
     # disabled: the one shared card-off/line/muted recipe, not opacity.
     assert _style(gallery, "#demoButtonDisabled", "backgroundColor") == "rgb(246, 248, 250)"
     assert _style(gallery, "#demoButtonDisabled", "borderColor") == "rgb(209, 217, 224)"
