@@ -52,7 +52,10 @@ def test_stage_order_matches_the_runner_and_the_scaffold_gate() -> None:
     assert tuple(r.name for r in ar.RATCHETS) == rr.STAGES
     gate = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     order = re.findall(r'Invoke-Stage "([a-z ]+) ratchet"', gate)
-    assert tuple(s.replace(" ", "_") for s in order) == rr.STAGES
+    # A post-run ratchet follows the tests it reads, so it is a gate stage but never a runner stage.
+    names = tuple(s.replace(" ", "_") for s in order)
+    assert tuple(s for s in names if s not in ar.POST_RUN) == rr.STAGES
+    assert gate.index('Invoke-Stage "pytest (unit, non-e2e)"') < gate.index('Invoke-Stage "test value ratchet"')
 
 
 def test_recommended_set_needs_no_tool_and_no_choice() -> None:

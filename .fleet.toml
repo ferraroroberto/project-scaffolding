@@ -121,6 +121,8 @@ not_run      = [
     "scripts/ratchets/personal_data_ratchet.py: its list of private terms never leaves the PC",
     "scripts/ratchets/security_ratchet.py: its scanners are not on a host by default",
     "scripts/shot_baseline.py: the committed screenshots are the PC's rendering",
+    "scripts/ledger/unit_ledger.py: the run ledger is the PC's history; the unit tests run here unrecorded",
+    "scripts/ratchets/test_value_ratchet.py: it reads that ledger and the PC's weekly coverage map",
 ]
 
 # Diff-proportionate e2e routing (project-scaffolding#180). scripts/verify-
@@ -1051,14 +1053,23 @@ allow   = ["e2e-synthetic-host"]
 # a unit green here is green in a fresh clone. scripts/ledger/weekly_burst.py runs the
 # burn and load units, the fresh-clone gate, the coverage map and the medians
 # once a week. Unlike the stages above it reads the run's results, so it runs
-# after the tests, never as a pre-test stage. Off here: the scaffold's gate does
-# not record a unit ledger. Keys, steps and the gate wiring:
+# after the tests, never as a pre-test stage. Keys, steps and the gate wiring:
 # docs/ratchets/testing/test-value-ratchet.md.
+# scripts/verify-before-ship.ps1 records the non-e2e pytest stage only: the browser
+# suite is diff-routed, so a run without it would drop its baseline entries.
+# The ledger, coverage map and burst results sit in the runtime data folder
+# (runtime_data_dir("project-scaffolding")/test-value), never in the tree.
+# The gate runs `new-test-value` alone: spawn and flake counts measure cost and
+# noise, not correctness, and red merges over them. The weekly job reports the
+# open flakes. A new test module records its baseline entry in the same change
+# (tests/unit/ratchets/testing/test_test_value_adoption.py fails until it does).
 [test_value_ratchet]
-enabled = false
+enabled     = true
+unit_runner = ["-m", "pytest", "-q", "-p", "scripts.ledger.unit_ledger_pytest"]
 
 [test_value_burst]
-enabled = false
+enabled = true
+gate    = ["-m", "pytest", "-q", "-p", "scripts.ledger.unit_ledger_pytest", "--ignore=tests/e2e"]
 
 # ---------------------------------------------------------------------------
 # Screenshot baseline. scripts/verify-before-ship.ps1 runs

@@ -214,7 +214,14 @@
                          temp folder and lists every folder the tests leave in it
                          (.fleet.toml [temp_leak_guard]; report-only unless mode =
                          "enforce"; exit 3 = "not confirmed", a failure;
-                         docs/ratchets/testing/temp-leak-guard.md)
+                         docs/ratchets/testing/temp-leak-guard.md); the run is recorded in the
+                         unit ledger by scripts/ledger/unit_ledger.py
+     14b. test value ratchet — scripts/ratchets/test_value_ratchet.py: reads that run and
+                         fails when a new test module shows no value (the
+                         `new-test-value` rule alone); opt-in via
+                         .fleet.toml [test_value_ratchet]; exit 3 = "not
+                         confirmed", a failure, never a pass
+                         (docs/ratchets/testing/test-value-ratchet.md)
      15. pytest (e2e)  — diff-proportionate: the browser slice is routed by
                          scripts/classify_e2e.py against the .fleet.toml [e2e]
                          rules (skip / static / full), fail-safe to full
@@ -393,7 +400,18 @@ $runtimeSnapshot = Join-Path ([IO.Path]::GetTempPath()) "runtime-write-snapshot-
 # leave the snapshot behind in the host temp folder.
 try {
     Invoke-Stage "runtime write probe (snapshot)"     { & $py "scripts/ratchets/runtime_write_ratchet.py" --snapshot $runtimeSnapshot }
-    Invoke-Stage "pytest (unit, non-e2e)"             { & $py $tempGuard -- $py -m pytest --ignore=tests/e2e }
+    # The unit run is recorded in the run ledger, which the test value ratchet reads right after.
+    # The ledger is this machine's history, shared by every worktree, so it sits outside the tree.
+    $tvState = & $py -c "from src.runtime_data import runtime_data_dir; print(runtime_data_dir('project-scaffolding') / 'test-value')"
+    if ($LASTEXITCODE -ne 0 -or -not $tvState) {
+        Write-Host "[FAIL] the test value state folder could not be resolved (src/runtime_data.py)" -ForegroundColor Red
+        Complete-Gate 1
+    }
+    $tvLedger = Join-Path $tvState "gate-unit-ledger.jsonl"
+    $tvMap = Join-Path $tvState "test-value-coverage-map.json"
+    $tvRun = [guid]::NewGuid().ToString("N")
+    Invoke-Stage "pytest (unit, non-e2e)"             { & $py "scripts/ledger/unit_ledger.py" run --ledger $tvLedger --label gate --run-id $tvRun -- $py $tempGuard -- $py -m pytest -p scripts.ledger.unit_ledger_pytest --ignore=tests/e2e }
+    Invoke-Stage "test value ratchet"                 { & $py "scripts/ratchets/test_value_ratchet.py" --rules new-test-value --ledger $tvLedger --run-id $tvRun --coverage-map $tvMap --probe-dir "scripts/ledger/spawn_probe" }
 
     # ---------------------------------------------------------------- e2e routing
     # Diff-proportionate e2e routing (docs/testing/e2e-routing.md). Instead of always
