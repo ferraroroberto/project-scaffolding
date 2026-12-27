@@ -35,6 +35,10 @@ export const INSTALL_RESULT_MS = 4000;
 // More names than this flood a phone screen; the rest are counted.
 const MAX_PACKAGE_NAMES = 5;
 
+// The states of one step, as `StepState` in src/self_update.py declares them.
+// state-set-repeat-exempt: the browser's spelling of the server's type, which it cannot import
+const STEP = { RUNNING: 'running', DONE: 'done', FAILED: 'failed', UNKNOWN: 'unknown' };
+
 const FAILED_STATES = ['failed', 'timeout', 'error', 'unknown'];
 
 // The outcome of one restart so far. `before` and `live` are /api/version
@@ -101,16 +105,16 @@ export function installText(last, early, started) {
 // a state this page does not know is unknown.
 export function stepText(step) {
   switch (step.state) {
-    case 'running': return step.text + '…';
-    case 'done': return sentence(step.text);
-    case 'failed': return step.text + ': ' + sentence(step.reason || 'no reason given') + recoveryText(step);
+    case STEP.RUNNING: return step.text + '…';
+    case STEP.DONE: return sentence(step.text);
+    case STEP.FAILED: return step.text + ': ' + sentence(step.reason || 'no reason given') + recoveryText(step);
     default: return step.text + ': result unknown.';
   }
 }
 
 // The steps of something that stopped answering: a running one was never confirmed.
 function abandoned(steps) {
-  return steps.map((step) => (step.state === 'running' ? { ...step, state: 'unknown' } : step));
+  return steps.map((step) => (step.state === STEP.RUNNING ? { ...step, state: STEP.UNKNOWN } : step));
 }
 
 // What the sheet says about one `POST /api/restart/check` answer. Returns
@@ -301,20 +305,20 @@ async function judgeBuild(deps, ui, live, last, upd, endStep) {
   const reported = last.head !== undefined;
   const expected = reported ? last.head : upd.expectedSha;
   if (reported && !expected) {
-    endStep('unknown', 'Restarting');
+    endStep(STEP.UNKNOWN, 'Restarting');
     ui.finish('Restarted, but the build is not confirmed: the checkout\'s commit could not be read. ' +
       liveLine(live) + (tail && '.' + tail), 'warning');
     return;
   }
   if (reported) upd.expectedSha = null;
   if (expected && !shaMatches(live.git_sha, expected)) {
-    endStep('failed', 'Restarting', 'the app serves ' + (live.git_sha || 'an unknown build') + ', not ' + expected);
+    endStep(STEP.FAILED, 'Restarting', 'the app serves ' + (live.git_sha || 'an unknown build') + ', not ' + expected);
     ui.finish('Restarted, but the app serves ' + (live.git_sha || 'an unknown build') + ', not the ' +
       (reported ? 'checkout\'s ' : 'pulled ') + expected + '.' + tail, 'warning');
     return;
   }
   upd.expectedSha = null;
-  endStep('done', 'Done, now on ' + (live.git_sha || 'an unknown build'));
+  endStep(STEP.DONE, 'Done, now on ' + (live.git_sha || 'an unknown build'));
   upd.steps = [];
   const text = 'Restarted · ' + liveLine(live) + (tail && '.' + tail);
   // state-literal-exempt: the install states declared by the server in src/self_update.py
@@ -332,8 +336,9 @@ async function judgeBuild(deps, ui, live, last, upd, endStep) {
 // The install failed, so the server never ran the restart recipe.
 function isRefused(mine) {
   // state-literal-exempt: the install states declared by the server in src/self_update.py
-  return Boolean(mine && mine.state === 'failed' && mine.exit_code == null &&
-    mine.install && mine.install.state === 'failed');
+  const installFailed = Boolean(mine && mine.install && mine.install.state === 'failed');
+  // state-literal-exempt: the run's ending, declared by the server in src/self_restart.py
+  return installFailed && mine.state === 'failed' && mine.exit_code == null;
 }
 
 function refusedText(before, live, install, listed) {
@@ -377,7 +382,7 @@ export async function runRestart(deps, ui, target, upd) {
   let serverSteps = [];
   const showSteps = (own) => { if (ui.steps) ui.steps([...upd.steps, ...serverSteps, ...(own ? [own] : [])]); };
   const endStep = (state, text, reason) => showSteps({ state, text, reason,
-    recovery: state === 'failed' ? 'run tray.bat --restart on the PC' : '' });
+    recovery: state === STEP.FAILED ? 'run tray.bat --restart on the PC' : '' });
   for (;;) {
     await deps.sleep(POLL_INTERVAL_MS);
     let live = null;
@@ -387,8 +392,8 @@ export async function runRestart(deps, ui, target, upd) {
     const mine = last && last.id === restartId ? last : null;
     // While the app is down the last steps read stay up.
     if (mine && Array.isArray(mine.steps)) serverSteps = mine.steps;
-    const settled = serverSteps.every((step) => step.state === 'done');
-    showSteps(settled ? { state: 'running', text: 'Restarting' } : null);
+    const settled = serverSteps.every((step) => step.state === STEP.DONE);
+    showSteps(settled ? { state: STEP.RUNNING, text: 'Restarting' } : null);
     // state-literal-exempt: the runner's own progress mark, written by src/self_restart.py
     if (mine && mine.state === 'running' && mine.install && mine.install.state === 'installing') {
       // The app is still up while pip runs, and the server bounds the install
@@ -420,9 +425,9 @@ export async function runRestart(deps, ui, target, upd) {
       showSteps(null);
     // state-literal-exempt: `unknown` is derived by the server when its runner vanished
     } else if (result === 'failed' && last.state !== 'unknown') {
-      endStep('failed', 'Restarting', failureText(last));
+      endStep(STEP.FAILED, 'Restarting', failureText(last));
     } else {
-      endStep('unknown', 'Restarting');
+      endStep(STEP.UNKNOWN, 'Restarting');
     }
     if (result === 'failed') {
       ui.finish(failureText(last) + tail, 'error', last && last.log_tail);

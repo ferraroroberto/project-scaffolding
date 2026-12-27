@@ -588,8 +588,7 @@ def restart_router(
     an app whose host never runs router startup handlers (a mounted sub-app,
     lifespan off); off, a copy that skips startup never fetches or pulls.
     """
-    from fastapi import APIRouter, Depends, Request
-    from fastapi.responses import JSONResponse
+    from fastapi import APIRouter, Depends
 
     by_id = _check_targets(targets)
     if startup_target is not None and startup_target not in by_id:
@@ -607,6 +606,25 @@ def restart_router(
             "update": update,
             "pull_steps": pull_steps.snapshot(),
         }
+
+    _mount_restart_start(router, by_id, store, checkout, spawn)
+    if update:
+        _mount_update_and_startup(
+            router, checkout, store, targets, status_dir, auto_update, startup_target, start_on_read, pull_steps,
+        )
+    return router
+
+
+def _mount_restart_start(
+    router: "APIRouter",
+    by_id: dict[str, RestartTarget],
+    store: RestartStore,
+    checkout: Path,
+    spawn: Callable[[Path, Path], None],
+) -> None:
+    """``POST /api/restart``: record the run, then start its detached runner."""
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
 
     @router.post("/api/restart")
     async def restart_start(request: Request) -> JSONResponse:
@@ -648,12 +666,6 @@ def restart_router(
             {"restart_id": restart_id, "target": target.id, "started_at": record["started_at"]},
             status_code=202,
         )
-
-    if update:
-        _mount_update_and_startup(
-            router, checkout, store, targets, status_dir, auto_update, startup_target, start_on_read, pull_steps,
-        )
-    return router
 
 
 def _mount_update_and_startup(
