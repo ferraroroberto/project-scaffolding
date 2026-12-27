@@ -137,6 +137,7 @@ async function act(deps, flow, say) {
     }
     flow.upd.expectedSha = answer.body.sha || null;
     flow.upd.installed = answer.body.installed || [];
+    flow.upd.steps = answer.body.steps || [];
     flow.phase = 'restart';
   }
   const target = await findTarget(deps, flow.target);
@@ -185,7 +186,8 @@ export async function initStartupUpdate(opts) {
 
   const toast = buildToast();
   const flow = { phase: prompt.action, target: answer.target, armed: false, busy: false,
-    upd: { expectedSha: null, installed: (answer.pull && answer.pull.installed) || [] } };
+    upd: { expectedSha: null, installed: (answer.pull && answer.pull.installed) || [],
+      steps: (answer.pull && answer.pull.steps) || [] } };
   const say = (text, tone, label) => {
     toast.text.textContent = text;
     // toast.css tints only a real error; a warning stays on the neutral glass.

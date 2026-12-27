@@ -636,7 +636,7 @@ def test_a_check_lists_the_packages_the_update_brings(
     assert check()["packages"] == []
     _commit(upstream, "requirements.txt", "pytest\nzz-absent==2.0\n", "add a package")
     _git(upstream, "push", "-q", "origin", "main")
-    assert check()["packages"] == ["zz-absent 2.0"]
+    assert check()["packages"] == ["zz-absent 2.0 (new)"]
     _commit(upstream, "requirements.txt", "-r other.txt\n", "a line the check cannot read")
     _git(upstream, "push", "-q", "origin", "main")
     unread = check()

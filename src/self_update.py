@@ -15,14 +15,18 @@ could not finish the pull, that step is the same pull from a terminal:
 ``sync_requirements`` brings the checkout's ``.venv`` in line with its
 ``requirements.txt`` before a restart: a restart alone would start pulled code
 on the old packages. Only the lines that are missing or at the wrong version go
-to pip. It never raises, since an app on yesterday's packages beats no app: the
-caller logs the :class:`SyncResult`, says so on a failure and starts anyway.
+to pip; when the lines cannot be compared, pip gets the whole file. It never
+raises: a :class:`SyncResult` that ``failed`` names the package and the reason,
+and the caller must not start the new code on it.
 ``packages_to_install`` answers the same for a requirements text not pulled
-yet. A linked worktree borrows the primary checkout's ``.venv`` through a
+yet. A pull from a terminal ends with the same sync. A linked worktree borrows the primary checkout's ``.venv`` through a
 junction, so there the sync is skipped: a branch's pins must not reach the live
 app. pip may run while the old app still serves: on Windows it renames a
 compiled package that is in use, and leaves a ``~name`` folder in
 ``site-packages`` that nothing imports.
+
+:class:`Steps` holds what an update is doing, step by step, for the sheet to
+show while it happens. A step nobody finished is ``unknown``, never ``done``.
 
 Every git call runs with ``GIT_OPTIONAL_LOCKS=0``, no prompt, no console and a
 timeout; a held index lock is reported, never removed.
@@ -42,6 +46,7 @@ import importlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -262,6 +267,46 @@ def _state_recovery(check: dict[str, Any]) -> Optional[str]:
     return None
 
 
+#: One step of an update. ``unknown``: whoever ran it stopped before saying how it ended.
+StepState = Literal["running", "done", "failed", "unknown"]
+#: The next step after an install that failed: the sheet and the terminal both show it.
+INSTALL_RECOVERY = ("try the restart again; if it fails again, run `python -m pip install -r requirements.txt` in "
+                    "the app's folder with its .venv Python, which shows the whole error, then restart")
+
+
+class Steps:
+    """What one update is doing, in order; reporting a step again replaces its earlier line.
+
+    A failed step carries ``package`` (when one is to blame), ``reason`` and ``recovery``.
+    """
+
+    def __init__(self) -> None:
+        self._steps: list[dict[str, Any]] = []
+
+    def report(self, step_id: str, state: StepState, text: str, **why: str) -> None:
+        entry: dict[str, Any] = {"id": step_id, "state": state, "text": text, **why}
+        for index, known in enumerate(self._steps):
+            if known["id"] == step_id:
+                self._steps[index] = entry
+                return
+        self._steps.append(entry)
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        return [dict(entry) for entry in self._steps]
+
+    def clear(self) -> None:
+        self._steps = []
+
+
+def abandoned_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``steps`` of a run that ended: one still ``running`` was never confirmed, so it reads ``unknown``."""
+    return [dict(entry, state="unknown") if entry.get("state") == "running" else entry for entry in steps]
+
+
+def _commits(count: int) -> str:
+    return f"{count} commit{'' if count == 1 else 's'}"
+
+
 def _helpers_pin(root: Path) -> Optional[str]:
     """The ``fleet-helpers`` line of the checkout's requirements file, or None."""
     try:
@@ -286,11 +331,29 @@ def _install_pin(pin: str) -> Optional[str]:
         return f"pip did not finish: {type(exc).__name__}"
     if done.returncode == 0:
         return None
-    last = (done.stderr.strip() or done.stdout.strip()).splitlines()[-1:] or [f"exit {done.returncode}"]
-    return last[0]
+    return _pip_reason(done.returncode, done.stderr or done.stdout)
 
 
-def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
+def _install_moved_pin(pin: str, steps: Steps) -> Optional[str]:
+    """Install the pulled ``fleet-helpers`` line and report the step; the reason when it failed."""
+    try:
+        change = change_label(pin)
+    except Exception as exc:  # noqa: BLE001 -- an unreadable line still goes to pip, which says what is wrong with it
+        logger.warning("⚠️ update: the shared helpers line could not be read: %s", exc)
+        change = pin
+    steps.report("helpers", "running", f"New shared helpers version found: {change}, installing it")
+    problem = _install_pin(pin)
+    if problem:
+        logger.warning("⚠️ update pulled, but its shared helpers did not install: %s", problem)
+        steps.report("helpers", "failed", f"Installing {change} failed", package=change, reason=problem,
+                     recovery=INSTALL_RECOVERY)
+        return problem
+    logger.info("ℹ️ update installed the new shared helpers pin")
+    steps.report("helpers", "done", f"Installed {change}")
+    return None
+
+
+def pull_update(root: Path, restart_running: bool = False, steps: Optional[Steps] = None) -> dict[str, Any]:
     """Fast-forward to the fetched remote default branch, or say why not.
 
     Answers ``pulled`` (with the new short SHA, ``restored``: the live files
@@ -301,7 +364,10 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
     ``kept-aside`` (the merge landed but a live file it untracked could not be
     put back; its copy stays in ``stash``). Every answer but ``pulled`` names
     its next step in ``recovery``, absent only when there is nothing to do.
+    An answer past the refusals also carries ``steps``, which ``steps`` holds live.
     """
+    steps = steps if steps is not None else Steps()
+
     def refused(reason: str, recovery: Optional[str] = TERMINAL_PULL, **extra: Any) -> dict[str, Any]:
         answer = dict(extra, state="refused", reason=reason)
         if recovery:
@@ -335,6 +401,8 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
                 return refused(f"could not keep a copy of {path}, which the pull stops tracking: {exc}; "
                                "nothing was changed", check=check)
     pin_before = _helpers_pin(root)
+    count = _commits(check["behind"])
+    steps.report("pull", "running", f"Pulling {count}")
     merged = run_git(root, "merge", "--ff-only", "--quiet", remote, timeout=MERGE_TIMEOUT_S)
     # Runs after a failed merge too: a file missing for any reason goes back.
     restored, kept_aside = _restore_kept(root, stash, live) if stash else ([], [])
@@ -344,29 +412,31 @@ def pull_update(root: Path, restart_running: bool = False) -> dict[str, Any]:
     if kept_aside:
         reason = f"could not put back {', '.join(kept_aside)}; a copy is kept in {stash}"
         logger.warning("⚠️ update pull: %s", reason)
+        recovery = f"copy {', '.join(kept_aside)} from {stash} back into the app's folder"
+        steps.report("pull", "failed", f"Pulling {count} left a file aside", reason=reason, recovery=recovery)
         return {"state": "kept-aside", "reason": reason, "sha": sha.out if sha.ok else None,
                 "restored": restored, "kept_aside": kept_aside, "stash": str(stash),
-                "recovery": f"copy {', '.join(kept_aside)} from {stash} back into the app's folder"}
+                "recovery": recovery, "steps": steps.snapshot()}
     if not merged.ok:
         logger.warning("⚠️ update pull failed: %s", merged.reason)
+        steps.report("pull", "failed", f"Pulling {count} failed", reason=merged.reason, recovery=TERMINAL_PULL)
         # state-literal-exempt: the Pull's own answer, read by page-foot's restart-sheet.js
-        return {"state": "failed", "reason": merged.reason, "recovery": TERMINAL_PULL}
+        return {"state": "failed", "reason": merged.reason, "recovery": TERMINAL_PULL, "steps": steps.snapshot()}
+    steps.report("pull", "done", f"Pulled {count}, now at {sha.out if sha.ok else 'an unknown commit'}")
     logger.info("ℹ️ update pulled %s commit(s) onto %s", check["behind"], check["branch"])
     for path in restored:
         logger.info("ℹ️ update kept %s, which the pull stops tracking", path)
     installed: list[str] = []
     pin = _helpers_pin(root)
     if pin and pin != pin_before:
-        problem = _install_pin(pin)
+        problem = _install_moved_pin(pin, steps)
         if problem:
-            logger.warning("⚠️ update pulled, but its shared helpers did not install: %s", problem)
             # state-literal-exempt: the Pull's own answer, read by page-foot's restart-sheet.js
             return {"state": "failed", "reason": f"the new code is here, but its shared helpers did not install: {problem}",
-                    "recovery": "run python -m pip install -r requirements.txt with the app's .venv, then restart"}
-        logger.info("ℹ️ update installed the new shared helpers pin")
+                    "recovery": INSTALL_RECOVERY, "steps": steps.snapshot()}
         installed.append(pin)
     return {"state": "pulled", "sha": sha.out if sha.ok else None, "pulled": check["behind"], "restored": restored,
-            "installed": installed}
+            "installed": installed, "steps": steps.snapshot()}
 
 
 # --- the packages an update needs, installed before the app starts again ---
@@ -387,7 +457,7 @@ SYNC_INSTALLED: SyncState = "installed"
 SYNC_SKIPPED: SyncState = "skipped"
 SYNC_FAILED: SyncState = "failed"
 
-#: Installs requirement lines; pip's exit code and the end of what it printed.
+#: Installs requirement lines; pip's exit code and what it printed.
 Installer = Callable[[list[str]], tuple[int, str]]
 
 
@@ -396,10 +466,12 @@ class SyncResult:
     state: SyncState
     #: Everything known about the ending, for the log.
     detail: str = ""
-    #: The packages pip was asked for, as ``package_label`` names them.
+    #: The packages pip was asked for, as ``change_label`` names them; empty when it was given the whole file.
     packages: tuple[str, ...] = ()
     #: One line saying why it failed, for the page.
     reason: str = ""
+    #: The one of ``packages`` the failure names; empty when pip's answer names none of them.
+    package: str = ""
 
 
 def _requirement(line: str) -> Any:
@@ -442,6 +514,17 @@ def package_label(line: str) -> str:
     if spec.startswith("==") and "," not in spec:
         spec = spec[2:]
     return f"{req.name} {spec}".strip()
+
+
+def change_label(line: str) -> str:
+    """What installing ``line`` changes: ``name 1.2.0 → 1.3.0``, or ``name 1.3.0 (new)``."""
+    name, label = _requirement(line).name, package_label(line)
+    try:
+        installed = metadata.version(name)
+    except metadata.PackageNotFoundError:
+        return f"{label} (new)"
+    wanted = label[len(name):].strip()
+    return f"{name} {installed} → {wanted}" if wanted else f"{name} {installed}"
 
 
 def _url_matches(dist: metadata.Distribution, url: str) -> bool:
@@ -487,8 +570,8 @@ def _unmet(text: str) -> list[str]:
 
 
 def packages_to_install(text: str) -> list[str]:
-    """The packages a sync against this requirements text would install, as :func:`package_label` names them."""
-    return [package_label(line) for line in _unmet(text)]
+    """The packages a sync against this requirements text would install, as :func:`change_label` names them."""
+    return [change_label(line) for line in _unmet(text)]
 
 
 def _python() -> str:
@@ -498,7 +581,7 @@ def _python() -> str:
 
 
 def run_pip(lines: list[str]) -> tuple[int, str]:
-    """Install ``lines``; pip's exit code and the end of what it printed."""
+    """Hand ``lines`` to pip; its exit code and what it printed."""
     done = subprocess.run(
         [_python(), "-m", "pip", "install", "--disable-pip-version-check", "--no-input",
          *_PIP_NETWORK_ARGS, *lines],
@@ -506,13 +589,14 @@ def run_pip(lines: list[str]) -> tuple[int, str]:
         text=True, encoding="utf-8", errors="replace", timeout=INSTALL_TIMEOUT_S,
         creationflags=_NO_WINDOW, check=False,
     )
-    return done.returncode, "\n".join((done.stdout or "").strip().splitlines()[-_DETAIL_LINES:])
+    return done.returncode, (done.stdout or "").strip()
 
 
 def _pip_reason(code: int, output: str) -> str:
     """pip's own last error line, without its prefix; the exit code when it printed none."""
+    # A failed build ends in a lowercase ``error:``, everything else in ``ERROR:``.
     errors = [line.strip()[len("ERROR:"):].strip() for line in output.splitlines()
-              if line.strip().startswith("ERROR:")]
+              if line.strip().upper().startswith("ERROR:")]
     return errors[-1] if errors else f"pip exited {code}"
 
 
@@ -521,12 +605,30 @@ def owns_environment(project_root: Path) -> bool:
     return Path(sys.prefix).resolve().parent == project_root.resolve()
 
 
-def _install_lines(requirements: Path, lines: list[str], install: Installer) -> SyncResult:
-    wanted = ", ".join(lines)
-    packages = tuple(package_label(line) for line in lines)
+def _blamed(lines: list[str], packages: tuple[str, ...], output: str) -> str:
+    """The package pip's error lines name, as ``packages`` spells it; '' when they name none of them."""
+    if len(packages) == 1:
+        return packages[0]
 
-    def failed(reason: str, detail: str) -> SyncResult:
-        return SyncResult(SYNC_FAILED, detail, packages, reason)
+    def spelled(text: str) -> str:
+        return re.sub(r"[-_.]+", "-", text).lower()
+
+    errors = spelled("\n".join(line for line in output.splitlines() if "error" in line.lower()))
+    for line, package in zip(lines, packages):
+        # Bounded on both sides, so ``requests`` is not blamed for ``requests-oauthlib``.
+        if re.search(rf"(?<![a-z0-9-]){re.escape(spelled(_requirement(line).name))}(?![a-z0-9]|-[a-z])", errors):
+            return package
+    return ""
+
+
+def _install_lines(
+    requirements: Path, lines: list[str], packages: tuple[str, ...], install: Installer,
+) -> SyncResult:
+    """Run pip for ``lines`` and check the result; with no ``packages``, for the whole file."""
+    wanted = ", ".join(packages) or f"everything in {requirements.name}"
+
+    def failed(reason: str, detail: str, package: str = "") -> SyncResult:
+        return SyncResult(SYNC_FAILED, detail, packages, reason, package)
 
     try:
         code, output = install(lines)
@@ -534,11 +636,15 @@ def _install_lines(requirements: Path, lines: list[str], install: Installer) -> 
         reason = f"pip did not finish within {INSTALL_TIMEOUT_S}s"
         return failed(reason, f"{reason} installing {wanted}")
     if code != 0:
-        return failed(_pip_reason(code, output), f"pip exited {code} installing {wanted}: {output}")
-    left = _unmet(requirements.read_text(encoding="utf-8"))
+        tail = "\n".join(output.splitlines()[-_DETAIL_LINES:])
+        return failed(_pip_reason(code, output), f"pip exited {code} installing {wanted}: {tail}",
+                      _blamed(lines, packages, output))
+    # The whole file went to pip because its lines cannot be compared, so pip's own answer is the check.
+    left = _unmet(requirements.read_text(encoding="utf-8")) if packages else []
     if left:
-        reason = f"pip reported success but these are still not met: {', '.join(package_label(line) for line in left)}"
-        return failed(reason, reason)
+        names = [package_label(line) for line in left]
+        reason = f"pip reported success but these are still not met: {', '.join(names)}"
+        return failed(reason, reason, names[0] if len(names) == 1 else "")
     return SyncResult(SYNC_INSTALLED, wanted, packages)
 
 
@@ -549,8 +655,8 @@ def sync_requirements(
 ) -> SyncResult:
     """Install what ``requirements`` asks for and the environment lacks. Never raises.
 
-    ``on_install`` is told the packages just before pip runs, and is not called
-    when there is nothing to install.
+    ``on_install`` is told the packages just before pip runs (none when pip
+    gets the whole file), and is not called when there is nothing to install.
     """
     if not owns_environment(requirements.parent):
         return SyncResult(SYNC_SKIPPED, "this environment belongs to another checkout")
@@ -558,23 +664,42 @@ def sync_requirements(
         return SyncResult(SYNC_OK, "no requirements file")
     try:
         lines = _unmet(requirements.read_text(encoding="utf-8"))
+        packages = tuple(change_label(line) for line in lines)
         if not lines:
             return SyncResult(SYNC_OK)
+    except Exception as exc:  # noqa: BLE001 -- `-r`, an index option or a broken package record: pip can still read the file
+        logger.warning("⚠️ requirements could not be compared, pip gets the whole file: %s: %s", type(exc).__name__, exc)
+        lines, packages = ["-r", str(requirements)], ()
+    try:
         if on_install is not None:
-            on_install([package_label(line) for line in lines])
-        return _install_lines(requirements, lines, install or run_pip)
-    except Exception as exc:  # noqa: BLE001 -- an unreadable line or package record must not stop the app from starting
-        logger.warning("⚠️ requirements check failed: %s: %s", type(exc).__name__, exc)
-        reason = f"the package check itself failed ({type(exc).__name__}: {exc})"
-        return SyncResult(SYNC_FAILED, reason, (), reason)
+            on_install(list(packages))
+        return _install_lines(requirements, lines, packages, install or run_pip)
+    except Exception as exc:  # noqa: BLE001 -- pip that cannot start is a failed install, reported like any other
+        logger.warning("⚠️ package install failed to run: %s: %s", type(exc).__name__, exc)
+        reason = f"the install could not run ({type(exc).__name__}: {exc})"
+        return SyncResult(SYNC_FAILED, reason, packages, reason)
+
+
+def _sync_after_terminal_pull(root: Path, answer: dict[str, Any]) -> dict[str, Any]:
+    """The terminal pull's own install: nothing else runs one before a restart typed by hand."""
+    result = sync_requirements(root / "requirements.txt")
+    if result.state == SYNC_FAILED:
+        blamed = f"{result.package}: " if result.package else ""
+        # state-literal-exempt: the Pull's own answer, as pull_update spells it
+        return dict(answer, state="failed", recovery=INSTALL_RECOVERY,
+                    reason=f"the new code is here, but its packages did not install: {blamed}{result.reason}")
+    return dict(answer, installed=[*answer["installed"], *result.packages])
 
 
 def terminal_pull(root: Path) -> int:
-    """The Pull from a terminal: fetch, then :func:`pull_update`; prints its answer, exit 0 only on ``pulled``."""
+    """The Pull from a terminal: fetch, :func:`pull_update`, install; prints the answer, exit 0 only on ``pulled``."""
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
     check = inspect_update(root, fetch=True)
     if check["state"] == "behind":
         answer = pull_update(root)
+        # state-literal-exempt: the Pull's own answer, as pull_update spells it
+        if answer["state"] == "pulled":
+            answer = _sync_after_terminal_pull(root, answer)
     else:
         detail = f": {check['reason']}" if check.get("reason") else ""
         answer = dict(check, state="refused", reason=f"the checkout is {check['state']}{detail}")

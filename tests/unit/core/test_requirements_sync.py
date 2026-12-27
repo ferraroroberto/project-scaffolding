@@ -66,7 +66,7 @@ def test_only_missing_or_wrong_lines_are_named_for_install(site: Path) -> None:
         "zz_extra[more]",
     ])
     assert update.packages_to_install(text) == [
-        "zz_pinned >=2", "zz_pinned 1.1", "zz_absent", "zz_absent 3.1", "zz_extra",
+        "zz_pinned 1.0 → >=2", "zz_pinned 1.0 → 1.1", "zz_absent (new)", "zz_absent 3.1 (new)", "zz_extra 1.0",
     ]
 
 
@@ -83,8 +83,8 @@ def test_a_changed_pin_is_installed_and_checked_again(site: Path, tmp_path: Path
 
     path = _requirements(tmp_path, "zz_pinned==2.0", "pytest")
     result = sync_requirements(path, install, told.append)
-    assert (result.state, result.packages) == (update.SYNC_INSTALLED, ("zz_pinned 2.0",))
-    assert (asked, told) == ([["zz_pinned==2.0"]], [["zz_pinned 2.0"]])
+    assert (result.state, result.packages) == (update.SYNC_INSTALLED, ("zz_pinned 1.0 → 2.0",))
+    assert (asked, told) == ([["zz_pinned==2.0"]], [["zz_pinned 1.0 → 2.0"]])
     assert sync_requirements(path, install, told.append).state == update.SYNC_OK
     assert len(asked) == len(told) == 1
 
@@ -99,15 +99,46 @@ def _raise(exc: Exception) -> Any:
     (lambda lines: (2, ""), "pip exited 2"),
     (lambda lines: (0, ""), "pip reported success but these are still not met: zz_absent"),
     (lambda lines: _raise(subprocess.TimeoutExpired("pip", 1)), f"pip did not finish within {update.INSTALL_TIMEOUT_S}s"),
-    (lambda lines: _raise(OSError("no python")), "the package check itself failed (OSError: no python)"),
+    (lambda lines: _raise(OSError("no python")), "the install could not run (OSError: no python)"),
 ])
 def test_a_failed_install_is_reported_never_raised(site: Path, tmp_path: Path, install: Any, reason: str) -> None:
     result = sync_requirements(_requirements(tmp_path, "zz_absent"), install)
     assert (result.state, result.reason) == (update.SYNC_FAILED, reason)
 
 
-def test_an_unreadable_line_is_a_failure_not_a_pass(site: Path, tmp_path: Path) -> None:
-    assert sync_requirements(_requirements(tmp_path, "-r other.txt")).state == update.SYNC_FAILED
+@pytest.mark.parametrize(("error", "package"), [
+    ("ERROR: No matching distribution found for zz-absent-more==1", "zz_absent_more 1 (new)"),
+    ("ERROR: Could not install requirement zz.absent from https://example.invalid", "zz_absent (new)"),
+    ("Collecting zz_absent\nerror: metadata-generation-failed", ""),
+])
+def test_a_failure_names_the_one_package_pip_blames(site: Path, tmp_path: Path, error: str, package: str) -> None:
+    result = sync_requirements(_requirements(tmp_path, "zz_absent", "zz_absent_more==1"), lambda _lines: (1, error))
+    assert (result.state, result.package) == (update.SYNC_FAILED, package)
+    assert result.reason == error.split(":", 1)[1].strip()
+
+
+@pytest.mark.parametrize(("code", "state"), [(0, update.SYNC_INSTALLED), (1, update.SYNC_FAILED)])
+def test_lines_that_cannot_be_compared_send_the_whole_file_to_pip(
+    site: Path, tmp_path: Path, code: int, state: str,
+) -> None:
+    asked: list[list[str]] = []
+    path = _requirements(tmp_path, "-r other.txt")
+    result = sync_requirements(path, lambda lines: (asked.append(lines) or code, ""))
+    assert (result.state, asked) == (state, [["-r", str(path)]])
+
+
+@pytest.mark.parametrize(("state", "ending"), [(update.SYNC_INSTALLED, "pulled"), (update.SYNC_FAILED, "failed")])
+def test_a_terminal_pull_installs_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: Any, ending: str,
+) -> None:
+    monkeypatch.setattr(update, "inspect_update", lambda _root, fetch: {"state": "behind"})
+    monkeypatch.setattr(update, "pull_update", lambda _root: {"state": "pulled", "installed": []})
+    monkeypatch.setattr(update, "sync_requirements",
+                        lambda _path: update.SyncResult(state, "", ("zz_a 1 (new)",), "boom", "zz_a 1 (new)"))
+    assert update.terminal_pull(tmp_path) == (0 if ending == "pulled" else 1)
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["state"] == ending
+    assert ending == "pulled" or ("zz_a 1 (new): boom" in answer["reason"] and answer["recovery"])
 
 
 def test_another_checkouts_environment_is_left_alone(tmp_path: Path) -> None:
@@ -161,21 +192,26 @@ def _restart(python: Path, root: Path, status: Path) -> dict[str, Any]:
     return record
 
 
-def test_a_restart_installs_a_moved_pin_and_survives_a_failed_one(python: Path, tmp_path: Path) -> None:
+def test_a_restart_installs_a_moved_pin_and_a_failed_install_refuses_it(python: Path, tmp_path: Path) -> None:
     root = python.parents[2]
-    for version in ("1.0", "2.0"):
+    for version, change in (("1.0", "zz-synced 1.0 (new)"), ("2.0", "zz-synced 1.0 → 2.0")):
         (root / "requirements.txt").write_text(_wheel(tmp_path, version), encoding="utf-8")
         run = _restart(python, root, tmp_path / f"to-{version}")
         assert (run["state"], run["install"]["state"], run["install"]["packages"]) == (
-            "ok", "installed", [f"zz-synced {version}"]), run
+            "ok", "installed", [change]), run
+        assert [(s["state"], s["text"]) for s in run["steps"]] == [("done", f"Installed {change}")]
         assert f"app starts on {version}" in run["log"]
         assert run["timeout_s"] == 60  # the install's longer window is handed back to the recipe
     (root / "requirements.txt").write_text(
         f"zz-synced @ {(tmp_path / f'zz_synced-3.0-{BUILD}').as_uri()}\n", encoding="utf-8")
     run = _restart(python, root, tmp_path / "to-missing")
-    assert (run["state"], run["install"]["state"]) == ("ok", "failed"), run
-    assert run["install"]["reason"] and "package install failed" in run["log"]
-    assert "app starts on 2.0" in run["log"]
+    # The recipe never ran: whatever serves the app now goes on serving it.
+    assert (run["state"], run["exit_code"], run["install"]["state"]) == ("failed", None, "failed"), run
+    assert "app starts on" not in run["log"] and "package install failed" in run["log"]
+    (step,) = run["steps"]
+    assert (step["state"], step["package"]) == ("failed", "zz-synced 2.0 → 3.0")
+    assert step["reason"] == run["install"]["reason"] and "zz_synced-3.0" in step["reason"]
+    assert "pip install -r requirements.txt" in step["recovery"]
 
 
 def test_a_restart_of_a_linked_worktree_installs_nothing(python: Path, tmp_path: Path) -> None:
@@ -184,3 +220,13 @@ def test_a_restart_of_a_linked_worktree_installs_nothing(python: Path, tmp_path:
     (worktree / "requirements.txt").write_text(_wheel(tmp_path, "9.0"), encoding="utf-8")
     run = _restart(python, worktree, tmp_path / "status")
     assert (run["state"], run["install"]["state"]) == ("ok", "skipped")
+    assert run["steps"][0]["state"] == "done" and "another checkout" in run["steps"][0]["text"]
+
+
+def test_a_restart_with_nothing_changed_never_starts_pip(site: Path, tmp_path: Path) -> None:
+    _dist(site, "zz_pinned", "1.0")
+
+    def install(_lines: list[str]) -> tuple[int, str]:
+        pytest.fail("pip ran with nothing to install")
+
+    assert sync_requirements(_requirements(tmp_path, "zz_pinned==1.0"), install).state == update.SYNC_OK
