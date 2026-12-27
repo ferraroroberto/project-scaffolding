@@ -642,7 +642,7 @@ function stepsWriter(el) {
     el.innerHTML = '';
     for (const step of steps) {
       const item = document.createElement('li');
-      item.dataset.state = step.state;
+      item.dataset.step = step.state;
       item.textContent = stepText(step);
       el.append(item);
     }

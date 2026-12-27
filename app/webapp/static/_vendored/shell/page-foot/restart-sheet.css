@@ -63,16 +63,16 @@
   list-style-type: "…  ";
 }
 
-.restart-sheet-steps > li[data-state="done"] {
+.restart-sheet-steps > li[data-step="done"] {
   list-style-type: "✓  ";
 }
 
-.restart-sheet-steps > li[data-state="failed"] {
+.restart-sheet-steps > li[data-step="failed"] {
   list-style-type: "✕  ";
   color: var(--danger-text);
 }
 
-.restart-sheet-steps > li[data-state="unknown"] {
+.restart-sheet-steps > li[data-step="unknown"] {
   list-style-type: "?  ";
   color: var(--danger-text);
 }
