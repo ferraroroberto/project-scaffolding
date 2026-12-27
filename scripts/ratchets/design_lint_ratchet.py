@@ -19,6 +19,10 @@ runs two of its lenses in the gate, so a change is blocked where it is made:
 `accepted-exception` (a stale `[[design.accepted]]` entry) are printed, never
 counted. Every file git tracks or does not ignore is linted, staged or not.
 
+A contract the lint reports as `OPT-IN` (`palette-role`) counts only where
+`switch_on` names it; elsewhere it is printed as "not enabled here". A name in
+`switch_on` that the lint does not report is not confirmed.
+
 The stage runs only where `fleet-config`'s `ux_surface.py applies` says the design
 spec applies; elsewhere it says "not applicable" and passes.
 
@@ -27,6 +31,7 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     [design_lint_ratchet]
     enabled  = true
     baseline = ".ratchets/design-lint.json"  # default
+    switch_on = ["palette-role"]             # opt-in contracts that count here; default none
 
 The config repo and `project-scaffolding` are found through the app's vendored
 `src/fleet_paths.py`; without it or without an answer, under `$FLEET_ROOT`, else
@@ -94,7 +99,9 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 #: Rows that are not the app's to fix at the change that trips them: printed, never counted.
 REPORT_ONLY = frozenset({"spec-contrast", "accepted-exception"})
-_CONFIG_KEYS = {"enabled", "baseline", _baseline.MAY_BE_EMPTY}
+#: The lint's status for a finding of a contract that counts only where `switch_on` names it.
+OPT_IN = "OPT-IN"
+_CONFIG_KEYS = {"enabled", "baseline", _baseline.SWITCH_ON, _baseline.MAY_BE_EMPTY}
 #: The app files the lint judges.
 UI_SUFFIXES = (".css", ".html", ".js")
 _LINE_NUMBER = re.compile(r"(\.[A-Za-z]{2,5}):\d+")
@@ -149,6 +156,14 @@ def parse_config(data: dict[str, Any]) -> str | None:
     if not isinstance(baseline, str) or not baseline:
         raise ConfigError("[design_lint_ratchet] baseline must be a non-empty string")
     return baseline
+
+
+def switched_on(data: dict[str, Any]) -> frozenset[str]:
+    """The opt-in contracts `[design_lint_ratchet] switch_on` makes count in this repo."""
+    names = data["design_lint_ratchet"].get(_baseline.SWITCH_ON, [])
+    if not isinstance(names, list) or not all(isinstance(n, str) and n for n in names):
+        raise ConfigError("[design_lint_ratchet] switch_on must be a list of contract names")
+    return frozenset(names)
 
 
 def read_toml(root: Path) -> dict[str, Any]:
@@ -293,8 +308,17 @@ def contract_items(status: str, detail: str) -> Counter[str]:
     return items
 
 
-def contract_findings(rows: Any) -> tuple[list[Finding], list[str]]:
-    """(findings, notes) from `design_lint contracts`."""
+def _counted_status(row: dict[str, Any], switched: frozenset[str]) -> str | None:
+    """The status a row is judged by; None for an opt-in finding this repo has not switched on."""
+    if row["status"] != OPT_IN:
+        return str(row["status"])
+    if row.get("raised_status") not in ("WARN", "FAIL"):
+        raise NotConfirmed(f"design_lint contracts returned an opt-in {row['id']} row without its raised status")
+    return str(row["raised_status"]) if row["id"] in switched else None
+
+
+def contract_findings(rows: Any, switched: frozenset[str] = frozenset()) -> tuple[list[Finding], list[str]]:
+    """(findings, notes) from `design_lint contracts`; `switched` names the opt-in contracts that count."""
     if not isinstance(rows, list) or not rows:
         raise NotConfirmed("design_lint contracts returned no check rows")
     found: dict[str, Finding] = {}
@@ -302,7 +326,10 @@ def contract_findings(rows: Any) -> tuple[list[Finding], list[str]]:
     for row in rows:
         if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not isinstance(row.get("status"), str):
             raise NotConfirmed("design_lint contracts returned a row without an id and status")
-        status, detail = row["status"], str(row.get("detail") or "")
+        status, detail = _counted_status(row, switched), str(row.get("detail") or "")
+        if status is None:
+            notes.append(f"not enabled here: {row['id']}: {detail}")
+            continue
         if status not in ("WARN", "FAIL"):
             continue
         if row["id"] in REPORT_ONLY:
@@ -314,6 +341,10 @@ def contract_findings(rows: Any) -> tuple[list[Finding], list[str]]:
         if key in found:
             items, detail = items + found[key].items, f"{found[key].detail}\n      {detail}"
         found[key] = Finding(key, items, f"{status}: {detail}")
+    unknown = sorted(switched - {row["id"] for row in rows})
+    if unknown:
+        raise NotConfirmed(f"switch_on names {', '.join(unknown)}, which design_lint does not report for this repo -- "
+                           "a misspelt name, or a fleet-config from before that contract")
     return list(found.values()), notes
 
 
@@ -380,7 +411,7 @@ def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[
     with working_tree_index(root) as env:
         listed = _git(root, "ls-files", "-z", extra_env=env).decode("utf-8", "replace").split("\0")
         _baseline.ScanGuard(root, "design_lint_ratchet").check([p for p in listed if p.lower().endswith(UI_SUFFIXES)])
-        contracts, contract_notes = contract_findings(lint(tools, root, "contracts", surface, env))
+        contracts, contract_notes = contract_findings(lint(tools, root, "contracts", surface, env), switched_on(data))
         copies, copy_notes = vendored_findings(tools, root, surface, declared_forks(data), env)
     return contracts + copies, contract_notes + copy_notes
 
@@ -475,7 +506,7 @@ def _verdict(path: Path, name: str, found: list[Finding], baseline: dict[str, Co
         _report(rose, baseline)
         print("  Fix it here: follow design.md for a contract; change a vendored component in "
               "project-scaffolding and re-vendor it, never in the app (docs/ratchets/web/design-lint-ratchet.md). A real "
-              "exception is a [[design.accepted]] or [vendored_forks] entry with its reason; or (reviewed) "
+              "exception is a `<rule>-exempt: <reason>` comment where the contract reads one, or a [[design.accepted]] or [vendored_forks] entry with its reason; or (reviewed) "
               "raise the baseline with `--update-baseline --allow-additions`.")
         return EXIT_RISE
     print(f"{LABEL}: PASS ({len(current)} baselined finding(s), none new)")
@@ -490,6 +521,8 @@ def run(root: Path, *, init: bool = False, update: bool = False, allow_additions
     try:
         data = read_toml(root)
         name = parse_config(data)
+        if name is not None:
+            switched_on(data)
     except ConfigError as exc:
         print(f"{LABEL}: CONFIG ERROR: {exc}")
         return EXIT_CONFIG
