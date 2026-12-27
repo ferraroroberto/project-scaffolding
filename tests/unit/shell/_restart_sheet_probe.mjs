@@ -20,7 +20,6 @@ function element(tag) {
     value: '',
     className: '',
     textContent: '',
-    innerHTML: '',
     type: '',
     classList: { add(c) { el.classes.push(c); } },
     setAttribute(k, v) { this.attributes[k] = String(v); },
@@ -32,6 +31,8 @@ function element(tag) {
     showModal() { this.open = true; },
     close() { this.open = false; },
   };
+  // As in a browser, writing innerHTML drops the children.
+  Object.defineProperty(el, 'innerHTML', { get: () => '', set: () => { el.children = []; } });
   return el;
 }
 
@@ -106,6 +107,7 @@ async function scenario({ targets, post, versions, records, taps = 1, getFails =
   const confirm = card.children[card.children.length - 1].children[0];
   const note = card.children.find((c) => c.className === 'restart-sheet-note');
   const log = card.children.find((c) => c.className === 'restart-sheet-log');
+  const steps = card.children.find((c) => c.className === 'restart-sheet-steps');
   const said = [];
   let shownText = '';
   Object.defineProperty(note, 'textContent', { get: () => shownText, set: (t) => { shownText = t; said.push(t); } });
@@ -134,6 +136,7 @@ async function scenario({ targets, post, versions, records, taps = 1, getFails =
     note: note.textContent,
     tone: note.dataset.tone || null,
     log: log.hidden ? null : log.textContent,
+    steps: steps.hidden ? [] : steps.children.map((c) => c.textContent),
     posted,
     said,
     reloads,
@@ -338,6 +341,17 @@ const result = {
   install_failed: await installScenario({ state: 'failed', packages: planned, reason: 'No matching distribution found for x.' }),
   install_failed_restart_failed: await installScenario(
     { state: 'failed', packages: planned, reason: 'boom' }, [before], { state: 'failed', exit_code: 1 }),
+  install_refused: await scenario({ targets: app, post: accepted, versions: [before],
+    records: [null, null, { ...runningInstall, steps: [{ id: 'install', state: 'running', text: 'Installing a 1' }] },
+      { id: 'r1', state: 'failed', exit_code: null, log_tail: ['pip said no'],
+        install: { state: 'failed', packages: planned, reason: 'boom', package: 'a 1', recovery: 'try again' },
+        steps: [{ id: 'install', state: 'failed', text: 'Installing a 1 failed', package: 'a 1', reason: 'boom.', recovery: 'try again' }] }] }),
+  runner_vanished_installing: await scenario({ targets: app, post: accepted, versions: [before],
+    records: [null, null, { id: 'r1', state: 'unknown', steps: [{ id: 'install', state: 'unknown', text: 'Installing a 1' }] }] }),
+  steps_done: await scenario({ targets: app, post: accepted, versions: [before, fresh],
+    records: [null, null, { id: 'r1', state: 'ok', exit_code: 0, steps: [{ id: 'install', state: 'done', text: 'Installed a 1' }] }] }),
+  steps_silent: await scenario({ targets: app, post: accepted, versions: [before, null],
+    records: [null, null, { id: 'r1', state: 'running', steps: [{ id: 'install', state: 'running', text: 'Installing a 1' }] }] }),
   nothing_to_install: await scenario({ targets: app, post: accepted, versions: [before, fresh],
     records: [null, null, { id: 'r1', state: 'ok', exit_code: 0, install: { state: 'ok', packages: [], reason: '' } }] }),
   update_with_packages: await updateScenario({

@@ -38,7 +38,11 @@ the checkout's ``.venv`` in line with its ``requirements.txt``
 (``sync_requirements`` in ``src/self_update.py``), while the old app still serves.
 The record's ``install`` says how that went (``installing``, then ``ok``,
 ``installed``, ``skipped`` in a linked worktree, or ``failed`` with the
-reason). A failed install never stops the restart. A check that finds the
+package and the reason). A failed install refuses the restart: the recipe never
+runs, the run ends ``failed`` with no exit code, and the app that answered the
+tap goes on serving its old build. The record's ``steps`` say the same as lines
+the sheet shows while they happen, and ``GET /api/restart`` serves a running
+pull's own as ``pull_steps``. A check that finds the
 checkout ``behind`` lists the ``packages`` the update brings (``null``, with
 ``packages_reason``, when that could not be told).
 
@@ -118,10 +122,15 @@ from src.build_info import source_dir
 from src.safe_files.safe_body import limited_json
 from src.self_update import (
     FETCH_TIMEOUT_S,
+    INSTALL_RECOVERY,
     INSTALL_TIMEOUT_S,
     MERGE_TIMEOUT_S,
     SYNC_FAILED,
     SYNC_INSTALLED,
+    SYNC_SKIPPED,
+    Steps,
+    SyncResult,
+    abandoned_steps,
     inspect_update,
     owns_environment,
     packages_to_install,
@@ -305,6 +314,24 @@ def spawn_detached(spec_path: Path, root: Path, python: Optional[str] = None) ->
         )
 
 
+#: The record's one step until the runner reports its own.
+_FIRST_STEP = {"id": "install", "state": "running", "text": "Checking for new or changed dependencies"}
+
+
+def _report_install(steps: Steps, result: SyncResult) -> None:
+    """How the install ended, as the sheet's line for it."""
+    named = ", ".join(result.packages) or "everything in requirements.txt"
+    if result.state == SYNC_FAILED:
+        steps.report("install", "failed", f"Installing {result.package or named} failed", package=result.package,
+                     reason=result.reason, recovery=INSTALL_RECOVERY)
+    elif result.state == SYNC_INSTALLED:
+        steps.report("install", "done", f"Installed {named}")
+    elif result.state == SYNC_SKIPPED:
+        steps.report("install", "done", "Dependencies left alone, they belong to another checkout")
+    else:
+        steps.report("install", "done", "No new or changed dependencies")
+
+
 def sync_packages(store: RestartStore, spec: dict[str, Any], out: TextIO) -> dict[str, Any]:
     """Install what the checkout's requirements ask for; the record's ``install`` entry.
 
@@ -312,50 +339,58 @@ def sync_packages(store: RestartStore, spec: dict[str, Any], out: TextIO) -> dic
     clock starts again, so the recipe keeps the whole of its own timeout.
     """
     restart_id, timeout_s = str(spec["id"]), float(spec["timeout_s"])
+    steps = Steps()
 
     def installing(packages: list[str]) -> None:
-        logger.info("ℹ️ restart %s installs %s first", restart_id, ", ".join(packages))
-        store.update(restart_id, {"install": {"state": "installing", "packages": packages},
+        named = ", ".join(packages) or "everything in requirements.txt"
+        logger.info("ℹ️ restart %s installs %s first", restart_id, named)
+        steps.report("install", "running", f"Installing new or changed dependencies: {named}")
+        store.update(restart_id, {"install": {"state": "installing", "packages": packages}, "steps": steps.snapshot(),
                                   "timeout_s": INSTALL_TIMEOUT_S + timeout_s})
 
     result = sync_requirements(Path(spec["root"]) / "requirements.txt", on_install=installing)
+    _report_install(steps, result)
     entry = {"state": result.state, "packages": list(result.packages), "reason": result.reason}
     if result.state == SYNC_FAILED:
-        logger.warning("⚠️ restart %s goes on with the old packages: %s", restart_id, result.detail)
+        entry.update(package=result.package, recovery=INSTALL_RECOVERY)
+        logger.warning("⚠️ restart %s refused, the app keeps its old build: %s", restart_id, result.detail)
         out.write(f"package install failed: {result.detail}\n")
     elif result.state == SYNC_INSTALLED:
-        logger.info("✅ restart %s installed %s", restart_id, ", ".join(result.packages))
-        out.write(f"installed {', '.join(result.packages)}\n")
+        logger.info("✅ restart %s installed %s", restart_id, result.detail)
+        out.write(f"installed {result.detail}\n")
     # The recipe writes to the same file through its own handle.
     out.flush()
-    store.update(restart_id, {"install": entry, "started_ts": time.time(), "timeout_s": timeout_s})
+    store.update(restart_id, {"install": entry, "steps": steps.snapshot(), "started_ts": time.time(), "timeout_s": timeout_s})
     return entry
 
 
+def _run_recipe(spec: dict[str, Any], out: TextIO) -> tuple[str, Optional[int]]:
+    """Run the declared recipe; its ending and exit code."""
+    try:
+        done = subprocess.run(
+            list(spec["command"]), cwd=spec["root"], stdin=subprocess.DEVNULL,
+            stdout=out, stderr=subprocess.STDOUT, timeout=float(spec["timeout_s"]),
+            creationflags=_NO_WINDOW, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        out.write(f"restart recipe did not finish within {spec['timeout_s']}s\n")
+        return "timeout", None
+    except OSError as exc:
+        out.write(f"restart recipe could not start: {exc}\n")
+        return "error", None
+    return ("ok" if done.returncode == 0 else "failed"), done.returncode
+
+
 def run_spec(spec_path: Path) -> str:
-    """The runner: run the recipe in the spec, record how it ended, return the state."""
+    """The runner: install, run the recipe unless that failed, record how it ended, return the state."""
     spec = json.loads(Path(spec_path).read_text(encoding="utf-8"))
     store = RestartStore(Path(spec_path).parent)
     restart_id = str(spec["id"])
     time.sleep(float(spec.get("delay_s", _START_DELAY_S)))
-    exit_code: Optional[int] = None
     # runtime-write-exempt: under status_dir, from the app's runtime_data_dir
     with open(store.log_path, "w", encoding="utf-8") as out:
         install = sync_packages(store, spec, out)
-        try:
-            done = subprocess.run(
-                list(spec["command"]), cwd=spec["root"], stdin=subprocess.DEVNULL,
-                stdout=out, stderr=subprocess.STDOUT, timeout=float(spec["timeout_s"]),
-                creationflags=_NO_WINDOW, check=False,
-            )
-            exit_code = done.returncode
-            state = "ok" if exit_code == 0 else "failed"
-        except subprocess.TimeoutExpired:
-            state = "timeout"
-            out.write(f"restart recipe did not finish within {spec['timeout_s']}s\n")
-        except OSError as exc:
-            state = "error"
-            out.write(f"restart recipe could not start: {exc}\n")
+        state, exit_code = ("failed", None) if install["state"] == SYNC_FAILED else _run_recipe(spec, out)
     # The commit the restarted app should be serving, read now rather than
     # remembered from a pull: the checkout can move by any other route.
     head = run_git(Path(spec["root"]), "rev-parse", "--short", "HEAD")
@@ -521,6 +556,8 @@ def _public_record(store: RestartStore) -> Optional[dict[str, Any]]:
         shown["head"] = record["head"]
     if "install" in record:
         shown["install"] = record["install"]
+    if "steps" in record:
+        shown["steps"] = record["steps"] if shown["state"] == "running" else abandoned_steps(record["steps"])
     if shown["state"] in ("failed", "timeout", "error", "unknown"):
         shown["log_tail"] = store.log_tail()
     return shown
@@ -551,14 +588,14 @@ def restart_router(
     an app whose host never runs router startup handlers (a mounted sub-app,
     lifespan off); off, a copy that skips startup never fetches or pulls.
     """
-    from fastapi import APIRouter, Depends, Request
-    from fastapi.responses import JSONResponse
+    from fastapi import APIRouter, Depends
 
     by_id = _check_targets(targets)
     if startup_target is not None and startup_target not in by_id:
         raise ValueError(f"startup target {startup_target!r} is not a declared restart target")
     store = RestartStore(status_dir)
     checkout = root if root is not None else launch_root()
+    pull_steps = Steps()
     router = APIRouter(dependencies=[Depends(guard)])
 
     @router.get("/api/restart")
@@ -567,7 +604,27 @@ def restart_router(
             "targets": [{"id": t.id, "label": t.label, "warning": warning_text(t)} for t in targets],
             "last": _public_record(store),
             "update": update,
+            "pull_steps": pull_steps.snapshot(),
         }
+
+    _mount_restart_start(router, by_id, store, checkout, spawn)
+    if update:
+        _mount_update_and_startup(
+            router, checkout, store, targets, status_dir, auto_update, startup_target, start_on_read, pull_steps,
+        )
+    return router
+
+
+def _mount_restart_start(
+    router: "APIRouter",
+    by_id: dict[str, RestartTarget],
+    store: RestartStore,
+    checkout: Path,
+    spawn: Callable[[Path, Path], None],
+) -> None:
+    """``POST /api/restart``: record the run, then start its detached runner."""
+    from fastapi import Request
+    from fastapi.responses import JSONResponse
 
     @router.post("/api/restart")
     async def restart_start(request: Request) -> JSONResponse:
@@ -591,6 +648,7 @@ def restart_router(
         record = {
             "id": restart_id, "target": target.id, "state": "running",
             "started_at": _now_iso(), "started_ts": time.time(), "timeout_s": target.timeout_s,
+            "steps": [_FIRST_STEP],
         }
         store.write(record)
         store.write_spec({
@@ -609,12 +667,6 @@ def restart_router(
             status_code=202,
         )
 
-    if update:
-        _mount_update_and_startup(
-            router, checkout, store, targets, status_dir, auto_update, startup_target, start_on_read,
-        )
-    return router
-
 
 def _mount_update_and_startup(
     router: "APIRouter",
@@ -625,10 +677,11 @@ def _mount_update_and_startup(
     auto_update: Optional[Any],
     startup_target: Optional[str],
     start_on_read: bool,
+    pull_steps: Steps,
 ) -> None:
     """The sheet's on-demand update routes, plus the startup check when a target exists."""
     busy = threading.Lock()
-    _mount_update_routes(router, checkout, store, busy)
+    _mount_update_routes(router, checkout, store, busy, pull_steps)
     # The startup toast restarts a declared target, so with none there is nothing to offer.
     if targets:
         setting = auto_update if auto_update is not None else AutoUpdateSetting(Path(status_dir) / "settings.json")
@@ -674,7 +727,9 @@ def _mount_startup_routes(router: "APIRouter", startup: StartupCheck, *, start_o
         return {"enabled": enabled}
 
 
-def _mount_update_routes(router: "APIRouter", checkout: Path, store: RestartStore, busy: threading.Lock) -> None:
+def _mount_update_routes(
+    router: "APIRouter", checkout: Path, store: RestartStore, busy: threading.Lock, pull_steps: Steps,
+) -> None:
     """The check and the pull: POST both, so a prefetch can never fetch or merge."""
     from fastapi import Request
     from fastapi.responses import JSONResponse
@@ -705,8 +760,12 @@ def _mount_update_routes(router: "APIRouter", checkout: Path, store: RestartStor
             return refused
         try:
             running = store.current()
-            result = pull_update(checkout, restart_running=running is not None and running.get("state") == "running")
+            result = pull_update(
+                checkout, restart_running=running is not None and running.get("state") == "running", steps=pull_steps,
+            )
         finally:
+            # Only a running pull is served live; the answer carries the finished steps.
+            pull_steps.clear()
             busy.release()
         return result
 

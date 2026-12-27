@@ -291,6 +291,25 @@ def test_a_failed_install_is_said_as_failed_and_not_reloaded_over(probe: dict[st
     assert (run["tone"], run["reloads"]) == ("warning", 0)
 
 
+def test_a_refused_restart_says_the_app_kept_its_build_and_why(probe: dict[str, Any]) -> None:
+    run = probe["install_refused"]
+    assert run["note"] == (
+        "Not restarted: the app still runs its old build, aaa1111. The failed step above says why.")
+    assert run["steps"] == ["Installing a 1 failed: boom. To fix: try again."]
+    assert (run["tone"], run["reloads"], run["log"]) == ("error", 0, "pip said no")
+
+
+@pytest.mark.parametrize(("case", "steps"), [
+    ("steps_done", ["Installed a 1.", "Done, now on aaa1111."]),
+    ("runner_vanished_installing", ["Installing a 1: result unknown."]),
+    ("steps_silent", ["Installing a 1: result unknown."]),
+    ("timed_out", ["Restarting: result unknown."]),
+    ("failed", ["Restarting: Restart failed (exit 1). To fix: run tray.bat --restart on the PC."]),
+])
+def test_the_steps_never_claim_more_than_was_confirmed(probe: dict[str, Any], case: str, steps: list[str]) -> None:
+    assert probe[case]["steps"] == steps
+
+
 def test_a_failed_restart_never_claims_the_app_started(probe: dict[str, Any]) -> None:
     run = probe["install_failed_restart_failed"]
     assert (run["note"], run["tone"]) == ("Restart failed (exit 1). Package install failed: boom.", "error")

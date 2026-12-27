@@ -6,7 +6,8 @@ window bottom, `margin-block-end: 0`, must not gain page scroll) and without
 covering the control that ends the content above it. The startup update toast
 (and the build-watch prompt sharing its classes) must stay opaque: it is not
 transient, so page text sitting behind its glass would show in the gaps between
-its own text and buttons. Each case opens a fresh browser context.
+its own text and buttons. The restart sheet lists an update's steps while they
+happen and, when an install fails, says which package, why and what to do. Each case opens a fresh browser context.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 
-from playwright.sync_api import Page, Playwright
+from playwright.sync_api import Page, Playwright, expect
 
 from tests.e2e._cases import cases
 from tests.e2e._geometry import effective_rect
@@ -185,6 +186,82 @@ def check_prompt_hides_what_is_behind(
     assert busy == clear, f"page text behind the {prompt_id} prompt shows through its fill ({theme})"
 
 
+# A scripted app: the pull and the install each stay running until the test lets
+# them end, so the sheet is read in the middle of both. Its waits are shortened.
+_STEPS_PAGE = """<!doctype html>
+<html data-theme="light"><head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/shell/base/base.css">
+<link rel="stylesheet" href="{base}/surfaces/modal/modal.css">
+<link rel="stylesheet" href="{base}/shell/page-foot/restart-sheet.css">
+</head><body><p id="buildReadout">Build: aaa1111</p>
+<script type="module">
+import {{ initRestartSheet }} from "{base}/shell/page-foot/restart-sheet.js";
+const helpers = (state, text) => ({{ id: 'helpers', state, text }});
+const app = window.fakeApp = {{ pull_steps: [], last: null, reloads: 0 }};
+const pulled = {{ id: 'pull', state: 'done', text: 'Pulled 2 commits, now at bbb2222' }};
+app.endPull = () => app.answerPull({{ status: 200, body: {{ state: 'pulled', sha: 'bbb2222', pulled: 2,
+  steps: [pulled, helpers('done', 'Installed fleet-helpers 1.3.0 → 1.4.0')] }} }});
+app.failInstall = () => {{
+  const why = {{ package: 'zz-lib 2.0 (new)', reason: 'No matching distribution found for zz-lib==2.0',
+    recovery: 'try the restart again' }};
+  app.last = {{ id: 'r1', state: 'failed', exit_code: null, install: {{ state: 'failed', packages: [why.package], ...why }},
+    steps: [{{ id: 'install', state: 'failed', text: 'Installing zz-lib 2.0 (new) failed', ...why }}] }};
+}};
+await initRestartSheet({{
+  sleep: (ms) => new Promise((done) => setTimeout(done, ms / 20)),
+  reload: () => {{ app.reloads += 1; }},
+  fetchJson: async (url) => (url === '/api/version' ? {{ git_sha: 'aaa1111', built_at: 'one' }}
+    : {{ targets: [{{ id: 'app', label: 'Restart app', warning: '' }}], update: true,
+        last: app.last, pull_steps: app.pull_steps }}),
+  postJson: async (url) => {{
+    if (url === '/api/restart/check') return {{ status: 200, body: {{ state: 'behind', branch: 'main', behind: 2 }} }};
+    if (url === '/api/restart/pull') {{
+      app.pull_steps = [pulled, helpers('running', 'New shared helpers version found: fleet-helpers 1.3.0 → 1.4.0')];
+      return new Promise((done) => {{ app.answerPull = done; }});
+    }}
+    app.last = {{ id: 'r1', state: 'running', install: {{ state: 'installing', packages: ['zz-lib 2.0 (new)'] }},
+      steps: [{{ id: 'install', state: 'running', text: 'Installing new or changed dependencies: zz-lib 2.0 (new)' }}] }};
+    return {{ status: 202, body: {{ restart_id: 'r1' }} }};
+  }},
+}});
+document.body.dataset.ready = '1';
+</script></body></html>"""
+
+
+def check_update_steps_show_live_and_a_failed_install_says_why(page: Page, static_server: str) -> None:
+    url = f"{static_server}/steps-probe.html"
+    html = _STEPS_PAGE.format(base=f"{static_server}{_VENDORED}")
+    page.route(url, lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"))
+    page.goto(url)
+    page.wait_for_selector("body[data-ready]")
+    steps = page.locator(".restart-sheet-steps > li")
+    page.locator("#buildReadout").click()
+    page.locator(".restart-sheet-check").click()
+    page.locator(".restart-sheet-pull").click()
+    expect(steps).to_have_text([
+        "Pulled 2 commits, now at bbb2222.",
+        "New shared helpers version found: fleet-helpers 1.3.0 → 1.4.0…",
+    ])
+    page.evaluate("fakeApp.endPull()")
+    expect(steps.nth(1)).to_have_text("Installed fleet-helpers 1.3.0 → 1.4.0.")
+    page.locator(".detail-save-btn").click()
+    expect(steps).to_have_count(3)
+    expect(steps.nth(2)).to_have_text("Installing new or changed dependencies: zz-lib 2.0 (new)…")
+    page.evaluate("fakeApp.failInstall()")
+    expect(steps.nth(2)).to_have_text(
+        "Installing zz-lib 2.0 (new) failed: No matching distribution found for zz-lib==2.0. "
+        "To fix: try the restart again."
+    )
+    expect(steps.nth(2)).to_be_in_viewport()
+    expect(page.locator(".restart-sheet-note")).to_contain_text("Not restarted: the app still runs its old build")
+    assert page.evaluate("fakeApp.reloads") == 0
+    overflow = page.evaluate("(() => { const d = document.querySelector('.restart-sheet');"
+                             " return d.scrollWidth - d.clientWidth; })()")
+    assert overflow <= 0, f"the steps widen the sheet by {overflow}px on a phone"
+
+
 def test_restart_readout_hit_area(
     new_page: Callable[..., AbstractContextManager[Page]],
     static_server: str,
@@ -194,6 +271,10 @@ def test_restart_readout_hit_area(
     with cases() as c:
         with c.case("flush_footer_adds_no_page_scroll"), new_page() as page:
             check_flush_footer_hit_area_adds_no_page_scroll(page, static_server)
+        with c.case("update_steps_live_and_failed_install"), new_page(
+            viewport={"width": 390, "height": 800}
+        ) as page:
+            check_update_steps_show_live_and_a_failed_install_says_why(page, static_server)
         for theme in ("light", "dark"):
             with c.case(f"startup_toast_is_opaque[{theme}]"), new_page(
                 viewport={"width": 390, "height": 800}

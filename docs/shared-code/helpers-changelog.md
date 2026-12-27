@@ -2,12 +2,13 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
-## Unreleased (minor)
+## 1.5.0 (minor)
 
 - `safe_body`: a body read with `limited_body` or `limited_json` stays on the request, so a later `body()`, `json()` or limited read gets the same bytes instead of `RuntimeError: Stream consumed`; a later limited read with a smaller limit still answers 413. On upgrade, an app that kept the bytes on the request itself to read twice can drop that workaround.
 - New helper `src.safe_files.loopback_http`: `loopback_request`, `loopback_session` and `loopback_opener` call this machine's own listeners with `trust_env=False`, so a set `HTTPS_PROXY` or CA bundle cannot turn a healthy local app into a dead one; a url that is not loopback is refused. Nothing to edit on upgrade; the conventions ratchet's `loopback-env` rule finds the calls to move.
 - `restart_check` reads `/api/version` without the environment's proxy, so a set `HTTP_PROXY` or `HTTPS_PROXY` no longer makes a healthy restart report as not verified. Nothing to edit on upgrade.
-- `self_update` gains `sync_requirements`, which `self_restart` runs before every restart it starts: requirement lines the `.venv` lacks are installed first, and the run record says how that went. A failed install never stops the restart; a linked worktree is skipped. Nothing to edit on upgrade; an app that ran such a sync itself can drop its copy.
+- `self_update` gains `sync_requirements`, which `self_restart` runs before every restart it starts: requirement lines the `.venv` lacks are installed first, and the run record says how that went. A failed install refuses the restart, so the app keeps running its old build, and names the package, the reason and the recovery; a linked worktree is skipped. `python -m src.self_update pull` ends with the same install. Nothing to edit on upgrade; an app that ran such a sync itself can drop its copy.
+- `GET /api/restart` serves the steps of a running pull (`pull_steps`) and of the last run (`last.steps`), and a pull's answer keeps its own (`steps`), so the sheet shows each one as it happens. An app test that compares that answer whole needs the new `pull_steps` key.
 - `POST /api/restart/check` lists the `packages` an update brings, and a pull names what it `installed`. The sheet text needs the `page-foot` component from the same change; an older copy ignores the new fields.
 
 ## 1.4.0 (minor)
