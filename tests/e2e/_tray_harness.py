@@ -36,7 +36,8 @@ from tests._port_probe import listening_pids
 _HERE = Path(__file__).resolve()
 ROOT = _HERE.parents[2]
 DUMMY_APP = _HERE.parent / "_dummy_tray_app.py"
-REAL_VENV = ROOT / ".venv"
+# A fresh clone has no `.venv` of its own: the stub is then copied from the one running the tests.
+REAL_VENV = ROOT / ".venv" if (ROOT / ".venv" / "pyvenv.cfg").exists() else Path(sys.prefix)
 TRAY_BAT_TEMPLATE = ROOT / "tray.bat.template"
 PS_SCRIPT = ROOT / "src" / "ps_script.py"
 POWERSHELL = r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -118,7 +119,7 @@ def head_sha(repo_dir: Path) -> str:
 
 def make_stub_venv(venv_dir: Path) -> None:
     """A minimal PEP-405 venv redirect: just the launcher stubs + pyvenv.cfg,
-    copied from this repo's own real `.venv`.
+    copied from `REAL_VENV`.
 
     No `Lib/site-packages` needed -- the dummy app uses only the stdlib + a
     `git` subprocess, and the venv launcher redirects to the base
