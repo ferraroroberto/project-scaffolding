@@ -1427,11 +1427,12 @@ fixed: docs/ux-surface-map.md in .gitignore; a tracked copy removed with git rm 
 
 ## Design system
 
-[design-lint-ratchet.md](../web/design-lint-ratchet.md). Where a repository's `## UX surface` block says the design spec applies, this ratchet runs `fleet-config`'s `design_lint` contracts and vendored-byte compare, so a drift is blocked by the change that makes it instead of the weekly sweep. It needs a fleet machine: without the lint, the spec or the scaffold checkout it is not confirmed. **Both rules are on**; there is nothing to choose. **Except** a contract with a `[[design.accepted]]` entry, and a deliberate fork with a `[vendored_forks]` entry, each with its reason.
+[design-lint-ratchet.md](../web/design-lint-ratchet.md). Where a repository's `## UX surface` block says the design spec applies, this ratchet runs `fleet-config`'s `design_lint` contracts and vendored-byte compare, so a drift is blocked by the change that makes it instead of the weekly sweep. It needs a fleet machine: without the lint, the spec or the scaffold checkout it is not confirmed. **Both rules are on**; `switch_on` adds the lint's opt-in contracts, which are only printed until a repository names them. **Except** a contract with a `[[design.accepted]]` entry, a line of an opt-in contract with a `<contract>-exempt: <reason>` comment, and a deliberate fork with a `[vendored_forks]` entry, each with its reason.
 
 ```toml
 [design_lint_ratchet]
-enabled = true
+enabled   = true
+switch_on = ["palette-role"]   # opt-in contracts that count here; default none
 ```
 
 #### `contract`
@@ -1444,6 +1445,20 @@ A WARN or FAIL row of `design_lint contracts` that is new, went from WARN to FAI
 
 /* fixed */
 [data-state="loading"] { opacity: 1; }
+```
+
+The opt-in contract `palette-role`: a custom property that holds a colour, in either theme, leads to a role of the design spec.
+
+```css
+/* bad: a colour the palette does not have */
+--brand: #d97757;
+
+/* fixed: a role, or a derivation from one */
+--brand: var(--tile-orange);
+--brand-soft: color-mix(in srgb, var(--tile-orange) 16%, transparent);
+
+/* a declared exception */
+--term-bg: #0a0a0a;  /* palette-role-exempt: the ground ANSI output is authored against */
 ```
 
 #### `vendored`
@@ -2982,7 +2997,7 @@ Which ratchets take which:
 | runtime write | `# runtime-write-exempt: <reason>` | `exclude`, `safe_calls`, `code_folders` |
 | usage track | `<rule>-exempt: <reason>` | `exclude`, `paths`, `builders` |
 | ux surface | `<rule>-exempt: <reason>` | `exclude`, `paths`, `rules` |
-| design lint | none: `[[design.accepted]]`, `[vendored_forks]` | none |
+| design lint | `<contract>-exempt: <reason>` for an opt-in contract; else `[[design.accepted]]`, `[vendored_forks]` | `switch_on` |
 | windows only | `windows-only-exempt: <reason>` | `exclude`, `test_paths`, `rules` |
 | probe fake | `probe-fake-exempt: <reason>` in the probe module | `probes`, `platforms`, `test_paths` |
 | port host | `port-host-exempt: <reason>` | `resolvers`, `exclude`, `include_tests`, `rules` |

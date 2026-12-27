@@ -10,6 +10,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 - **The update bot's job fails only when the bot does.** A bump whose gate fails or is unknown still stays open, and is named in a new `HELD=` line, but the exit is 0 (it was 1 or 3). **Migration:** a job that watched the exit for a held bump reads that line instead.
 - The update bot runs a repo's gate without the caller's own `PYTHONPATH`. A folder it named could shadow the repo's modules and fail a gate the release had not broken.
 - The port host ratchet's own two regexes no longer read as a Windows drive path, so a repo whose contract scans its `scripts/` folder can carry a copy of the script. What the ratchet matches is unchanged.
+- The design lint ratchet gains `switch_on`, the list of the lint's opt-in contracts that count in a repo. The first is `palette-role`: every colour custom property leads to a palette role, or carries `palette-role-exempt: <reason>`. A contract not named is printed as `not enabled here` and never blocks. **Migration:** none; the key and the pin move in one change, since an earlier version refuses the key as unknown.
 
 ## 4.0.0 (major)
 

@@ -28,6 +28,22 @@ What a row "names" depends on its text. A row that states totals (`23 arrow/shap
 
 Two rows are printed and never counted: `spec-contrast`, a defect of the design spec rather than the app, and `accepted-exception`, a stale `[[design.accepted]]` entry that `/design-sync` reports.
 
+### Opt-in contracts
+
+The lint is read live, so a new contract that counted at once would turn every adopter's next gate red. It lands as opt-in: its findings are printed as `not enabled here: <contract>: ...` and never block, until the repo names the contract.
+
+```toml
+[design_lint_ratchet]
+enabled   = true
+switch_on = ["palette-role"]
+```
+
+Then run `--update-baseline --allow-additions` once: the baseline takes what exists, and from then on it may only shrink. A name the lint does not report is not confirmed (exit 3): it is misspelt, or the machine's `fleet-config` is older than the contract. Every contract that is not opt-in always counts.
+
+| Contract | What it holds |
+|---|---|
+| `palette-role` | A custom property that holds a colour, in either theme, is a role of the design spec, a `var()` to one, or a `color-mix()` or relative colour over one. One finding per stylesheet, naming each stray, so one stray swapped for another fails |
+
 ### `vendored`
 
 `design_lint vendored` names every vendored UI file that differs from the scaffold's current copy, and reports each as `behind`, `edited`, `deleted` or `unconfirmed` in its `copy_state` key, read from the scaffold's and the app's git history. The lint is the only place that decides; the stage reads the answer, so `/design-sync` and the gate cannot disagree. A `fleet-config` whose lint has no `copy_state` is not confirmed. Differing is not a hit by itself:
@@ -48,7 +64,14 @@ So a change to a component here does not turn every adopter's gate red, and an e
 - A contract: a `[[design.accepted]]` entry in `.fleet.toml`, which `design_lint` itself applies.
 - A deliberate vendored fork: `[vendored_forks]` ([components.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/shared-code/components.md)).
 
-There is no line marker.
+- One line of an opt-in contract: a CSS or JS comment `<contract>-exempt: <reason>` on the line, or in a comment of its own that ends on the line above. A trailing comment covers its own line only. A marker with no reason exempts nothing and is itself a finding.
+
+```css
+/* palette-role-exempt: a scrim lies over any page, in both themes */
+--dialog-scrim: rgba(0, 0, 0, 0.55);
+```
+
+The contracts that are not opt-in read no line marker.
 
 ## What is not checked
 
@@ -60,7 +83,7 @@ There is no line marker.
 
 ## What moves without a change in the app
 
-The lint and the spec are read live from `fleet-config`, not vendored. A new check or a changed spec value there can fail an adopter's next gate. Fix the finding, or record it with `--update-baseline --allow-additions` so it shows in review.
+The lint and the spec are read live from `fleet-config`, not vendored. A changed check or spec value there can fail an adopter's next gate; a new contract is opt-in and cannot. Fix the finding, or record it with `--update-baseline --allow-additions` so it shows in review.
 
 ## Exit codes
 
@@ -69,7 +92,7 @@ The lint and the spec are read live from `fleet-config`, not vendored. A new che
 | 0 | Pass, not enabled, or not applicable |
 | 1 | A finding the baseline does not hold, the baseline is missing, or `--update-baseline` was refused |
 | 2 | Bad configuration, baseline or arguments |
-| 3 | **Not confirmed**: `fleet-config`, the scaffold checkout, the lint, the spec or git could not answer, the lint reports no `copy_state`, a vendored file cannot be read, or the scaffold is a shallow clone. A failure, never a pass |
+| 3 | **Not confirmed**: `fleet-config`, the scaffold checkout, the lint, the spec or git could not answer, the lint reports no `copy_state` or not a contract `switch_on` names, a vendored file cannot be read, or the scaffold is a shallow clone. A failure, never a pass |
 
 ## The baseline file
 
@@ -95,4 +118,4 @@ Run `python scripts/design_lint_ratchet.py --init`, review the baseline, commit 
 
 ## Tests
 
-`tests/unit/ratchets/web/test_design_lint_ratchet.py`: the comparison of contract rows, the not-confirmed paths, and, on a machine with the real `design_lint`, every vendored verdict against the lint's own answer and a seeded non-canonical state value and a seeded vendored edit each failing.
+`tests/unit/ratchets/web/test_design_lint_ratchet.py`: the comparison of contract rows, the not-confirmed paths, the opt-in contracts, and, on a machine with the real `design_lint`, every vendored verdict against the lint's own answer and a seeded non-canonical state value and a seeded vendored edit each failing.

@@ -186,6 +186,54 @@ def test_findings_on_different_files_are_separate_and_lines_are_ignored() -> Non
     assert [f.key for f in found] == ["contract: modal-top-anchor @ a.html", "contract: modal-top-anchor @ b.html"]
 
 
+def opt_in(path: str, *strays: str) -> dict[str, object]:
+    listed = "; ".join(f"{s} (light) at {path}:{7 + i}" for i, s in enumerate(strays))
+    return {**row("palette-role", dlr.OPT_IN, f"colour variables off the palette: {listed}", f"{path}:7"),
+            "raised_status": "WARN"}
+
+
+def switch_on(fx: Fixture, names: str = '["palette-role"]') -> None:
+    (fx.app / ".fleet.toml").write_text(f"{FLEET}switch_on = {names}\n", encoding="utf-8")
+
+
+def test_an_opt_in_contract_not_switched_on_is_printed_and_changes_nothing(
+        fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
+    assert fx.run(init=True) == 0
+    fx.contracts(row("focus-visible-ring", "PASS", "fine"), opt_in("a.css", "--x: #d97757"))
+    assert fx.run() == 0
+    assert "not enabled here: palette-role: colour variables off the palette: --x: #d97757" in capsys.readouterr().out
+    assert fx.run(update=True, allow_additions=True) == 0
+    assert "palette-role" not in (fx.app / ".ratchets" / "design-lint.json").read_text(encoding="utf-8")
+
+
+def test_a_switched_on_contract_fails_a_stray_swapped_for_another(fx: Fixture) -> None:
+    switch_on(fx)
+    fx.contracts(opt_in("a.css", "--x: #d97757"), opt_in("b.css", "--y: #123456", "--z: #654321"))
+    assert fx.run() == 1  # no baseline yet
+    assert fx.run(init=True) == 0
+    assert fx.run() == 0
+    fx.contracts(opt_in("a.css", "--x: #d97757", "--w: #abcdef"), opt_in("b.css", "--y: #123456"))
+    assert fx.run() == 1  # one more in a.css, one fewer in b.css
+    fx.contracts(opt_in("a.css", "--x: #d97757"), opt_in("b.css", "--y: #123456", "--w: #abcdef"))
+    assert fx.run() == 1  # swapped inside one file
+    fx.contracts(opt_in("b.css", "--z: #654321"))
+    assert fx.run() == 0
+
+
+def test_a_switch_on_the_lint_does_not_know_or_a_malformed_one_is_refused(
+        fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
+    assert fx.run(init=True) == 0
+    switch_on(fx)
+    assert fx.run() == 3  # the lint reports no such contract
+    assert "switch_on names palette-role" in capsys.readouterr().out
+    fx.contracts(row("palette-role", "PASS", "fine"))
+    assert fx.run() == 0
+    fx.contracts(row("palette-role", dlr.OPT_IN, "no raised status"))
+    assert fx.run() == 3
+    switch_on(fx, '"palette-role"')
+    assert fx.run() == 2
+
+
 # ---------------------------------------------------------------- vendored
 
 @needs_real_lint
@@ -386,6 +434,30 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
     nav.write_text(nav.read_text(encoding="utf-8") + "// edited in the app\n", encoding="utf-8")
     seeded = check()
     assert seeded.returncode == 1 and "vendored: nav/nav-tabs.js" in seeded.stdout, seeded.stdout
+
+
+@needs_real_lint
+def test_an_off_palette_variable_moved_between_files_fails_where_the_contract_is_on(tmp_path: Path) -> None:
+    assert REAL is not None
+    app = repo(tmp_path / "app")
+    static = "app/webapp/static"
+    stray, clean = ":root { --x: #d97757; }\n", ":root { --x: var(--accent); }\n"
+    commit(app, {
+        ".fleet.toml": FLEET + 'switch_on = ["palette-role"]\n',
+        "CLAUDE.md": f"## UX surface\n- design spec applies: yes\n- paths:\n  - {static}/**\n",
+        f"{static}/index.html": "<!doctype html>\n",
+        f"{static}/a.css": stray,
+        f"{static}/b.css": clean,
+    })
+    shutil.copytree(REPO_ROOT / REF / "shell" / "nav", app / REF / "shell" / "nav")
+    git(app, "add", "-A")
+    assert dlr.run(app, init=True, tools=REAL) == 0
+    assert dlr.run(app, tools=REAL) == 0
+    write(app, f"{static}/a.css", clean)
+    write(app, f"{static}/b.css", stray)
+    assert dlr.run(app, tools=REAL) == 1
+    write(app, f"{static}/b.css", stray.replace("; }", "; /* palette-role-exempt: a brand mark */ }"))
+    assert dlr.run(app, tools=REAL) == 0
 
 
 @needs_real_lint
