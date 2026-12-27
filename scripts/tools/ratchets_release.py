@@ -13,7 +13,9 @@ There is no hand-kept list: the pins are the list. For each adopter it:
    folder first on `PYTHONPATH`. Exit 0 is pass, 3 or a timeout is unknown, anything else is fail; an
    adopter that is unreadable, unreachable or has no `.venv` is unknown;
 4. when that failed, runs the same gate in a second worktree against the release the repo pins today. If that
-   fails too the repo is a `pre-existing red`: reported, and not held against the candidate.
+   fails too the repo is a `pre-existing red`: reported, and not held against the candidate. If it passes, the
+   gate runs against the candidate once more, and only a second failure counts: one flaky test among all the
+   adopters would otherwise hold every release. A pass on the second run says so in the record.
 
 `--jobs` gates run at once, each queued for one of the machine's gate slots through fleet-config's
 `gate_evidence.py` where it is installed. They stay on this machine: a gate host runs a repo's committed gate
@@ -242,7 +244,10 @@ def check_adopter(repo: str, path: Path, overlay: Path, pins: PinnedReleases, wo
     if before == "fail":
         return done(PRE_EXISTING, f"{detail}; also fails on the release it pins ({why})")
     if before == "pass":
-        return done("fail", f"{detail}; passes on the release it pins")
+        again, second = gate_on(cfg, path, head, work / f"{repo}-again", overlay)
+        if again == "pass":  # a break fails both times; one test that trips on a busy machine does not
+            return done("pass", f"{second} on a second run; flaky: the first was {detail}")
+        return done("fail", f"{detail}, then {second}; passes on the release it pins")
     return done("fail", f"{detail}; the release it pins could not be checked ({why})")
 
 

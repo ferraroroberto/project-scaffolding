@@ -190,6 +190,17 @@ def test_a_failure_whose_pinned_release_cannot_be_checked_still_blocks(release: 
     assert "| bad | fail |" in release["record"].read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(("second", "exit_code", "row"), [
+    ("pass", 0, "| bad | pass |"), ("fail", 1, "| bad | fail |"), ("unknown", 1, "| bad | fail |")])
+def test_only_a_failure_that_repeats_counts_and_a_flake_is_named(
+        release: dict, monkeypatch: pytest.MonkeyPatch, second: str, exit_code: int, row: str) -> None:
+    answers = {"good": "pass", "bad": "fail", "bad-pinned": "pass", "bad-again": second}
+    monkeypatch.setattr(bot, "run_gate", lambda cfg, root, tree, overlay: (answers[tree.name], "exit 9"))
+    assert _main(release) == exit_code
+    record = release["record"].read_text(encoding="utf-8")
+    assert row in record and ("flaky: the first was exit 9" in record) is (second == "pass")
+
+
 def test_adopters_are_the_repos_that_pin_the_package(release: dict) -> None:
     fleet = release["fleet"]
     for name in ("no-pin", "pin-only", "unreadable"):
