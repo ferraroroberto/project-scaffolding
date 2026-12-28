@@ -461,6 +461,19 @@ def test_an_off_palette_variable_moved_between_files_fails_where_the_contract_is
 
 
 @needs_real_lint
+def test_every_vendored_gradient_and_tint_is_one_the_spec_allows(tmp_path: Path) -> None:
+    """An app's lint does not judge `_vendored/` values, so the publisher holds them here."""
+    assert REAL is not None
+    app = repo(tmp_path / "app")
+    shutil.copytree(REPO_ROOT / REF, app / "components")  # out of `_vendored/`, so judged as the app's own
+    git(app, "add", "-A")
+    rows = dlr.lint(REAL, app, "contracts", "web-app", {})
+    found = {r["id"]: (r.get("raised_status") or r["status"], r["detail"]) for r in rows}
+    for contract in ("decorative-gradient", "tint-mix"):
+        assert found[contract][0] == "PASS", found[contract][1]
+
+
+@needs_real_lint
 def test_a_newly_vendored_unstaged_component_reads_the_tokens_it_declares(tmp_path: Path) -> None:
     app = repo(tmp_path / "app")
     static = "app/webapp/static"
