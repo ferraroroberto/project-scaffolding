@@ -11,7 +11,7 @@ import pytest
 
 from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules import security_categories as cats
-from scripts.ratchets.security_rules import streamlit_config
+from scripts.ratchets.security_rules import semgrep_scan, streamlit_config
 from tests.unit.ratchets.safety.test_security_ratchet import check, collector, git
 
 BROKEN = "import subprocess\ndef f(:\n    return ((\n"
@@ -60,18 +60,61 @@ def test_an_unread_file_does_not_hide_a_finding_elsewhere(tmp_path: Path, capsys
     assert code == sr.EXIT_NEW and "new.py:3 ruff S104" in out and "NOT READ" in out
 
 
+FINISHED: dict[str, object] = {"skipped_rules": [], "time": {"fixpoint_timeouts": []}}
+
+
+def stop(path: str) -> dict[str, object]:
+    """One entry of `time.fixpoint_timeouts`, as Semgrep 1.189.0 writes it."""
+    return {"error_type": "Fixpoint timeout", "severity": "warn",
+            "message": f"Fixpoint timeout while performing taint analysis at {path}:144:4 [rules: 1, first: sql-script-content-executed]",
+            "location": {"path": path, "start": {"line": 144, "col": 5, "offset": 5582}, "end": {"line": 144, "col": 17, "offset": 5594}}}
+
+
 def test_a_semgrep_timeout_or_partial_parse_is_not_read_and_a_broken_test_file_is_ignored(tmp_path: Path) -> None:
     col = collector(tmp_path)
-    sr.parse_semgrep({"results": [], "errors": [
+    semgrep_scan.parse_semgrep({"results": [], "errors": [
         {"level": "warn", "type": "Timeout", "path": "slow.py"},
         {"level": "warn", "type": ["PartialParsing", []], "path": "web/half.js"},
         {"level": "warn", "type": "Syntax error", "path": "tests/test_broken.py"},
         {"level": "info", "type": "Other", "path": "fine.py"},
         {"level": "warn", "type": "RuleParseError", "message": "a rule was dropped"},
-    ]}, col, {})
-    assert col.unread == {"slow.py", "web/half.js", "(no file named: a rule was dropped)"}
+    ], "skipped_rules": [], "time": {"fixpoint_timeouts": [
+        stop("src\\web\\nested.py"), stop("tests\\test_nested.py"), {"message": "stopped somewhere"}]}}, col, {}, cats.category_of_cwe)
+    assert col.unread == {"slow.py", "web/half.js", "(no file named: a rule was dropped)", "src/web/nested.py",
+                          "(no file named: stopped somewhere)"}
     with pytest.raises(sr.NotRun):
-        sr.parse_semgrep({"results": [], "errors": [{"level": "error", "message": "no rules"}]}, col, {})
+        semgrep_scan.parse_semgrep({"results": [], "errors": [{"level": "error", "message": "no rules"}], **FINISHED}, col, {}, cats.category_of_cwe)
+
+
+def test_a_file_a_rule_stopped_on_is_read_once_more_before_it_counts_as_unread(tmp_path: Path) -> None:
+    def hit(row: int) -> dict[str, object]:
+        return {"check_id": "a", "path": "slow.py", "start": {"line": row}, "extra": {"severity": "ERROR"}}
+
+    def report(rows: list[int], *stopped: str) -> dict[str, object]:
+        return {"results": [hit(r) for r in rows], "errors": [], "skipped_rules": [],
+                "time": {"fixpoint_timeouts": [stop(path) for path in stopped]}}
+
+    asked: list[list[str]] = []
+
+    def again(targets: list[str]) -> object:
+        asked.append(targets)
+        return report([1, 2], "nested.py")
+
+    col = collector(tmp_path)
+    semgrep_scan.parse_semgrep(semgrep_scan.reread_stopped(report([1], "slow.py", "slow.py", "nested.py"), again), col, {}, cats.category_of_cwe)
+    assert asked == [["--jobs", "1", "nested.py", "slow.py"]] and col.unread == {"nested.py"} and [f.line for f in col.findings()] == [1, 2]
+    assert semgrep_scan.reread_stopped(report([1]), again) == report([1]) and len(asked) == 1
+
+
+def test_a_semgrep_report_that_skipped_a_rule_or_cannot_say_so_is_not_run(tmp_path: Path) -> None:
+    report = {"results": [], "errors": [], **FINISHED}
+    semgrep_scan.parse_semgrep(report, collector(tmp_path), {}, cats.category_of_cwe)
+    with pytest.raises(sr.NotRun, match=r"skipped 1 rule"):
+        semgrep_scan.parse_semgrep({**report, "skipped_rules": [{"rule_id": "a"}]}, collector(tmp_path), {}, cats.category_of_cwe)
+    for key, partial in {"skipped_rules": {"time": FINISHED["time"]}, "fixpoint_timeouts": {"skipped_rules": [], "time": {}},
+                         "`fixpoint_timeouts`": {"skipped_rules": []}}.items():
+        with pytest.raises(sr.NotRun, match=f"{key}.*too old"):
+            semgrep_scan.parse_semgrep({"results": [], "errors": [], **partial}, collector(tmp_path), {}, cats.category_of_cwe)
 
 
 def test_a_package_with_no_advisory_lookup_is_named(tmp_path: Path) -> None:

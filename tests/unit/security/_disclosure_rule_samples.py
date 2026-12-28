@@ -7,6 +7,7 @@ line of a negative sample, must not match. The token is put together here, so no
 from __future__ import annotations
 
 _TOKEN = "q7Rz" + "41Lm" * 7
+_CLOUD_KEY = "AKIA" + "Q7RZ" * 4
 
 POSITIVE_SHOWN_PY = '''\
 import logging
@@ -101,6 +102,33 @@ NEGATIVE_SAVED_HTML = '''\
 <input type="hidden" name="page" value="0123456789012345678901234567">
 '''
 
+POSITIVE_CLOUD_KEY_PY = f'''\
+import boto3
+
+SECRET = "{_TOKEN}"
+
+
+def clients(session, region):
+    boto3.client("s3", aws_access_key_id="{_CLOUD_KEY}", region_name=region)  # expect: cloud-credential-literal
+    boto3.session.Session(aws_secret_access_key=SECRET)  # expect: cloud-credential-literal
+    session.resource("s3", aws_session_token="{_TOKEN}")  # expect: cloud-credential-literal
+    return dict(aws_secret_access_key="{_TOKEN}")  # expect: cloud-credential-literal
+'''
+
+NEGATIVE_CLOUD_KEY_PY = '''\
+import os
+
+import boto3
+
+
+def clients(settings, key):
+    boto3.client("s3")
+    boto3.client("s3", aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"], aws_secret_access_key=key)
+    boto3.client("s3", aws_access_key_id=settings.key_id, aws_session_token="")
+    boto3.client("s3", aws_access_key_id="testing", aws_secret_access_key="SYNTHETIC-0000000000")
+    return boto3.client("s3", region_name="eu-west-1")
+'''
+
 POSITIVE_REMOTE_PAGE_PY = '''\
 CDN_URL = "https://cdn.example.invalid/chart.js"
 
@@ -155,6 +183,8 @@ export function load(cdnUrl, photo) {
 '''
 
 SAMPLES = {
+    "positive_cloud_key.py": POSITIVE_CLOUD_KEY_PY,
+    "negative_cloud_key.py": NEGATIVE_CLOUD_KEY_PY,
     "positive_shown.py": POSITIVE_SHOWN_PY,
     "negative_shown.py": NEGATIVE_SHOWN_PY,
     "positive_saved.html": POSITIVE_SAVED_HTML,

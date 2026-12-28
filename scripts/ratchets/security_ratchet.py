@@ -52,8 +52,8 @@ Exit codes (a state is never folded into a pass):
      a warning), an unfilled contract test under `require_contract`, a missing baseline, a refused mode, or a
      secret `--history` found
   2  bad configuration, baseline or arguments
-  3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`), could not parse or
-     finish a file in scope (`not read`), or git could not name the touched files to judge a finding
+  3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`), could not parse or finish a file
+     in scope or skipped it for its size (`not read`), or git could not name the touched files to judge a finding
 
 Modes: `check` (default), `--init`, `--update-baseline [--allow-additions]`, and `--history [<revisions>]`, run by
 hand: gitleaks over every commit, reported by commit, file and rule. Vendor-verbatim, stdlib-only (manifest key
@@ -103,6 +103,8 @@ _report = _load_sibling("security_rules/security_categories")
 _streamlit = _load_sibling("security_rules/streamlit_config")
 _touched = _load_sibling("security_rules/touched_files")
 _history = _load_sibling("security_rules/secret_history")
+_semgrep = _load_sibling("security_rules/semgrep_scan")
+NotRun, _need, _size = _semgrep.NotRun, _semgrep.need, _semgrep.file_size
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
 #: One `<category>.yaml` per vulnerability category that has a rule of its own.
@@ -125,14 +127,13 @@ DEFAULT_RUFF_RULES = {
     "S501": "high",  # `verify=False` on an HTTP call
 }
 SEVERITIES = ("high", "medium", "low")
-SEMGREP_SEVERITY = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
 NPM_SEVERITY = {"critical": "high", "high": "high", "moderate": "medium", "low": "low", "info": "low"}
 BUILTIN_EXCLUDES = ("**/node_modules/**", "**/.venv/**", "**/venv/**", "**/.git/**", "**/__pycache__/**", "**/*.min.js")
 #: Code findings in tests are the test's own fixture input; secrets in tests still count.
 CODE_TEST_GLOBS = ("**/tests/**", "**/test_*.py", "**/*_test.py", "**/conftest.py")
 EXEMPT_MARK = "security-exempt:"
 FAIL_LABEL = "security ratchet: FAIL (security baseline)"  # in every exit 1: tells it apart from other stages
-#: A file bigger than this is not copied for the secret scan (generated data, not code).
+#: A file bigger than this is given neither to Semgrep nor to the secret scan; a text one is reported as not read.
 SECRET_SCAN_MAX_BYTES = 2_000_000
 TOOL_TIMEOUT_S = 900
 GIT_TIMEOUT_S = 60
@@ -148,10 +149,6 @@ _RULE_CODE = re.compile(r"S[0-9]{3}\Z")
 
 class ConfigError(RuntimeError):
     """The `[security_ratchet]` table or the baseline file is unusable."""
-
-
-class NotRun(RuntimeError):
-    """A tool is missing or did not answer, so its findings are unknown."""
 
 
 @dataclass(frozen=True)
@@ -352,11 +349,15 @@ class _Collector:
     unread: set[str] = field(default_factory=set)
     skipped: set[str] = field(default_factory=set)
 
-    def not_read(self, path: str) -> None:
-        """A file the tool could not parse or finish: its findings are unknown, unless the file is out of scope."""
+    def not_read(self, path: str, *, secrets: bool = False) -> None:
+        """A file the tool could not parse or finish: its findings are unknown, unless the file is out of scope.
+        For the secret scan (`secrets`) a test file is in scope."""
         rel = norm_path(path, self.root)
-        if not is_excluded(rel, self.excludes + CODE_TEST_GLOBS):
+        if not is_excluded(rel, self.excludes + (() if secrets else CODE_TEST_GLOBS)):
             self.unread.add(rel)
+
+    def in_tests(self, path: str) -> bool:
+        return is_excluded(norm_path(path, self.root), CODE_TEST_GLOBS)
 
     def code(self, tool: str, rule: str, path: str, row: int, severity: str, message: str,
              *, with_text: bool = True, category: str = _report.OTHER) -> None:
@@ -388,11 +389,6 @@ class _Collector:
         return out
 
 
-def _need(cond: bool, tool: str, what: str) -> None:
-    if not cond:
-        raise NotRun(f"{tool} output is malformed: {what}")
-
-
 def parse_ruff(items: object, col: _Collector) -> None:
     _need(isinstance(items, list), "ruff", "not a JSON list")
     assert isinstance(items, list)
@@ -409,33 +405,6 @@ def parse_ruff(items: object, col: _Collector) -> None:
             continue
         col.code("ruff", rule, path, row, DEFAULT_RUFF_RULES.get(rule, "medium"), message,
                  category=_report.RUFF_CATEGORY.get(rule, _report.OTHER))
-
-
-def parse_semgrep(report: object, col: _Collector, custom: dict[str, str]) -> None:
-    """Semgrep JSON -> findings; `custom` maps each of our own rules to its category."""
-    _need(isinstance(report, dict) and isinstance(report.get("results"), list), "semgrep", "no `results` list")
-    assert isinstance(report, dict)
-    errors = report.get("errors", [])
-    _need(isinstance(errors, list) and all(isinstance(e, dict) for e in errors), "semgrep", "`errors` is not a list of objects")
-    fatal = [e for e in errors if e.get("level") == "error" and not e.get("path")]
-    if fatal:
-        raise NotRun(f"semgrep reported {len(fatal)} error(s): {str(fatal[0].get('message', fatal[0]))[:200]}")
-    for error in errors:  # a syntax error or a timeout is only a warning to Semgrep: it scans on without the file
-        if error.get("level") != "info":
-            col.not_read(str(error.get("path") or f"(no file named: {str(error.get('message'))[:120]})"))
-    for item in report["results"]:
-        try:
-            check, path, row = str(item["check_id"]), str(item["path"]), int(item["start"]["line"])
-            severity = SEMGREP_SEVERITY.get(str(item["extra"]["severity"]).upper(), "medium")
-            message = " ".join(str(item["extra"].get("message", "")).split())
-        except (KeyError, TypeError, ValueError) as exc:
-            raise NotRun(f"semgrep result is malformed: {exc!r}") from exc
-        tail = check.rsplit(".", 1)[-1]
-        rule = tail if tail in custom else check
-        if is_excluded(norm_path(path, col.root), CODE_TEST_GLOBS):
-            continue
-        category = custom.get(tail) or _report.category_of_cwe(item["extra"].get("metadata"))
-        col.code("semgrep", rule, path, row, severity, message[:200], category=category)
 
 
 def parse_gitleaks(items: object, col: _Collector, listed: set[str]) -> None:
@@ -572,12 +541,9 @@ def run_semgrep(root: Path, cfg: Config, col: _Collector) -> None:
         custom = _report.custom_rules(RULES_DIR)
     except (OSError, ValueError) as exc:
         raise NotRun(f"the rules in security_rules/ beside this script are unusable ({exc}) -- vendor the folder") from exc
-    configs = [arg for c in (*cfg.semgrep_configs, *map(str, _report.rule_files(RULES_DIR))) for arg in ("--config", c)]
-    # Semgrep already skips what .gitignore lists; excludes are applied to its results, because its own
-    # `--exclude` aborts the whole scan on some globs (`**/.venv/**` on Windows). 30 s: the default 5 s runs out under load.
-    proc = _run([exe, "scan", *configs, "--json", "--metrics=off", "--disable-version-check",
-                 "--timeout", "30", "--quiet", "."], root, "semgrep")
-    parse_semgrep(_json(proc, "semgrep"), col, custom)
+    configs = [*cfg.semgrep_configs, *map(str, _report.rule_files(RULES_DIR))]
+    _semgrep.scan(root, _listed(root), configs, col, custom, _report.category_of_cwe, max_bytes=SECRET_SCAN_MAX_BYTES,
+                  ask=lambda args: _json(_run([exe, *args], root, "semgrep"), "semgrep"))
 
 
 def listed_files(root: Path) -> list[str] | None:
@@ -609,11 +575,19 @@ def run_gitleaks(root: Path, cfg: Config, col: _Collector) -> None:
         tree, report = Path(tmp) / "tree", Path(tmp) / "report.json"
         for rel in listed:
             src = root / rel
-            if src.is_file() and src.stat().st_size <= SECRET_SCAN_MAX_BYTES:
+            if (size := _size(src)) is None:
+                continue
+            try:
+                if size > SECRET_SCAN_MAX_BYTES:
+                    if _semgrep.is_text(src):
+                        col.not_read(rel, secrets=True)
+                    continue
                 # runtime-write-exempt: a throwaway copy inside this function's own temporary folder
                 (tree / rel).parent.mkdir(parents=True, exist_ok=True)
                 # runtime-write-exempt: the same throwaway copy, removed with the temporary folder
                 shutil.copyfile(src, tree / rel)
+            except OSError as exc:
+                raise NotRun(f"a listed file could not be copied for the secret scan ({type(exc).__name__}): {rel}") from exc
         # runtime-write-exempt: the scan root inside the temporary folder, when no file was copied
         tree.mkdir(exist_ok=True)
         proc = _run([exe, "dir", str(tree), "--report-format", "json", "--report-path", str(report),

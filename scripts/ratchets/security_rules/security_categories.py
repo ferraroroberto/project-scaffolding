@@ -167,9 +167,9 @@ def scan_lines(scan: ScanResult, cfg: Settings, off: list[str], rules: Path,
     """What ran, what was not read, and one line per category."""
     out = [f"security ratchet: {tool}: NOT RUN -- {why} (not checked, not clean)" for tool, why in scan.not_run.items()]
     for tool, files in scan.unread.items():
-        out.append(f"security ratchet: {tool}: {len(files)} file(s) NOT READ (a syntax error, a timeout): not checked, not clean:")
+        out.append(f"security ratchet: {tool}: {len(files)} file(s) NOT READ (a syntax error, a rule that did not finish, a file over the size limit): not checked, not clean:")
         out += [f"  {name}" for name in files]
-        out.append("  Fix the file, or name it alone in `exclude` when the scanner does not support its syntax.")
+        out.append("  Fix or split the file, or name it alone in `exclude` when the scanner cannot read it.")
     for tool, names in scan.skipped.items():
         out.append(f"security ratchet: {tool}: no advisory lookup for {', '.join(names)} (not on the package index)")
     if off:
