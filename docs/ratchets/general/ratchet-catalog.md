@@ -2939,6 +2939,18 @@ sheet.append(row)
 sheet.append(safe_row(row))
 ```
 
+#### `cloud-credential-literal`
+
+An AWS access key, secret key or session token is written in the code and given to a call. An empty value and one that says it is made up are left alone. High. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+boto3.client("s3", aws_secret_access_key="<the key itself>")
+
+# fixed
+boto3.client("s3")  # the environment, a profile or the machine's role gives the credentials
+```
+
 #### `secret-in-log`
 
 A password, token or key, or text built from one, or a model's whole reply, is passed to a log call. Its length, a comparison or `masked(...)` is left alone. Medium. **Except** `security-exempt: <reason>`.

@@ -258,6 +258,12 @@ rules:
           - pattern: $FIXED.read_text(...)
           - metavariable-regex: {metavariable: $FIXED, regex: '^\(?(\w+\.)*_?[A-Z][A-Z0-9_]*\b'}
       - pattern: open("...", ...).read()
+      # `names = [names]` in a loop nests without end and Semgrep gives up on the file. The branch not taken keeps the value.
+      - patterns:
+          - pattern-inside: |
+              if isinstance($X, str):
+                $X = [$X]
+          - pattern: "[$X]"
     pattern-sinks:
       - patterns:
           - pattern-either:

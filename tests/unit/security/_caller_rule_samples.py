@@ -321,6 +321,14 @@ def script(conn, cursor, client, path, bucket):
     execute_sql_statements(split_queries(text), conn)  # expect: sql-script-content-executed
 
 
+def scripts_by_name(conn, path):
+    for name, parts in yaml.safe_load(path.read_text()).items():
+        if isinstance(parts, str):
+            parts = [parts]
+        for part in parts:
+            conn.execute(part)  # expect: sql-script-content-executed
+
+
 def plugin(chosen_path):
     spec = importlib.util.spec_from_file_location("plugin", chosen_path)  # expect: dynamic-import-of-variable
     module = importlib.util.module_from_spec(spec)

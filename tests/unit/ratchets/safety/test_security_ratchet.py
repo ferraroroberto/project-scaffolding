@@ -18,6 +18,7 @@ import pytest
 from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules import security_categories as cats
 from scripts.ratchets.security_rules import security_contract_state as contract
+from scripts.ratchets.security_rules import semgrep_scan
 from src.no_window import NO_WINDOW
 from tests.unit.ratchets.safety._web_rule_samples import SAMPLES as WEB_SAMPLES
 from tests.unit.security._caller_rule_samples import SAMPLES as CALLER_SAMPLES
@@ -157,6 +158,7 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     )
     report = json.loads(proc.stdout)
     assert not report["errors"], report["errors"]
+    assert not report["time"]["fixpoint_timeouts"], "a rule of ours gave up halfway through a sample"
     custom = set(cats.custom_rules(sr.RULES_DIR))
     got = {(r["path"].replace("\\", "/"), r["start"]["line"], r["check_id"].rsplit(".", 1)[-1]) for r in report["results"]}
     expected = {(name, n, rule) for name, text in samples.items() if name.startswith("positive")
@@ -185,9 +187,10 @@ def test_each_scanner_lands_in_one_keyed_list(tmp_path: Path) -> None:
     col = collector(tmp_path)
     sr.parse_ruff([{"code": "S104", "filename": str(tmp_path / "app.py"), "location": {"row": 2},
                     "message": "bind"}], col)
-    sr.parse_semgrep({"results": [{"check_id": "scripts.ratchets.sql-built-from-values", "path": "app.py",
+    semgrep_scan.parse_semgrep({"results": [{"check_id": "scripts.ratchets.sql-built-from-values", "path": "app.py",
                                    "start": {"line": 2}, "extra": {"severity": "ERROR", "message": "m"}}],
-                      "errors": []}, col, {"sql-built-from-values": "injection"})
+                      "errors": [], "skipped_rules": [], "time": {"fixpoint_timeouts": []}}, col, {"sql-built-from-values": "injection"},
+                               cats.category_of_cwe)
     dep = {"name": "pkg", "version": "1.0", "vulns": [{"id": "PYSEC-1", "fix_versions": ["1.1"]}]}
     sr.parse_pip_audit({"dependencies": [dep, dep]}, col, "requirements.txt")  # one advisory listed twice
     sr.parse_osv({"results": [{"source": {"path": "poetry.lock"}, "packages": [
@@ -225,6 +228,61 @@ def test_a_secret_is_keyed_and_reported_by_location_only(tmp_path: Path, capsys:
     assert f.key == "gitleaks:generic-api-key:cfg.py" and f.severity == "high"
     sr._print("BLOCKING", [f])
     assert "hunter2" not in repr(f) + capsys.readouterr().out
+
+
+def tools_answering(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Every scanner answers with an empty report; the commands it was given."""
+    calls: list[list[str]] = []
+
+    def fake_run(cmd: list[str], cwd: Path, tool: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        if tool == "gitleaks":
+            Path(cmd[cmd.index("--report-path") + 1]).write_text("[]", encoding="utf-8")
+        empty = {"results": [], "errors": [], "skipped_rules": [], "time": {"fixpoint_timeouts": []}}
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(empty), "")
+
+    monkeypatch.setattr(sr, "find_exe", lambda name: name)
+    monkeypatch.setattr(sr, "_run", fake_run)
+    return calls
+
+
+def test_an_oversized_text_file_is_not_read_and_an_oversized_picture_is_skipped(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sr, "SECRET_SCAN_MAX_BYTES", 100)
+    (tmp_path / "tests").mkdir()
+    for name, data in {"big.py": b"x = 1\n" * 40, "tests/big.py": b"x = 1\n" * 40, "wide.txt": "\ufeffabc".encode("utf-16-le") * 40,
+                       "photo.png": b"\x89PNG\0" * 40, "notes.csv": b"1,2\n" * 40, "small.py": b"x = 1\n", "gone.py": b"x" * 200}.items():
+        (tmp_path / name).write_bytes(data)
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    (tmp_path / "gone.py").unlink()
+    calls = tools_answering(monkeypatch)
+    secrets, code = collector(tmp_path), collector(tmp_path)
+    sr.run_gitleaks(tmp_path, sr.Config(), secrets)
+    assert secrets.unread == {"big.py", "tests/big.py", "wide.txt", "notes.csv"}
+    sr.run_semgrep(tmp_path, sr.Config(), code)
+    assert code.unread == {"big.py"}
+    semgrep = calls[1]
+    assert semgrep[semgrep.index("--max-target-bytes") + 1] == "100"
+    assert [semgrep[i + 1] for i, arg in enumerate(semgrep) if arg == "--exclude-rule"] == list(semgrep_scan.UNFINISHED_REGISTRY_RULES)
+
+
+@pytest.mark.parametrize("broken", ["stat", "copyfile"])
+def test_a_file_that_cannot_be_copied_for_the_secret_scan_is_not_run(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: str) -> None:
+    (tmp_path / "locked.py").write_text("x = 1\n", encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    tools_answering(monkeypatch)
+    real = Path.stat
+
+    def refuse(path: Path, *args: object, **kwargs: object) -> object:
+        if Path(path).name == "locked.py":
+            raise PermissionError(13, "in use")
+        return real(path)
+
+    monkeypatch.setattr(*((Path, "stat", refuse) if broken == "stat" else (sr.shutil, "copyfile", refuse)))
+    with pytest.raises(sr.NotRun, match="locked.py"):
+        sr.run_gitleaks(tmp_path, sr.Config(), collector(tmp_path))
 
 
 def test_an_exempt_marker_needs_a_reason(tmp_path: Path) -> None:
