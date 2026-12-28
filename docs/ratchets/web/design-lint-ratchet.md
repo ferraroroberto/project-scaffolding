@@ -44,6 +44,8 @@ Then run `--update-baseline --allow-additions` once: the baseline takes what exi
 |---|---|
 | `palette-role` | A custom property that holds a colour, in either theme, is a role of the design spec, a `var()` to one, or a `color-mix()` or relative colour over one. One finding per stylesheet, naming each stray, so one stray swapped for another fails |
 | `shadow-layer` | A `box-shadow`, `text-shadow` or `drop-shadow()` is `--shadow`, `--tabbar-shadow` or `--segment-shadow`, on a selector that names a floating component; a zero-blur ring or inset boundary is a border and passes; no shadow is pure black. One finding per stylesheet, like `palette-role` |
+| `decorative-gradient` | A gradient blends no two visible colours: it passes inside a mask, when it fades one colour to `transparent`, the page ground or the same colour, and as a hard-stop pattern. One finding per stylesheet, like `palette-role` |
+| `tint-mix` | A palette colour mixed with `transparent` or a surface, as `color-mix()` or a relative colour, is the spec's tint strength on a fill (the accent-border strengths also pass on a hairline), or a mix the spec names under `mixes:`. A scale whose strength carries data takes the line marker. One finding per stylesheet, like `palette-role` |
 
 ### `vendored`
 
