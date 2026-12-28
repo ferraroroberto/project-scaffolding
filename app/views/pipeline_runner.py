@@ -30,6 +30,7 @@ def render() -> None:
     with col2:
         fail_pct = st.slider("Warning probability (%)", 0, 50, 10, key="pipeline_warn_pct")
 
+    # security-exempt: the sample pipeline only writes log lines, so anyone who can open the page may run it
     if st.button("Run pipeline", type="primary", key="pipeline_run"):
         clear_log_buffer()
         log.info("UI: triggering pipeline (steps=%d, warn%%=%d)", steps, fail_pct)

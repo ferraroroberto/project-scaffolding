@@ -211,12 +211,13 @@ rules:
     severity: WARNING
     message: >-
       An access decision reads the caller's address from a header the caller writes (`X-Forwarded-For`,
-      `X-Real-IP`...). Decide on the socket's own peer (`request.client.host`), and let the server rewrite
+      `X-Real-IP`...), or only whether such a header is there. Decide on the socket's own peer (`request.client.host`), and let the server rewrite
       it only for a named proxy (`forwarded_allow_ips`).
     metadata: {cwe: "CWE-348"}
     mode: taint
     pattern-sources:
-      - patterns:
+      - label: ADDRESS
+        patterns:
           - pattern-either:
               - pattern: $REQ.headers.get($NAME, ...)
               - pattern: $REQ.headers[$NAME]
@@ -225,9 +226,20 @@ rules:
           - metavariable-regex:
               metavariable: $NAME
               regex: (?i)^["'](x-forwarded-for|x-real-ip|x-client-ip|x-original-forwarded-for|x-cluster-client-ip|true-client-ip|cf-connecting-ip|forwarded|remote-addr)["']$
+      # Any header a proxy adds: enough to decide on by being there.
+      - label: PRESENCE
+        patterns:
+          - pattern-either:
+              - pattern: $HEADERS.get($NAME, ...)
+              - pattern: $NAME in $HEADERS
+          - metavariable-regex: {metavariable: $HEADERS, regex: '(?i)^(.*[._])?headers$'}
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^["'](x-forwarded-(for|host|proto)|x-real-ip|x-client-ip|x-original-forwarded-for|x-cluster-client-ip|true-client-ip|cf-connecting-ip|forwarded|(x-)?remote-addr|tailscale-funnel-request)["']$
     pattern-sinks:
-      # The address compared with something. A bare `if header:` only asks whether a proxy sits in front.
-      - patterns:
+      # The address compared with something.
+      - requires: ADDRESS
+        patterns:
           - pattern-either:
               - pattern: $ADDR == $OTHER
               - pattern: $OTHER == $ADDR
@@ -239,17 +251,58 @@ rules:
           - pattern-not: $A == ""
           - pattern-not: $A != ""
           - focus-metavariable: $ADDR
-      - patterns:
+      - requires: ADDRESS
+        patterns:
           - pattern-either:
               - pattern: $ADDR.is_loopback
               - pattern: $ADDR.is_private
           - focus-metavariable: $ADDR
-      - patterns:
+      - requires: ADDRESS
+        patterns:
           - pattern: $TEST($ADDR, ...)
           - metavariable-regex:
               metavariable: $TEST
               regex: (?i).*(loopback|local|private|trusted|allowed|permitted|is_lan|is_tailnet|is_owner)\w*$
           - focus-metavariable: $ADDR
+      # Only whether the header is there, where that answers who is trusted.
+      - requires: PRESENCE
+        patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern-inside: |
+                          if <... $HEADERS.get($NAME, ...) ...>:
+                            ...
+                            return True
+                      - pattern-inside: |
+                          if <... $NAME in $HEADERS ...>:
+                            ...
+                            return True
+                      - patterns:
+                          - pattern-either:
+                              - pattern-inside: |
+                                  if <... $HEADERS.get($NAME, ...) ...>:
+                                    ...
+                                    $FLAG = $VALUE
+                              - pattern-inside: |
+                                  if <... $NAME in $HEADERS ...>:
+                                    ...
+                                    $FLAG = $VALUE
+                          - metavariable-regex: {metavariable: $FLAG, regex: '(?i)^(\w+\.)*\w*(mode|remote|local|trusted|admin|owner)$'}
+                  - pattern-either:
+                      - pattern: $HEADERS.get($NAME, ...)
+                      - pattern: $NAME in $HEADERS
+              - patterns:
+                  - pattern-inside: return bool(...)
+                  - pattern: $HEADERS.get($NAME, ...)
+              - patterns:
+                  - pattern-inside: return $NAME in $HEADERS
+                  - pattern: $NAME in $HEADERS
+              - patterns:
+                  - pattern-inside: return $HEADERS.get($NAME, ...) is not None
+                  - pattern: $HEADERS.get($NAME, ...)
+          # The peer was read earlier in the same function.
+          - pattern-not-regex: (?si)(?<!def )\b(client\.host|\w*(trusted_prox|peer)\w*)\b(?:(?!\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*
 
   - id: ws-origin-unchecked
     languages: [python]
@@ -270,3 +323,187 @@ rules:
       - pattern-not-regex: (?i)@[\w.]+\.websocket\([^\n#]*(origin(?!al)|same_site|cross_site|another_site|sec-fetch-site)[^\n]*\n(?:(?!\n[ \t]*(?:@|class[ \t]))[\s\S])*
       - pattern-not-regex: (?im)^(?![ \t]*(?:async[ \t]+)?def[ \t])[^\n#]*(origin(?!al)|same_site|cross_site|another_site|sec-fetch-site)(?:(?!\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*
       - pattern-not-regex: (?i)await\s+[\w.]+\.accept\([^)]*\)(?:(?!\.(?:send|receive|iter)\w*\(|\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*?\n[^\n#]*(origin(?!al)|same_site|cross_site|another_site|sec-fetch-site)
+
+  # Who may act is decided at run time, so this is Medium: it finds an action with no check in sight.
+  - id: streamlit-privileged-action-no-auth
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A Streamlit button, or a function that changes a shared record, changes something, and nothing before it checks who
+      asked; an edit-mode switch is not a check. Call the app's own guard first (`require_owner()`,
+      `st.user.is_logged_in`), or say why everyone who can open the page may do it.
+    metadata: {cwe: "CWE-306"}
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: $ST.button($LABEL, ...)
+                  - pattern: $ST.form_submit_button($LABEL, ...)
+              - metavariable-regex:
+                  metavariable: $LABEL
+                  # `run`, `create`, `update` and `process` count as whole words, and not where the label says preview.
+                  regex: (?i)^.*(save|delete|purge|publish|restart|reset|execute|ingest|generate|export|sync|maintenance|resolve|approve|admin|login|auth(?!ors?(?![a-z]))|convert|conversion|truncate).*$|^[\s\S]*["'](?![^"']*(preview|dry[- ]?run))[^"']*(?<![a-z])(re-?)?(run|create|update|process)(?![a-z])[\s\S]*$|^[^"']*(?<![a-z])(re-?)?(run|create|update|process)(?![a-z])[\s\S]*$
+          - patterns:
+              - pattern-inside: |
+                  def $FUNC(...):
+                    ...
+              - metavariable-regex:
+                  metavariable: $FUNC
+                  regex: (?i)^\w*((issue|repro)\w*(create|update|delete|save|edit|mutat|link)|(create|update|delete|save|edit|mutat|link)\w*(issue|repro))\w*$
+              - pattern-either:
+                  - pattern: $OBJ.$CHANGE(...)
+                  - pattern: $CHANGE(...)
+              - metavariable-regex:
+                  metavariable: $CHANGE
+                  regex: (?i)^_*(create|update|delete|save|edit|mutate|link|unlink|insert|remove)(_\w+)?$
+      # A guard earlier in the same function, or at the top level of the file (the page calls it before it draws).
+      - pattern-not-regex: (?si)(?<!def )\b\w*(require_\w*(owner|admin|local|passkey|auth|approv|login|sign_?in|role)|authenticated_(user|approval)|current_user|is_owner|is_admin|is_logged_in|is_signed_in|reauthenticate|step_?up)\w*(?:(?!\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*
+      - pattern-not-regex: (?mi)^(if not )?([\w.]+\.)?\w*(require_\w*(owner|admin|local|passkey|auth|approv|login|sign_?in|role)|is_logged_in|is_signed_in)\w*[\s\S]*
+
+  - id: issue-edit-owner-field-authorizes
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A name the caller typed or sent (owner, editor, approver) decides whether an action is allowed, so anyone can
+      write the right name. Take the identity from the signed-in session.
+    metadata: {cwe: "CWE-863"}
+    mode: taint
+    options:
+      # What a call answers about the name is not the name.
+      taint_assume_safe_functions: true
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $ST.text_input($LABEL, ...)
+              - pattern: $ST.text_area($LABEL, ...)
+              - pattern: $ST.selectbox($LABEL, ...)
+          - metavariable-regex:
+              metavariable: $LABEL
+              regex: (?i)^.*(editor|owner|author|assignee|approv|edit(ing)?[_ -]?mode).*$
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: $REQ.$PART.get($NAME, ...)
+                      - pattern: $REQ.$PART[$NAME]
+                  - metavariable-regex: {metavariable: $PART, regex: ^(query_params|headers|form|args|cookies)$}
+              - pattern: $REQ.json().get($NAME, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $BODY.get($NAME, ...)
+                      - pattern: $BODY[$NAME]
+                  - metavariable-regex: {metavariable: $BODY, regex: '(?i)^_?(payload|body|form|params)$'}
+          - metavariable-regex:
+              metavariable: $NAME
+              regex: (?i)^["'][\w-]*(editor|owner|author(?!i)|assignee|approv|edit(ing)?[_-]?mode)[\w-]*["']$
+    pattern-sinks:
+      # The comparison itself, where it decides a branch.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if <... $FIELD == $OWNER ...>:
+                    ...
+              - pattern-inside: |
+                  if <... $FIELD != $OWNER ...>:
+                    ...
+              - pattern-inside: |
+                  if <... $FIELD in $OWNERS ...>:
+                    ...
+              - pattern-inside: |
+                  if <... $FIELD not in $OWNERS ...>:
+                    ...
+          - pattern-either:
+              - pattern: $FIELD == $OWNER
+              - pattern: $FIELD != $OWNER
+              - pattern: $FIELD in $OWNERS
+              - pattern: $FIELD not in $OWNERS
+          - pattern-not: $FIELD == ""
+          - pattern-not: $FIELD != ""
+          - focus-metavariable: $FIELD
+
+  - id: remote-caller-process-action
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A value from a request or a UI field becomes a program or one of its arguments. One that starts with `-` is read as
+      an option, and one that names the program picks what runs. Look the value up in a fixed table first.
+    metadata: {cwe: "CWE-88"}
+    mode: taint
+    pattern-sources:
+      - pattern: $ST.text_input(...)
+      - pattern: $ST.text_area(...)
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  def $H(..., $REQ, ...):
+                    ...
+              - pattern-inside: |
+                  def $H(..., $REQ: $T, ...):
+                    ...
+              - pattern-inside: |
+                  async def $H(..., $REQ, ...):
+                    ...
+              - pattern-inside: |
+                  async def $H(..., $REQ: $T, ...):
+                    ...
+          - metavariable-regex:
+              metavariable: $REQ
+              regex: (?i)^_?(req|request|payload|caller|remote)(_\w+)?$
+          - pattern: $REQ
+    pattern-sanitizers:
+      # An entry of a fixed table, chosen by the caller.
+      - patterns:
+          - pattern-either:
+              - pattern: $TABLE[...]
+              - pattern: $TABLE.get(...)
+          - metavariable-regex: {metavariable: $TABLE, regex: '^(\w+\.)*_?[A-Z][A-Z0-9_]*$'}
+      - pattern: int(...)
+      - pattern: float(...)
+      - pattern: len(...)
+      - pattern: shlex.quote(...)
+      # A value checked against a list first.
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  if $V not in $ALLOWED:
+                    ...
+                    raise ...
+                  ...
+              - pattern-inside: |
+                  if $V not in $ALLOWED:
+                    ...
+                    return ...
+                  ...
+              - pattern-inside: |
+                  if $V in $ALLOWED:
+                    ...
+          - pattern: $V
+    pattern-sinks:
+      # `asyncio.create_subprocess_shell` is `asyncio-shell-command-from-data`'s. The other shells stay here, because
+      # ruff's S602 and S605 run in the static ratchet, which a repo may not have.
+      - patterns:
+          - pattern-either:
+              - pattern: subprocess.$RUN($X, ...)
+              - pattern: os.system($X)
+              - pattern: os.popen($X, ...)
+              - pattern: asyncio.create_subprocess_exec(..., $X, ...)
+          - focus-metavariable: $X
+
+  - id: login-process-unbounded
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A sign-in command runs with no time limit. It can wait for a person in a browser or at a prompt, so when nobody
+      answers it holds the caller for ever. Pass `timeout=`.
+    metadata: {cwe: "CWE-400"}
+    patterns:
+      - pattern-either:
+          - pattern: "subprocess.run([$TOOL, ..., $STEP, ...], ...)"
+          - pattern: "subprocess.call([$TOOL, ..., $STEP, ...], ...)"
+          - pattern: "subprocess.check_call([$TOOL, ..., $STEP, ...], ...)"
+          - pattern: "subprocess.check_output([$TOOL, ..., $STEP, ...], ...)"
+      # `gcloud auth ...`, `aws sso login`, `az login`, `docker login`, `gh auth login`.
+      - metavariable-regex:
+          metavariable: $STEP
+          regex: (?i)^["'](auth|(sso-)?log-?in|sign-?in|authenticate|get-login-password|(print|get)-(access|identity)-token)["']$
+      - pattern-not: subprocess.$RUN(..., timeout=$LIMIT, ...)

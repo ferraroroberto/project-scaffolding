@@ -221,6 +221,7 @@ def _load_migrate(root: Path) -> ModuleType | None:
     # It loads its siblings by these names: never reuse another repo's copy.
     siblings = {loaded: sys.modules.pop(loaded, None) for loaded in LOADED}
     try:
+        # security-exempt: a fixed file of the repo under check, whose code this gate runs anyway
         spec = importlib.util.spec_from_file_location(name, path)
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)

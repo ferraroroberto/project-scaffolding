@@ -126,3 +126,62 @@ rules:
       - patterns:
           - pattern: asyncio.create_subprocess_exec(..., $X, ...)
           - focus-metavariable: $X
+
+  # Shape only: the `prompt` contract test proves what the model is sent.
+  - id: untrusted-text-concatenated-in-model-prompt
+    languages: [python]
+    severity: WARNING
+    message: >-
+      Text from outside (a transcript, a page, a document) is joined into the same string as the instructions, so a
+      sentence in it can pass for one. Keep the instructions in the system field and send the text as its own message.
+    metadata: {cwe: "CWE-1427"}
+    mode: taint
+    options:
+      # A length, a count or a summary of the text is not the text.
+      taint_assume_safe_functions: true
+      taint_assume_safe_comparisons: true
+    pattern-sources:
+      # `redacted_text` or `clean_transcript` is still text somebody else wrote.
+      - patterns:
+          - pattern-either:
+              - pattern: $TEXT
+              - pattern: $TEXT.strip()
+          - metavariable-regex:
+              metavariable: $TEXT
+              regex: (?i)^(\w+\.)*_?(\w+_)?(transcript(_(md|text))?|conversation_text|scraped_(text|html)|page_(text|html)|raw_html|(document|source|external|untrusted|article|email|mail)_(text|body))$
+      - patterns:
+          - pattern-either:
+              - pattern: $ROW[$KEY]
+              - pattern: $ROW.get($KEY, ...)
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^["'](\w+_)?(transcript(_(md|text))?|conversation_text|scraped_(text|html)|page_(text|html)|raw_html|(document|source|external|untrusted)_text)["']$
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - &joined
+                pattern: f"...{$X}..."
+              - pattern: $A + $X
+              - pattern: $X + $A
+              - pattern: $TEMPLATE.format(..., $X, ...)
+              - pattern: $TEMPLATE.format(..., $KEY=$X, ...)
+          # Only the text between two marks, with no instructions beside it: `<document>...</document>`.
+          - pattern-not-regex: f["']<(\w+)>\{[^{}]*\}</\1>["']
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: $PROMPT = ...
+                  - metavariable-regex: &prompt_name
+                      metavariable: $PROMPT
+                      regex: (?i)^(\w+\.)*\w*(prompt|instructions?|contents?|user_(message|text))\w*$
+              - patterns:
+                  - pattern-inside: $CALL(..., $PROMPT=..., ...)
+                  - metavariable-regex: *prompt_name
+              - pattern-inside: |
+                  {..., "content": ..., ...}
+              - patterns:
+                  - pattern-inside: |
+                      def $PROMPT(...):
+                        ...
+                  - pattern-inside: return ...
+                  - metavariable-regex: *prompt_name
+          - focus-metavariable: $X

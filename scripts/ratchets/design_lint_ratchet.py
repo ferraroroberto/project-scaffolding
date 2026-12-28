@@ -185,6 +185,7 @@ def _resolved_tools(root: Path) -> Tools | None:
         return None
     name = "_design_lint_fleet_paths"
     try:
+        # security-exempt: a fixed file of the repo under check, whose code this gate runs anyway
         spec = importlib.util.spec_from_file_location(name, path)
         assert spec is not None and spec.loader is not None
         paths = sys.modules[name] = importlib.util.module_from_spec(spec)  # a dataclass resolves its module here

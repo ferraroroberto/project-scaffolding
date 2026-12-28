@@ -1868,7 +1868,7 @@ if /i "%%~A"=="-Replace" set "REPLACE_FLAG=1"
 ```toml
 [personal_data_ratchet]
 enabled = true
-rules   = ["user-path", "personal-email", "handle-default", "bare-exempt"]   # absent: every rule, the term rules included
+rules   = ["user-path", "personal-email", "handle-default", "internal-host", "live-operational-identifier-url", "bare-exempt"]   # absent: every rule, the term rules included
 ```
 
 #### `user-path`
@@ -1907,6 +1907,30 @@ if: github.repository == 'repo-owner/app'
 
 # fixed
 if: github.repository_owner == vars.APP_OWNER
+```
+
+#### `internal-host`
+
+A host name only an internal network resolves (`.internal`, `.lan`, `.local`, `.home.arpa`, `.corp`, `.intranet`), or a private address or `*.ts.net` name in a config file. In code that is the port host ratchet's `host-literal`, which reads the same pattern. **Default:** warn.
+
+```json
+// bad
+{"host": "<private address of your server>"}
+
+// fixed
+{"host": "server.example.com"}
+```
+
+#### `live-operational-identifier-url`
+
+A link that joins a live meeting, poll or quiz, in any text file. A line that says `placeholder`, `synthetic` or `fixture` is left alone. It fails from the start. **Except** `live-operational-identifier-url-exempt: <reason>`.
+
+```python
+# bad
+POLL_URL = "https://<poll site>/<live id>"
+
+# fixed
+POLL_URL = config["poll_url"]  # ignored machine-local config
 ```
 
 The term rules read the machine-local list (`~/.config/personal-data/terms.toml`, or the file `PERSONAL_DATA_TERMS` names), which is never committed. Each fails on a listed term anywhere in a text file, whatever the case, and is fixed by rewording.
@@ -2246,7 +2270,7 @@ HEADERS = {"X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Refe
 
 #### `html-sink-escaped`
 
-JavaScript puts a value into `innerHTML`, `outerHTML` or `insertAdjacentHTML` without `esc(...)`. Medium.
+JavaScript puts a value into HTML (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, a library's `.html()`) without `esc(...)`. Medium.
 
 ```javascript
 // bad
@@ -2543,6 +2567,30 @@ enableCORS = false
 corsAllowedOrigins = ["https://app.example.invalid"]
 ```
 
+#### `streamlit-launcher-xsrf-off`
+
+A launcher starts Streamlit with cross-site request protection off. High. **Except** `security-exempt: <reason>`.
+
+```bat
+rem bad
+.venv\Scripts\python.exe -m streamlit run app.py --server.enableXsrfProtection false
+
+rem fixed
+.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+#### `streamlit-launcher-cors-off`
+
+A launcher starts Streamlit so that any site can read the app's answers. Medium. **Except** `security-exempt: <reason>`.
+
+```bat
+rem bad
+.venv\Scripts\python.exe -m streamlit run app.py --server.enableCORS false
+
+rem fixed
+.venv\Scripts\python.exe -m streamlit run app.py
+```
+
 #### `streamlit-wildcard-address`
 
 A `.streamlit/config.toml` binds every interface (`0.0.0.0`, `::`, `*`). An `address` that is not set is not reported. Medium. **Except** `security-exempt: <reason>` for an app behind a sign-in.
@@ -2559,7 +2607,7 @@ address = "127.0.0.1"
 
 #### `access-by-forwarded-address`
 
-An access decision reads the caller's address from a header the caller writes (`X-Forwarded-For`, `X-Real-IP`...). Logging it, or asking only whether it is there, is left alone. Medium. **Except** `security-exempt: <reason>` when a proxy the app names always overwrites the header.
+An access decision reads the caller's address from a header the caller writes (`X-Forwarded-For`, `X-Real-IP`...). So does an answer of trust decided by whether such a header is there. Logging it is left alone. Medium. **Except** `security-exempt: <reason>` when a proxy the app names always overwrites the header.
 
 ```python
 # bad
@@ -2569,6 +2617,59 @@ if request.headers.get("X-Forwarded-For") == "127.0.0.1":
 # fixed
 if request.client.host == "127.0.0.1":
     return allow()
+```
+
+#### `streamlit-privileged-action-no-auth`
+
+A Streamlit button whose label names a change, or a function that changes an issue record, has no guard before it. Medium. **Except** `security-exempt: <reason>` for an app only this PC reaches.
+
+```python
+# bad
+if st.button("Delete all rows"):
+    wipe()
+
+# fixed
+require_owner()
+if st.button("Delete all rows"):
+    wipe()
+```
+
+#### `issue-edit-owner-field-authorizes`
+
+A name the caller typed or sent (owner, editor, approver) decides whether the action is allowed. High. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+if st.text_input("Editor name") == issue.owner:
+    store()
+
+# fixed
+if st.user.email == issue.owner:
+    store()
+```
+
+#### `remote-caller-process-action`
+
+A value from a request or a page field becomes a program or one of its arguments. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+subprocess.run(["tool", payload["option"]], timeout=60)
+
+# fixed
+subprocess.run(["tool", OPTIONS[payload["option"]]], timeout=60)
+```
+
+#### `login-process-unbounded`
+
+A sign-in or credential command waits for a person with no time limit. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+subprocess.run(["gcloud", "auth", "login"], check=True)
+
+# fixed
+subprocess.run(["gcloud", "auth", "login"], check=True, timeout=300)
 ```
 
 #### `ws-origin-unchecked`
@@ -2592,7 +2693,7 @@ async def feed(websocket: WebSocket):
 
 #### `sql-variable-built-from-values`
 
-`sql-built-from-values` for a statement built in a variable first and executed later in the same function. Medium. **Except** `security-exempt: <reason>`.
+`sql-built-from-values` for a statement built in a variable first and executed later in the same function, or sent to a cloud client's `query`. Medium. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad
@@ -2618,7 +2719,7 @@ subprocess.run(["ls", "--", name])
 
 #### `dynamic-import-of-variable`
 
-A module is imported by a name that is not a constant, so whoever sets the name picks the code that runs. A table entry, a name checked with `in` first and a module of the code's own package are left alone. Medium. **Except** `security-exempt: <reason>`.
+A module is imported by a name that is not a constant, or a module file is run from a path that is not built from `__file__` or a constant, so whoever sets it picks the code that runs. A table entry, a name checked with `in` first and a module of the code's own package are left alone. Medium. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad
@@ -2626,6 +2727,30 @@ importlib.import_module(name)
 
 # fixed
 importlib.import_module(PLUGINS[name])
+```
+
+#### `asyncio-shell-command-from-data`
+
+A shell runs a command string that is not a constant. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+await asyncio.create_subprocess_shell(f"convert {name}")
+
+# fixed
+await asyncio.create_subprocess_exec("convert", name)
+```
+
+#### `sql-script-content-executed`
+
+SQL read from a file the code does not name is executed. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+conn.execute(Path(chosen).read_text())
+
+# fixed
+conn.execute(SCRIPTS[chosen].read_text())
 ```
 
 #### `config-model-accepts-unknown-keys`
@@ -2694,6 +2819,42 @@ def drop(name: str):
     shutil.rmtree(path_inside(PROJECTS, name))
 ```
 
+#### `url-derived-filename-as-path`
+
+The last part of a URL is used as a file name. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+target = folder / url.split("/")[-1]
+
+# fixed
+target = folder / safe_filename(url)  # src.safe_files.safe_paths
+```
+
+#### `configured-ui-path-to-filesystem-sink`
+
+A path from a page field or an editable setting is created, written, moved or deleted. Medium. **Except** `security-exempt: <reason>` for a folder only the owner can set.
+
+```python
+# bad
+shutil.rmtree(config["output_dir"])
+
+# fixed
+shutil.rmtree(path_inside(ROOT, config["output_dir"]))
+```
+
+#### `path-resolution-without-approved-root`
+
+Such a path is joined to a folder or resolved, and nothing checks that it stays inside. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+full = Path(config["output_dir"]).resolve()
+
+# fixed
+full = path_inside(ROOT, config["output_dir"])
+```
+
 #### `requirement-without-version`
 
 A line of a requirements file names a package and no version. A lower bound (`>=`) counts as a version. Medium. **Except** `security-exempt: <reason>`.
@@ -2728,6 +2889,18 @@ urllib.request.urlretrieve(TOOL_URL, dest)
 
 # fixed
 download_verified(TOOL_URL, dest, sha256=TOOL_SHA256)
+```
+
+#### `generated-remote-resource-integrity`
+
+Code writes a script or a style sheet from another site into a page with no `integrity`. A frame or an image cannot carry one and is left alone. Medium. **Except** `security-exempt: <reason>`.
+
+```javascript
+// bad
+tag.src = 'https://cdn.example.com/chart.js';
+
+// fixed
+tag.src = '/static/chart.js';
 ```
 
 #### `csv-write-without-safe-export`
@@ -2768,7 +2941,7 @@ sheet.append(safe_row(row))
 
 #### `secret-in-log`
 
-A password, token or key, or text built from one, is passed to a log call. Its length, a comparison or `masked(...)` is left alone. Medium. **Except** `security-exempt: <reason>`.
+A password, token or key, or text built from one, or a model's whole reply, is passed to a log call. Its length, a comparison or `masked(...)` is left alone. Medium. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad
@@ -2780,7 +2953,7 @@ logger.info("signed in, token %s", masked(token))
 
 #### `exception-text-in-server-error`
 
-The text of an exception is sent to the caller in a 5xx answer. A 4xx answer is never reported. Medium. **Except** `security-exempt: <reason>`.
+The text of an exception is sent to the caller in a 5xx answer, returned as a dict's `error` or `detail`, or shown on a page. A 4xx answer is never reported. Medium. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad
@@ -2788,6 +2961,30 @@ raise HTTPException(status_code=500, detail=str(exc))
 
 # fixed
 raise HTTPException(status_code=500, detail=error_reply(exc, "The list could not be read", logger))
+```
+
+#### `raw-query-print-log-export`
+
+The text of an SQL statement is printed, logged, shown or written to a file. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+logger.info("running %s", sql)
+
+# fixed
+logger.info("running %s: %d rows", query_name, rows)
+```
+
+#### `live-looking-fixture-token`
+
+Saved markup or a sample holds what looks like a real session or CSRF token. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+"csrf_token": "<24 characters or more, with a digit>"
+
+# fixed
+"csrf_token": "SYNTHETIC-CSRF-TOKEN-0000000001"
 ```
 
 #### `html-built-from-unescaped-value`
@@ -2873,6 +3070,19 @@ subprocess.run(["git", "checkout", reply.output_text], check=True)
 
 # fixed
 subprocess.run(COMMANDS[reply.output_text], check=True)
+```
+
+#### `untrusted-text-concatenated-in-model-prompt`
+
+Text from outside (a transcript, a page, a document) is joined into the same string as the instructions. Medium. **Except** `security-exempt: <reason>`.
+
+```python
+# bad
+prompt = f"Summarise this:\n{transcript}"
+ask_model(prompt)
+
+# fixed
+ask_model(system="Summarise the text.", messages=[{"role": "user", "content": transcript}])
 ```
 
 #### `request-body-read-without-limit`

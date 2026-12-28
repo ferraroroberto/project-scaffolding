@@ -42,7 +42,7 @@ async def wrapped(question):
     name = await ask_model(question)
     subprocess.run(["git", "checkout", name], check=True)  # expect: model-reply-in-subprocess
     await asyncio.create_subprocess_exec("git", "checkout", name)  # expect: model-reply-in-subprocess
-    await asyncio.create_subprocess_shell(f"git checkout {name}")  # expect: model-reply-run-as-code
+    await asyncio.create_subprocess_shell(f"git checkout {name}")  # expect: model-reply-run-as-code, asyncio-shell-command-from-data
 
 
 def generated(model, question):

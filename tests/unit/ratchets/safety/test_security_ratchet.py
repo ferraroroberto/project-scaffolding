@@ -20,6 +20,8 @@ from scripts.ratchets.security_rules import security_categories as cats
 from scripts.ratchets.security_rules import security_contract_state as contract
 from src.no_window import NO_WINDOW
 from tests.unit.ratchets.safety._web_rule_samples import SAMPLES as WEB_SAMPLES
+from tests.unit.security._caller_rule_samples import SAMPLES as CALLER_SAMPLES
+from tests.unit.security._disclosure_rule_samples import SAMPLES as DISCLOSURE_SAMPLES
 from tests.unit.security._exposure_rule_samples import SAMPLES as EXPOSURE_SAMPLES
 from tests.unit.security._file_rule_samples import SAMPLES as FILE_SAMPLES
 from tests.unit.security._limit_rule_samples import SAMPLES as LIMIT_SAMPLES
@@ -142,7 +144,7 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     exe = sr.find_exe("semgrep")
     assert exe, "semgrep is in requirements.txt; install it into this .venv"
     samples = {"positive.py": POSITIVE, "negative.py": NEGATIVE, **WEB_SAMPLES, **TRANSPORT_SAMPLES, **EXPOSURE_SAMPLES,
-               **FILE_SAMPLES, **TEXT_SAMPLES, **LIMIT_SAMPLES}
+               **FILE_SAMPLES, **TEXT_SAMPLES, **LIMIT_SAMPLES, **CALLER_SAMPLES, **DISCLOSURE_SAMPLES}
     for name, text in samples.items():
         (tmp_path / name).parent.mkdir(exist_ok=True)
         (tmp_path / name).write_text(text, encoding="utf-8")
@@ -157,8 +159,9 @@ def test_every_custom_rule_catches_its_positive_and_passes_its_negative(tmp_path
     assert not report["errors"], report["errors"]
     custom = set(cats.custom_rules(sr.RULES_DIR))
     got = {(r["path"].replace("\\", "/"), r["start"]["line"], r["check_id"].rsplit(".", 1)[-1]) for r in report["results"]}
-    expected = {(name, n, m.group(1)) for name, text in samples.items() if name.startswith("positive")
-                for n, line in enumerate(text.splitlines(), 1) if (m := re.search(r"(?:#|//|<!--) expect: (\S+)", line))}
+    expected = {(name, n, rule) for name, text in samples.items() if name.startswith("positive")
+                for n, line in enumerate(text.splitlines(), 1)
+                if (m := re.search(r"(?:#|//|<!--) expect: ([\w-]+(?:, [\w-]+)*)", line)) for rule in m.group(1).split(", ")}
     assert got == expected
     assert {rule for _, _, rule in expected} == custom, "every rule in security_rules/ has a positive sample"
 
@@ -509,3 +512,39 @@ def test_fail_on_listed_must_be_a_bool() -> None:
         sr.parse_config('[security_ratchet]\nenabled = true\nfail_on_listed = "yes"\n')
     cfg = sr.parse_config("[security_ratchet]\nenabled = true\n")
     assert cfg is not None and cfg.fail_on_listed is False
+
+
+# ---------------------------------------------------------------- history
+
+FAKE_TOKEN = "ghp_" + "aB3dE5gH7jK9mN1pQ3sT5vW7xY9zA1cD3eF5"
+
+
+def history(root: Path, capsys: pytest.CaptureFixture[str], revisions: str = "HEAD") -> tuple[int, str]:
+    code = sr.main(["--root", str(root), "--history", revisions])
+    return code, capsys.readouterr().out
+
+
+def test_history_finds_a_secret_a_later_commit_removed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert sr.find_exe("gitleaks"), "gitleaks is a prerequisite of this repo's gate"
+    root = repo(tmp_path, '"S104"')
+    code, out = history(root, capsys)
+    assert code == sr.EXIT_PASS and "no secret found" in out
+    for text in (f'TOKEN = "{FAKE_TOKEN}"\n', "TOKEN = None\n"):
+        (root / "settings.py").write_text(text, encoding="utf-8")
+        git(root, "add", ".")
+        git(root, "commit", "-q", "-m", "settings")
+    code, out = history(root, capsys)
+    assert code == sr.EXIT_NEW and " settings.py " in out and sr.FAIL_LABEL in out and FAKE_TOKEN not in out
+    assert history(root, capsys, "HEAD~1..HEAD")[0] == sr.EXIT_PASS
+
+
+def test_history_that_cannot_be_read_is_not_confirmed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    root = repo(tmp_path, '"S104"')
+    code, out = history(root, capsys, "no-such-ref")
+    assert code == sr.EXIT_NOT_CONFIRMED and "history NOT CONFIRMED" in out
+    (root / "more.py").write_text("x = 1\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "commit", "-q", "-m", "more")
+    git(tmp_path, "clone", "-q", "--depth", "1", root.as_uri(), "shallow")
+    code, out = history(tmp_path / "shallow", capsys)
+    assert code == sr.EXIT_NOT_CONFIRMED and "shallow" in out

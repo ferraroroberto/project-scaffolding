@@ -11,6 +11,7 @@ if (new URLSearchParams(location.search).has('nav')) {
   document.head.append(css);
   const skeleton = await fetch('../shell/nav/nav-tabs.html').then((r) => r.text());
   await loaded;
+  // security-exempt: this folder's own nav markup, fetched from the same site
   document.body.insertAdjacentHTML('afterbegin', skeleton);
   document.getElementById('paneHome').append(document.querySelector('.gallery'));
   const { initNavTabs } = await import('../shell/nav/nav-tabs.js');
