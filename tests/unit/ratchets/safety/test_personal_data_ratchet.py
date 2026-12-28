@@ -105,7 +105,7 @@ def test_generic_interpolated_and_url_paths_are_clean(line: str) -> None:
 
 # ------------------------------------------------- personal-email
 
-@pytest.mark.parametrize("address", [mail(), mail("first.last+tag", "sub.corp-mail.co.uk"), mail("x", "host.local")])
+@pytest.mark.parametrize("address", [mail(), mail("first.last+tag", "sub.corp-mail.co.uk")])
 def test_an_email_outside_the_reserved_domains_is_a_hit(address: str) -> None:
     assert rules(f"write to {address}: thanks\n", "docs/a.md") == ["personal-email:1"]
 
@@ -113,11 +113,48 @@ def test_an_email_outside_the_reserved_domains_is_a_hit(address: str) -> None:
 @pytest.mark.parametrize("line", [
     mail("a", "example.com"), mail("a", "mail.example.org"), mail("a", "example.net"), mail("a", "corp.example"),
     mail("a", "corp.test"), mail("a", "corp.invalid"), mail("git", "github.com") + ":o/r.git",
-    "ssh " + mail("pi", "box.lan") + ":/srv", "icon" + AT + "2x.png", "uses: actions/checkout" + AT + "v6",
+    "icon" + AT + "2x.png", "uses: actions/checkout" + AT + "v6",
     "npm i " + AT + "types/node", "pkg" + AT + "1.2.3", "x = '" + BS + "n" + AT + "pytest.mark.win'",
 ])
 def test_reserved_domains_and_lookalikes_are_not_emails(line: str) -> None:
     assert rules(line + "\n", "docs/a.md") == []
+
+
+# ------------------------------------------------- internal-host
+
+PRIVATE_ADDRESS = ".".join(("192", "168", "7", "21"))
+
+
+@pytest.mark.parametrize(("path", "line", "expected"), [
+    ("src/app.py", 'HOST = "build-box' + '.internal"', ["internal-host:1"]),
+    ("docs/a.md", "open http://wiki.team" + ".corp:8080/x", ["internal-host:1"]),
+    ("docs/a.md", "ssh " + mail("pi", "box" + ".lan") + ":/srv", ["internal-host:1"]),
+    ("docs/a.md", "write to " + mail("x", "host" + ".local") + ": thanks", ["personal-email:1", "internal-host:1"]),
+    ("config/app.json", f'{{"host": "{PRIVATE_ADDRESS}"}}', ["internal-host:1"]),
+    ("src/app.py", f'HOST = "{PRIVATE_ADDRESS}"', []),  # code is the port host ratchet's
+    ("docs/a.md", f"for example {PRIVATE_ADDRESS}", []),
+    ("config/app.yaml", "subnet: 10.0.0.0/8", []),
+    ("src/app.py", "STATE = threading.local()", []),
+    ("docs/a.md", 'copy ".env' + '.local" beside it; see https://wiki.corp.example/x', []),
+])
+def test_a_name_or_config_address_of_an_internal_network_is_a_hit(path: str, line: str, expected: list[str]) -> None:
+    assert rules(line + "\n", path) == expected
+
+
+def test_a_tailnet_name_or_address_in_a_config_file_is_a_hit() -> None:
+    assert rules('host = "box.tail1234' + '.ts.net"\n', "config/app.toml") == ["internal-host:1"]
+    assert rules("host: " + ".".join(("100", "101", "7", "21")) + "\n", "config/app.yaml") == ["internal-host:1"]
+    assert rules("version: " + ".".join(("10", "300", "7", "21")) + "\n", "config/app.yaml") == []
+
+
+def test_internal_host_warns_until_it_is_switched_on(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run_mode(repo, init=True)
+    write(repo, "config/app.json", f'{{"host": "{PRIVATE_ADDRESS}"}}\n')
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_PASS
+    assert "WARN (warn-first rule, not failing): 1 hit(s) of `internal-host`" in capsys.readouterr().out
+    write(repo, ".fleet.toml", '[personal_data_ratchet]\nenabled = true\nswitch_on = ["internal-host"]\n')
+    assert run_mode(repo) == pd.EXIT_RISE
 
 
 # ------------------------------------------------- handle-default
@@ -245,7 +282,7 @@ def test_absent_or_disabled_table_is_not_enabled_and_the_default_runs_every_rule
     assert pd.parse_config("") is None
     assert pd.parse_config("[personal_data_ratchet]\nenabled = false\n") is None
     cfg = pd.parse_config("[personal_data_ratchet]\nenabled = true\n")
-    assert cfg == pd.Config(pd.DEFAULT_BASELINE, pd.RULES, ())
+    assert cfg == pd.Config(pd.DEFAULT_BASELINE, pd.RULES, (), warned=frozenset({"internal-host"}))
 
 
 @pytest.mark.parametrize("body", [
@@ -384,7 +421,7 @@ def test_narrowed_rules_are_reported_off_and_need_no_term_list(
     write(repo, ".fleet.toml", "[personal_data_ratchet]\nenabled = true\nrules = ['user-path', 'personal-email']\n")
     assert run_mode(repo, init=True) == pd.EXIT_PASS
     assert run_mode(repo) == pd.EXIT_PASS
-    assert "OFF (not listed in `rules`): handle-default, term-name" in capsys.readouterr().out
+    assert "OFF (not listed in `rules`): handle-default, internal-host, live-operational-identifier-url, term-name" in capsys.readouterr().out
 
 
 def test_without_an_origin_or_listed_handle_handle_default_is_unknown(
@@ -493,6 +530,78 @@ def test_the_script_runs_standalone(repo: Path) -> None:
 def test_the_scaffold_enables_the_stage_with_a_baseline() -> None:
     cfg, _ = pd.load_config(REPO_ROOT)
     assert cfg is not None and (REPO_ROOT / cfg.baseline).is_file()
+
+
+def commit(root: Path, message: str) -> None:
+    git(root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=no-hooks",
+        "commit", "-q", "-m", message)
+
+
+# ------------------------------------------------- live-operational-identifier-url
+
+MEETING = "https://zoom.us/" + "j/" + "9" * 10
+
+
+@pytest.mark.parametrize("link", [
+    MEETING,
+    "https://us02web.zoom.us/" + "wc/" + "9" * 11,
+    "https://www.mentimeter.com/app/presentation/" + "al3" * 6 + "/present?question=ab12cd34",
+    "https://play.kahoot.it/v2/?quizId=" + "1a2b3c4d-" + "1a2b-" * 3 + "1a2b3c4d5e6f",
+    "https://meet.google.com/" + "abc-defg-hij",
+    "https://teams.microsoft.com/l/" + "meetup-join/19%3ameeting_x",
+])
+def test_a_link_into_a_live_meeting_or_quiz_is_a_hit_in_any_file(link: str) -> None:
+    for path in ("docs/a.md", "src/app.py", "tests/unit/test_a.py", "site/index.html", "notes.txt"):
+        assert rules(f'# <a href="{link}">Join</a>\n', path) == ["live-operational-identifier-url:1"]
+
+
+@pytest.mark.parametrize("line", [
+    '<a href="https://zoom.us/pricing">Plans</a>', f'<a href="{MEETING}">placeholder</a>', "see https://meet.google.com/new",
+    "https://play.kahoot.it/v2/?quizId=" + "0" * 8 + "-0000" * 3 + "-" + "0" * 12,
+])
+def test_a_public_page_or_placeholder_is_no_live_link(line: str) -> None:
+    assert rules(line + "\n", "docs/a.md") == []
+
+
+def test_a_live_link_fails_without_being_switched_on(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run_mode(repo, init=True)
+    write(repo, "docs/a.md", f"Join {MEETING}\n")
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_RISE
+    out = capsys.readouterr().out
+    assert "[live-operational-identifier-url]" in out and MEETING not in out
+
+
+# ---------------------------------------------------------------- history
+
+def test_history_finds_what_a_later_commit_removed_and_echoes_none_of_it(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(repo, "base")
+    assert pd.main(["--root", str(repo), "--history"]) == pd.EXIT_PASS
+    write(repo, "src/app.py", f"A = r'{drive('Users', 'alice')}'\nB = 'Quillon Vantablatt'\n")
+    commit(repo, "leak")
+    write(repo, "src/app.py", "NAME = 'neutral'\n")
+    commit(repo, "clean")
+    capsys.readouterr()
+    assert pd.main(["--root", str(repo), "--history"]) == pd.EXIT_RISE
+    out = capsys.readouterr().out
+    assert "src/app.py: [user-path]" in out and "src/app.py: [term-name]" in out
+    assert "alice" not in out and "quillon" not in out.lower()
+    assert pd.main(["--root", str(repo), "--history", "HEAD~1..HEAD"]) == pd.EXIT_PASS
+
+
+def test_history_that_cannot_be_read_is_not_confirmed(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    commit(repo, "base")
+    assert pd.main(["--root", str(repo), "--history", "no-such-ref"]) == pd.EXIT_NOT_CONFIRMED
+    write(repo, "src/more.py", "X = 1\n")
+    commit(repo, "more")
+    git(tmp_path, "clone", "-q", "--depth", "1", repo.as_uri(), "shallow")
+    capsys.readouterr()
+    assert pd.main(["--root", str(tmp_path / "shallow"), "--history"]) == pd.EXIT_NOT_CONFIRMED
+    assert "shallow" in capsys.readouterr().out
 
 
 def test_the_scaffolds_own_table_fails_on_a_listed_app_name_inside_a_test_literal(

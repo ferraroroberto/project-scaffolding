@@ -129,12 +129,8 @@ _HOST_PORT = re.compile(
 # `port: int = `, camelCase `webappPort = `. `report` / `export` are not names ending in `port`.
 _NAMED_PORT = re.compile(
     r"(?:(?i:(?<![a-z])port)|(?<=[a-z])Port)s?\b['\"]?\s*(?::\s*int\s*)?(?:=|:|\s)\s*['\"]?" + _PORT)
-_PRIVATE_V4 = re.compile(
-    r"(?<![\w.])(10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))"
-    r"\.(\d{1,3})\.(\d{1,3})(?![\w.]|/\d)")
 # A loopback host and port: the shape of a local hub address.
 _LOOPBACK_PORT = re.compile(r"(?:(?i:(?:\blocalhost))|(?<![\w.])127\.0\.0\.1|\[::1\])\s*:\s*" + _PORT)
-_TAILNET_NAME = re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b")
 _EXEMPT = re.compile(r"port-host-exempt\b:?(.*)")
 
 
@@ -387,11 +383,7 @@ def line_findings(line: str, hub_ports: tuple[int, ...] = DEFAULT_HUB_PORTS) -> 
     hub = next((m.group(0) for m in _LOOPBACK_PORT.finditer(line) if int(m.group(1)) in hub_ports), None)
     if hub is not None:
         found.append(("hub-literal", f"local hub address written in code: `{hub}`; ask the hub_endpoint resolver"))
-    host = next((m.group(0) for m in _PRIVATE_V4.finditer(line)
-                 if all(int(octet) <= 255 for octet in m.group(0).split("."))), None)
-    if host is None:
-        tailnet = _TAILNET_NAME.search(line)
-        host = tailnet.group(0) if tailnet else None
+    host = _baseline.private_host(line)
     if host is not None:
         found.append(("host-literal", f"machine-local host written in code: `{host}`"))
     return found
