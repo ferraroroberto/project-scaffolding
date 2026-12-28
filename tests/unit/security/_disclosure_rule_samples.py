@@ -7,6 +7,7 @@ line of a negative sample, must not match. The token is put together here, so no
 from __future__ import annotations
 
 _TOKEN = "q7Rz" + "41Lm" * 7
+_LETTERS = "qRzT" + "LmXw" * 7
 _CLOUD_KEY = "AKIA" + "Q7RZ" * 4
 
 POSITIVE_SHOWN_PY = '''\
@@ -94,12 +95,16 @@ def search(query):
 POSITIVE_SAVED_HTML = f'''\
 <input type="hidden" name="csrf_token" value="{_TOKEN}"> <!-- expect: live-looking-fixture-token -->
 <meta content="{_TOKEN}" name="authenticity_token"> <!-- expect: live-looking-fixture-token -->
+<input type="hidden" name="csrf_token" value="{_LETTERS}"> <!-- expect: live-looking-fixture-token -->
+<input placeholder="Search"><input type="hidden" name="csrf_token" value="{_TOKEN}"> <!-- expect: live-looking-fixture-token -->
 '''
 
 NEGATIVE_SAVED_HTML = '''\
 <input type="hidden" name="csrf_token" value="SYNTHETIC-0000000000000000000000">
 <input type="hidden" name="csrf_token" value="{{ csrf_token_for_this_form_1 }}">
 <input type="hidden" name="page" value="0123456789012345678901234567">
+<input type="hidden" name="csrf_token" value="Session0000-SYNTHETIC-000000000001">
+<input type="hidden" name="csrf_token" value="the_token_the_form_sends_back">
 '''
 
 POSITIVE_CLOUD_KEY_PY = f'''\

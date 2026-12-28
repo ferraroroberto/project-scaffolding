@@ -232,6 +232,8 @@ function render(el, name, row) {
   el.insertAdjacentHTML("beforeend", d.name); // expect: html-sink-escaped
   tooltip.html(d.name); // expect: html-sink-escaped
   tooltip.html(`<b>${d.name}</b>`); // expect: html-sink-escaped
+  tooltip.html("<b>" + d.name); // expect: html-sink-escaped
+  tooltip.html(d.name + "</b>"); // expect: html-sink-escaped
   document.write(d.name); // expect: html-sink-escaped
   el.outerHTML = `<div>${row.html}</div>`; // expect: html-sink-escaped
 }
@@ -247,6 +249,7 @@ function render(el, name, n) {
   el.innerHTML = shown;
   tooltip.text(d.name);
   tooltip.html(esc(d.name));
+  tooltip.html("<b>" + esc(d.name));
   preference.write(d.name);
   el.textContent = name;
   el.innerHTML = "";

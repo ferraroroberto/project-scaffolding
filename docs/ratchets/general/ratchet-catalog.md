@@ -2833,7 +2833,7 @@ target = folder / safe_filename(url)  # src.safe_files.safe_paths
 
 #### `configured-ui-path-to-filesystem-sink`
 
-A path from a page field or an editable setting is created, written, moved or deleted. Medium. **Except** `security-exempt: <reason>` for a folder only the owner can set.
+A path from a page field or an editable setting (`config["output_dir"]`, `settings.export_dir`) is created, written, moved or deleted. Medium. **Except** `security-exempt: <reason>` for a folder only the owner can set.
 
 ```python
 # bad
@@ -2989,11 +2989,11 @@ logger.info("running %s: %d rows", query_name, rows)
 
 #### `live-looking-fixture-token`
 
-Saved markup or a sample holds what looks like a real session or CSRF token. Medium. **Except** `security-exempt: <reason>`.
+Saved markup or a sample, under `tests/` too, holds what looks like a real session or CSRF token; the value itself has to say it is made up. Medium. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad
-"csrf_token": "<24 characters or more, with a digit>"
+"csrf_token": "<24 characters or more, with a digit or mixed case>"
 
 # fixed
 "csrf_token": "SYNTHETIC-CSRF-TOKEN-0000000001"
@@ -3086,7 +3086,7 @@ subprocess.run(COMMANDS[reply.output_text], check=True)
 
 #### `untrusted-text-concatenated-in-model-prompt`
 
-Text from outside (a transcript, a page, a document) is joined into the same string as the instructions. Medium. **Except** `security-exempt: <reason>`.
+Text from outside (a transcript, a page, a document, a parameter named `text`) is joined into the same string as the instructions. Medium. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad

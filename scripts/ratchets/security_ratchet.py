@@ -542,7 +542,7 @@ def run_semgrep(root: Path, cfg: Config, col: _Collector) -> None:
     except (OSError, ValueError) as exc:
         raise NotRun(f"the rules in security_rules/ beside this script are unusable ({exc}) -- vendor the folder") from exc
     configs = [*cfg.semgrep_configs, *map(str, _report.rule_files(RULES_DIR))]
-    _semgrep.scan(root, _listed(root), configs, col, custom, _report.category_of_cwe, max_bytes=SECRET_SCAN_MAX_BYTES,
+    _semgrep.scan(root, [f for f in _listed(root) if not is_excluded(f, col.excludes)], configs, col, custom, _report.category_of_cwe, max_bytes=SECRET_SCAN_MAX_BYTES,
                   ask=lambda args: _json(_run([exe, *args], root, "semgrep"), "semgrep"))
 
 

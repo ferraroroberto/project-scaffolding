@@ -7,6 +7,7 @@ Vendor-verbatim, part of the folder component `security_rules`; loaded by `secur
 
 from __future__ import annotations
 
+import re
 import stat
 from collections.abc import Callable
 from pathlib import Path
@@ -17,6 +18,10 @@ READ_SUFFIXES = (".py", ".pyi", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".
                     ".yaml", ".yml")
 #: Its data-flow analysis stops halfway on ordinary files. `cloud-credential-literal` (secrets.yaml) reads the same calls.
 UNFINISHED_REGISTRY_RULES = ("python.boto3.security.hardcoded-token.hardcoded-token",)
+#: The one code rule that counts in a test file: a saved page is mostly kept there. Semgrep's own ignore list skips `tests/`, so a
+#: test file that holds such a field is named to it.
+SAVED_PAGE_RULE = "live-looking-fixture-token"
+_SAVED_PAGE = re.compile(rb"(?i)csrf|xsrf|authenticity|name=[^\w\s]{1,2}[\w-]*token")
 SEVERITY = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
 
 
@@ -77,7 +82,11 @@ def _stop_path(stop: object) -> str:
 def reread_stopped(report: object, scan: Callable[[list[str]], object]) -> object:
     """The report with each file a rule stopped on read once more, by one worker. Semgrep gives a function a fixed fraction
     of a second, which a busy machine overruns on ordinary code; a file it stops on twice stays stopped."""
-    if not isinstance(report, dict) or not (stops := _stops(report)) or not (paths := sorted({p for s in stops if (p := _stop_path(s))})):
+    try:
+        stops = _stops(report) if isinstance(report, dict) else []
+    except NotRun:
+        return report  # `parse_semgrep` names the reason: Semgrep's own error first
+    if not isinstance(report, dict) or not (paths := sorted({p for s in stops if (p := _stop_path(s))})):
         return report
     again = scan(["--jobs", "1", *paths])
     need(isinstance(again, dict) and all(isinstance(r.get(k), list) for r in (report, again) for k in ("results", "errors")),
@@ -112,7 +121,7 @@ def parse_semgrep(report: object, col: Collector, custom: dict[str, str], catego
             raise NotRun(f"semgrep result is malformed: {exc!r}") from exc
         tail = check.rsplit(".", 1)[-1]
         rule = tail if tail in custom else check
-        if col.in_tests(path):
+        if rule != SAVED_PAGE_RULE and col.in_tests(path):
             continue
         category = custom.get(tail) or category_of_cwe(item["extra"].get("metadata"))
         col.code("semgrep", rule, path, row, severity, message[:200], category=category)
@@ -130,7 +139,12 @@ def scan(root: Path, listed: list[str], configs: list[str], col: Collector, cust
     def run(targets: list[str]) -> object:
         return ask(["scan", *options, *targets])
 
-    parse_semgrep(reread_stopped(run(["."]), run), col, custom, category_of_cwe)
+    saved_pages: list[str] = []
     for rel in listed:
-        if rel.lower().endswith(READ_SUFFIXES) and (file_size(root / rel) or 0) > max_bytes:
+        if not rel.lower().endswith(READ_SUFFIXES) or (size := file_size(root / rel)) is None:
+            continue
+        if size > max_bytes:
             col.not_read(rel)
+        elif col.in_tests(rel) and _SAVED_PAGE.search((root / rel).read_bytes()):
+            saved_pages.append(rel)
+    parse_semgrep(reread_stopped(run([".", *saved_pages]), run), col, custom, category_of_cwe)

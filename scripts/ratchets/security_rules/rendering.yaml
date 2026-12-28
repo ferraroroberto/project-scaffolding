@@ -49,6 +49,8 @@ rules:
           - pattern: $EL.innerHTML = $X + $A
           - pattern: document.write(`...${$X}...`)
           - pattern: $EL.html(`...${$X}...`)
+          - pattern: $EL.html($A + $X)
+          - pattern: $EL.html($X + $A)
           # The value alone.
           - patterns:
               - pattern-either:
