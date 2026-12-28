@@ -40,8 +40,9 @@ rules:
     languages: [python]
     severity: WARNING
     message: >-
-      SQL text is built from a value in a variable, then executed. Bind the value as a parameter (`?` or
-      `%s`) instead; a table or column name goes through a `quote_identifier` helper.
+      SQL text is built from a value in a variable, then executed, or is sent to a cloud query client. Bind the value
+      as a parameter (`?`, `%s` or a `ScalarQueryParameter`) instead; a table or column name goes through a
+      `quote_identifier` helper.
     metadata: {cwe: "CWE-89"}
     mode: taint
     pattern-sources:
@@ -77,6 +78,16 @@ rules:
           - metavariable-regex:
               metavariable: $SQL
               regex: ^(?!_?[A-Z][A-Z0-9_]*$)[A-Za-z_][\w.]*$  # an UPPER_CASE constant is SQL the code wrote itself
+          - focus-metavariable: $SQL
+      # A cloud client's `query`, the text built inside the call included.
+      - patterns:
+          - pattern-either:
+              - pattern: $CLIENT.query($SQL, ...)
+              - pattern: $CLIENT.query(..., sql=$SQL, ...)
+              - pattern: $CLIENT.query(..., query=$SQL, ...)
+              - pattern: $CLIENT.query_and_wait($SQL, ...)
+          # A pandas frame's `query` filters rows with an expression of its own; a notes API's `databases.query` takes no SQL.
+          - metavariable-regex: {metavariable: $CLIENT, regex: '(?i)^(?!(.*[._])?(df|frame|dataframe|databases)$)'}
           - focus-metavariable: $SQL
 
   - id: shell-command-from-data
@@ -116,40 +127,156 @@ rules:
     languages: [python]
     severity: WARNING
     message: >-
-      A module is imported by a name that is not a constant, so whoever sets the name picks the code that
-      runs. Look the name up in a fixed table or tuple first.
+      A module is imported by a name, or a Python file run from a path, that is not a constant, so whoever sets it picks
+      the code that runs. Look the name up in a fixed table or tuple first; build the path from `__file__`.
     metadata: {cwe: "CWE-470"}
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: importlib.import_module($NAME, ...)
+              - pattern: __import__($NAME, ...)
+          - metavariable-pattern:
+              metavariable: $NAME
+              patterns:
+                - pattern-not: |
+                    "..."
+                # An UPPER_CASE constant, or an entry of an UPPER_CASE table.
+                - pattern-not-regex: ^[A-Z][A-Z0-9_]*(\[.*\])?$
+                # A module of the code's own package.
+                - pattern-not-regex: ^f["']\{__package__\}\.
+          # The name was checked against a list first, or comes from a fixed one.
+          - pattern-not-inside: |
+              if $NAME not in $ALLOWED:
+                ...
+                raise ...
+              ...
+          - pattern-not-inside: |
+              if $NAME not in $ALLOWED:
+                ...
+                return ...
+              ...
+          - pattern-not-inside: |
+              if $NAME in $ALLOWED:
+                ...
+          - pattern-not-inside: |
+              for $NAME in ("...", ...):
+                ...
+          - pattern-not-inside: |
+              for $NAME in ["...", ...]:
+                ...
+          - pattern-not-regex: (?m)^([ \t]*)for[ \t]+(\w+)[ \t]+in[ \t]+[A-Z][A-Z0-9_]*:[^\n]*(?:\n(?:\1[ \t]+[^\n]*|[ \t]*))*?\b(?:import_module|__import__)\(\2\b[^)\n]*\)
+      # A file run by its path: `spec_from_file_location`, then `exec_module`.
+      - patterns:
+          - pattern: importlib.util.spec_from_file_location($NAME, $PATH, ...)
+          - pattern-inside: |
+              $SPEC = importlib.util.spec_from_file_location(...)
+              ...
+              $SPEC.loader.exec_module(...)
+          - metavariable-pattern:
+              metavariable: $PATH
+              patterns:
+                - pattern-not: |
+                    "..."
+                - pattern-not: pathlib.Path("...")
+                # Beside the code's own file, or built from an UPPER_CASE constant.
+                - pattern-not-regex: __file__
+                - pattern-not-regex: ^(str\()?_?[A-Z][A-Z0-9_]*\b
+          - pattern-not-inside: |
+              $PATH = <... __file__ ...>
+              ...
+          - pattern-not-inside: |
+              if $NAME not in $ALLOWED:
+                ...
+                raise ...
+              ...
+          - pattern-not-inside: |
+              if $NAME not in $ALLOWED:
+                ...
+                return ...
+              ...
+          - pattern-not-inside: |
+              if $NAME in $ALLOWED:
+                ...
+          - pattern-not-inside: |
+              if $PATH not in $ALLOWED:
+                ...
+                raise ...
+              ...
+          - pattern-not-inside: |
+              if $PATH not in $ALLOWED:
+                ...
+                return ...
+              ...
+          - pattern-not-inside: |
+              if $PATH in $ALLOWED:
+                ...
+
+  # `shell=True`, `os.system` and `os.popen` are the static ratchet's S602 and S605, which do not read this one.
+  - id: asyncio-shell-command-from-data
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A shell runs a command string that is not a constant, so text in it can add a command of its own. Start the
+      program with `asyncio.create_subprocess_exec` and an argument list.
+    metadata: {cwe: "CWE-78"}
     patterns:
-      - pattern-either:
-          - pattern: importlib.import_module($NAME, ...)
-          - pattern: __import__($NAME, ...)
+      - pattern: asyncio.create_subprocess_shell($CMD, ...)
       - metavariable-pattern:
-          metavariable: $NAME
+          metavariable: $CMD
           patterns:
             - pattern-not: |
                 "..."
-            # An UPPER_CASE constant, or an entry of an UPPER_CASE table.
-            - pattern-not-regex: ^[A-Z][A-Z0-9_]*(\[.*\])?$
-            # A module of the code's own package.
-            - pattern-not-regex: ^f["']\{__package__\}\.
-      # The name was checked against a list first, or comes from a fixed one.
-      - pattern-not-inside: |
-          if $NAME not in $ALLOWED:
-            ...
-            raise ...
-          ...
-      - pattern-not-inside: |
-          if $NAME not in $ALLOWED:
-            ...
-            return ...
-          ...
-      - pattern-not-inside: |
-          if $NAME in $ALLOWED:
-            ...
-      - pattern-not-inside: |
-          for $NAME in ("...", ...):
-            ...
-      - pattern-not-inside: |
-          for $NAME in ["...", ...]:
-            ...
-      - pattern-not-regex: (?m)^([ \t]*)for[ \t]+(\w+)[ \t]+in[ \t]+[A-Z][A-Z0-9_]*:[^\n]*(?:\n(?:\1[ \t]+[^\n]*|[ \t]*))*?\b(?:import_module|__import__)\(\2\b[^)\n]*\)
+            - pattern-not-regex: ^_?[A-Z][A-Z0-9_]*$
+            - pattern-not: shlex.join(...)
+
+  - id: sql-script-content-executed
+    languages: [python]
+    severity: WARNING
+    message: >-
+      SQL read from a file the code does not name is executed, so whoever can change or pick the file writes to the
+      database. Run a script from a fixed table of names, or check its digest first.
+    metadata: {cwe: "CWE-89"}
+    mode: taint
+    pattern-sources:
+      - pattern: $PATH.read_text(...)
+      - pattern: open(...).read()
+      - pattern: $BLOB.download_as_text(...)
+      - patterns:
+          - pattern-inside: |
+              with open(...) as $FILE:
+                ...
+          - pattern: $FILE.read()
+      # An app's own reader says what it returns by its name.
+      - patterns:
+          - pattern: $READ(...)
+          - metavariable-regex: {metavariable: $READ, regex: '(?i)^(\w+\.)*_?(read|fetch|load|download)_\w*(sql|script)\w*$'}
+    pattern-sanitizers:
+      # A script that ships beside the code, or one named by an UPPER_CASE constant or table.
+      - pattern: <... pathlib.Path(__file__) ...>.read_text(...)
+      - pattern: pathlib.Path("...").read_text(...)
+      - patterns:
+          - pattern: $FIXED.read_text(...)
+          - metavariable-regex: {metavariable: $FIXED, regex: '^\(?(\w+\.)*_?[A-Z][A-Z0-9_]*\b'}
+      - pattern: open("...", ...).read()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern: $DB.$EXEC($SQL, ...)
+                  - metavariable-regex: {metavariable: $EXEC, regex: ^(execute|executemany|executescript|exec_driver_sql|query|query_and_wait)$}
+              - patterns:
+                  - pattern: $RUN($SQL, ...)
+                  - metavariable-regex: {metavariable: $RUN, regex: '(?i)^(\w+\.)*_?(execute|run)_sql\w*$'}
+          - focus-metavariable: $SQL
+          # The digest was checked earlier in the same function.
+          - pattern-not-regex: (?s)\bhashlib\.\w+\((?:(?!\n[ \t]*(?:@|(?:async[ \t]+)?def[ \t]|class[ \t]))[\s\S])*
+          - pattern-not-inside: |
+              if $NAME not in $ALLOWED:
+                ...
+                raise ...
+              ...
+          - pattern-not-inside: |
+              if $NAME not in $ALLOWED:
+                ...
+                return ...
+              ...

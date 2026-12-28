@@ -2,7 +2,7 @@
 
 `scripts/personal_data_ratchet.py` is a baseline-and-ratchet stage for the pre-ship gate. It reads every tracked text file, counts findings of personal data per file and rule, and **fails when a file's count for a rule rises** above the committed baseline. Existing debt never blocks work; it cannot grow either.
 
-It exists for repositories that are shared with other people: absolute local paths, a personal email address, the owner's GitHub handle used as a default and the names of private apps are cheap to write and hard to notice in review. It catches that kind of leak. It is not a secret scanner, and a pass says nothing about git history.
+It exists for repositories that are shared with other people: absolute local paths, a personal email address, the owner's GitHub handle used as a default and the names of private apps are cheap to write and hard to notice in review. It catches that kind of leak. It is not a secret scanner, and a pass of the gate says nothing about git history, which [`--history`](#modes) reads.
 
 It has the shape of the other ratchets ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/adopting-ratchets.md)): an opt-in `.fleet.toml` table, named rules, a committed baseline, the same flags, and exit 3 for "not confirmed". It is one stdlib-only file beside the shared `ratchet_baseline.py`.
 
@@ -39,6 +39,19 @@ Not a hit: the handle inside a URL or clone address, an issue reference (`owner/
 With no GitHub `origin` and no listed handle the rule has nothing to look for and is `unknown`.
 
 With only one of the two sources the rule is **partly measured**: there is no term list or it has no `handles` key (only the owner is searched), or there is no GitHub `origin` (only the listed handles are). A hit it finds counts as usual, and the exit code is not changed, so a repository narrowed to the pattern rules needs no machine-local file. A baselined hit it does not find is not read as removed: the baseline holds no matched text, so it cannot tell a deleted hit from one whose handle was not searched. Every run says so, and a rewrite never lowers the count. Shrink it on a checkout that has both sources; `handles = []` declares there are no listed handles.
+
+### `internal-host`
+
+A name only an internal network resolves, or an address inside one:
+
+- a host name ending in `.internal`, `.lan`, `.local`, `.home.arpa`, `.corp` or `.intranet`, written where a host is written: after `//` or `@`, or at the start of a quoted string or a value. `threading.local()` and `.env.local` are not hits;
+- a private IPv4 address (`10.x`, `172.16`-`31.x`, `192.168.x`, or `100.64`-`127.x`, a tailnet's range) or a `*.ts.net` name in a config file: `.json`, `.toml`, `.yml`, `.yaml`, `.ini`, `.cfg`, `.conf`, `.env` or `.xml`. The pattern is written once, in `ratchet_baseline.py`: in code the port host ratchet's `host-literal` reads the same one, and in a document it is an example. The two rules stay apart because they read different files: the port host ratchet reads neither documents, config files nor past commits. A network range (`10.0.0.0/8`) is not a hit.
+
+It is warn-first: it fails once `switch_on` names it. A company's own domain has no shape a pattern can know: list it under `domains`.
+
+### `live-operational-identifier-url`
+
+A link any reader can use to join or change a live meeting, poll or quiz: a Zoom, Google Meet or Teams join link, a Mentimeter presentation or a Kahoot quiz with its id, in any text file. A line that says `placeholder`, `synthetic` or `fixture` is not a hit. Keep the real link in ignored configuration. It fails from the start, without `switch_on`.
 
 ### `bare-exempt`
 
@@ -109,7 +122,7 @@ It is deliberately narrow. Every other rule still reads that line, so a listed e
 
 ## What is not checked
 
-- **Git history** and commit metadata.
+- **Git history**, unless `--history` is asked for, and commit metadata always.
 - **Binary files** (images, PDFs, archives), including their metadata. The run prints how many files it did not read.
 - **File names.** Only content is matched.
 - **Other layouts.** A checkout under a root not listed above, or deeper than the drive's first folder, is not seen by `user-path`; add the folder name to the term list's `apps` if it identifies you.
@@ -140,6 +153,7 @@ A new hit (1) outranks an unknown rule (3).
 - `--init`: write the first baseline; never overwrites. Run it on a machine that holds the term list, or the term hits are not recorded and later read as new.
 - `--update-baseline`: drop gone hits; refuses additions. Never drops a hit of an unknown or partly measured rule.
 - `--update-baseline --allow-additions`: also record new hits, which shows in review as added lines.
+- `--history [<revisions>]`: run by hand, for example before a repo is published. It applies the same rules to every line the commits of the revisions added (default: all of `HEAD`'s; `main..HEAD` for a branch), merge commits aside, and prints each hit as commit, file and rule. It exits 1 when it finds one, whatever the baseline says, warn-first rules included, and 3 on a shallow clone, a revision git cannot read or an unknown rule. An exemption marker counts on the line itself only. A rewritten history does not recall the copies already fetched.
 
 A write made while a rule is unknown still exits 3.
 
@@ -149,17 +163,17 @@ A write made while a rule is unknown still exits 3.
 [personal_data_ratchet]
 enabled  = true
 baseline = ".ratchets/personal-data.json"  # default
-rules    = ["user-path", "personal-email", "handle-default", "term-name", "term-handle", "term-email", "term-domain", "term-app", "bare-exempt"]  # default: all
+rules    = ["user-path", "personal-email", "handle-default", "internal-host", "live-operational-identifier-url", "term-name", "term-handle", "term-email", "term-domain", "term-app", "bare-exempt"]  # default: all
 exclude  = ["third_party/**"]              # globs; never scanned
-switch_on = []                             # warn-first rules made to fail; none exists yet
+switch_on = ["internal-host"]              # warn-first rules made to fail
 ```
 
-A rule added after the ratchets package's 1.0.0 is warn-first: its hits print as a warning and stay out of the baseline until it is listed in `switch_on` ([ratchets-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/ratchets-package.md)).
+A rule added after the ratchets package's 1.0.0 is warn-first, `live-operational-identifier-url` excepted: its hits print as a warning and stay out of the baseline until it is listed in `switch_on` ([ratchets-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/ratchets-package.md)).
 
 Then `scripts/tools/adopt_ratchets.py <target> --ratchets personal_data` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/adopting-ratchets.md)).
 
-The scaffold enables it for itself with every rule, because a scan run before publishing it reads every term too: a rule left `OFF` here would pass the gate and be blocked there. Its gate therefore needs a term list on the machine; a clone with no private terms uses one with five empty lists.
+The scaffold enables it for itself with every rule, the warn-first one switched on, because a scan run before publishing it reads every term too: a rule left `OFF` here would pass the gate and be blocked there. Its gate therefore needs a term list on the machine; a clone with no private terms uses one with five empty lists.
 
 ## Tests
 
-`tests/unit/ratchets/safety/test_personal_data_ratchet.py`: each rule and each allowed placeholder on in-memory files; a planted term that fails and passes once removed; the no-list, missing-key and narrowed cases; the licence copyright line and each way a hit near it still counts; every mode on a throwaway git repository; the not-confirmed exits; and this repository's own adoption. Every term, handle, address and path in it is invented.
+`tests/unit/ratchets/safety/test_personal_data_ratchet.py`: each rule and each allowed placeholder on in-memory files; a planted term that fails and passes once removed; the no-list, missing-key and narrowed cases; the licence copyright line and each way a hit near it still counts; every mode on a throwaway git repository, `--history` included; the not-confirmed exits; and this repository's own adoption. Every term, handle, address and path in it is invented.

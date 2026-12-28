@@ -161,3 +161,133 @@ rules:
                 raise ...
               ...
           - focus-metavariable: $X
+
+  # The next two read what a person can edit: a field on the page, or an entry of the settings whose name says it is a
+  # path. A function's own parameters are not followed, because nearly every helper takes a folder.
+  - id: configured-ui-path-to-filesystem-sink
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A path from a page field or an editable setting is created, written, moved or deleted. A mistyped or changed value
+      then hits any folder the app can reach. Keep it under one approved root with `safe_paths.path_inside(root, value)`.
+    metadata: {cwe: "CWE-73"}
+    mode: taint
+    pattern-sources: &chosen_path
+      - pattern: $ST.text_input(...)
+      - pattern: $ST.text_area(...)
+      - patterns:
+          - pattern-either:
+              - pattern: $CFG[$KEY]
+              - pattern: $CFG.get($KEY, ...)
+          - metavariable-regex:
+              metavariable: $CFG
+              regex: (?i)^(\w+\.)*_?(\w+_)?(cfg|config|settings|options|preferences|prefs|session_state)$
+          - metavariable-regex:
+              metavariable: $KEY
+              regex: (?i)^["']\w*(dir|directory|folder|path|root|file|filename|output|location|dest|destination)["']$
+    pattern-sanitizers: &kept_inside
+      - pattern: path_inside(...)
+      - pattern: $M.path_inside(...)
+      - pattern: safe_filename(...)
+      - pattern: $M.safe_filename(...)
+      - pattern: secure_filename(...)
+      - pattern: os.path.basename(...)
+      - patterns:
+          - pattern: pathlib.$PATH(...).$PART
+          - metavariable-regex: {metavariable: $PATH, regex: ^(Pure)?(Windows|Posix)?Path$}
+          - metavariable-regex: {metavariable: $PART, regex: ^(name|stem|suffix|suffixes)$}
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $X.mkdir(...)
+              - pattern: $X.write_text(...)
+              - pattern: $X.write_bytes(...)
+              - pattern: $X.touch(...)
+              - pattern: $X.unlink(...)
+              - pattern: $X.rmdir()
+              # One argument: `str.replace` takes two.
+              - pattern: $X.rename($TO)
+              - pattern: $X.replace($TO)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $X.open($MODE, ...)
+                      - pattern: $X.open(..., mode=$MODE, ...)
+                      - pattern: open($X, $MODE, ...)
+                      - pattern: open($X, ..., mode=$MODE, ...)
+                  - metavariable-regex: {metavariable: $MODE, regex: '^["''].*[wax+].*["'']$'}
+              - patterns:
+                  - pattern: os.$CHANGE($X, ...)
+                  - metavariable-regex: {metavariable: $CHANGE, regex: ^(makedirs|mkdir|remove|unlink|rmdir|removedirs|rename|replace)$}
+              - patterns:
+                  - pattern-either:
+                      - pattern: shutil.$CHANGE($X, ...)
+                      - pattern: shutil.$CHANGE($FROM, $X, ...)
+                  - metavariable-regex: {metavariable: $CHANGE, regex: ^(rmtree|move|copy|copy2|copyfile|copytree)$}
+          - focus-metavariable: $X
+
+  - id: path-resolution-without-approved-root
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A path from a page field or an editable setting is joined to a folder or resolved, and nothing checks that it stays
+      inside: `..`, an absolute path or a link leads out. Use `safe_paths.path_inside(root, value)`.
+    metadata: {cwe: "CWE-22"}
+    mode: taint
+    pattern-sources: *chosen_path
+    pattern-sanitizers: *kept_inside
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: pathlib.Path($X).resolve(...)
+              - pattern: os.path.abspath($X)
+              - pattern: os.path.realpath($X)
+              - pattern: os.path.normpath($X)
+              - pattern: os.path.join($ROOT, ..., $X, ...)
+              - pattern: $ROOT / $X
+          - focus-metavariable: $X
+          # The result is compared with the root before it is used.
+          - pattern-not-inside: |
+              $FULL = <... $X ...>
+              ...
+              if <... $FULL.is_relative_to(...) ...>:
+                ...
+
+  - id: url-derived-filename-as-path
+    languages: [python]
+    severity: WARNING
+    message: >-
+      A part of a URL is used as a file name. It can hold `..`, a drive letter or an encoded separator. Pass it through
+      `safe_paths.safe_filename(value)`, or store the file under a name the app makes.
+    metadata: {cwe: "CWE-22"}
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: $URL.split("/", ...)
+              - pattern: $URL.rsplit("/", ...)
+              - pattern: $URL.rpartition("/")
+          - metavariable-regex: {metavariable: $URL, regex: '(?i)^(.*[._\["''])?(\w*url|uri|href|link|src)(["'']\])?(\.(path|geturl\(\)))?$'}
+      - pattern: urllib.parse.urlparse(...).path
+      - pattern: urllib.parse.urlsplit(...).path
+      - patterns:
+          - pattern-either:
+              - pattern-inside: |
+                  $PARSED = urllib.parse.urlparse(...)
+                  ...
+              - pattern-inside: |
+                  $PARSED = urllib.parse.urlsplit(...)
+                  ...
+          - pattern: $PARSED.path
+    pattern-sanitizers: *kept_inside
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($X, ...)
+              - pattern: io.open($X, ...)
+              - pattern: os.path.join($BASE, ..., $X, ...)
+              - pattern: $BASE.joinpath(..., $X, ...)
+              - pattern: $BASE / $X
+              - pattern: $X.write_text(...)
+              - pattern: $X.write_bytes(...)
+              - pattern: $X.mkdir(...)
+          - focus-metavariable: $X

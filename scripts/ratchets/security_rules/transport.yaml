@@ -116,6 +116,16 @@ rules:
       - pattern: $C.verify_mode, $C.check_hostname = ssl.CERT_NONE, False
       - pattern: $F(..., cert_reqs=ssl.CERT_NONE, ...)
       - pattern: $F(..., cert_reqs="CERT_NONE", ...)
+      # Kept in a name or an options dict for a later call.
+      - pattern: $V = ssl.CERT_NONE
+      - patterns:
+          - pattern-either:
+              - pattern: |
+                  {..., $K: ssl.CERT_NONE, ...}
+              - pattern: |
+                  {..., **$BASE, ..., $K: ssl.CERT_NONE, ...}
+          - metavariable-regex: {metavariable: $K, regex: '^["''](cert_reqs|verify_mode)["'']$'}
+          - focus-metavariable: $K
       # Turning verification off takes both lines, in this order; the pair is one finding, on `verify_mode`.
       - patterns:
           - pattern: $C.check_hostname = False

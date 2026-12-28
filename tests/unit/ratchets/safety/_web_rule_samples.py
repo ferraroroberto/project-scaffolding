@@ -228,6 +228,11 @@ function render(el, name, row) {
   el.innerHTML = `<b>${name}</b>`; // expect: html-sink-escaped
   el.insertAdjacentHTML("beforeend", `<li>${esc(name)} ${row.label}</li>`); // expect: html-sink-escaped
   el.innerHTML = "<p>" + name; // expect: html-sink-escaped
+  el.innerHTML = d.name; // expect: html-sink-escaped
+  el.insertAdjacentHTML("beforeend", d.name); // expect: html-sink-escaped
+  tooltip.html(d.name); // expect: html-sink-escaped
+  tooltip.html(`<b>${d.name}</b>`); // expect: html-sink-escaped
+  document.write(d.name); // expect: html-sink-escaped
   el.outerHTML = `<div>${row.html}</div>`; // expect: html-sink-escaped
 }
 '''
@@ -237,6 +242,12 @@ function render(el, name, n) {
   el.innerHTML = `<b>${esc(name)}</b> <i>${icon("x")}</i> ${n.toFixed(1)}`;
   el.insertAdjacentHTML("beforeend", `<li>${escapeHtml(name)}</li>`);
   el.innerHTML = "<p>" + esc(name);
+  el.innerHTML = d.bodyHtml;
+  const shown = esc(d.name);
+  el.innerHTML = shown;
+  tooltip.text(d.name);
+  tooltip.html(esc(d.name));
+  preference.write(d.name);
   el.textContent = name;
   el.innerHTML = "";
 }

@@ -109,7 +109,7 @@ def test_the_report_tells_clean_from_not_checked_not_confirmed_and_not_applicabl
         tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = repo(tmp_path, 'tools = ["ruff"]\nruff_rules = ["S104", "S501"]\nnot_applicable = { config = "no settings" }')
     out = check(root, capsys, init=True)[1]
-    assert line(out, "access").startswith("access: 1 open, 0 baselined (ruff S104, streamlit-config 3 rules); NOT CHECKED by semgrep")
+    assert line(out, "access").startswith("access: 1 open, 0 baselined (ruff S104, streamlit-config 5 rules); NOT CHECKED by semgrep")
     code, out = check(root, capsys)
     assert code == sr.EXIT_PASS
     assert line(out, "access").startswith("access: 0 open, 1 baselined")

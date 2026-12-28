@@ -16,6 +16,13 @@ Pattern rules (docs/ratchets/safety/personal-data-ratchet.md), which need no set
   * `handle-default` -- the owner's GitHub handle as a value in code or a
     config sample (not in a URL, an issue reference or a comment). The handle
     is the `origin` remote's owner plus the term list's `handles`;
+  * `internal-host` -- a host name only an internal network resolves
+    (`.internal`, `.lan`, `.local`, `.home.arpa`, `.corp`, `.intranet`), or a
+    private address or `*.ts.net` name in a config file (in code it is the port
+    host ratchet's, which reads the same pattern). Warn-first: it fails once
+    `switch_on` names it;
+  * `live-operational-identifier-url` -- a link that joins a live meeting, poll or
+    quiz. A line that says `placeholder`, `synthetic` or `fixture` is not one;
   * `bare-exempt` -- a `<rule>-exempt` marker with no reason.
 
 Term rules read a machine-local term list that is never committed:
@@ -40,14 +47,15 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     baseline = ".ratchets/personal-data.json"  # default
     rules    = [...]                           # default: all
     exclude  = ["vendor/**"]                   # globs; never scanned
-    switch_on = [...]                          # warn-first rules made to fail (none yet)
+    switch_on = ["internal-host"]              # warn-first rules made to fail
 
 Exit codes: 0 pass or not enabled; 1 a count rose, or the baseline is missing /
 a mode was refused; 2 bad configuration, term list, baseline or arguments;
 3 NOT CONFIRMED (a rule `unknown`, `git` unusable, a file that cannot be read,
 decoded or parsed) -- the gate fails on it. Modes: `check`, `--init`,
 `--update-baseline` (shrink only), `--update-baseline --allow-additions`
-(shows in review).
+(shows in review), and `--history [<revisions>]`, run by hand: the same rules
+over the lines past commits added, reported by commit, file and rule.
 
 Vendor-verbatim (manifest key `personal_data_ratchet`), stdlib-only.
 """
@@ -65,6 +73,7 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from types import ModuleType
@@ -95,12 +104,15 @@ TERM_KEYS: dict[str, str] = {
     "term-name": "names", "term-handle": "handles", "term-email": "emails",
     "term-domain": "domains", "term-app": "apps",
 }
-PATTERN_RULES: tuple[str, ...] = ("user-path", "personal-email", "handle-default")
+PATTERN_RULES: tuple[str, ...] = ("user-path", "personal-email", "handle-default", "internal-host",
+                                 "live-operational-identifier-url")
 RULES: tuple[str, ...] = (*PATTERN_RULES, *TERM_KEYS, "bare-exempt")
 MESSAGES: dict[str, str] = {
     "user-path": "an absolute local user or checkout path (placeholders: <root>, <you>, me, you, sample)",
     "personal-email": "an email address outside the reserved example domains",
     "handle-default": "the owner's GitHub handle used as a value",
+    "internal-host": "a host name or private address of an internal network",
+    "live-operational-identifier-url": "a link any reader can use to join a live meeting, poll or quiz",
     "term-name": "a name from the term list",
     "term-handle": "a handle from the term list",
     "term-email": "an email address from the term list",
@@ -141,6 +153,21 @@ _EMAIL = re.compile(
     r"(?![\w\-])")
 _RESERVED_DOMAINS = ("example.com", "example.net", "example.org")
 _RESERVED_TLDS = ("example", "test", "invalid", "localhost")
+
+# Where a host is written: after `//` or `@`, or alone in quotes or as a value. `threading.local` and `.env.local` are not.
+_INTERNAL_HOST = re.compile(
+    r"(?i)(?:(?<=//)|(?<=[\w]@)|(?<=[\"'=]))(?:[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?\.)+(?:internal|lan|local|home\.arpa|corp|intranet)"
+    r"(?=[:/\"'`\s,;)\]}<]|$)")
+#: Where a private address counts here: the port host ratchet reads code, and a document's address is an example.
+_CONFIG_SUFFIXES = (".json", ".toml", ".yml", ".yaml", ".ini", ".cfg", ".conf", ".env", ".xml")
+
+_LIVE_LINK = re.compile(
+    r"(?i)https?://(?:(?:www\.)?mentimeter\.com/app/presentation/[\w-]{12,}"
+    r"|play\.kahoot\.it/v2/[^\s\"'<>]*\b(?:quizId|hostId)=[0-9a-f-]{36}"
+    r"|(?:[a-z0-9-]+\.)?(?:zoom\.us|zoomgov\.com)/(?:j|wc)/\d{9,11}\b"
+    r"|meet\.google\.com/[a-z]{3}-[a-z]{4}-[a-z]{3}\b"
+    r"|teams\.microsoft\.com/l/meetup-join/[^\s\"'<>]+)")
+_NOT_LIVE = re.compile(r"(?i)placeholder|synthetic|fixture|0{8}-0{4}-0{4}-0{4}-0{12}")
 
 _ORIGIN_OWNER = re.compile(r"github\.com(?::\d+)?[:/]+([A-Za-z0-9\-]+)/")
 _URL_BEFORE = re.compile(r"(?:://|github\.com[:/]|githubusercontent\.com/)[^\s\"'`<>()]*$")
@@ -478,7 +505,7 @@ def prose_lines(lines: list[str], text: str, path: str, suffix: str) -> set[int]
     return prose
 
 
-def line_rules(line: str, terms: Terms, *, as_value: bool) -> list[str]:
+def line_rules(line: str, terms: Terms, *, as_value: bool, in_config: bool) -> list[str]:
     """The rules one line breaks, at most once each, before exemptions."""
     found = []
     if _has_user_path(line):
@@ -487,6 +514,10 @@ def line_rules(line: str, terms: Terms, *, as_value: bool) -> list[str]:
         found.append("personal-email")
     if as_value and terms.handle is not None and _has_handle(line, terms.handle):
         found.append("handle-default")
+    if _INTERNAL_HOST.search(line) or (in_config and _baseline.private_host(line) is not None):
+        found.append("internal-host")
+    if _LIVE_LINK.search(line) and not _NOT_LIVE.search(line):
+        found.append("live-operational-identifier-url")
     found += [rule for rule, pattern in terms.patterns.items() if pattern.search(line)]
     return found
 
@@ -515,10 +546,11 @@ def scan_source(text: str, path: str, terms: Terms) -> FileScan:
     suffix = _value_suffix(path)
     prose = prose_lines(lines, text, path, suffix) if suffix is not None and terms.handle is not None else set()
     licence = _ROOT_LICENCE.match(path) is not None
+    in_config = suffix in _CONFIG_SUFFIXES or PurePosixPath(path).suffix.lower() in _CONFIG_SUFFIXES
     result = FileScan()
     for index, line in enumerate(lines):
         number = index + 1
-        found = line_rules(line, terms, as_value=suffix is not None and number not in prose)
+        found = line_rules(line, terms, as_value=suffix is not None and number not in prose, in_config=in_config)
         if not found:
             continue
         marks = _exemptions(lines, index)
@@ -565,6 +597,70 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms) 
         if hits:
             tree.found[path] = hits
     return tree
+
+
+# ----------------------------------------------------------------- history
+
+def _added_lines(root: Path, revisions: str) -> Iterator[tuple[str, str, str]]:
+    """(commit, path, line) for every line the commits of `revisions` added; raises `NotConfirmed` when git cannot say."""
+    cmd = ["git", "-C", str(root), "-c", "core.quotePath=false", "log", "-p", "--unified=0", "--no-ext-diff", "--no-textconv",
+           "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--format=%x00%H", revisions, "--"]
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                          creationflags=_NO_WINDOW, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}) as proc:
+        assert proc.stdout is not None
+        commit = path = ""
+        header = False
+        for raw in proc.stdout:  # split at the newline byte only: a bare carriage return is part of a line
+            line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            if line.startswith("\0"):
+                commit = line[1:]
+            elif line.startswith("diff --git "):
+                header, path = True, ""
+            elif header and line.startswith("+++ "):
+                path = line[4:].strip('"\t').removeprefix("b/")
+            elif line.startswith("@@ "):
+                header = False
+            elif not header and path and line.startswith("+"):
+                yield commit, path, line[1:]
+    if proc.returncode != 0:
+        raise NotConfirmed(f"git log exited {proc.returncode}")
+
+
+def scan_history(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms, revisions: str) -> set[tuple[str, str, str]]:
+    """(commit, path, rule) for every rule a line added in `revisions` broke, its own exemption marker respected."""
+    def git(*args: str) -> str | None:
+        try:
+            proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, errors="replace",
+                                  stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, timeout=GIT_TIMEOUT_S,
+                                  env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return proc.stdout if proc.returncode == 0 else None
+
+    if gap := _baseline.history_gap(git, revisions):
+        raise NotConfirmed(gap)
+    found: set[tuple[str, str, str]] = set()
+    scope: dict[str, bool] = {}
+    for commit, path, line in _added_lines(root, revisions):
+        if not scope.setdefault(path, in_scope(path, cfg, vendored)):
+            continue
+        suffix = _value_suffix(path)
+        value = suffix is not None and not line.lstrip().lower().startswith(_COMMENT_OPENERS.get(suffix, ("\0",)))
+        hits = line_rules(line, terms, as_value=value, in_config=PurePosixPath(path).suffix.lower() in _CONFIG_SUFFIXES)
+        if hits and (marks := _exemptions([line], 0)) is not None:
+            found |= {(commit[:12], path, rule) for rule in hits if rule in cfg.rules and not marks.get(rule)}
+    return found
+
+
+def _history(root: Path, cfg: Config, vendored: tuple[str, ...], terms: Terms, revisions: str) -> int:
+    found = scan_history(root, cfg, vendored, terms, revisions)
+    for commit, path, rule in sorted(found, key=lambda hit: (hit[1], hit[2], hit[0])):
+        print(f"  {commit} {terms.redact(path)}: [{rule}]")
+    print(f"{LABEL}: history of {revisions}: {len(found)} hit(s) by commit, file and rule (values not shown)")
+    unknown = {rule: why for rule, why in terms.unknown.items() if rule in cfg.rules}
+    for rule, why in unknown.items():
+        print(f"  {rule}: unknown -- {why}")
+    return EXIT_RISE if found else EXIT_NOT_CONFIRMED if unknown else EXIT_PASS
 
 
 # ---------------------------------------------------------------- baseline
@@ -745,7 +841,7 @@ def _load_baseline(baseline_path: Path, cfg: Config, init: bool) -> Counts | int
     return read_baseline(baseline_path)
 
 
-def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
+def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history: str | None = None) -> int:
     terms = Terms()  # nothing to mask until the list is read
     try:
         cfg, vendored = load_config(root)
@@ -755,6 +851,9 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
                 return EXIT_CONFIG
             print(f"{LABEL}: not enabled (no [personal_data_ratchet] enabled = true in .fleet.toml)")
             return EXIT_PASS
+        if history is not None:
+            terms = load_terms(root)
+            return _history(root, cfg, vendored, terms, history)
         baseline_path = _baseline.resolve(root, cfg.baseline, DEFAULT_BASELINE, LABEL)
         if baseline_path is None:
             return EXIT_CONFIG
@@ -781,13 +880,15 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--init", action="store_true", help="write the first baseline; never overwrites")
     mode.add_argument("--update-baseline", action="store_true", help="drop hits now gone (shrink only)")
+    mode.add_argument("--history", nargs="?", const="HEAD", metavar="REVISIONS",
+                      help="read the lines past commits added (default: all of HEAD's) instead of the files")
     parser.add_argument("--allow-additions", action="store_true",
                         help="with --update-baseline: also add hits (shows in review)")
     args = parser.parse_args(argv)
     if args.allow_additions and not args.update_baseline:
         parser.error("--allow-additions only applies with --update-baseline")
     return run(args.root.resolve(), init=args.init, update=args.update_baseline,
-               allow_additions=args.allow_additions)
+               allow_additions=args.allow_additions, history=args.history)
 
 
 if __name__ == "__main__":

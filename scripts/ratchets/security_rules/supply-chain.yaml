@@ -98,3 +98,26 @@ rules:
                 - metavariable-regex:
                     metavariable: $CHECK
                     regex: (?i).*(hashlib|sha256|digest|checksum)
+
+  # The registry's `missing-integrity` reads `.html` files; this one reads the code that writes a page.
+  - id: generated-remote-resource-integrity
+    languages: [regex]
+    severity: WARNING
+    message: >-
+      Code puts a script or a style sheet from another site into a page, with no `integrity` value. Whoever
+      changes that file runs code in the page. Serve a local copy, or pin it with `integrity` and `crossorigin`.
+    metadata: {cwe: "CWE-829"}
+    paths: {include: ["*.py", "*.js", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.jsx", "*.html"]}
+    patterns:
+      - pattern-either:
+          # A tag in a string: a written address, or a value whose name says it is remote.
+          - pattern-regex: (?i)["'`][^\n]*<script\b[^>\n]*\bsrc=\\?["']?(?:https?:)?//[^>\n]*>
+          - pattern-regex: (?i)["'`][^\n]*<link\b(?=[^>\n]*stylesheet)[^>\n]*\bhref=\\?["']?(?:https?:)?//[^>\n]*>
+          - pattern-regex: (?i)["'`][^\n]*<(?:script|link)\b[^>\n]*\b(?:src|href)=\\?["']?\$?\{\s*[\w.]*(?:cdn|remote|widget|embed)\w*\s*\}[^>\n]*>
+          # `el.src = "https://..."`, `el.setAttribute("src", CDN_URL)`
+          - pattern-regex: (?i)\.src\s*=\s*(?:["'`]https?://[^"'`\n]*["'`]|[\w.]*(?:cdn|remote|widget|embed)\w*\b(?!\())
+          - pattern-regex: (?i)\.setAttribute\(\s*["']src["']\s*,\s*(?:["'`]https?://[^"'`\n]*["'`]|[\w.]*(?:cdn|remote|widget|embed)\w*\b(?!\())
+      # A frame or an image takes no `integrity`: `el` was made as one just above.
+      - pattern-not-regex: (?i)\b(\w+)\s*=\s*[\w.]*createElement\(\s*["'](?:iframe|img)["']\s*\)[^\n]*\n(?:(?![^\n]*\b\1\s*=)[^\n]*\n){0,5}?\s*\1\.(?:src\s*=|setAttribute\(\s*["']src["'])[^\n]*
+      # `integrity` on the line, or within two lines of it.
+      - pattern-not-regex: (?i)(?:[^\n]*\n){0,2}[^\n]*\bintegrity\\?["']?\s*[=:,][^\n]*(?:\n[^\n]*){0,2}

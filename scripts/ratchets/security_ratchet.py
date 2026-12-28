@@ -49,12 +49,14 @@ Exit codes (a state is never folded into a pass):
 
   0  pass, or the stage is not enabled
   1  FAIL (security baseline): a blocking new finding (any under `fail_on_listed`; a new rule is never
-     a warning), an unfilled contract test under `require_contract`, a missing baseline, a refused mode
+     a warning), an unfilled contract test under `require_contract`, a missing baseline, a refused mode, or a
+     secret `--history` found
   2  bad configuration, baseline or arguments
   3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`), could not parse or
      finish a file in scope (`not read`), or git could not name the touched files to judge a finding
 
-Modes: `check` (default), `--init`, `--update-baseline [--allow-additions]`. Vendor-verbatim, stdlib-only (manifest key
+Modes: `check` (default), `--init`, `--update-baseline [--allow-additions]`, and `--history [<revisions>]`, run by
+hand: gitleaks over every commit, reported by commit, file and rule. Vendor-verbatim, stdlib-only (manifest key
 `security_ratchet`, with `security_rules` and `ratchet_baseline`). Procedure: docs/ratchets/safety/security-ratchet.md.
 """
 
@@ -99,6 +101,8 @@ _baseline = _load_sibling("ratchet_baseline")
 _contract = _load_sibling("security_rules/security_contract_state")
 _report = _load_sibling("security_rules/security_categories")
 _streamlit = _load_sibling("security_rules/streamlit_config")
+_touched = _load_sibling("security_rules/touched_files")
+_history = _load_sibling("security_rules/secret_history")
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
 #: One `<category>.yaml` per vulnerability category that has a rule of its own.
@@ -716,39 +720,6 @@ def collect(root: Path, cfg: Config) -> Scan:
     return scan
 
 
-# ---------------------------------------------------------------- touched
-
-def touched_files(root: Path, base_ref: str) -> set[str] | None:
-    """Files the change touches: the diff from the merge base with `base_ref`, plus new files. None: unknown."""
-    def git(*args: str) -> str | None:
-        try:
-            proc = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8",
-                                  errors="replace", stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
-                                  timeout=GIT_TIMEOUT_S, check=False, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"})
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        return proc.stdout if proc.returncode == 0 else None
-
-    base = git("merge-base", "HEAD", base_ref)
-    changed = git("diff", "--name-only", base.strip()) if base else None
-    new = git("ls-files", "--others", "--exclude-standard")
-    return None if changed is None or new is None else {ln.strip() for ln in (changed + new).splitlines() if ln.strip()}
-
-
-def classify(new: list[Finding], touched: set[str] | None,
-             strict: bool = False) -> tuple[list[Finding], list[Finding], list[Finding]]:
-    """(blocking, listed, unjudged): High or a touched file blocks, under `strict` every one; unknown touch is unjudged."""
-    blocking, listed, unjudged = [], [], []
-    for f in new:
-        if strict or f.severity == "high" or (touched is not None and f.file in touched):
-            blocking.append(f)
-        elif touched is None:
-            unjudged.append(f)
-        else:
-            listed.append(f)
-    return blocking, listed, unjudged
-
-
 # --------------------------------------------------------------- baseline
 
 def read_baseline(path: Path) -> dict[str, str]:
@@ -796,7 +767,7 @@ def _write(path: Path, entries: dict[str, str]) -> None:
     path.write_text(render_baseline(entries), encoding="utf-8", newline="\n")
 
 
-def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
+def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history: str | None = None) -> int:
     try:
         cfg = load_config(root)
     except ConfigError as exc:
@@ -808,6 +779,10 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
             return EXIT_CONFIG
         print("security ratchet: not enabled (no [security_ratchet] enabled = true in .fleet.toml)")
         return EXIT_PASS
+    if history is not None:
+        return int(_history.report_history(
+            root, history, gitleaks=find_exe("gitleaks"), run=_run, gap=_baseline.history_gap, fail_label=FAIL_LABEL,
+            excluded=lambda path: is_excluded(path, BUILTIN_EXCLUDES + cfg.exclude)))
     path = _baseline.resolve(root, cfg.baseline, DEFAULT_BASELINE, "security ratchet")
     if path is None:
         return EXIT_CONFIG
@@ -852,8 +827,8 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         print(f"security ratchet: {cfg.baseline} updated ({len(gone)} dropped, {len(new)} added)")
         return EXIT_PASS
 
-    touched = touched_files(root, cfg.base_ref) if new and not cfg.fail_on_listed else set()
-    blocking, listed, unjudged = classify(new, touched, cfg.fail_on_listed)
+    touched = _touched.touched_files(root, cfg.base_ref, _run) if new and not cfg.fail_on_listed else set()
+    blocking, listed, unjudged = _touched.classify(new, touched, cfg.fail_on_listed)
     contract_blocks = _contract.report_contract(root, cfg.required_controls)
     if listed:
         _print("new finding(s) in untouched files (a scanner or advisory update): listed, not blocking", listed)
@@ -885,12 +860,15 @@ def main(argv: list[str] | None = None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--init", action="store_true", help="write the first baseline; never overwrites")
     mode.add_argument("--update-baseline", action="store_true", help="drop stale entries (shrink only)")
+    mode.add_argument("--history", nargs="?", const="HEAD", metavar="REVISIONS",
+                      help="look for secrets in past commits (default: all of HEAD's) instead of the files")
     parser.add_argument("--allow-additions", action="store_true",
                         help="with --update-baseline: also add new findings (shows in review)")
     args = parser.parse_args(argv)
     if args.allow_additions and not args.update_baseline:
         parser.error("--allow-additions only applies with --update-baseline")
-    return run(args.root.resolve(), init=args.init, update=args.update_baseline, allow_additions=args.allow_additions)
+    return run(args.root.resolve(), init=args.init, update=args.update_baseline, allow_additions=args.allow_additions,
+               history=args.history)
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from src.no_window import NO_WINDOW
-from src.safe_files.safe_paths import PathRefused, extract_archive, path_inside
+from src.safe_files.safe_paths import PathRefused, extract_archive, path_inside, safe_filename
 
 
 @pytest.fixture
@@ -136,3 +136,18 @@ def test_size_and_count_are_capped_and_another_file_is_no_archive(root: Path) ->
             extract_archive(source, root, **limits)
         assert refused.value.reason == reason
     assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize(("value", "name"), [
+    ("https://example.com/files/report%20Q1.pdf", "report_Q1.pdf"),
+    ("https://example.com/files/", "files"),
+    ("..%2F..%2Fetc%2Fpasswd", "passwd"),
+    ("..\\..\\boot.ini", "boot.ini"),
+    ("Sales: north/south", "south"),
+    ("a:stream.txt", "a_stream.txt"),
+    ("..", "file"), ("", "file"), ("/", "file"), ("%2e%2e", "file"), ("NUL.txt", "file"),
+    ("x" * 300, "x" * 255),
+])
+def test_a_url_or_title_becomes_one_plain_file_name(root: Path, value: str, name: str) -> None:
+    assert safe_filename(value) == name
+    assert path_inside(root, safe_filename(value)).parent == root.resolve()

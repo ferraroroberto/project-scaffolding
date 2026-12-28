@@ -965,7 +965,8 @@ timeout_s = 90
 # Opt-in per repo through this table.
 # Mechanism + limits: docs/ratchets/safety/personal-data-ratchet.md.
 [personal_data_ratchet]
-enabled = true
+enabled   = true
+switch_on = ["internal-host"]
 
 # ---------------------------------------------------------------------------
 # Glossary ratchet. scripts/verify-before-ship.ps1 runs

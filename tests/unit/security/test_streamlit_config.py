@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from scripts.ratchets import security_ratchet as sr
-from scripts.ratchets.security_rules.streamlit_config import Hit, read_config, scan
+from scripts.ratchets.security_rules.streamlit_config import Hit, read_config, read_launcher, scan
 from tests.unit.ratchets.safety.test_security_ratchet import check, collector
 from tests.unit.security.test_security_categories import line, repo
 
@@ -49,7 +49,7 @@ def test_each_open_setting_fails_with_its_rule_and_line(tmp_path: Path, capsys: 
     assert code == sr.EXIT_NEW
     for severity, row, rule in (("high", 5, "xsrf-off"), ("medium", 6, "cors-off"), ("medium", 7, "wildcard-address")):
         assert f"[{severity}] app/.streamlit/config.toml:{row} streamlit-config streamlit-{rule}" in out
-    assert line(out, "access").startswith("access: 3 open") and "streamlit-config 3 rules" in line(out, "access")
+    assert line(out, "access").startswith("access: 3 open") and "streamlit-config 5 rules" in line(out, "access")
 
 
 def test_a_safe_config_and_an_exempt_line_pass(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -92,3 +92,29 @@ def test_the_ways_toml_can_write_a_setting(text: str, row: int) -> None:
 def test_a_wildcard_address_is_found_and_an_unset_one_is_not(address: str) -> None:
     assert [hit.rule for hit in read_config(f'[server]\naddress = "{address}"\n')[0]] == ["streamlit-wildcard-address"]
     assert read_config("[server]\nheadless = true\n") == ([], True)
+
+
+XSRF = "--server.enable" + "XsrfProtection"
+CORS = "--server.enable" + "CORS"
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    (f"streamlit run app.py {XSRF}=false\n", [("streamlit-launcher-xsrf-off", 1)]),
+    (f"@echo off\nstreamlit run app.py {CORS} false {XSRF} False\n",
+     [("streamlit-launcher-cors-off", 2), ("streamlit-launcher-xsrf-off", 2)]),
+    (f'cmd = [\n    "{XSRF}",\n    "false",\n]\n', [("streamlit-launcher-xsrf-off", 2)]),
+    (f"# never {XSRF}=false\nREM {XSRF}=false\n:: {CORS}=false\n", []),
+    (f"streamlit run app.py {XSRF}=true --server.headless true\n", []),
+])
+def test_a_launch_flag_that_turns_a_protection_off_is_found(text: str, expected: list[tuple[str, int]]) -> None:
+    assert [tuple(hit) for hit in read_launcher(text)] == expected
+
+
+def test_launchers_are_read_by_their_suffix_whatever_their_code_page(tmp_path: Path) -> None:
+    names = ("run.bat", "run.ps1", "tray.bat.template", "notes.md")
+    for name in names:
+        (tmp_path / name).write_bytes(f"rem caf\xe9\nstreamlit run app.py {XSRF}=false\n".encode("latin-1"))
+    col = collector(tmp_path)
+    scan(tmp_path, names, col)
+    assert [(f.file, f.line, f.severity) for f in col.findings()] == [(name, 2, "high") for name in sorted(names[:3])]
+    assert not col.unread

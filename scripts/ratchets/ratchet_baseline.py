@@ -26,6 +26,7 @@ Mechanism: docs/ratchets/general/ratchet-catalog.md in project-scaffolding.
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 import tomllib
 from collections.abc import Callable, Collection, Iterable
@@ -40,6 +41,7 @@ HELPERS_PACKAGE = "fleet-helpers"
 #: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
 #: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.
 WARN_FIRST: dict[str, tuple[str, ...]] = {
+    "personal_data_ratchet": ("internal-host",),
     "structure_ratchet": ("loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain",
                           "security-tests"),
 }
@@ -111,6 +113,30 @@ def report_warned(label: str, table_name: str, counts: dict[str, int]) -> None:
         print(f"{label}: WARN (warn-first rule, not failing): {counts[rule]} hit(s) of `{rule}` -- to make it "
               f"fail, add \"{rule}\" to {SWITCH_ON} in [{table_name}] and run --update-baseline "
               "--allow-additions once, so the baseline absorbs what exists")
+
+
+_PRIVATE_V4 = re.compile(
+    r"(?<![\w.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))"
+    r"\.\d{1,3}\.\d{1,3}(?![\w.]|/\d)")
+_TAILNET_NAME = re.compile(r"(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b")
+
+
+def private_host(line: str) -> str | None:
+    """The first private-LAN or CGNAT/tailnet IPv4 address on the line, else the first `*.ts.net` name; a CIDR network is neither."""
+    for match in _PRIVATE_V4.finditer(line):
+        if all(int(octet) <= 255 for octet in match.group(0).split(".")):
+            return match.group(0)
+    tailnet = _TAILNET_NAME.search(line)
+    return tailnet.group(0) if tailnet else None
+
+
+def history_gap(git: Callable[..., str | None], revisions: str) -> str | None:
+    """Why the history of `revisions` cannot be read whole (`git(*args)` gives stdout, or None on a failure); None when it can."""
+    if revisions.startswith("-") or git("rev-list", "--max-count=1", revisions, "--") is None:
+        return "git could not read the revisions asked for"
+    if (git("rev-parse", "--is-shallow-repository") or "").strip() != "false":
+        return "this is a shallow clone, or git could not tell: the older commits are not here (`git fetch --unshallow`)"
+    return None
 
 
 def legacy_of(default: str) -> str:

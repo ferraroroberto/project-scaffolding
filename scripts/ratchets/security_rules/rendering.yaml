@@ -36,8 +36,8 @@ rules:
     languages: [javascript, typescript]
     severity: WARNING
     message: >-
-      A value is put into HTML (`innerHTML`, `outerHTML`, `insertAdjacentHTML`) without escaping, so text
-      that reaches it can inject script. Wrap it in `esc(...)`, or set `textContent` instead.
+      A value is put into HTML (`innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, a library's `.html()`)
+      without escaping, so text that reaches it can inject script. Wrap it in `esc(...)`, or set `textContent` instead.
     metadata: {cwe: "CWE-79"}
     patterns:
       - pattern-either:
@@ -47,6 +47,30 @@ rules:
           - pattern: $EL.insertAdjacentHTML($P, `...${$X}...`)
           - pattern: $EL.innerHTML = $A + $X
           - pattern: $EL.innerHTML = $X + $A
+          - pattern: document.write(`...${$X}...`)
+          - pattern: $EL.html(`...${$X}...`)
+          # The value alone.
+          - patterns:
+              - pattern-either:
+                  - pattern: $EL.innerHTML = $X
+                  - pattern: $EL.innerHTML += $X
+                  - pattern: $EL.outerHTML = $X
+                  - pattern: $EL.insertAdjacentHTML($P, $X)
+                  - pattern: $EL.setHTMLUnsafe($X)
+                  - pattern: $EL.html($X)
+                  - pattern: document.write($X)
+              # A name that says it holds markup, or one the code set itself: a literal, a template (its own values are
+              # read where it goes into the page) or a call.
+              - metavariable-regex: {metavariable: $X, regex: '(?i)^(?!.*(html|markup|svg)$)'}
+              - pattern-not-inside: |
+                  $X = "..."
+                  ...
+              - pattern-not-inside: |
+                  $X = `...`
+                  ...
+              - pattern-not-inside: |
+                  $X = $BUILD(...)
+                  ...
       # A value read straight from a variable or a property: a call (`esc(...)`, `icon(...)`, a builder), a
       # ternary of literals or a `.map(...).join(...)` is code that made its own markup, and is left alone.
       - metavariable-regex:

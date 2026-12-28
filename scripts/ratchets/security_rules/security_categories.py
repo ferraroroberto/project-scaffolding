@@ -67,8 +67,8 @@ TOOL_CATEGORY = {
     "osv-scanner": "supply-chain",
     "npm-audit": "supply-chain",
 }
-#: The ratchet's own reader of `.streamlit/config.toml` (`streamlit_config.py`), which always runs: category -> rules.
-STREAMLIT_READER = {"access": 3}
+#: The ratchet's own reader of `.streamlit/config.toml` and launch flags (`streamlit_config.py`), which always runs: category -> rules.
+STREAMLIT_READER = {"access": 5}
 #: Left out on purpose in most repos, so their absence is not worth a note on the category's line.
 OPTIONAL_TOOLS = ("osv-scanner", "npm-audit")
 

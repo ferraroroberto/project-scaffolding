@@ -46,6 +46,8 @@ def host_name_only(context):
 def pool():
     urllib3.PoolManager(cert_reqs="CERT_NONE")  # expect: tls-verify-off
     urllib3.PoolManager(cert_reqs=ssl.CERT_NONE)  # expect: tls-verify-off
+    mode = ssl.CERT_NONE  # expect: tls-verify-off
+    options = {"timeout": 5, "cert_reqs": ssl.CERT_NONE}  # expect: tls-verify-off
 
 
 def start_node(env):
@@ -129,7 +131,9 @@ def private_ca(ca_file):
     context = ssl.create_default_context(cafile=ca_file)
     context.check_hostname = True
     context.verify_mode = ssl.CERT_REQUIRED
-    return context, context.verify_mode == ssl.CERT_NONE
+    required = {"cert_reqs": ssl.CERT_REQUIRED}
+    names = {ssl.CERT_NONE: "off"}
+    return context, required, names, context.verify_mode == ssl.CERT_NONE
 
 
 def pool():
