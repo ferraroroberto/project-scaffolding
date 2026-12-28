@@ -35,7 +35,7 @@
   width: 9px;
   height: 9px;
   border: 2px solid currentColor;
-  border-radius: 2px;
+  border-radius: 2px;   /* radius-role-exempt: softens a 9px diamond's points, below every role */
   transform: rotate(45deg);
 }
 .day-mark[data-mark="looking"] {
@@ -47,7 +47,7 @@
 .day-mark[data-mark="off"] {
   height: 2px;
   margin: 4px 0;
-  border-radius: 1px;
+  border-radius: 1px;   /* radius-role-exempt: the ends of a 2px dash, below every role */
   background: var(--muted);
 }
 
