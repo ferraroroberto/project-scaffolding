@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
+## Unreleased (minor)
+
+- `safe_paths` gains `safe_filename(value)`: one plain file name made from the last part of a URL, a path or a title. The security ratchet's `url-derived-filename-as-path` rule sends code to it. Nothing to edit on upgrade.
+
 ## 1.5.0 (minor)
 
 - `safe_body`: a body read with `limited_body` or `limited_json` stays on the request, so a later `body()`, `json()` or limited read gets the same bytes instead of `RuntimeError: Stream consumed`; a later limited read with a smaller limit still answers 413. On upgrade, an app that kept the bytes on the request itself to read twice can drop that workaround.

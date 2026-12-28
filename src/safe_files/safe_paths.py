@@ -2,7 +2,8 @@
 
 A file name from a request, an upload or an archive can climb out of the folder it is meant for: `../`, an
 absolute path, a drive letter, or a link that already sits in the folder. `path_inside` is the one door for
-such a name, and `extract_archive` unpacks a zip or tar file through it:
+such a name, and `extract_archive` unpacks a zip or tar file through it. `safe_filename` turns the last part of
+a URL, or a title, into one plain file name:
 
 - every part is checked as text first, with `/` and `\\` both read as separators on every system, so a name
   made on Windows is refused on Linux too;
@@ -29,12 +30,15 @@ from collections.abc import Callable, Iterator
 from functools import partial
 from pathlib import Path
 from typing import IO, NamedTuple, Optional, Union
+from urllib.parse import unquote
 
 PathLike = Union[str, Path]  # noqa: UP007 -- evaluated at import, and 3.9 has no `X | Y` there
 
 DEFAULT_MAX_MEMBERS = 10_000
 DEFAULT_MAX_BYTES = 1024 * 1024 * 1024
 _CHUNK = 1024 * 1024
+#: The longest file name the common file systems take.
+_MAX_NAME = 255
 #: Names Windows opens as a device whatever folder they are in, with or without an extension.
 _DEVICE = re.compile(r"(?:con|prn|aux|nul|conin\$|conout\$|com[0-9]|lpt[0-9])\s*(?:\..*)?\Z", re.IGNORECASE)
 
@@ -81,6 +85,17 @@ def path_inside(root: PathLike, name: PathLike) -> Path:
     if base not in path.parents:
         raise PathRefused("outside_root", f"{str(name)!r} leads out through a link")
     return path
+
+
+def safe_filename(value: PathLike) -> str:
+    """One plain file name made from the last part of a URL, a path or a title; `file` when nothing usable is left.
+
+    Percent escapes are decoded once, then only letters, digits, `_`, `-` and `.` are kept. The name is never `.`,
+    `..` or a Windows device. Two values can give the same name: add an id of your own where that matters.
+    """
+    text = unquote(str(value).replace("\\", "/")).replace("\\", "/").rstrip("/")
+    name = re.sub(r"[^A-Za-z0-9_.-]+", "_", text.rpartition("/")[2])[:_MAX_NAME].strip(" .")
+    return "file" if not name or _DEVICE.match(name) else name
 
 
 class _Member(NamedTuple):
