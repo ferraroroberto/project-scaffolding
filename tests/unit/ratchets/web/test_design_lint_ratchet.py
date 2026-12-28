@@ -461,7 +461,7 @@ def test_an_off_palette_variable_moved_between_files_fails_where_the_contract_is
 
 
 @needs_real_lint
-def test_every_vendored_gradient_tint_and_radius_is_one_the_spec_allows(tmp_path: Path) -> None:
+def test_every_vendored_value_is_one_the_opt_in_contracts_allow(tmp_path: Path) -> None:
     """An app's lint does not judge `_vendored/` values, so the publisher holds them here."""
     assert REAL is not None
     app = repo(tmp_path / "app")
@@ -469,7 +469,7 @@ def test_every_vendored_gradient_tint_and_radius_is_one_the_spec_allows(tmp_path
     git(app, "add", "-A")
     rows = dlr.lint(REAL, app, "contracts", "web-app", {})
     found = {r["id"]: (r.get("raised_status") or r["status"], r["detail"]) for r in rows}
-    for contract in ("decorative-gradient", "tint-mix", "radius-role"):
+    for contract in ("decorative-gradient", "tint-mix", "radius-role", "accent-stripe", "padded-counter"):
         assert found[contract][0] == "PASS", found[contract][1]
 
 
