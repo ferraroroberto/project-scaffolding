@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from scripts.ratchets import security_ratchet as sr
+from scripts.ratchets.security_rules import path_flow, semgrep_scan, streamlit_config
 from scripts.ratchets.security_rules import security_categories as cats
-from scripts.ratchets.security_rules import semgrep_scan, streamlit_config
 from tests.unit.ratchets.safety.test_security_ratchet import check, collector, git
 
 BROKEN = "import subprocess\ndef f(:\n    return ((\n"
@@ -133,7 +133,7 @@ def test_every_shipped_rule_has_exactly_one_category() -> None:
     assert custom and set(custom.values()) <= set(cats.CATEGORIES)
     assert set(cats.RUFF_CATEGORY) == set(sr.DEFAULT_RUFF_RULES)
     assert set(cats.TOOL_CATEGORY) | {"ruff", "semgrep"} == set(sr.TOOLS)
-    assert cats.STREAMLIT_READER == {streamlit_config.CATEGORY: len(streamlit_config.RULES)}
+    assert cats.BUILT_IN_READERS == {r.TOOL: (r.CATEGORY, len(r.RULES)) for r in (streamlit_config, path_flow)}
     assert {*cats.RUFF_CATEGORY.values(), *cats.TOOL_CATEGORY.values(), *cats._CWE_CATEGORY} <= set(cats.CATEGORIES)
     numbers = [n for listed in cats._CWE_CATEGORY.values() for n in listed]
     assert len(numbers) == len(set(numbers)), "a CWE sits in two categories"
@@ -170,7 +170,7 @@ def test_the_report_tells_clean_from_not_checked_not_confirmed_and_not_applicabl
 def test_a_category_with_no_rule_says_so_and_every_shipped_category_has_one() -> None:
     bare = cats.category_lines(sr.TOOLS, (), {}, {}, (), {})
     assert "formula: NOT CHECKED: no rule of this ratchet reads it" in bare
-    shipped = cats.category_lines((*sr.TOOLS, streamlit_config.TOOL), sr.DEFAULT_RUFF_RULES, cats.custom_rules(sr.RULES_DIR), {}, (), {})
+    shipped = cats.category_lines((*sr.TOOLS, *cats.BUILT_IN_READERS), sr.DEFAULT_RUFF_RULES, cats.custom_rules(sr.RULES_DIR), {}, (), {})
     assert not [ln for ln in shipped if "NOT CHECKED" in ln]
 
 

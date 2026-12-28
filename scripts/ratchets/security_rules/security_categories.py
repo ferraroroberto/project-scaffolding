@@ -67,8 +67,8 @@ TOOL_CATEGORY = {
     "osv-scanner": "supply-chain",
     "npm-audit": "supply-chain",
 }
-#: The ratchet's own reader of `.streamlit/config.toml` and launch flags (`streamlit_config.py`), which always runs: category -> rules.
-STREAMLIT_READER = {"access": 5}
+#: The ratchet's own readers, which always run: tool -> the category it reads and with how many rules.
+BUILT_IN_READERS = {"streamlit-config": ("access", 5), "path-flow": ("paths", 1)}
 #: Left out on purpose in most repos, so their absence is not worth a note on the category's line.
 OPTIONAL_TOOLS = ("osv-scanner", "npm-audit")
 
@@ -121,15 +121,18 @@ def custom_rules(folder: Path) -> dict[str, str]:
     return out
 
 
+def _counted(rules: int) -> str:
+    return f"{rules} rule{'s' if rules > 1 else ''}"
+
+
 def _readers(category: str, ruff_rules: Collection[str], custom: Mapping[str, str]) -> dict[str, str]:
     """Tool -> what it reads the category with, whether or not the repo lists the tool."""
     codes = [r for r in ruff_rules if RUFF_CATEGORY.get(r) == category]
     rules = sum(1 for c in custom.values() if c == category)
     out = {"ruff": ", ".join(codes)} if codes else {}
     if rules:
-        out["semgrep"] = f"{rules} rule{'s' if rules > 1 else ''}"
-    if category in STREAMLIT_READER:
-        out["streamlit-config"] = f"{STREAMLIT_READER[category]} rules"
+        out["semgrep"] = _counted(rules)
+    out |= {tool: _counted(count) for tool, (owned, count) in BUILT_IN_READERS.items() if owned == category}
     return out | {tool: "" for tool, owned in TOOL_CATEGORY.items() if owned == category}
 
 

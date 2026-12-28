@@ -2803,6 +2803,21 @@ The file name a client sent (an upload, a mail part, a Streamlit upload) becomes
 path_inside(INBOX, upload.filename).write_bytes(data)
 ```
 
+#### `cross-helper-path-flow`
+
+A path from a page field is read, written, moved or deleted in another function than the one that got it, or a path from a setting is deleted there. Medium. **Except** `security-exempt: <reason>` for a folder only the owner can set.
+
+```python
+# bad
+def clear(folder):
+    shutil.rmtree(folder)
+
+clear(settings.export_dir)
+
+# fixed
+clear(path_inside(ROOT, settings.export_dir))
+```
+
 #### `recursive-delete-of-request-path`
 
 `shutil.rmtree` or `os.removedirs` on a path that comes from a request: a route parameter, the query, the body. A recursive delete of any other path is not reported. Medium. **Except** `security-exempt: <reason>`.
