@@ -207,6 +207,15 @@ def judge(client, row, page_text, transcript):
 
 def build_prompt(scraped_text):
     return f"Answer from this page only: {scraped_text}"  # expect: untrusted-text-concatenated-in-model-prompt
+
+
+def summarise(client, text, limit=5):
+    return client.generate(prompt=f"Summarise in {limit} lines:\\n{text}")  # expect: untrusted-text-concatenated-in-model-prompt
+
+
+def classify(text: str = "") -> str:
+    prompt = "Classify this: " + text  # expect: untrusted-text-concatenated-in-model-prompt
+    return prompt
 '''
 
 NEGATIVE_PROMPTS_PY = '''\
@@ -221,6 +230,15 @@ def judge(client, row, transcript, language):
     prompt_note = f"{len(transcript)} characters"
     path = f"out/{row['transcript_md']}"
     return client.generate(system=prompt, messages=messages), contents, prompt_note, path
+
+
+def summarise(client, text):
+    return client.generate(system="Summarise the next message.", messages=[{"role": "user", "content": text}])
+
+
+def greeting(language):
+    text = "Say hello"
+    return {"prompt": f"{text} in {language}"}
 '''
 
 POSITIVE_CHOSEN_PATHS_PY = '''\
@@ -243,6 +261,11 @@ def export(config, settings, body):
     chosen = st.text_input("Folder to tidy")
     for item in Path(chosen).rglob("*"):
         item.rename(item.with_suffix(".old"))  # expect: configured-ui-path-to-filesystem-sink
+
+
+def tidy(settings, app_config):
+    shutil.rmtree(settings.reports.export_dir)  # expect: configured-ui-path-to-filesystem-sink
+    Path(app_config.log_file).unlink()  # expect: configured-ui-path-to-filesystem-sink
 
 
 def locate(root, config):
@@ -280,6 +303,13 @@ def export(config, root, name, body):
     text = open(config["data_file"]).read()
     st.write(config["title"], label, text)
     return config["total_path_count"] / 2
+
+
+def tidy(settings, root, report):
+    shutil.rmtree(path_inside(ROOT, settings.reports.export_dir))
+    Path(settings.reports.export_dir, "a").exists()
+    report.output_dir.mkdir()
+    return root / settings.reports.export_dir
 
 
 def locate(root, config):

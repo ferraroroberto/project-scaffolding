@@ -109,6 +109,9 @@ def test_a_file_a_rule_stopped_on_is_read_once_more_before_it_counts_as_unread(t
 def test_a_semgrep_report_that_skipped_a_rule_or_cannot_say_so_is_not_run(tmp_path: Path) -> None:
     report = {"results": [], "errors": [], **FINISHED}
     semgrep_scan.parse_semgrep(report, collector(tmp_path), {}, cats.category_of_cwe)
+    failed = {"results": [], "errors": [{"level": "error", "message": "the registry did not answer"}]}
+    with pytest.raises(sr.NotRun, match="registry did not answer"):
+        semgrep_scan.parse_semgrep(semgrep_scan.reread_stopped(failed, lambda _targets: {}), collector(tmp_path), {}, cats.category_of_cwe)
     with pytest.raises(sr.NotRun, match=r"skipped 1 rule"):
         semgrep_scan.parse_semgrep({**report, "skipped_rules": [{"rule_id": "a"}]}, collector(tmp_path), {}, cats.category_of_cwe)
     for key, partial in {"skipped_rules": {"time": FINISHED["time"]}, "fixpoint_timeouts": {"skipped_rules": [], "time": {}},

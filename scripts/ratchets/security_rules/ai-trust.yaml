@@ -149,6 +149,23 @@ rules:
           - metavariable-regex:
               metavariable: $TEXT
               regex: (?i)^(\w+\.)*_?(\w+_)?(transcript(_(md|text))?|conversation_text|scraped_(text|html)|page_(text|html)|raw_html|(document|source|external|untrusted|article|email|mail)_(text|body))$
+      # A bare `text` counts only as a parameter: what the caller hands over, not a string the function made.
+      - patterns:
+          - pattern: $TEXT
+          - metavariable-regex: {metavariable: $TEXT, regex: ^text$}
+          - pattern-either:
+              - pattern-inside: |
+                  def $F(..., $TEXT, ...):
+                    ...
+              - pattern-inside: |
+                  def $F(..., $TEXT: $TYPE, ...):
+                    ...
+              - pattern-inside: |
+                  def $F(..., $TEXT=$DEFAULT, ...):
+                    ...
+              - pattern-inside: |
+                  def $F(..., $TEXT: $TYPE = $DEFAULT, ...):
+                    ...
       - patterns:
           - pattern-either:
               - pattern: $ROW[$KEY]

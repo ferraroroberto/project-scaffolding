@@ -285,6 +285,24 @@ def test_a_file_that_cannot_be_copied_for_the_secret_scan_is_not_run(
         sr.run_gitleaks(tmp_path, sr.Config(), collector(tmp_path))
 
 
+def test_a_saved_page_under_tests_is_named_to_semgrep_and_only_its_token_counts(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "tests").mkdir()
+    for name, text in {"tests/page.html": '<input name="csrf_token" value="x">', "tests/form.py": "FIELD = '<input name=\"form-token\">'",
+                       "tests/other.py": "x = 1\n", "app.py": "csrf = None\n", "tests/notes.txt": "csrf"}.items():
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    calls = tools_answering(monkeypatch)
+    sr.run_semgrep(tmp_path, sr.Config(), collector(tmp_path))
+    assert calls[0][calls[0].index(".") + 1:] == ["tests/form.py", "tests/page.html"]
+    col = collector(tmp_path)
+    hits = [{"check_id": f"rules.{rule}", "path": "tests/page.html", "start": {"line": 1}, "extra": {"severity": "WARNING"}}
+            for rule in (semgrep_scan.SAVED_PAGE_RULE, "secret-in-log")]
+    semgrep_scan.parse_semgrep({"results": hits, "errors": [], "skipped_rules": [], "time": {"fixpoint_timeouts": []}}, col,
+                               {semgrep_scan.SAVED_PAGE_RULE: "secrets", "secret-in-log": "secrets"}, cats.category_of_cwe)
+    assert [f.rule for f in col.findings()] == [semgrep_scan.SAVED_PAGE_RULE]
+
+
 def test_an_exempt_marker_needs_a_reason(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text(
         "# security-exempt: LAN bind behind the sign-in middleware\nbind('0.0.0.0')\n"

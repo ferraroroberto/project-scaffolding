@@ -172,10 +172,13 @@ rules:
       then hits any folder the app can reach. Keep it under one approved root with `safe_paths.path_inside(root, value)`.
     metadata: {cwe: "CWE-73"}
     mode: taint
-    pattern-sources: &chosen_path
-      - pattern: $ST.text_input(...)
-      - pattern: $ST.text_area(...)
-      - patterns:
+    pattern-sources:
+      - &text_input
+        pattern: $ST.text_input(...)
+      - &text_area
+        pattern: $ST.text_area(...)
+      - &setting_entry
+        patterns:
           - pattern-either:
               - pattern: $CFG[$KEY]
               - pattern: $CFG.get($KEY, ...)
@@ -185,6 +188,15 @@ rules:
           - metavariable-regex:
               metavariable: $KEY
               regex: (?i)^["']\w*(dir|directory|folder|path|root|file|filename|output|location|dest|destination)["']$
+      # `settings.reports.export_dir`. Not a source of the rule below: an app joins and resolves its own settings everywhere.
+      - patterns:
+          - pattern: $CFG.$ATTR
+          - metavariable-regex:
+              metavariable: $CFG
+              regex: (?i)^(self\.)?_?(\w+_)?(cfg|config|settings|options|preferences|prefs)(\.\w+)*$
+          - metavariable-regex:
+              metavariable: $ATTR
+              regex: (?i)^\w*(dir|directory|folder|path|root|file|filename|output|location|dest|destination)$
     pattern-sanitizers: &kept_inside
       - pattern: path_inside(...)
       - pattern: $M.path_inside(...)
@@ -233,7 +245,7 @@ rules:
       inside: `..`, an absolute path or a link leads out. Use `safe_paths.path_inside(root, value)`.
     metadata: {cwe: "CWE-22"}
     mode: taint
-    pattern-sources: *chosen_path
+    pattern-sources: [*text_input, *text_area, *setting_entry]
     pattern-sanitizers: *kept_inside
     pattern-sinks:
       - patterns:
