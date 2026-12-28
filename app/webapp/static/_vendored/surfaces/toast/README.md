@@ -60,7 +60,7 @@ showToast('Snoozed', undefined, { action: { label: 'Undo', onClick: undo } }); /
 | `--ink` | `#1f2328` | text |
 | `--deficit` | `#cf222e` (dark `#f85149`) | error border, and the error fill (75% `--deficit` over black) |
 | `--accent-fg` | `#ffffff` | error text |
-| `--shadow` | `0 8px 24px rgba(31,35,40,0.12)` | the theme shadow (falls back to the nav bar's `0 10px 34px rgba(0,0,0,0.5)` if undefined) |
+| `--shadow` | `0 8px 24px rgba(31,35,40,0.12)` | the theme shadow (falls back to the nav bar's `0 10px 34px rgba(1,4,9,0.5)` if undefined) |
 | `--radius-md` | `12px` | corners |
 | `--font-label` | `0.875rem` | text size |
 | `--hit-min` | `44px` | the action button's minimum height (falls back to 44px) |

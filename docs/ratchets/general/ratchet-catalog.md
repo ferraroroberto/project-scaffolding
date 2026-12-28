@@ -1461,6 +1461,21 @@ The opt-in contract `palette-role`: a custom property that holds a colour, in ei
 --term-bg: #0a0a0a;  /* palette-role-exempt: the ground ANSI output is authored against */
 ```
 
+The opt-in contract `shadow-layer`: a shadow marks a layer that floats over other content, and only through a shadow token.
+
+```css
+/* bad: a shadow on a card, and one of the app's own on a menu */
+.card { box-shadow: var(--shadow); }
+.row-menu { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+
+/* fixed: the card lifts by surface and hairline, the menu names the token */
+.card { border: 1px solid var(--line); }
+.row-menu { box-shadow: var(--shadow); }
+
+/* a drawn line is a border, not depth */
+.field { box-shadow: inset 0 0 0 1px var(--control-border); }
+```
+
 #### `vendored`
 
 A vendored UI file whose content matches no version `project-scaffolding` committed, or that the app deleted. A copy that is only behind never blocks.

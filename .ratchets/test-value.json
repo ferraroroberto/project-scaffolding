@@ -185,6 +185,7 @@
     "tests/unit/styles/test_glyph_references.py": 0,
     "tests/unit/styles/test_nav_standalone_head.py": 0,
     "tests/unit/styles/test_nav_top_glass.py": 0,
+    "tests/unit/styles/test_shadow_tint.py": 0,
     "tests/unit/styles/test_toast_contrast.py": 0,
     "tests/unit/tools/test_brand_gen.py": 1,
     "tests/unit/tools/test_doc_capture.py": 0,

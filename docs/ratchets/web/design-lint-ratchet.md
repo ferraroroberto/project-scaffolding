@@ -43,6 +43,7 @@ Then run `--update-baseline --allow-additions` once: the baseline takes what exi
 | Contract | What it holds |
 |---|---|
 | `palette-role` | A custom property that holds a colour, in either theme, is a role of the design spec, a `var()` to one, or a `color-mix()` or relative colour over one. One finding per stylesheet, naming each stray, so one stray swapped for another fails |
+| `shadow-layer` | A `box-shadow`, `text-shadow` or `drop-shadow()` is `--shadow`, `--tabbar-shadow` or `--segment-shadow`, on a selector that names a floating component; a zero-blur ring or inset boundary is a border and passes; no shadow is pure black. One finding per stylesheet, like `palette-role` |
 
 ### `vendored`
 
