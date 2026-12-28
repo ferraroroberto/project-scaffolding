@@ -2,6 +2,9 @@
 
 A modal backdrop is a scrim and a `color-mix()` is a fill, not a shadow, so only
 shadow declarations and shadow tokens are read.
+
+test-value-exempt: reads vendored CSS and covers no source line; it failed on
+the stylesheets as they were before the shadows were tinted.
 """
 
 from __future__ import annotations
