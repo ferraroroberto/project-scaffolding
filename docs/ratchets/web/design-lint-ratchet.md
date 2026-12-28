@@ -47,6 +47,8 @@ Then run `--update-baseline --allow-additions` once: the baseline takes what exi
 | `decorative-gradient` | A gradient blends no two visible colours: it passes inside a mask, when it fades one colour to `transparent`, the page ground or the same colour, and as a hard-stop pattern. One finding per stylesheet, like `palette-role` |
 | `tint-mix` | A palette colour mixed with `transparent` or a surface, as `color-mix()` or a relative colour, is the spec's tint strength on a fill (the accent-border strengths also pass on a hairline), or a mix the spec names under `mixes:`. A scale whose strength carries data takes the line marker. One finding per stylesheet, like `palette-role` |
 | `radius-role` | A `border-radius`, longhands included, is a radius token (or a variable or `calc()` over one), `0`, `50%` or a CSS-wide keyword; on `.card`, `.chip`, `.settings-group`, `.code-inline` and a bare `button`, `input`, `select` or `textarea` it is that role's token. The prompt bubble's small corner is read from the spec. One finding per stylesheet, like `palette-role` |
+| `accent-stripe` | No rule with a radius draws one side (left, right, the logical pair or top) 2px or wider in an accent, status or tile colour, as a border or an unblurred inset shadow; `var()` chains are followed, and neutral lines and circles pass. One finding per stylesheet, like `palette-role` |
+| `padded-counter` | No CSS `decimal-leading-zero`, and no markup or JavaScript text that is only `01` to `09`; clock and date parts and chart labels are left out. One finding per file, like `palette-role` |
 
 ### `vendored`
 
@@ -68,7 +70,7 @@ So a change to a component here does not turn every adopter's gate red, and an e
 - A contract: a `[[design.accepted]]` entry in `.fleet.toml`, which `design_lint` itself applies.
 - A deliberate vendored fork: `[vendored_forks]` ([components.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/shared-code/components.md)).
 
-- One line of an opt-in contract: a CSS or JS comment `<contract>-exempt: <reason>` on the line, or in a comment of its own that ends on the line above. A trailing comment covers its own line only. A marker with no reason exempts nothing and is itself a finding.
+- One line of an opt-in contract: a CSS, JS or HTML comment `<contract>-exempt: <reason>` on the line, or in a comment of its own that ends on the line above. A trailing comment covers its own line only. A marker with no reason exempts nothing and is itself a finding.
 
 ```css
 /* palette-role-exempt: a scrim lies over any page, in both themes */
@@ -84,6 +86,8 @@ The contracts that are not opt-in read no line marker.
 - The `tokens`, `adoption` and `siblings` lenses, and the rendered leg: `/design-sync` and `/design-review` keep them.
 - A sprite edit outside its `<symbol>` elements.
 - A component folder removed whole: `design_lint` reads it as not adopted.
+- `accent-stripe` reads one rule at a time: a bar drawn by a `::before` box, or a radius or width set in another rule, is left to the rendered review.
+- `padded-counter` does not read a number padded in JavaScript (`padStart`).
 
 ## What moves without a change in the app
 
