@@ -1,5 +1,6 @@
 """How the security ratchet gives a repo to Semgrep, and what it makes of the answer.
 
+A run scoped to a change names its files to Semgrep; a full run gives it the whole tree.
 Semgrep scans on when a rule stops halfway through a file, a file does not parse or a file is too big, and says so in
 three places or not at all. Each is a file that was not read here, never a clean one.
 It also hands Semgrep the scripts a page holds inside a Python string or an HTML file, which it does not look into.
@@ -205,9 +206,15 @@ def parse_semgrep(report: object, col: Collector, custom: dict[str, str], catego
         col.code("semgrep", rule, path, row, severity, message[:200], category=category)
 
 
+#: The most characters of file names one Semgrep command takes (Windows ends a command line at 32767); past it, the whole tree.
+MAX_TARGET_CHARS = 20_000
+
+
 def scan(root: Path, listed: list[str], registry: list[str], own: list[str], col: Collector, custom: dict[str, str],
-         category_of_cwe: Callable[[object], str], *, max_bytes: int, ask: Callable[[list[str]], object]) -> None:
-    """Scan the repo; `ask` runs Semgrep with the arguments it is given and returns its JSON report."""
+         category_of_cwe: Callable[[object], str], *, max_bytes: int, ask: Callable[[list[str]], object],
+         narrow: bool = False) -> None:
+    """Scan the repo, or under `narrow` only the `listed` files; `ask` runs Semgrep with the arguments it is given and
+    returns its JSON report."""
     # Semgrep already skips what .gitignore lists; excludes are applied to its results, because its own
     # `--exclude` aborts the whole scan on some globs (`**/.venv/**` on Windows). 120 s: the default 5 s runs out under load.
     options = [arg for rule in UNFINISHED_REGISTRY_RULES for arg in ("--exclude-rule", rule)]
@@ -221,16 +228,26 @@ def scan(root: Path, listed: list[str], registry: list[str], own: list[str], col
 
     saved_pages: list[str] = []
     code: list[str] = []
+    other: list[str] = []  # a file Semgrep may read by its name or as text; the whole-tree target covers it on its own
     for rel in listed:
-        if not rel.lower().endswith(READ_SUFFIXES) or (size := file_size(root / rel)) is None:
+        read = rel.lower().endswith(READ_SUFFIXES)
+        if not (read or narrow) or (size := file_size(root / rel)) is None:
             continue
-        if size > max_bytes:
+        if not read:
+            if size <= max_bytes and not col.in_tests(rel):
+                other.append(rel)
+        elif size > max_bytes:
             col.not_read(rel)
         elif col.in_tests(rel) and _SAVED_PAGE.search((root / rel).read_bytes()):
             saved_pages.append(rel)
         elif not col.in_tests(rel):
             code.append(rel)
-    report = reread_stopped(run([".", *saved_pages]), run)
+    targets = [*code, *other, *saved_pages]
+    if not narrow or sum(len(t) + 1 for t in targets) > MAX_TARGET_CHARS:
+        targets = [".", *saved_pages]
+    if not targets:
+        return
+    report = reread_stopped(run(targets), run)
     parse_semgrep(report, col, custom, category_of_cwe)
     if (inline := _scan_inline(root, code, run_own)) is not None:
         # A rule that searches text saw the script where it stands, too: one finding, not two.

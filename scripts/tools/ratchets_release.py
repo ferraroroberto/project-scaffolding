@@ -39,6 +39,7 @@ Run from a project-scaffolding checkout: `python scripts/tools/ratchets_release.
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -316,6 +317,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--record", type=Path, help="where to write the release record (default: a temporary file)")
     ap.add_argument("--tag", action="store_true", help="create the annotated release tag when the release is ready")
     args = ap.parse_args(argv)
+    # An adopter's release worktree touches no file, so a run scoped to the change would read nothing of the candidate's rules.
+    os.environ["FLEET_SECURITY_SCAN"] = "full"
     candidate = args.candidate.resolve()
     package = next(p for p in bot.PACKAGES if p.slug == args.package)
     try:

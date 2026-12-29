@@ -20,6 +20,7 @@ class ScanResult(Protocol):
     unread: dict[str, list[str]]
     skipped: dict[str, list[str]]
     versions: dict[str, str]
+    deferred: list[str]
 
 
 class Settings(Protocol):
@@ -138,8 +139,9 @@ def _readers(category: str, ruff_rules: Collection[str], custom: Mapping[str, st
 
 def category_lines(tools: Collection[str], ruff_rules: Collection[str], custom: Mapping[str, str],
                    counts: Mapping[tuple[str, bool], int], unconfirmed: Collection[str],
-                   not_applicable: Mapping[str, str]) -> list[str]:
-    """One report line per category. `counts` is keyed by (category, in the baseline)."""
+                   not_applicable: Mapping[str, str], deferred: Collection[str] = ()) -> list[str]:
+    """One report line per category. `counts` is keyed by (category, in the baseline); `deferred` names the
+    tools a run scoped to the change did not start."""
     lines: list[str] = []
     for category in (*CATEGORIES, OTHER):
         found = counts.get((category, False), 0), counts.get((category, True), 0)
@@ -149,7 +151,8 @@ def category_lines(tools: Collection[str], ruff_rules: Collection[str], custom: 
                 lines.append(f"{category}: {tally} (a rule that belongs to no category above)")
             continue
         readers = _readers(category, ruff_rules, custom)
-        ran = {t: what for t, what in readers.items() if t in tools}
+        ran = {t: what for t, what in readers.items() if t in tools and t not in deferred}
+        later = [t for t in readers if t in tools and t in deferred]
         absent = [t for t in readers if t not in tools and t not in OPTIONAL_TOOLS]
         by = ", ".join(f"{t} {what}".strip() for t, what in ran.items())
         if category in not_applicable:
@@ -158,9 +161,13 @@ def category_lines(tools: Collection[str], ruff_rules: Collection[str], custom: 
             state = f"NOT CONFIRMED: {', '.join(failed)} did not run or did not read every file; {tally}"
         elif ran:
             state = f"{tally} ({by})" + (f"; NOT CHECKED by {', '.join(absent)}: not listed in tools" if absent else "")
+        elif later:
+            state = f"not run on this change: {', '.join(later)}; {tally}"
         else:
             why = f"{', '.join(absent)} not listed in tools" if absent else "no rule of this ratchet reads it"
             state = f"NOT CHECKED: {why}" + (f"; {tally} from registry rules" if any(found) else "")
+        if later and ran and category not in not_applicable:
+            state += f"; not run on this change: {', '.join(later)}"
         lines.append(f"{category}: {state}")
     return lines
 
@@ -183,6 +190,6 @@ def scan_lines(scan: ScanResult, cfg: Settings, off: list[str], rules: Path,
         return [*out, f"security ratchet: categories NOT CONFIRMED: {exc}"]
     out.append("security ratchet: categories (open = not in the baseline):")
     out += [f"  {line}" for line in category_lines(cfg.tools, cfg.ruff_rules, custom, counts, {*scan.not_run, *scan.unread},
-                                                   cfg.not_applicable)]
+                                                   cfg.not_applicable, scan.deferred)]
     versions = ", ".join(f"{t} {v}" for t, v in scan.versions.items())
     return [*out, f"security ratchet: scanner versions: {versions or 'none ran'}"]

@@ -19,6 +19,11 @@ churn the baseline. A secret is keyed without any text of the line, a dependency
 `<tool>:<id>:<package>`. Repeats of one key get an ordinal (2, 3...). A line carrying `security-exempt:
 <reason>`, on itself or in the comment block right above it, is not reported.
 
+Scope: a per-change run gives Semgrep the files the change touches, and runs a dependency audit only when a
+dependency file is among them; the secret scan and the other readers read the whole tree. It reads everything
+under `--full`, under `--init` and `--update-baseline`, under `FLEET_SECURITY_SCAN=full` or `=daily` (which also
+fails on every new finding), in the weekly tier, and when git cannot name the touched files.
+
 Blocking: a finding not in the baseline fails when its severity is High (always) or when its file is
 touched by the change (the diff from the merge base with `base_ref`, plus files not yet added). A new
 Medium or Low finding in an untouched file (a scanner or advisory update found it) is listed and passes,
@@ -55,7 +60,7 @@ Exit codes (a state is never folded into a pass):
   3  NOT CONFIRMED: a listed tool is not installed or did not answer (`not run`), could not parse or finish a file
      in scope or skipped it for its size (`not read`), or git could not name the touched files to judge a finding
 
-Modes: `check` (default), `--init`, `--update-baseline [--allow-additions]`, and `--history [<revisions>]`, run by
+Modes: `check` (default; `--full` reads everything), `--init`, `--update-baseline [--allow-additions]`, and `--history [<revisions>]`, run by
 hand: gitleaks over every commit, reported by commit, file and rule. Vendor-verbatim, stdlib-only (manifest key
 `security_ratchet`, with `security_rules` and `ratchet_baseline`). Procedure: docs/ratchets/safety/security-ratchet.md.
 """
@@ -189,6 +194,7 @@ class Scan:
     skipped: dict[str, list[str]] = field(default_factory=dict)  # tool -> packages it could not look up
     versions: dict[str, str] = field(default_factory=dict)
     exempted: int = 0
+    deferred: list[str] = field(default_factory=list)  # tools a run scoped to the change did not start
 
 
 # ----------------------------------------------------------------- config
@@ -345,6 +351,7 @@ class _Collector:
     root: Path
     excludes: tuple[str, ...]
     overrides: dict[str, str]
+    only: set[str] | None = None  # the files a run scoped to the change gives Semgrep; None: all of them
     cache: dict[str, list[str]] = field(default_factory=dict)
     raw: list[tuple[str, int, Finding]] = field(default_factory=list)
     exempted: int = 0
@@ -543,9 +550,10 @@ def run_semgrep(root: Path, cfg: Config, col: _Collector) -> None:
         custom = _report.custom_rules(RULES_DIR)
     except (OSError, ValueError) as exc:
         raise NotRun(f"the rules in security_rules/ beside this script are unusable ({exc}) -- vendor the folder") from exc
-    _semgrep.scan(root, [f for f in _listed(root) if not is_excluded(f, col.excludes)], list(cfg.semgrep_configs),
+    listed = [f for f in _listed(root) if not is_excluded(f, col.excludes) and (col.only is None or f in col.only)]
+    _semgrep.scan(root, listed, list(cfg.semgrep_configs),
                   list(map(str, _report.rule_files(RULES_DIR))), col, custom, _report.category_of_cwe, max_bytes=SECRET_SCAN_MAX_BYTES,
-                  ask=lambda args: _json(_run([exe, *args], root, "semgrep"), "semgrep"))
+                  ask=lambda args: _json(_run([exe, *args], root, "semgrep"), "semgrep"), narrow=col.only is not None)
 
 
 def listed_files(root: Path) -> list[str] | None:
@@ -675,11 +683,13 @@ def tool_version(tool: str, root: Path) -> str:
     return match.group(0) if match else "unknown"
 
 
-def collect(root: Path, cfg: Config) -> Scan:
-    """Every listed tool, run once: its findings, or why they are unknown."""
-    scan = Scan()
+def collect(root: Path, cfg: Config, scope: set[str] | None = None) -> Scan:
+    """Every listed tool the run's `scope` asks for, run once: its findings, or why they are unknown."""
+    scan = Scan(deferred=_touched.not_started(cfg.tools, scope, cfg.requirements or ()))
     for tool in cfg.tools:
-        col = _Collector(root, BUILTIN_EXCLUDES + cfg.exclude, cfg.severity)
+        if tool in scan.deferred:
+            continue
+        col = _Collector(root, BUILTIN_EXCLUDES + cfg.exclude, cfg.severity, scope)
         try:
             RUNNERS[tool](root, cfg, col)
         except NotRun as exc:
@@ -743,7 +753,8 @@ def _write(path: Path, entries: dict[str, str]) -> None:
     path.write_text(render_baseline(entries), encoding="utf-8", newline="\n")
 
 
-def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history: str | None = None) -> int:
+def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history: str | None = None,
+        full: bool = False) -> int:
     try:
         cfg = load_config(root)
     except ConfigError as exc:
@@ -778,10 +789,17 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history:
 
     if (files := listed_files(root)) is not None:  # when git cannot say, the secret scan reports it as not run
         _baseline.ScanGuard(root, "security_ratchet").check([f for f in files if not is_excluded(f, BUILTIN_EXCLUDES + cfg.exclude)])
-    scan = collect(root, cfg)
+    mode = _touched.mode(os.environ.get(_baseline.TIER_ENV) == _baseline.WEEKLY_TIER)
+    touched = _touched.touched_files(root, cfg.base_ref, _run)
+    scope = None if init or update or full or mode else touched
+    if mode == _touched.DAILY:
+        cfg = replace(cfg, fail_on_listed=True)
+    scan = collect(root, cfg, scope)
     current, not_run = scan.found, scan.not_run
     counts = Counter((f.category, k in baseline) for k, f in current.items())
     print("\n".join(_report.scan_lines(scan, cfg, [t for t in TOOLS if t not in cfg.tools], RULES_DIR, counts)))
+    if line := _touched.scope_line(scope, scan.deferred, cfg.tools):
+        print(line)
     if (init or update) and (not_run or scan.unread):
         print("security ratchet: NOT CONFIRMED: nothing written while a listed tool did not run or did not read a file")
         return EXIT_NOT_CONFIRMED
@@ -792,7 +810,8 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history:
 
     new = [current[k] for k in sorted(current.keys() - baseline.keys())]
     gone = sorted(k for k in baseline.keys() - current.keys() if tool_of(k) not in not_run and tool_of(k) in cfg.tools
-                  and baseline[k] not in scan.unread.get(tool_of(k), ()))
+                  and baseline[k] not in scan.unread.get(tool_of(k), ())
+                  and _touched.judged(tool_of(k), baseline[k], scope, scan.deferred))
     if update:
         if new and not allow_additions:
             _print("NEW finding(s) not in the baseline", new)
@@ -803,7 +822,6 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history:
         print(f"security ratchet: {cfg.baseline} updated ({len(gone)} dropped, {len(new)} added)")
         return EXIT_PASS
 
-    touched = _touched.touched_files(root, cfg.base_ref, _run) if new and not cfg.fail_on_listed else set()
     blocking, listed, unjudged = _touched.classify(new, touched, cfg.fail_on_listed)
     contract_blocks = _contract.report_contract(root, cfg.required_controls)
     if listed:
@@ -823,7 +841,7 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool, history:
         print("security ratchet: NOT CONFIRMED (a tool did not run or did not read a file, or a finding could not be judged)")
         return EXIT_NOT_CONFIRMED
     print(f"security ratchet: PASS ({len(current)} baselined finding(s), none blocking, {scan.exempted} exempted; "
-          f"tools: {', '.join(cfg.tools)})")
+          f"tools: {', '.join(t for t in cfg.tools if t not in scan.deferred)})")
     if gone:
         print(f"  {len(gone)} baselined finding(s) are gone -- run "
               "`python scripts/security_ratchet.py --update-baseline` to shrink the baseline")
@@ -838,13 +856,15 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--update-baseline", action="store_true", help="drop stale entries (shrink only)")
     mode.add_argument("--history", nargs="?", const="HEAD", metavar="REVISIONS",
                       help="look for secrets in past commits (default: all of HEAD's) instead of the files")
+    parser.add_argument("--full", action="store_true",
+                        help="read every file and ask every advisory database, not only what the change touches")
     parser.add_argument("--allow-additions", action="store_true",
                         help="with --update-baseline: also add new findings (shows in review)")
     args = parser.parse_args(argv)
     if args.allow_additions and not args.update_baseline:
         parser.error("--allow-additions only applies with --update-baseline")
     return run(args.root.resolve(), init=args.init, update=args.update_baseline, allow_additions=args.allow_additions,
-               history=args.history)
+               history=args.history, full=args.full)
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 **What each tool reads:**
 
 - **ruff** checks the whole tree with the repo's own ruff configuration (excludes, `per-file-ignores`, `# noqa`).
-- **semgrep** scans `.` with the files `.gitignore` and Semgrep's own default ignore list leave. That list skips `tests/`; a test file that holds a session or CSRF field is named to it, because saved pages are mostly kept there, and only `live-looking-fixture-token` counts in it. The registry packs are fetched on each run, so the scan needs network. One registry rule, `python.boto3.security.hardcoded-token.hardcoded-token`, is left out because it does not finish on ordinary files; `cloud-credential-literal` reads the same calls. A file over 2 MB that a rule would read is `NOT READ`.
+- **semgrep** on a full run scans `.` (on a change, [the touched files](#what-a-run-reads)) with the files `.gitignore` and Semgrep's own default ignore list leave. That list skips `tests/`; a test file that holds a session or CSRF field is named to it, because saved pages are mostly kept there, and only `live-looking-fixture-token` counts in it. The registry packs are fetched on each run, so the scan needs network. One registry rule, `python.boto3.security.hardcoded-token.hardcoded-token`, is left out because it does not finish on ordinary files; `cloud-credential-literal` reads the same calls. A file over 2 MB that a rule would read is `NOT READ`.
 - **semgrep, scripts inside a page.** Semgrep does not look into a script written in a Python string or in an HTML file, so the ratchet takes each `<script>` body out and gives it to the rules in `security_rules/` in a second scan. A finding, an unread script and an exemption all carry the name and line of the file that holds it. In an f-string a plain name stands in for each value; so it does for a `{{ value }}` in an HTML template. A script with a `src`, JSON, an import map and a template are left out. Not seen: a script put together from several strings, and the registry's rules on any of them. In a string written on one line, the line is the string's.
 - **pip-audit** audits `requirements.txt` when it exists, else the running environment. A requirements file gives every machine the same answer; the environment would also hold the scanners' own packages, and differ from one machine to the next. `requirements = [...]` names other files, `requirements = []` audits the environment.
 - **pip-audit** cannot look up a package that is not on the package index (one installed from a repository URL). The stage names each one and does not fail on it.
@@ -351,6 +351,20 @@ A body read this way stays on the request, so it can be read again: a later `bod
 
 `limited_upload` bounds the memory, not the disk: the framework has already written the upload to a temporary file when the route starts. A form has no helper: compare its `Content-Length` with a limit before `request.form()`.
 
+## What a run reads
+
+A run on a change reads what the change can have broken, so it stays blocking without costing minutes:
+
+| Reader | On a change | Full run |
+|---|---|---|
+| gitleaks, ruff, `streamlit-config`, `path-flow` | the whole tree | the whole tree |
+| semgrep | the files the change touches (the diff from the merge base with `base_ref`, plus files not yet added) | the whole tree |
+| pip-audit, osv-scanner, npm audit | only when the change touches a dependency file (a requirements, lock or package manifest) | always |
+
+The run says `CHANGED FILES` and names what it did not start, which is not a pass of it. It reads everything under `--full`, `--init` and `--update-baseline`, under `FLEET_SECURITY_SCAN=full`, in the [weekly tier](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/ratchet-catalog.md#tiers), and when git cannot name the touched files. The release step sets `FLEET_SECURITY_SCAN=full`, because an adopter's release worktree touches nothing.
+
+**The daily scan** covers the rest: an advisory published overnight, a registry or rule update, a finding in a file nobody touches. `update_bot/weekly_sweep.py --daily`, run by a scheduled job, scans each repo's base branch in a detached worktree with `FLEET_SECURITY_SCAN=daily`, which reads everything and fails on every new finding, listed ones included. A repo with a red or unconfirmed scan gets one open issue, `Daily security scan is red`, assigned to the person running the job; a later run comments only when the state differs. A repo that no daily job covers sets `FLEET_SECURITY_SCAN=full` in its gate, or it has no full scan.
+
 ## What blocks
 
 A finding not in the baseline:
@@ -413,7 +427,8 @@ server = make_server("0.0.0.0", port, app)
 
 ## Modes
 
-- `python scripts/security_ratchet.py`: the check the gate runs.
+- `python scripts/security_ratchet.py`: the check the gate runs, [scoped to the change](#what-a-run-reads).
+- `--full`: the same check over every file and every advisory database.
 - `--init`: write the first baseline; never overwrites one, and writes nothing while a listed tool did not run.
 - `--update-baseline`: drop entries that are gone; refuses (exit 1) while a new finding exists, and writes nothing while a listed tool did not run.
 - `--update-baseline --allow-additions`: also add new findings, which shows in review.
