@@ -396,6 +396,12 @@ rules:
           - metavariable-regex:
               metavariable: $NAME
               regex: (?i)^["'][\w-]*(editor|owner|author(?!i)|assignee|approv|edit(ing)?[_-]?mode)[\w-]*["']$
+      # The same field behind a getter of the app: `get_edit_mode()`.
+      - patterns:
+          - pattern-either:
+              - pattern: $GETTER(...)
+              - pattern: $OBJ.$GETTER(...)
+          - metavariable-regex: {metavariable: $GETTER, regex: '(?i)^_*(get_?)?edit(ing)?_?mode$'}
     pattern-sinks:
       # The comparison itself, where it decides a branch.
       - patterns:

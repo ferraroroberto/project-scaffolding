@@ -168,7 +168,7 @@ These read Python. They ask who caused an action, and accept a guard by its name
 | Rule | CWE | Catches | Fix | A justified hit | Severity |
 |---|---|---|---|---|---|
 | `streamlit-privileged-action-no-auth` | 306 | an `st.button` or `st.form_submit_button` whose label names a change (save, delete, publish, or the whole word run, create, update or process, unless the label says preview or dry run) with no guard before it; a function that creates, edits or deletes an issue record the same way, where an edit-mode switch or a read-only setting is no guard | the app's own guard, by name, before the button or the change | the app listens on this PC only, everyone who opens the page may do it, or the caller of the function is gated: name it | medium |
-| `issue-edit-owner-field-authorizes` | 863 | a comparison, inside an `if`, of a name typed on the page or sent in a request as owner, editor, author, assignee or approver | the identity of the signed-in session | none expected | high |
+| `issue-edit-owner-field-authorizes` | 863 | a comparison, inside an `if`, of a name typed on the page or sent in a request as owner, editor, author, assignee or approver, or of what an edit-mode getter returns (`get_edit_mode()`, `edit_mode()`, `editing_mode()`); a getter under another name is not seen | the identity of the signed-in session | none expected | high |
 | `remote-caller-process-action` | 88 | a value of a request or a page field as a program, one of its arguments or a shell command | an entry of a fixed table | an argument after `--` that no option can be | medium |
 | `login-process-unbounded` | 400 | a sign-in or credential command (`gcloud auth ...`, `aws sso login`, `docker login`, `gh auth login`...) run with no `timeout=` | pass `timeout=` | none expected | medium |
 
@@ -201,11 +201,13 @@ A download whose request sits in one function and whose write sits in another, a
 | Source | Counts where the path is |
 |---|---|
 | a page field (`text_input`, `text_area`) | read, created, written, renamed, moved, copied to or deleted |
-| a setting whose name says path (`settings.reports.export_dir`, `config["tmp_dir"]`) | deleted only |
+| a setting whose name says path (`settings.reports.export_dir`, `config["tmp_dir"]`) | created, written, renamed, moved, copied to or deleted |
+
+What a settings loader returns (`load_settings()`, `get_config()`, `read_options()`...) crossed that function, so its path entries count in the function that calls it too, under any variable name. A value stored under a path key of a config object (`config["old_dir"] = st.text_input(...)`) marks the object: a helper that gets it is read at every entry whose name says path, not only the one that was set.
 
 `path_inside` clears it, in the caller or in the helper, and so do `safe_filename`, `basename` and a path's `.name` or `.suffix`. A justified hit is a folder only the owner can set, marked `security-exempt: <reason>` on the line of the operation.
 
-Not seen, so a clean result says nothing about them: a setting **written** through a helper (an app writes to its own configured folder all the time), a value kept on an object's attribute or in a container, a variable a nested function takes from the one around it, and a function chosen at run time.
+Not seen, so a clean result says nothing about them: a setting that is only read, a loader under another name, a value kept on an object's attribute or in any other container (a dict literal, a list), a variable a nested function takes from the one around it, and a function chosen at run time.
 
 #### Redaction and escaping rules
 

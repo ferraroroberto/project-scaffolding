@@ -23,7 +23,7 @@ def hits(tmp_path: Path, **modules: str) -> list[str]:
     col = collector(tmp_path)
     path_flow.scan(tmp_path, files, col)
     assert not col.unread
-    return [f"{f.file}:{f.line}" for f in col.findings()]
+    return sorted(f"{f.file}:{f.line}" for f in col.findings())
 
 
 def marked(**modules: str) -> list[str]:
@@ -60,6 +60,19 @@ POSITIVE = {
     "a setting that is deleted": {
         "src__clean": "import shutil\n\n\ndef clear(folder):\n    shutil.rmtree(folder)  # hit\n",
         "app__job": "from src.clean import clear\n\n\ndef run(settings, config):\n    clear(settings.reports.export_dir)\n    clear(config['tmp_dir'])\n"},
+    "a setting that is written through a helper": {
+        "page": "def save(path, text):\n    path.write_text(text)  # hit\n\n\ndef run(settings):\n    save(settings.export_path, 'x')\n"},
+    "a loader's setting is written and deleted": {
+        "page": "def run():\n    settings = load_settings()\n    target = settings.logging.log_dir / settings.logging.log_file\n"
+                "    target.write_text('x')  # hit\n    target.unlink()  # hit\n"},
+    "a loader's setting, under any name or none": {
+        "page": "import shutil\nfrom pathlib import Path\nfrom src import conf\n\n\ndef run():\n    loaded = conf.get_config()\n"
+                "    Path(loaded['paths']['out_dir']).mkdir()  # hit\n    shutil.rmtree(_load_settings().tmp_dir)  # hit\n"
+                "    Path(loaded.get('log_file')).touch()  # hit\n"},
+    "a page field kept in a config object": {
+        "page": "import shutil\nimport streamlit as st\n\n\ndef clear(options):\n    shutil.rmtree(options['old_dir'])  # hit\n\n\n"
+                "def load(job):\n    return open(job['old_dir']).read()  # hit\n\n\n"
+                "def page():\n    config = {}\n    config['old_dir'] = st.text_input('Previous output')\n    clear(config)\n    load(config)\n"},
     "two functions deep": {
         "page": "import streamlit as st\n\n\ndef inner(path):\n    path.unlink()  # hit\n\n\ndef outer(path):\n    inner(path.parent / 'a')\n\n\n"
                 "def page():\n    outer(st.text_input('File'))\n"},
@@ -86,8 +99,17 @@ NEGATIVE = {
     "only looked at": {
         "page": "from pathlib import Path\nimport streamlit as st\n\n\ndef known(path):\n    return Path(path).exists() and list(Path(path).glob('*'))\n\n\n"
                 "def page():\n    known(st.text_input('Folder'))\n"},
-    "a setting that is written": {
-        "page": "def save(path, text):\n    path.write_text(text)\n\n\ndef run(settings):\n    save(settings.export_path, 'x')\n"},
+    "a setting that is read": {
+        "page": "def load(path):\n    return path.read_text()\n\n\ndef run():\n    load(load_settings().export_path)\n"},
+    "a loader's setting that is no path, or is kept inside a root": {
+        "page": FIELD_HELPER + "def run():\n    settings = load_settings()\n    Path(settings.title).mkdir()\n"
+                "    path_inside(ROOT, settings.export_dir).mkdir()\n    Path(load_data().export_dir).mkdir()\n"},
+    "a config object that holds another field, or keeps the path inside a root": {
+        "page": FIELD_HELPER + "def load(job):\n    return open(job['old_dir']).read()\n\n\ndef page():\n    config = {}\n"
+                "    config['title'] = st.text_input('Title')\n    config['old_dir'] = path_inside(ROOT, st.text_input('Old'))\n    load(config)\n"},
+    "a config object whose method a module gives": {
+        "config": "def save(path):\n    return path\n",
+        "page": "import streamlit as st\nimport config\n\n\ndef page():\n    config['old_dir'] = st.text_input('Old')\n    config.save('fixed')\n"},
     "a helper's other caller": {
         "page": "from pathlib import Path\nimport streamlit as st\n\n\ndef full(path):\n    return Path(path).resolve()\n\n\n"
                 "def shown():\n    return full(st.text_input('File')).exists()\n\n\ndef run(path):\n    full(path).unlink()\n"},

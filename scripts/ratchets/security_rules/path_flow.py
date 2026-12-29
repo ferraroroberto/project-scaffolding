@@ -2,11 +2,13 @@
 
 Two sources: a page field (`text_input`, `text_area`), and a setting whose name says path. Only a value that crossed a
 function is reported, through a parameter, a return value or a callback handed to a thread or an executor; inside one
-function the Semgrep path rules read it. A page field counts where it is read, written, moved or deleted. A setting
-counts where it is deleted: an app writes to the folder it was configured with all the time.
+function the Semgrep path rules read it. A page field counts where it is read, written, moved or deleted, a setting
+where it is written, moved or deleted. What `load_settings()` returns crossed that function, wherever it is defined.
 
-A call that cannot be resolved carries nothing, so these are not seen: a value kept on an object's attribute or in a
-container, a variable a nested function takes from the one around it, and a function chosen at run time.
+A path stored under a path key of a config object (`config["out_dir"] = ...`) marks the whole object, and is read back
+from any entry of it whose name says path. A call that cannot be resolved carries nothing, so these are not seen: a value
+kept on an object's attribute or in any other container, a variable a nested function takes from the one around it, and
+a function chosen at run time.
 Vendor-verbatim, part of the folder component `security_rules`; loaded by `security_ratchet.py`.
 """
 
@@ -30,11 +32,13 @@ _MESSAGE = ("A path from a page field or an editable setting reaches this file o
 FIELD, SETTING, PARAMETER = "field", "setting", "parameter"
 READ, CHANGE, DELETE = "read", "change", "delete"
 #: Which operations count for a source.
-_COUNTS = {FIELD: {READ, CHANGE, DELETE}, SETTING: {DELETE}}
+_COUNTS = {FIELD: {READ, CHANGE, DELETE}, SETTING: {CHANGE, DELETE}}
 
 _FIELDS = {"text_input", "text_area"}
 _PATH_NAME = re.compile(r"(?i)^\w*(dir|directory|folder|path|root|file|filename|output|location|dest|destination)$")
-_SETTINGS = re.compile(r"(?i)^_?(\w+_)?(cfg|config|settings|options|preferences|prefs|session_state)$")
+_SETTINGS_WORDS = "cfg|config|settings|options|preferences|prefs"
+_SETTINGS = re.compile(rf"(?i)^_?(\w+_)?({_SETTINGS_WORDS}|session_state)$")
+_LOADER = re.compile(rf"(?i)^_?(load|get|read)_?({_SETTINGS_WORDS})$")
 #: The same list as `kept_inside` in paths.yaml: a value one of these returned, or one part of a path, leads nowhere.
 _SAFE_CALLS = {"path_inside", "safe_filename", "secure_filename", "basename"}
 _SAFE_PARTS = {"name", "stem", "suffix", "suffixes"}
@@ -90,6 +94,15 @@ def _own_nodes(body: list[ast.stmt]) -> Iterator[ast.AST]:
             todo.extend(ast.iter_child_nodes(node))
 
 
+def _path_key(key: ast.expr) -> bool:
+    return isinstance(key, ast.Constant) and isinstance(key.value, str) and _PATH_NAME.match(key.value) is not None
+
+
+def _is_setting(holder: ast.expr, key: ast.expr) -> bool:
+    """Is `holder[key]` an entry of the settings whose name says path?"""
+    return _path_key(key) and _SETTINGS.match(_dotted(holder).rpartition(".")[2]) is not None
+
+
 def _assigned(target: ast.expr, value: ast.expr) -> Iterator[tuple[str, ast.expr]]:
     if isinstance(target, ast.Name):
         yield target.id, value
@@ -110,6 +123,7 @@ class _Function:
         self.calls: list[ast.Call] = []
         self.returned: list[ast.expr] = []
         self.assigned: list[tuple[str, ast.expr]] = []
+        self.stored: list[tuple[str, ast.expr]] = []  # the config object -> what a path key of it was set to
         for child in _own_nodes(node.body):
             if isinstance(child, ast.Call):
                 self.calls.append(child)
@@ -117,6 +131,8 @@ class _Function:
                 self.returned.append(child.value)
             elif isinstance(child, ast.Assign):
                 self.assigned += [pair for target in child.targets for pair in _assigned(target, child.value)]
+                self.stored += [(t.value.id, child.value) for t in child.targets
+                                if isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name) and _is_setting(t.value, t.slice)]
             elif isinstance(child, (ast.AnnAssign, ast.NamedExpr)) and child.value is not None:
                 self.assigned += _assigned(child.target, child.value)
         self.names = {*self.parameters, *(name for name, _ in self.assigned)}
@@ -214,12 +230,13 @@ class _Program:
         if isinstance(node, ast.Name):
             return function.values.get(node.id, _NONE)
         if isinstance(node, ast.Subscript):
-            return self._setting(node.value, node.slice)
+            return self._entry(function, node.value, node.slice)
         if isinstance(node, ast.Attribute):
             chain = _dotted(node).split(".")
             root = chain[1] if chain[0] == "self" and len(chain) > 2 else chain[0]
-            if len(chain) > 1 and _PATH_NAME.match(node.attr) and _SETTINGS.match(root):
-                return frozenset({Origin(SETTING)})
+            if _PATH_NAME.match(node.attr):
+                own = frozenset({Origin(SETTING)}) if len(chain) > 1 and _SETTINGS.match(root) else _NONE
+                return own | self._held(function, node.value)
             return of(node.value) if node.attr == "parent" and node.attr not in _SAFE_PARTS else _NONE
         if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
             return of(node.left, node.right)
@@ -233,10 +250,16 @@ class _Program:
             return of(node.value)
         return self._call_origins(function, node) if isinstance(node, ast.Call) else _NONE
 
-    @staticmethod
-    def _setting(holder: ast.expr, key: ast.expr) -> Origins:
-        named = isinstance(key, ast.Constant) and isinstance(key.value, str) and _PATH_NAME.match(key.value)
-        return frozenset({Origin(SETTING)}) if named and _SETTINGS.match(_dotted(holder).rpartition(".")[2]) else _NONE
+    def _entry(self, function: _Function, holder: ast.expr, key: ast.expr) -> Origins:
+        """`holder[key]`: a setting by its name, and what the holder carries where the key says path."""
+        own = frozenset({Origin(SETTING)}) if _is_setting(holder, key) else _NONE
+        return own | self._held(function, holder) if _path_key(key) else _NONE
+
+    def _held(self, function: _Function, holder: ast.expr) -> Origins:
+        """What the object at the start of `a.b["c"]` carries: a loader's settings, or a config object a path was put in."""
+        while isinstance(holder, (ast.Attribute, ast.Subscript)):
+            holder = holder.value
+        return self.origins(function, holder)
 
     def _call_origins(self, function: _Function, node: ast.Call) -> Origins:
         method = isinstance(node.func, ast.Attribute)
@@ -245,8 +268,10 @@ class _Program:
             return _NONE
         if last in _FIELDS:
             return frozenset({Origin(FIELD)})
+        if _LOADER.match(last):
+            return frozenset({Origin(SETTING, crossed=True)})
         if isinstance(node.func, ast.Attribute) and last == "get" and node.args:
-            return self._setting(node.func.value, node.args[0])
+            return self._entry(function, node.func.value, node.args[0])
         if (handed := self.handed_over(function, node)) is not None:
             target, given = handed
             if self.called(function, node.func) is not target:
@@ -267,7 +292,7 @@ class _Program:
         changed = True
         while changed:
             changed = False
-            for name, value in function.assigned:
+            for name, value in (*function.assigned, *function.stored):
                 known = function.values.get(name, _NONE)
                 if not (found := self.origins(function, value)) <= known:
                     function.values[name] = known | found

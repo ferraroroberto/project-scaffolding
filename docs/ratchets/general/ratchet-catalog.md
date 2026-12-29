@@ -1911,7 +1911,7 @@ if: github.repository_owner == vars.APP_OWNER
 
 #### `internal-host`
 
-A host name only an internal network resolves (`.internal`, `.lan`, `.local`, `.home.arpa`, `.corp`, `.intranet`), or a private address or `*.ts.net` name in a config file. In code that is the port host ratchet's `host-literal`, which reads the same pattern. **Default:** warn.
+A host name only an internal network resolves (`.internal`, `.lan`, `.local`, `.home.arpa`, `.corp`, `.intranet`), or a private address or `*.ts.net` name in a config or shell file. In code that is the port host ratchet's `host-literal`, which reads the same pattern. **Default:** warn.
 
 ```json
 // bad
@@ -1935,7 +1935,7 @@ TAX_ID = config["tax_id"]  # ignored machine-local config
 
 #### `internal-value`
 
-A setting named for a resource (`project`, `host`, `bucket`, `tenant`...) or a person (`owner`, `user_id`...) whose value looks internal: a host with an internal label, a name with an environment word, a staff id. **Default:** warn. **Except** `internal-value-exempt: <reason>`.
+A setting named for a resource (`project`, `host`, `bucket`, `tenant`...) or a person (`owner`, `user_id`...) whose value looks internal: a host with an internal label, any host written as the fallback of a `host`, `server`, `service_name` or `proxy` setting, a name with an environment word, a staff id. **Default:** warn. **Except** `internal-value-exempt: <reason>`.
 
 ```python
 # bad
@@ -2661,7 +2661,7 @@ if st.button("Delete all rows"):
 
 #### `issue-edit-owner-field-authorizes`
 
-A name the caller typed or sent (owner, editor, approver) decides whether the action is allowed. High. **Except** `security-exempt: <reason>`.
+A name the caller typed or sent (owner, editor, approver), or an edit mode a getter returns, decides whether the action is allowed. High. **Except** `security-exempt: <reason>`.
 
 ```python
 # bad
@@ -2830,7 +2830,7 @@ path_inside(INBOX, upload.filename).write_bytes(data)
 
 #### `cross-helper-path-flow`
 
-A path from a page field is read, written, moved or deleted in another function than the one that got it, or a path from a setting is deleted there. Medium. **Except** `security-exempt: <reason>` for a folder only the owner can set.
+A path from a page field is read, written, moved or deleted in another function than the one that got it, or a path from a setting is written, moved or deleted there. Medium. **Except** `security-exempt: <reason>` for a folder only the owner can set.
 
 ```python
 # bad

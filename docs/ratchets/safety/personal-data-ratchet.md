@@ -45,7 +45,7 @@ With only one of the two sources the rule is **partly measured**: there is no te
 A name only an internal network resolves, or an address inside one:
 
 - a host name ending in `.internal`, `.lan`, `.local`, `.home.arpa`, `.corp` or `.intranet`, written where a host is written: after `//` or `@`, or at the start of a quoted string or a value; in a settings file also without quotes (`host: node1.lan`). `threading.local()` and `.env.local` are not hits;
-- a private IPv4 address (`10.x`, `172.16`-`31.x`, `192.168.x`, or `100.64`-`127.x`, a tailnet's range) or a `*.ts.net` name in a config file: `.json`, `.toml`, `.yml`, `.yaml`, `.ini`, `.cfg`, `.conf`, `.env` or `.xml`. The pattern is written once, in `ratchet_baseline.py`: in code the port host ratchet's `host-literal` reads the same one, and in a document it is an example. The two rules stay apart because they read different files: the port host ratchet reads neither documents, config files nor past commits. A network range (`10.0.0.0/8`) is not a hit.
+- a private IPv4 address (`10.x`, `172.16`-`31.x`, `192.168.x`, or `100.64`-`127.x`, a tailnet's range) or a `*.ts.net` name in a config file (`.json`, `.toml`, `.yml`, `.yaml`, `.ini`, `.cfg`, `.conf`, `.env`, `.xml`) or a shell file (`.sh`, `.ps1`, `.psm1`, `.bat`, `.cmd`), where a line such as `export HTTPS_PROXY=...` is a setting. The pattern is written once, in `ratchet_baseline.py`: in code the port host ratchet's `host-literal` reads the same one, and in a document it is an example. The two rules stay apart because the port host ratchet reads neither documents, config files nor past commits; a shell file is read by both. A network range (`10.0.0.0/8`) is not a hit.
 
 It is warn-first: it fails once `switch_on` names it. A company's own domain has no shape a pattern can know: list it under `domains`.
 
@@ -59,12 +59,12 @@ A setting whose name says a resource or a person **and** whose value looks inter
 
 | The name ends in | The value is |
 |---|---|
-| `project`, `host`, `server`, `service_name`, `proxy`, `dataset`, `bucket`, `instance`, `tenant`, `account_id`, `subscription_id`, `schema_name` | a host with an internal label before its domain (`corp`, `intranet`, `lan`, `prod`, `uat`...), or an identifier of two parts or more that holds an environment word, starts with a staff id or is all capitals |
+| `project`, `host`, `server`, `service_name`, `proxy`, `dataset`, `bucket`, `instance`, `tenant`, `account_id`, `subscription_id`, `schema_name` | a host with an internal label before its domain (`corp`, `intranet`, `lan`, `prod`, `uat`...), or an identifier of two parts or more that holds an environment word, starts with a staff id or is all capitals; for `host`, `server`, `service_name` and `proxy`, also any dotted host name written as a fallback |
 | `owner`, `contact`, `responsible`, `user_id`, `employee_id`, `email`, `recipient` | a staff id: one to three letters and four to nine digits |
 
-It reads a quoted value after `:` or `=`, the fallback in `getenv("X", "...")` or `.get("X", "...")` and a command's `--project <value>`, in code and settings files; a value without quotes only in settings and shell files, because in a program it is code. Made-up words (`example`, `demo`, `your`, `test`...) and the reserved domains are left alone.
+It reads a quoted value after `:` or `=`, the fallback in `getenv("X", "...")` or `.get("X", "...")` and a command's `--project <value>`, in code and settings files; a value without quotes only in settings and shell files, because in a program it is code. A host written as the fallback of an endpoint setting (`getenv("DB_HOST", "...")`) is where one deployment lives, so it counts whatever its suffix; the same public name in `host = "..."` does not. Made-up words (`example`, `demo`, `your`, `test`...) and the reserved domains are left alone.
 
-It is warn-first, because it judges by shape: it fails once `switch_on` names it. A shape of your own that it does not know goes into [`patterns`](#the-term-list-location-and-format). A value built at run time, or held under a name that says neither, is not seen.
+It is warn-first, because it judges by shape: it fails once `switch_on` names it. A shape of your own that it does not know goes into [`patterns`](#the-term-list-location-and-format). A value built at run time, held under a name that says neither, or given as a fallback in another form (`os.environ.get("X") or "..."`) is not seen.
 
 ### `live-operational-identifier-url`
 

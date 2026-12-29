@@ -18,8 +18,8 @@ Pattern rules (docs/ratchets/safety/personal-data-ratchet.md), which need no set
     is the `origin` remote's owner plus the term list's `handles`;
   * `internal-host` -- a host name only an internal network resolves
     (`.internal`, `.lan`, `.local`, `.home.arpa`, `.corp`, `.intranet`), or a
-    private address or `*.ts.net` name in a config file (in code it is the port
-    host ratchet's, which reads the same pattern). Warn-first: it fails once
+    private address or `*.ts.net` name in a config or shell file (in code it is the
+    port host ratchet's, which reads the same pattern). Warn-first: it fails once
     `switch_on` names it;
   * `national-id` -- a Spanish tax or identity number whose check character is right;
   * `internal-value` -- a setting named for a resource or a person whose value looks
@@ -151,16 +151,17 @@ _RESERVED_TLDS = ("example", "test", "invalid", "localhost")
 
 #: Where a private address counts here: the port host ratchet reads code, and a document's address is an example.
 _CONFIG_SUFFIXES = (".json", ".toml", ".yml", ".yaml", ".ini", ".cfg", ".conf", ".env", ".xml")
+#: Read like a config file for `internal-host`: a shell file sets a proxy or a server for what it starts.
+_SHELL_SUFFIXES = (".ps1", ".psm1", ".bat", ".cmd", ".sh")
 
 _ORIGIN_OWNER = re.compile(r"github\.com(?::\d+)?[:/]+([A-Za-z0-9\-]+)/")
 _URL_BEFORE = re.compile(r"(?:://|github\.com[:/]|githubusercontent\.com/)[^\s\"'`<>()]*$")
 _ISSUE_AFTER = re.compile(r"(?:/[\w.\-]+)?#\d")
 
-#: Suffixes `handle-default` reads: code, and the config formats a value is assigned in.
-_VALUE_SUFFIXES = (".py", ".ps1", ".psm1", ".bat", ".cmd", ".sh", ".js", ".mjs", ".cjs", ".ts",
-                   ".json", ".toml", ".yml", ".yaml", ".ini", ".cfg", ".env")
 #: Where an unquoted word after `=` is code, not a value.
 _CODE_SUFFIXES = (".py", ".js", ".mjs", ".cjs", ".ts")
+#: Suffixes `handle-default` reads: code, and the config formats a value is assigned in.
+_VALUE_SUFFIXES = (*_CODE_SUFFIXES, *_SHELL_SUFFIXES, ".json", ".toml", ".yml", ".yaml", ".ini", ".cfg", ".env")
 _SAMPLE_MARKS = (".sample", ".example", ".template")
 _HASH = ("#",)
 _SLASH = ("//", "/*", "*")
@@ -498,7 +499,7 @@ def line_rules(line: str, terms: Terms, *, as_value: bool, suffix: str) -> list[
         "user-path": _baseline.has_user_path(line, in_config),
         "personal-email": "@" in line and _has_personal_email(line),
         "handle-default": as_value and terms.handle is not None and _has_handle(line, terms.handle),
-        "internal-host": _baseline.has_internal_host(line, in_config),
+        "internal-host": _baseline.has_internal_host(line, in_config or suffix in _SHELL_SUFFIXES),
         "national-id": _baseline.has_national_id(line),
         "internal-value": suffix in _VALUE_SUFFIXES + _CONFIG_SUFFIXES and _baseline.has_internal_value(line, suffix in _CODE_SUFFIXES),
         "live-operational-identifier-url": _baseline.has_live_link(line),
