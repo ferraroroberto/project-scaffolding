@@ -131,4 +131,4 @@ The security ratchet is one exception. Its scanners (ruff's bandit codes, Semgre
 
 The [UX surface ratchet](../web/ux-surface-ratchet.md) is the second, by the owner's decision. A surface with no id, an id with no map entry and an entry with no `walk` fail from the release that brings the rule, and no baseline holds one: a missing id carried as debt is what the design review then keeps reporting. Such a release is a major.
 
-The personal data ratchet's `live-operational-identifier-url` is the third: a link that lets any reader join a live meeting is a leak the day it is written, like a security finding, so it fails from the release that brings it.
+The personal data ratchet's `live-operational-identifier-url` and `national-id` are the third: a link that lets any reader join a live meeting, or somebody's identity number, is a leak the day it is written, like a security finding, so they fail from the release that brings them. `term-pattern` reads nothing until a machine's term list holds a pattern, and fails from then on.

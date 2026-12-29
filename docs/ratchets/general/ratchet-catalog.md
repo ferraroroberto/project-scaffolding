@@ -1868,12 +1868,12 @@ if /i "%%~A"=="-Replace" set "REPLACE_FLAG=1"
 ```toml
 [personal_data_ratchet]
 enabled = true
-rules   = ["user-path", "personal-email", "handle-default", "internal-host", "live-operational-identifier-url", "bare-exempt"]   # absent: every rule, the term rules included
+rules   = ["user-path", "personal-email", "handle-default", "internal-host", "national-id", "internal-value", "live-operational-identifier-url", "bare-exempt"]   # absent: every rule, the term rules included
 ```
 
 #### `user-path`
 
-An absolute local user or checkout path, in Windows or POSIX form. The segments `<root>`, `<you>`, `me`, `you` and `sample` are placeholders.
+An absolute local user or checkout path, in Windows or POSIX form, and in a settings file a server folder under `/srv`, `/mnt` or `/opt`. The segments `<root>`, `<you>`, `me`, `you` and `sample` are placeholders.
 
 ```python
 # bad
@@ -1921,6 +1921,30 @@ A host name only an internal network resolves (`.internal`, `.lan`, `.local`, `.
 {"host": "server.example.com"}
 ```
 
+#### `national-id`
+
+A Spanish NIF, NIE or CIF whose check character is right, in any text file. The two usual specimen numbers and one repeated digit are left alone. It fails from the start. **Except** `national-id-exempt: <reason>`.
+
+```python
+# bad
+TAX_ID = "<a person's or a company's number>"
+
+# fixed
+TAX_ID = config["tax_id"]  # ignored machine-local config
+```
+
+#### `internal-value`
+
+A setting named for a resource (`project`, `host`, `bucket`, `tenant`...) or a person (`owner`, `user_id`...) whose value looks internal: a host with an internal label, a name with an environment word, a staff id. **Default:** warn. **Except** `internal-value-exempt: <reason>`.
+
+```python
+# bad
+project = os.getenv("GCP_PROJECT", "<your real project>")
+
+# fixed
+project = os.environ["GCP_PROJECT"]
+```
+
 #### `live-operational-identifier-url`
 
 A link that joins a live meeting, poll or quiz, in any text file. A line that says `placeholder`, `synthetic` or `fixture` is left alone. It fails from the start. **Except** `live-operational-identifier-url-exempt: <reason>`.
@@ -1942,6 +1966,7 @@ The term rules read the machine-local list (`~/.config/personal-data/terms.toml`
 | `term-email` | a listed email address |
 | `term-domain` | a listed personal domain |
 | `term-app` | a listed private app or repository name |
+| `term-pattern` | text one of the list's own regular expressions describes (the optional `patterns` key) |
 
 ## Shared vocabulary
 

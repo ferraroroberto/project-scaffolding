@@ -968,7 +968,7 @@ timeout_s = 90
 # Mechanism + limits: docs/ratchets/safety/personal-data-ratchet.md.
 [personal_data_ratchet]
 enabled   = true
-switch_on = ["internal-host"]
+switch_on = ["internal-host", "internal-value"]
 
 # ---------------------------------------------------------------------------
 # Glossary ratchet. scripts/verify-before-ship.ps1 runs

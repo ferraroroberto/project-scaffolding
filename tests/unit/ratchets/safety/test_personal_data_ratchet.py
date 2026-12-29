@@ -157,6 +157,93 @@ def test_internal_host_warns_until_it_is_switched_on(repo: Path, capsys: pytest.
     assert run_mode(repo) == pd.EXIT_RISE
 
 
+def test_a_settings_file_names_a_host_without_quotes_and_a_server_folder() -> None:
+    for line, expected in {"host: node1" + ".lan": ["internal-host:1"], "host = db.team" + ".corp:5432": ["internal-host:1"],
+                           "data_dir: " + posix("srv", "reports", "in"): ["user-path:1"],
+                           "root = '" + posix("mnt", "share1") + "'": ["user-path:1"],
+                           "brew: " + posix("opt", "homebrew", "bin"): [], "dir: " + posix("srv", "sample"): [],
+                           "url: https://site.io" + posix("srv", "reports"): []}.items():
+        assert rules(line + "\n", "config/app.yaml") == expected, line
+        assert rules(line + "\n", "src/app.js") == [], "in code both shapes are ordinary"
+
+
+# ------------------------------------------------- national-id
+
+def tax_number(body: str) -> str:
+    """The number with the check letter it needs, so none is written here."""
+    return body + "TRWAGMYFPDXBNJZSQVHLCKE"[int(body.replace("X", "0").replace("Y", "1").replace("Z", "2")) % 23]
+
+
+@pytest.mark.parametrize("number", [tax_number("00000023"), tax_number("Y0000023"), "B0000002" + "6", "Q0000002" + "F"])
+def test_a_national_number_with_its_right_check_character_is_a_hit_in_any_file(number: str) -> None:
+    for path in ("docs/a.md", "src/app.py", "tests/unit/test_a.py", "data/rows.csv"):
+        assert rules(f"# id;{number};x\n", path) == ["national-id:1"]
+    wrong = number[:-1] + {"T": "R", "6": "7", "F": "G"}.get(number[-1], "T")
+    assert rules(f"id;{wrong};x\n", "docs/a.md") == []
+
+
+@pytest.mark.parametrize("line", ["12345678Z", "X1234567L", tax_number("11111111"), "x" + tax_number("00000023"),
+                                  tax_number("00000023") + "9", "20240131T", "A1234567"])
+def test_a_specimen_a_repeated_digit_or_a_longer_code_is_no_national_number(line: str) -> None:
+    assert rules(line + "\n", "docs/a.md") == []
+
+
+def test_a_national_number_fails_from_the_start_and_is_never_printed(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run_mode(repo, init=True)
+    write(repo, "docs/a.md", f"NIF {tax_number('00000023')}\n")
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_RISE
+    out = capsys.readouterr().out
+    assert "docs/a.md:1: [national-id]" in out and tax_number("00000023") not in out
+
+
+# ------------------------------------------------- internal-value
+
+STAFF = "qz" + "40312"
+
+
+@pytest.mark.parametrize(("path", "line"), [
+    ("config/app.json", '{"db_host": "ledger' + '.prod.vantablatt.io"}'),
+    ("config/app.yaml", "proxy: http://gate" + ".corp.vantablatt.io:3128"),
+    ("config/app.toml", 'bq_project = "quillon-ledger' + '-prod"'),
+    ("src/app.py", 'DATASET = "QUILLON' + '_LEDGER"'),
+    ("src/app.py", 'os.getenv("GCP_PROJECT", "quillon' + '-uat-7")'),
+    ("src/app.js", "const cfg = { tenant_id: '" + STAFF + "-ledger' };"),
+    ("scripts/run.sh", "export BUCKET=" + "quillon-dev-exports"),
+    ("scripts/run.ps1", "gcloud run deploy --project " + "quillon-prd-1"),
+    ("config/app.json", '{"report_owner": "' + STAFF + '"}'),
+    (".env", "EMPLOYEE_ID=" + STAFF),
+])
+def test_a_resource_or_a_person_with_an_internal_looking_value_is_a_hit(path: str, line: str) -> None:
+    assert rules(line + "\n", path) == ["internal-value:1"]
+
+
+@pytest.mark.parametrize(("path", "line"), [
+    ("config/app.json", '{"host": "api.vantablatt.io"}'),  # a public name
+    ("config/app.json", '{"title": "quillon-ledger' + '-prod"}'),  # the name says no resource
+    ("config/app.json", '{"project": "my-app-prod", "server": "example-prod", "bucket": "<name>-prod"}'),
+    ("config/app.yaml", "host: ledger.prod.vantablatt.test"),  # a reserved domain
+    ("src/app.py", "project = quillon_prod_client"),  # unquoted, so code
+    ("src/app.py", 'project = "GCP_PROJECT"'),  # the name of a variable
+    ("src/app.py", 'owner = "quillon"'),
+    ("src/app.py", 'host = "HOST-A"'),
+    ("docs/a.md", 'bq_project = "quillon-ledger' + '-prod"'),
+])
+def test_a_public_made_up_or_unnamed_value_is_not_internal(path: str, line: str) -> None:
+    assert rules(line + "\n", path) == []
+
+
+def test_internal_value_warns_until_it_is_switched_on(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    run_mode(repo, init=True)
+    write(repo, "config/app.json", '{"report_owner": "' + STAFF + '"}\n')
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_PASS
+    assert "1 hit(s) of `internal-value`" in capsys.readouterr().out
+    write(repo, ".fleet.toml", '[personal_data_ratchet]\nenabled = true\nswitch_on = ["internal-value"]\n')
+    assert run_mode(repo) == pd.EXIT_RISE
+    assert STAFF not in capsys.readouterr().out
+
+
 # ------------------------------------------------- handle-default
 
 @pytest.mark.parametrize(("path", "line"), [
@@ -282,7 +369,7 @@ def test_absent_or_disabled_table_is_not_enabled_and_the_default_runs_every_rule
     assert pd.parse_config("") is None
     assert pd.parse_config("[personal_data_ratchet]\nenabled = false\n") is None
     cfg = pd.parse_config("[personal_data_ratchet]\nenabled = true\n")
-    assert cfg == pd.Config(pd.DEFAULT_BASELINE, pd.RULES, (), warned=frozenset({"internal-host"}))
+    assert cfg == pd.Config(pd.DEFAULT_BASELINE, pd.RULES, (), warned=frozenset({"internal-host", "internal-value"}))
 
 
 @pytest.mark.parametrize("body", [
@@ -421,7 +508,7 @@ def test_narrowed_rules_are_reported_off_and_need_no_term_list(
     write(repo, ".fleet.toml", "[personal_data_ratchet]\nenabled = true\nrules = ['user-path', 'personal-email']\n")
     assert run_mode(repo, init=True) == pd.EXIT_PASS
     assert run_mode(repo) == pd.EXIT_PASS
-    assert "OFF (not listed in `rules`): handle-default, internal-host, live-operational-identifier-url, term-name" in capsys.readouterr().out
+    assert "OFF (not listed in `rules`): handle-default, internal-host, national-id, internal-value, live-operational-identifier-url, term-name" in capsys.readouterr().out
 
 
 def test_without_an_origin_or_listed_handle_handle_default_is_unknown(
@@ -467,6 +554,29 @@ def test_a_malformed_term_list_is_a_config_error_that_quotes_none_of_it(
     term_list.write_text(body, encoding="utf-8")
     assert run_mode(repo, init=True) == pd.EXIT_CONFIG
     assert "flumewidget" not in capsys.readouterr().out
+
+
+def test_a_private_pattern_is_a_hit_masked_in_the_output_and_a_list_without_the_key_has_none(
+    repo: Path, term_list: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run_mode(repo, init=True) == pd.EXIT_PASS, "no `patterns` key is not unknown"
+    write(repo, "docs/ZQ-771.md", "Ticket zq-771.\n")
+    assert run_mode(repo) == pd.EXIT_PASS
+    term_list.write_text(TERM_LIST + "patterns = ['zq-[0-9]{3}', '^never$']\n", encoding="utf-8")
+    capsys.readouterr()
+    assert run_mode(repo) == pd.EXIT_RISE
+    out = capsys.readouterr().out
+    assert "docs/***.md:1: [term-pattern]" in out and "771" not in out
+
+
+@pytest.mark.parametrize("pattern", ["flumewidget[", "(flumewidget)?"])
+def test_an_unusable_private_pattern_is_a_config_error_that_does_not_quote_it(
+    repo: Path, term_list: Path, capsys: pytest.CaptureFixture[str], pattern: str
+) -> None:
+    term_list.write_text(TERM_LIST + f"patterns = ['ordinary', '{pattern}']\n", encoding="utf-8")
+    assert run_mode(repo, init=True) == pd.EXIT_CONFIG
+    out = capsys.readouterr().out
+    assert "`patterns` entry 2" in out and "flumewidget" not in out
 
 
 def test_a_term_list_git_would_commit_is_refused(
