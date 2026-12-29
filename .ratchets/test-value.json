@@ -122,6 +122,7 @@
     "tests/unit/ratchets/machine/test_clean_tree_ratchet.py": 264,
     "tests/unit/ratchets/machine/test_install_standard_ratchet.py": 1,
     "tests/unit/ratchets/machine/test_port_host_ratchet.py": 82,
+    "tests/unit/ratchets/safety/test_embedded_scripts.py": 48,
     "tests/unit/ratchets/safety/test_personal_data_ratchet.py": 260,
     "tests/unit/ratchets/safety/test_runtime_write_ratchet.py": 66,
     "tests/unit/ratchets/safety/test_security_ratchet.py": 323,
