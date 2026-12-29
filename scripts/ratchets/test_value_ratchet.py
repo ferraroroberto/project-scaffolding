@@ -360,8 +360,12 @@ def coverage_keys(rows: list[Row], tracked: set[str], cfg: Config) -> dict[str, 
     return {unit: set(found.values()) for unit, found in covered_lines(rows, tracked, cfg).items()}
 
 
-def load_map(path: Path | None, cfg: Config, now: datetime) -> tuple[set[str] | None, str]:
-    """`(covered lines, "")`, or `(None, reason)` for a missing, unreadable or stale map."""
+def load_map(path: Path | None, cfg: Config, now: datetime,
+             without: tuple[str, ...] = ()) -> tuple[set[str] | None, str]:
+    """`(covered lines, "")`, or `(None, reason)` for a missing, unreadable or stale map.
+
+    A line that only the units in `without` cover is left out: a map built from a tree that already holds
+    them (the weekly sweep on a base branch) must not count a unit against itself."""
     if path is None:
         return None, "no coverage map was named (--coverage-map)"
     try:
@@ -376,7 +380,10 @@ def load_map(path: Path | None, cfg: Config, now: datetime) -> tuple[set[str] | 
     if now - built > timedelta(days=cfg.coverage_map_max_age_days):
         return None, (f"the coverage map is stale: built {data['built_utc']}, older than "
                       f"{cfg.coverage_map_max_age_days} days; the weekly burst rebuilds it")
-    return set(data["lines"]), ""
+    names = sorted(data.get("units") or {})
+    covering = data.get("covering") or {}
+    return {line for line in data["lines"]
+            if line not in covering or any(names[i] not in without for i in covering[line])}, ""
 
 
 def run_coverage(root: Path, cfg: Config, units: list[str],
@@ -436,7 +443,7 @@ def rule_new_test_value(root: Path, cfg: Config, baseline: Row, current: list[st
 
 def _unique_coverage(root: Path, cfg: Config, v: Verdict, pending: list[str], map_path: Path | None,
                      now: datetime, probe_dir: Path | None) -> Verdict:
-    covered, why = load_map(map_path, cfg, now)
+    covered, why = load_map(map_path, cfg, now, tuple(pending))
     if covered is None:
         return Verdict(v.rule, UNKNOWN, v.lines + [f"{', '.join(pending)}: {why}"])
     rows, why = run_coverage(root, cfg, pending, probe_dir)

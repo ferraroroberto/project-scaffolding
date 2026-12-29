@@ -139,7 +139,7 @@ The docs, comment and start-here checks run as one stage (`run_ratchets.py --doc
 
 Every `run_ratchets.py` summary ends with what is not enforced: ratchets off, rules off, weekly checks. A gate that calls the ratchets one by one prints the same list with `python -m fleet_ratchets.run_ratchets --off`.
 
-**The weekly sweep** is `update_bot/weekly_sweep.py`, run by a scheduled job over `--repo` folders or `--fleet-root`. It judges each repo's weekly checks in a detached worktree of its base branch, and reads the weekly burst's ledger for test value. A repo with a red or unconfirmed check gets one open issue, `Weekly ratchet sweep is red`, assigned to the person running the job; later sweeps comment on it. A weekly check in a repo the job does not sweep is not checked anywhere.
+**The weekly sweep** is `update_bot/weekly_sweep.py`, run by a scheduled job over `--repo` folders or `--fleet-root`. It judges each repo's weekly checks in a detached worktree of its base branch, and reads the weekly burst's ledger for test value (`new-test-value` and `hermetic`; `spawn-budget` and `flake-ledger` run by hand). A repo with a red or unconfirmed check gets one open issue, `Weekly ratchet sweep is red`, assigned to the person running the job; later sweeps comment on it. A weekly check in a repo the job does not sweep is not checked anywhere.
 
 ## How to read an entry
 
