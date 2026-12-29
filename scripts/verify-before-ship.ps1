@@ -209,7 +209,10 @@
                          standard-library use in the google_oauth modules;
                          an unestablished result is "not confirmed", a failure,
                          never a pass (docs/shared-code/components.md "Python 3.9 floor")
-     14. pytest (non-e2e) — unit suite, tests/e2e excluded; run through
+     14. pytest (non-e2e) — unit suite, tests/e2e excluded, in parallel by test
+                         module over pytest-xdist workers sized from the cores and
+                         the load (scripts/tools/unit_workers.py; GATE_UNIT_WORKERS=0
+                         is serial); run through
                          scripts/ratchets/temp_leak_guard.py, which gives the stage a private
                          temp folder and lists every folder the tests leave in it
                          (.fleet.toml [temp_leak_guard]; report-only unless mode =
@@ -410,7 +413,17 @@ try {
     $tvLedger = Join-Path $tvState "gate-unit-ledger.jsonl"
     $tvMap = Join-Path $tvState "test-value-coverage-map.json"
     $tvRun = [guid]::NewGuid().ToString("N")
-    Invoke-Stage "pytest (unit, non-e2e)"             { & $py "scripts/ledger/unit_ledger.py" run --ledger $tvLedger --label gate --run-id $tvRun -- $py $tempGuard -- $py -m pytest -p scripts.ledger.unit_ledger_pytest --ignore=tests/e2e }
+    # Parallel by test module (--dist loadfile): the ledger reporter counts one module per worker as one
+    # unit, so a module must never be split across workers. GATE_UNIT_WORKERS=0 runs it serially.
+    $unitWorkers = & $py "scripts/tools/unit_workers.py"
+    if ($LASTEXITCODE -ne 0 -or -not ($unitWorkers -match '^\d+$')) {
+        Write-Host "[FAIL] the unit stage's worker count could not be resolved (scripts/tools/unit_workers.py)" -ForegroundColor Red
+        Complete-Gate 1
+    }
+    $unitParallel = @()
+    if ([int]$unitWorkers -gt 0) { $unitParallel = @("-n", $unitWorkers, "--dist", "loadfile") }
+    Write-Host "unit stage: $unitWorkers pytest-xdist workers (0 = serial)"
+    Invoke-Stage "pytest (unit, non-e2e)"             { & $py "scripts/ledger/unit_ledger.py" run --ledger $tvLedger --label gate --run-id $tvRun -- $py $tempGuard -- $py -m pytest -p scripts.ledger.unit_ledger_pytest --ignore=tests/e2e @unitParallel }
     Invoke-Stage "test value ratchet"                 { & $py "scripts/ratchets/test_value_ratchet.py" --rules new-test-value --ledger $tvLedger --run-id $tvRun --coverage-map $tvMap --probe-dir "scripts/ledger/spawn_probe" }
 
     # ---------------------------------------------------------------- e2e routing
