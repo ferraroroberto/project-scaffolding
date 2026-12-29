@@ -158,6 +158,7 @@
     "tests/unit/repo/test_unique_test_module_names.py": 0,
     "tests/unit/repo/test_vendored_catalog.py": 0,
     "tests/unit/repo/test_vendored_py39.py": 1,
+    "tests/unit/security/test_path_flow.py": 0,
     "tests/unit/security/test_runtime_files.py": 0,
     "tests/unit/security/test_safe_body.py": 0,
     "tests/unit/security/test_safe_download.py": 0,

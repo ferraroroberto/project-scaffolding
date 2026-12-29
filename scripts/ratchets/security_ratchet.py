@@ -4,7 +4,7 @@ A finding type a scanner already covers is never re-implemented here. This stage
 installed scanners, reduces their JSON to one finding list, compares it with a committed baseline that may
 only shrink, and adds rules of its own (`security_rules/`, beside this script) for patterns no scanner ships.
 
-Tools, each listed in `tools` (default: the first four; `.streamlit/config.toml` files are always read):
+Tools, each listed in `tools` (default: the first four; the two readers of our own, `_BUILT_IN`, always run):
 
   * `ruff`        flake8-bandit `S` codes the static ratchet does not run (`DEFAULT_RUFF_RULES`)
   * `semgrep`     Semgrep Community Edition: the registry packs in `semgrep_configs` plus our own rules
@@ -76,6 +76,7 @@ import sysconfig
 import tempfile
 import tomllib
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import ModuleType
@@ -100,7 +101,8 @@ def _load_sibling(name: str) -> ModuleType:
 _baseline = _load_sibling("ratchet_baseline")
 _contract = _load_sibling("security_rules/security_contract_state")
 _report = _load_sibling("security_rules/security_categories")
-_streamlit = _load_sibling("security_rules/streamlit_config")
+#: The readers that are part of this script: no scanner sees what they look for, and nothing needs installing.
+_BUILT_IN = (_load_sibling("security_rules/streamlit_config"), _load_sibling("security_rules/path_flow"))
 _touched = _load_sibling("security_rules/touched_files")
 _history = _load_sibling("security_rules/secret_history")
 _semgrep = _load_sibling("security_rules/semgrep_scan")
@@ -262,7 +264,7 @@ def load_config(root: Path) -> Config | None:
         raise ConfigError(f"cannot read {path}: {exc}") from exc
     try:
         cfg = parse_config(text, (root / "package.json").is_file())
-        return cfg if cfg is None else replace(cfg, tools=(*cfg.tools, _streamlit.TOOL), exclude=cfg.exclude + vendored_globs(text))
+        return cfg if cfg is None else replace(cfg, tools=(*cfg.tools, *(r.TOOL for r in _BUILT_IN)), exclude=cfg.exclude + vendored_globs(text))
     except tomllib.TOMLDecodeError as exc:
         raise ConfigError(f"{path} is not valid TOML: {exc}") from exc
 
@@ -648,12 +650,12 @@ def run_npm_audit(root: Path, _cfg: Config, col: _Collector) -> None:
     parse_npm_audit(_json(proc, "npm-audit"), col, manifest)
 
 
-def run_streamlit_config(root: Path, _cfg: Config, col: _Collector) -> None:
-    _streamlit.scan(root, [f for f in _listed(root) if not is_excluded(f, CODE_TEST_GLOBS)], col)
+def _built_in(reader: ModuleType) -> Callable[[Path, Config, _Collector], None]:
+    return lambda root, _cfg, col: reader.scan(root, [f for f in _listed(root) if not is_excluded(f, CODE_TEST_GLOBS)], col)
 
 
 RUNNERS = {"ruff": run_ruff, "semgrep": run_semgrep, "pip-audit": run_pip_audit, "gitleaks": run_gitleaks,
-           "osv-scanner": run_osv, "npm-audit": run_npm_audit, _streamlit.TOOL: run_streamlit_config}
+           "osv-scanner": run_osv, "npm-audit": run_npm_audit, **{r.TOOL: _built_in(r) for r in _BUILT_IN}}
 
 
 def tool_version(tool: str, root: Path) -> str:
@@ -685,7 +687,7 @@ def collect(root: Path, cfg: Config) -> Scan:
             continue
         scan.found.update({f.key: f for f in col.findings()})
         scan.exempted += col.exempted
-        if tool in TOOLS:  # the Streamlit config reader is part of this script
+        if tool in TOOLS:  # a reader of our own has the version of this script
             scan.versions[tool] = tool_version(tool, root)
         if col.unread:
             scan.unread[tool] = sorted(col.unread)

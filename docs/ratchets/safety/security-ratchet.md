@@ -29,6 +29,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 - **pip-audit** cannot look up a package that is not on the package index (one installed from a repository URL). The stage names each one and does not fail on it.
 - **gitleaks** scans a temporary copy of the files `git ls-files --cached --others --exclude-standard` lists, so an ignored `.env` that holds real secrets by design is never read. A text file over 2 MB is `NOT READ`, one under `tests/` included; a picture or another binary file of that size is skipped. A listed file that cannot be copied is `NOT RUN`. It scans the working tree; [`--history`](#modes) reads the commits.
 - **`.streamlit/config.toml`** files, at any depth, and **launchers** (`.py`, `.sh`, `.command`, `.bat`, `.cmd`, `.ps1` and their `.template` copies), for the flags that switch a protection off, are read by the ratchet itself on every run, whatever `tools` lists: no scanner reads them and nothing needs installing. The report calls the reader `streamlit-config`. A config file that is not valid TOML, or whose value only Streamlit can resolve (`env:NAME`, a switch that is not `true` or `false`), is `NOT READ` and exits 3.
+- **Production Python files** are also read by the ratchet itself, as `path-flow`, for [a path that crosses a function](#a-path-in-another-function). One that does not parse is `NOT READ`.
 
 ## Coverage
 
@@ -43,7 +44,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 | Exception text shown to somebody else | 209 | `exception-text-in-server-error`, the vendored `safe_redact` |
 | Injection (SQL, shell, code) | 89, 78, 88, 470 | Semgrep registry, `sql-built-from-values`, `sql-variable-built-from-values`, `sql-script-content-executed`, `shell-command-from-data`, `asyncio-shell-command-from-data`, `remote-caller-process-action`, `dynamic-import-of-variable`; shell (`S602`) stays in the static ratchet |
 | Cross-site scripting, unsafe links | 79, 1022 | Semgrep registry, `streamlit-unsafe-html`, `html-sink-escaped`, `html-built-from-unescaped-value`, `html-link-without-scheme-check`, `dom-link-without-scheme-check`, `blank-target-without-rel`, `dom-blank-target-without-rel`, the vendored `safe_markup` and `safe-link` |
-| Path traversal, archives, recursive deletes | 22, 73 | `archive-extracted-without-helper`, `uploaded-filename-as-path`, `url-derived-filename-as-path`, `configured-ui-path-to-filesystem-sink`, `path-resolution-without-approved-root`, `recursive-delete-of-request-path`, the vendored `safe_paths`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
+| Path traversal, archives, recursive deletes | 22, 73 | `archive-extracted-without-helper`, `uploaded-filename-as-path`, `url-derived-filename-as-path`, `configured-ui-path-to-filesystem-sink`, `path-resolution-without-approved-root`, `cross-helper-path-flow`, `recursive-delete-of-request-path`, the vendored `safe_paths`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | TLS verification disabled | 295 | `S501`, `S323`, `tls-verify-off`, `node-tls-verify-off`, `browser-ignores-tls-errors`, `node-browser-ignores-tls-errors`, `http-client-patched-globally`, Semgrep registry |
 | SSRF | 918 | `outbound-http-without-safe-helper`, `browser-opens-unchecked-url`, the vendored `safe_outbound`; Semgrep taint rules (partial); CodeQL on public GitHub repos |
 | Reusable credentials in URLs (sockets, downloads, links) | 598 | `credential-from-url-query`, `credential-sent-in-url-query` |
@@ -191,6 +192,19 @@ These read Python, and the two `requirement-*` rules every `requirements*.txt` a
 | `worksheet-write-without-safe-export` | 1236 | `append`, `cell(...)`, `write`, `write_row`, `write_column` or an assignment to a cell, on a sheet taken from a workbook in the same scope, typed as a `*Worksheet` or named `ws`, `*sheet` or `*worksheet`; a literal, an empty row, `int(...)`, `len(...)`, an f-string that starts with a letter or a digit, `safe_cell(...)` and `safe_row(...)` are left alone | `safe_cell(value)`, `safe_row(row)` | a formula the code builds from its own numbers |
 
 A download whose request sits in one function and whose write sits in another, a single member taken out of an archive (`.extract`, `.open`), a requirement written in `pyproject.toml`, a program fetched by a shell command and an export from JavaScript are not read. The two path rules start from a page field or a setting only: a function parameter that happens to be a path is not a source.
+
+##### A path in another function
+
+`cross-helper-path-flow` (CWE-73, Medium) is the one rule a reader of our own holds, because Semgrep's free version stops at the end of a function. It reports the line of the file operation when the path got there from another function: through a parameter, a return value, or a callback given to `Thread`, `Process`, `submit`, `to_thread` or `run_in_executor`. Inside one function the rules above report it.
+
+| Source | Counts where the path is |
+|---|---|
+| a page field (`text_input`, `text_area`) | read, created, written, renamed, moved, copied to or deleted |
+| a setting whose name says path (`settings.reports.export_dir`, `config["tmp_dir"]`) | deleted only |
+
+`path_inside` clears it, in the caller or in the helper, and so do `safe_filename`, `basename` and a path's `.name` or `.suffix`. A justified hit is a folder only the owner can set, marked `security-exempt: <reason>` on the line of the operation.
+
+Not seen, so a clean result says nothing about them: a setting **written** through a helper (an app writes to its own configured folder all the time), a value kept on an object's attribute or in a container, a variable a nested function takes from the one around it, and a function chosen at run time.
 
 #### Redaction and escaping rules
 
