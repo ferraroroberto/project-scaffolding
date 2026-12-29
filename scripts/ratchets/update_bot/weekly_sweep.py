@@ -65,7 +65,8 @@ ISSUE_LABEL = "chore"
 #: Judged in the sweep: the weekly tier's ratchets, and the one whose per-change run reads changed files only.
 SWEPT = (*(name.removesuffix("_ratchet") for name in _baseline.WEEKLY if name != "test_value_ratchet"),
          "request_budget")
-TEST_VALUE_RULES = "new-test-value,spawn-budget,flake-ledger,hermetic"
+#: The rule the gates ran on a change, and the weekly one. `spawn-budget` and `flake-ledger` were never gated.
+TEST_VALUE_RULES = "new-test-value,hermetic"
 CHECK_TIMEOUT_S = 1800
 PASS, FAIL, UNKNOWN = "pass", "FAIL", "NOT CONFIRMED"
 # no-window-exempt: ships in the fleet-ratchets wheel, which cannot import this repo's src/
@@ -79,12 +80,17 @@ def enabled(data: dict[str, Any]) -> list[str]:
 
 
 def check_command(tree: Path, python: Path, name: str) -> list[str]:
-    """The repo's own copy of the ratchet where it has one, else its pinned package."""
+    """The repo's own copy of the ratchet where it has one, else its pinned package. A repo without a
+    `.venv` runs under the job's interpreter, and without a copy either, the ratchet beside this sweep."""
+    interpreter = str(python) if python.is_file() else sys.executable
     for folder in ("scripts", "scripts/ratchets"):
         script = tree / folder / f"{name}_ratchet.py"
         if script.is_file():
-            return [str(python), str(script)]
-    return [str(python), "-m", f"fleet_ratchets.{name}_ratchet"]
+            return [interpreter, str(script)]
+    if not python.is_file():
+        beside = Path(__file__).resolve().parents[1] / f"{name}_ratchet.py"
+        return [interpreter, str(beside), "--root", str(tree)]
+    return [interpreter, "-m", f"fleet_ratchets.{name}_ratchet"]
 
 
 def default_state_root() -> Path:
@@ -142,13 +148,14 @@ def run_check(cmd: list[str], tree: Path, log: Any) -> str:
 def sweep_tree(root: Path, tree: Path, names: list[str], data: dict[str, Any], state: Path, log: Any) -> dict[str, str]:
     """Each enabled check's state in the worktree of `root`."""
     python = _bot.venv_python(root)
-    if not python.is_file():
-        log.write("the repo has no .venv to run the checks in\n")
-        return dict.fromkeys(names, UNKNOWN)
     results: dict[str, str] = {}
     for name in names:
         cmd = check_command(tree, python, name)
         if name == "test_value":
+            if not python.is_file():
+                log.write("\ntest_value: the repo has no .venv to run its tests in\n")
+                results[name] = UNKNOWN
+                continue
             args = test_value_args(tree, state, data["test_value_ratchet"])
             if isinstance(args, str):
                 log.write(f"\ntest_value: {args}\n")
@@ -191,14 +198,25 @@ def file_issue(root: Path, remote: str, body: str) -> str:
         return _bot.run(create, root, step="gh issue create").strip()
 
 
+def base_branch(root: Path, table: dict[str, Any]) -> tuple[str, str]:
+    """(remote, base branch): the update table's, else the remote's default branch, else `main`."""
+    remote = str(table.get("remote", "origin"))
+    if "base" in table:
+        return remote, str(table["base"])
+    head = _bot.run(["git", "symbolic-ref", "--short", "-q", f"refs/remotes/{remote}/HEAD"], root,
+                    step="read default branch", ok=(0, 1)).strip()
+    return remote, head.removeprefix(f"{remote}/") or "main"
+
+
 def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool) -> tuple[str, str]:
     """(state, detail) for one repo: none, green, filed, unfiled or unknown."""
     today = datetime.now(UTC).date().isoformat()
     log_path = log_dir / f"{today}-{root.name}.log"
     try:
         own = tomllib.loads((root / ".fleet.toml").read_text(encoding="utf-8-sig"))
-        table = own.get("ratchets_update", {})
-        remote, base = str(table.get("remote", "origin")), str(table.get("base", "main"))
+        if not enabled(own):
+            return "none", "no weekly check is enabled"
+        remote, base = base_branch(root, own.get("ratchets_update", {}))
         _bot.run(["git", "fetch", "-q", remote, base], root, step="fetch base branch")
         commit = _bot.run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
         text = _bot.run(["git", "show", f"{commit}:.fleet.toml"], root, step="read .fleet.toml")

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from scripts.ratchets import dead_code_ratchet, run_ratchets, static_ratchet
+from scripts.ratchets import dead_code_ratchet, run_ratchets, static_ratchet, test_value_ratchet
 from scripts.ratchets import ratchet_baseline as tiers
 from scripts.ratchets import request_budget_ratchet as budget
 from scripts.ratchets.update_bot import weekly_sweep
@@ -106,6 +107,20 @@ def test_a_red_sweep_files_one_issue_and_never_a_second(
     assert verbs == ["list", "comment" if existing else "create"]
     assert existing or "@me" in calls[-1]
     assert "glossary" in body and "structure" not in body
+
+
+def test_a_unit_is_not_counted_against_itself_and_a_repo_names_its_own_base(tmp_path: Path) -> None:
+    cfg = test_value_ratchet.Config()
+    now = datetime.now(UTC)
+    write(tmp_path, "map.json", json.dumps({
+        "built_utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "lines": ["a:1", "a:2"],
+        "units": {"old": 1, "new": 2}, "covering": {"a:1": [0, 1], "a:2": [0]}}), track=False)
+
+    assert test_value_ratchet.load_map(tmp_path / "map.json", cfg, now, ("new",))[0] == {"a:1"}
+    assert weekly_sweep.base_branch(tmp_path, {"base": "trunk"}) == ("origin", "trunk")
+    git(tmp_path, "init", "-q")
+    assert weekly_sweep.base_branch(tmp_path, {}) == ("origin", "main")
+    assert weekly_sweep.check_command(tmp_path, tmp_path / "absent", "dead_code")[-2:] == ["--root", str(tmp_path)]
 
 
 def test_a_sweep_without_a_recorded_test_run_is_not_confirmed(tmp_path: Path) -> None:
