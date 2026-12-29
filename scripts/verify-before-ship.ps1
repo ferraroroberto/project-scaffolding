@@ -8,6 +8,10 @@
     primitive (e.g. app/tray/single_instance.py) can never ship lint- or
     type-dirty and turn the CI of every repo that copies it red.
 
+    Stages 4, 5 and 12l run as one stage (run_ratchets.py --docs). Some checks are
+    weekly (ratchet_baseline.WEEKLY): their stage prints WEEKLY here and
+    update_bot/weekly_sweep.py judges them. The gate ends by listing what is off.
+
     Stages:
       1. byte-compile  — every .py under app/ src/ tests/ parses
       2. ruff          — lint the whole repo (ruff defaults + pyupgrade)
