@@ -133,6 +133,11 @@ PRIVATE_ADDRESS = ".".join(("192", "168", "7", "21"))
     ("config/app.json", f'{{"host": "{PRIVATE_ADDRESS}"}}', ["internal-host:1"]),
     ("src/app.py", f'HOST = "{PRIVATE_ADDRESS}"', []),  # code is the port host ratchet's
     ("docs/a.md", f"for example {PRIVATE_ADDRESS}", []),
+    ("scripts/run.sh", f"export HTTPS_PROXY=http://{PRIVATE_ADDRESS}:3128", ["internal-host:1"]),
+    ("scripts/run.ps1", f"$env:HTTPS_PROXY = 'http://{PRIVATE_ADDRESS}:3128'", ["internal-host:1"]),
+    ("tray.bat", f"set PROXY={PRIVATE_ADDRESS}", ["internal-host:1"]),
+    ("scripts/run.sh", "export HTTPS_PROXY=http://proxy.example.test:3128", []),
+    ("scripts/run.sh", "allow 10.0.0.0/8", []),
     ("config/app.yaml", "subnet: 10.0.0.0/8", []),
     ("src/app.py", "STATE = threading.local()", []),
     ("docs/a.md", 'copy ".env' + '.local" beside it; see https://wiki.corp.example/x', []),
@@ -208,6 +213,8 @@ STAFF = "qz" + "40312"
     ("config/app.toml", 'bq_project = "quillon-ledger' + '-prod"'),
     ("src/app.py", 'DATASET = "QUILLON' + '_LEDGER"'),
     ("src/app.py", 'os.getenv("GCP_PROJECT", "quillon' + '-uat-7")'),
+    ("src/app.py", 'os.getenv("LEDGER_DB_HOST", "scan.quillon' + '.zzz")'),  # a fallback needs no internal label
+    ("src/app.py", 'cfg.get("service_name", "ledger.vantablatt' + '.io")'),
     ("src/app.js", "const cfg = { tenant_id: '" + STAFF + "-ledger' };"),
     ("scripts/run.sh", "export BUCKET=" + "quillon-dev-exports"),
     ("scripts/run.ps1", "gcloud run deploy --project " + "quillon-prd-1"),
@@ -223,6 +230,10 @@ def test_a_resource_or_a_person_with_an_internal_looking_value_is_a_hit(path: st
     ("config/app.json", '{"title": "quillon-ledger' + '-prod"}'),  # the name says no resource
     ("config/app.json", '{"project": "my-app-prod", "server": "example-prod", "bucket": "<name>-prod"}'),
     ("config/app.yaml", "host: ledger.prod.vantablatt.test"),  # a reserved domain
+    ("src/app.py", 'os.getenv("LEDGER_DB_HOST", "ledger.example.invalid")'),
+    ("src/app.py", 'os.getenv("LEDGER_DB_HOST", "db.vantablatt.test")'),
+    ("src/app.py", 'os.getenv("LEDGER_BUCKET", "files.vantablatt.io")'),  # the name says no endpoint
+    ("src/app.py", 'os.getenv("LEDGER_DB_HOST", "localhost")'),
     ("src/app.py", "project = quillon_prod_client"),  # unquoted, so code
     ("src/app.py", 'project = "GCP_PROJECT"'),  # the name of a variable
     ("src/app.py", 'owner = "quillon"'),

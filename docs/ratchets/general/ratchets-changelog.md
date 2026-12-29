@@ -2,6 +2,12 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## 6.0.0 (major)
+
+- **`cross-helper-path-flow` reads more of a setting's way to a file.** A configured path counts where a helper writes, moves or copies to it, no longer only where it deletes it; what `load_settings()` or `get_config()` returns counts in the function that calls it; and a page field stored under a path key of a config object is followed with that object ([what it sees](../safety/security-ratchet.md#a-path-in-another-function)). **Migration:** pass the value through `path_inside`, or give the line a `security-exempt: <reason>` where only the owner sets the folder. A read-only run over the local checkouts found 61 new hits in 17 of them, which is why this is a major.
+- `issue-edit-owner-field-authorizes` reads the edit mode an app's own getter returns (`get_edit_mode()`). **Migration:** take the identity from the signed-in session.
+- `internal-host` reads a private address or a `*.ts.net` name in a shell file (`.sh`, `.ps1`, `.psm1`, `.bat`, `.cmd`), and `internal-value` any host written as the fallback of a `host`, `server`, `service_name` or `proxy` setting. Both are warn-first. **Migration:** a repo that switched them on moves the value to ignored configuration, or marks the line exempt.
+
 ## 5.0.0 (major)
 
 - **A ratchet that reads no files fails with `EMPTY_SCAN` (exit 4) instead of passing.** It covers every ratchet that scans files, for each target the repo declares (`include`, `paths`, `code_folders` and the like) and for the scan as a whole, and each ratchet now prints how many files it read ([the rule](ratchet-catalog.md#a-scan-that-reads-nothing)). **Migration:** point the target at the folder the files moved to, delete a target that is gone, or declare it with `may_be_empty = { "<target>" = "<reason>" }` in the ratchet's table. The new key and the pin move in one change: an earlier version refuses the key as unknown. A read-only run over 50 adopter checkouts found 8 empty targets in 7 of them, which is why this is a major.

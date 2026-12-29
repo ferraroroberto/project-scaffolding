@@ -166,8 +166,10 @@ _LIVE_LINK = re.compile(
 _NOT_LIVE = re.compile(r"(?i)placeholder|synthetic|fixture|0{8}-0{4}-0{4}-0{4}-0{12}")
 
 #: A setting named for a resource, and one named for a person, with any prefix (`bq_project`, `report-owner`).
+_ENDPOINTS = r"host(?:[_-]?name)?|server|service[_-]name|proxy"
+_ENDPOINT = re.compile(r"(?i)^(?:[a-z0-9]+[_-])*(?:" + _ENDPOINTS + r")$")
 _RESOURCE = re.compile(
-    r"(?i)^(?:[a-z0-9]+[_-])*(?:project(?:[_-]id)?|host(?:[_-]?name)?|server|service[_-]name|proxy|dataset|bucket(?:[_-]name)?"
+    r"(?i)^(?:[a-z0-9]+[_-])*(?:project(?:[_-]id)?|" + _ENDPOINTS + r"|dataset|bucket(?:[_-]name)?"
     r"|instance(?:[_-]name)?|account[_-]id|tenant(?:[_-]id)?|subscription[_-]id|schema[_-]name)$")
 _PERSON = re.compile(
     r"(?i)^(?:[a-z0-9]+[_-])*(?:owner|contact|responsible|user(?:[_-]id)?|employee(?:[_-]id)?|email|recipient)$")
@@ -228,7 +230,7 @@ def has_national_id(line: str) -> bool:
     return False
 
 
-def _looks_internal(name: str, value: str) -> bool:
+def _looks_internal(name: str, value: str, *, fallback: bool) -> bool:
     if len(value) < 6 or _MADE_UP.search(value):
         return False
     if _PERSON.match(name):
@@ -236,7 +238,8 @@ def _looks_internal(name: str, value: str) -> bool:
     if not _RESOURCE.match(name):
         return False
     if _HOST.match(value):
-        return _INTERNAL_LABEL.search(value) is not None
+        # Any host written as an endpoint's fallback is where one deployment lives, whatever its suffix.
+        return _INTERNAL_LABEL.search(value) is not None or (fallback and _ENDPOINT.match(name) is not None)
     return _IDENTIFIER.fullmatch(value) is not None and bool(
         _ENVIRONMENT.search(value) or re.match(_STAFF_ID + "[-_]", value) or (re.fullmatch(r"[A-Z0-9_]+", value) and not _VARIABLE_NAME.search(value)))
 
@@ -245,7 +248,8 @@ def has_internal_value(line: str, in_code: bool) -> bool:
     """A setting whose name says a resource or a person and whose value looks internal; both have to fit.
     An unquoted word after `=` is a value in a settings or shell file, and code in a program."""
     patterns = (_QUOTED, _FALLBACK, _FLAG) if in_code else (_QUOTED, _FALLBACK, _FLAG, _UNQUOTED)
-    return any(_looks_internal(m["name"], m["value"]) for pattern in patterns for m in pattern.finditer(line))
+    return any(_looks_internal(m["name"], m["value"], fallback=pattern is _FALLBACK)
+               for pattern in patterns for m in pattern.finditer(line))
 
 
 def history_gap(git: Callable[..., str | None], revisions: str) -> str | None:

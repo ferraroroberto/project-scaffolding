@@ -73,6 +73,14 @@ def change(request, payload, issue):
         return
 
 
+def edit_through_a_getter(page, user):
+    if get_edit_mode() == user.name:  # expect: issue-edit-owner-field-authorizes
+        store()
+    mode = page.editing_mode()
+    if mode != user.name:  # expect: issue-edit-owner-field-authorizes
+        return
+
+
 def run_tool(request, payload: dict):
     subprocess.run(request.command)  # expect: remote-caller-process-action
     subprocess.run(["tool", payload["option"]], timeout=5)  # expect: remote-caller-process-action
@@ -162,6 +170,9 @@ def edit(issue, user, payload):
     if editor == "":
         st.warning("Type a name")
     issue.note = editor
+    if get_edit_model() == issue.model:
+        store()
+    issue.mode = get_edit_mode()
 
 
 def run_tool(request, payload):
