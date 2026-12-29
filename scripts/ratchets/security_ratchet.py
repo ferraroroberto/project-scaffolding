@@ -685,7 +685,7 @@ def tool_version(tool: str, root: Path) -> str:
 
 def collect(root: Path, cfg: Config, scope: set[str] | None = None) -> Scan:
     """Every listed tool the run's `scope` asks for, run once: its findings, or why they are unknown."""
-    scan = Scan(deferred=_touched.deferred(cfg.tools, scope, cfg.requirements or ()))
+    scan = Scan(deferred=_touched.not_started(cfg.tools, scope, cfg.requirements or ()))
     for tool in cfg.tools:
         if tool in scan.deferred:
             continue

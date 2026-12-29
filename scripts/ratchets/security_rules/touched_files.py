@@ -52,7 +52,7 @@ def _dependency_file(path: str, requirements: Sequence[str]) -> bool:
             or any(fnmatchcase(name, pattern) for pattern in DEPENDENCY_NAMES))
 
 
-def deferred(tools: Iterable[str], scope: set[str] | None, requirements: Sequence[str]) -> list[str]:
+def not_started(tools: Iterable[str], scope: set[str] | None, requirements: Sequence[str]) -> list[str]:
     """The listed tools a run scoped to `scope` does not start at all; none when the run is full (`scope` None)."""
     if scope is None:
         return []
