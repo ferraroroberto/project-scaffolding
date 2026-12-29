@@ -2,6 +2,8 @@
 
 The one entry point for bringing this scaffold's baseline-and-ratchet gate stages into a repository that is not part of the owner's fleet: a work repo, a fresh clone, any machine. You need nothing private, only this public repository.
 
+A repo that pins the ratchets as a package, a new one or a migration, follows the [adoption guide](../../repo-standards/adoption-guide.md) instead.
+
 A ratchet measures one kind of debt (issue references in comments, oversized files, writes into code folders...), records today's count in a committed baseline file, and fails the gate only when the count **rises**. Existing debt never blocks work; it just cannot grow. Each script is a single file (plus named sibling modules), Python standard library only, and does nothing until the repo opts in.
 
 ## Prerequisites
@@ -95,7 +97,7 @@ Clone this repository anywhere (it is the source; nothing is installed from it),
 5. **Wire the gate.** Run the runner wherever the repo's checks run (a pre-push script, a Makefile target, CI):
 
    ```
-   .venv/Scripts/python.exe scripts/run_ratchets.py --tests .venv/Scripts/python.exe -m pytest -q
+   .venv/Scripts/python.exe scripts/run_ratchets.py --tests ./.venv/Scripts/python.exe -m pytest -q
    ```
 
    Everything after `--tests` is the test command. The runner runs every enabled ratchet in stage order, then takes the runtime write snapshot, runs the tests and runs the probe, so a file the tests leave under a code folder fails the gate. Without `--tests` the probe prints OFF. On GitHub Actions, copy `.github/workflows/ci-ratchets.yml.template` to `ci-ratchets.yml` in the target's workflows folder.

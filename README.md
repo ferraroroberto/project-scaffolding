@@ -1,7 +1,7 @@
 # Project Scaffolding
 
 A starter to clone for a **Streamlit app + Python pipelines** project, and the fleet's canonical source of vendored web-app and site components, `src/` primitives, gate ratchets and conventions.
-Clone this directory, rename it, and start building.
+Clone this directory, rename it, and start building. Pinned packages instead: [adoption guide](docs/repo-standards/adoption-guide.md).
 
 ## What you get
 
@@ -82,7 +82,7 @@ Install and first run, step by step: [docs/start-here.md](docs/start-here.md); h
 
 ### Agent setup after cloning
 
-`AGENTS.md` points to the maintained `CLAUDE.md`; keep both committed. This scaffold seeds no executable project skills. When adopting existing root or package skills, keep one source per skill and follow [Portable project skills](docs/agents/project-skills.md) to inspect native discovery, preserve private context and real agent directories, and recreate only the missing scoped links. Ignored links are local onboarding artifacts and must be recreated for each clone/worktree. It includes the Claude/Codex/Pi/Grok evidence matrix; fleet-wide installation belongs to `fleet-config`.
+`AGENTS.md` points to the maintained `CLAUDE.md`; keep both committed. This scaffold seeds no executable project skills. When adopting existing root or package skills, keep one source per skill and follow [Portable project skills](docs/agents/project-skills.md) to inspect native discovery, preserve private context and real agent directories, and recreate only the missing scoped links. Recreate the ignored links in each clone or worktree.
 
 ## Run
 
