@@ -7,6 +7,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 - **Some checks are weekly** ([the list](ratchet-catalog.md#tiers)): test value, dead code, glossary, the runtime write static scan, the structure near-limit band, the instruction size caps and the personal data `user-path` rule. A per-change run says `WEEKLY` and does not fail on them. **Migration:** run `update_bot/weekly_sweep.py` on a schedule over the repo, or set `FLEET_RATCHET_TIER=weekly` in the gate to keep them per change.
 - A check run of the static ratchet sorts a new unsorted import block itself and prints the file to commit; `CI=true` edits nothing.
 - The request budget ratchet judges only the files a change touches; the sweep judges the whole tree.
+- **The security ratchet reads the change on a change.** Semgrep gets the touched files and a dependency audit runs only when a dependency file is touched; the secret scan and the other readers still read the whole tree ([what a run reads](../safety/security-ratchet.md#what-a-run-reads)). **Migration:** run `update_bot/weekly_sweep.py --daily` on a schedule over the repo, or set `FLEET_SECURITY_SCAN=full` in the gate.
 - `run_ratchets.py` runs docs, comment and start-here as one stage, ends its summary with the ratchets and rules that are off, and gains `--docs` and `--off`.
 
 ## 6.0.0 (major)

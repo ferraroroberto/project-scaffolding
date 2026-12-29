@@ -127,3 +127,26 @@ def test_a_sweep_without_a_recorded_test_run_is_not_confirmed(tmp_path: Path) ->
     assert "no unit ledger" in str(weekly_sweep.test_value_args(tmp_path, tmp_path, {}))
     assert weekly_sweep.enabled({"glossary_ratchet": {"enabled": True}, "test_value_ratchet": {"enabled": True}}) == [
         "glossary", "test_value"]
+
+
+@pytest.mark.parametrize("states", ["told", "changed"])
+def test_the_daily_run_is_security_alone_and_does_not_repeat_itself(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, states: str) -> None:
+    calls: list[list[str]] = []
+    results = {"security": weekly_sweep.FAIL}
+    said = weekly_sweep.issue_body(results, "a" * 40, "log.txt", "2027-01-03", daily=True)
+
+    def fake_run(cmd: list[str], *_args: object, **_kwargs: object) -> str:
+        calls.append(cmd)
+        if cmd[1:3] == ["remote", "get-url"]:
+            return "https://github.com/o/r.git\n"
+        return json.dumps([{"number": 7, "title": weekly_sweep.DAILY_ISSUE_TITLE, "body": said, "comments": []}])
+
+    monkeypatch.setattr(weekly_sweep._bot, "run", fake_run)
+    now = results if states == "told" else {"security": weekly_sweep.UNKNOWN}
+
+    weekly_sweep.file_issue(tmp_path, "origin", "body", weekly_sweep.DAILY_ISSUE_TITLE, weekly_sweep.issue_rows(now))
+
+    assert [c[2] for c in calls if c[:2] == ["gh", "issue"]] == (["list"] if states == "told" else ["list", "comment"])
+    tables = {"security_ratchet": {"enabled": True}, "glossary_ratchet": {"enabled": True}}
+    assert weekly_sweep.enabled(tables, daily=True) == ["security"]

@@ -2,7 +2,7 @@
 
     python scripts/ratchets/update_bot/weekly_sweep.py --repo <repo> [--repo <repo> ...]
     python scripts/ratchets/update_bot/weekly_sweep.py --fleet-root <folder>   # every git checkout directly under it
-        [--state-root <folder>] [--test-value-state <repo>=<folder>] [--log-dir <folder>] [--no-issue]
+        [--daily] [--state-root <folder>] [--test-value-state <repo>=<folder>] [--log-dir <folder>] [--no-issue]
 
 A check in `ratchet_baseline.WEEKLY` (and the request budget ratchet, whose per-change run reads only the
 changed files) is judged here or nowhere. For each repo with one of them enabled, the sweep fetches the
@@ -18,6 +18,11 @@ The test value check needs a recorded run: it reads the newest fresh-clone gate 
 A repo with a red or unconfirmed check gets one open issue titled `ISSUE_TITLE`, assigned to the person
 running the job; while it is open a later sweep adds a comment to it. The issue names checks, states and
 the commit, never a finding: the repo may be public, and the output is in the local log.
+
+`--daily` is the same sweep for the security ratchet alone: its per-change run reads only what a change touches,
+so this run reads every file, asks every advisory database and fails on any new finding (`FLEET_SECURITY_SCAN=daily`).
+A repo with a finding gets one open issue titled `DAILY_ISSUE_TITLE`; a later run adds a comment only when the
+states differ from what the issue already says.
 
 Prints one `SWEEP=<green|filed|unfiled|none|unknown>` line per repo. Exit 0: every red repo has its issue.
 1: an issue could not be filed or confirmed. 2: bad arguments. 3: a repo could not be swept and no issue
@@ -61,6 +66,7 @@ else:
     _bot = _load("update_bot_bump", Path(__file__).with_name("bump.py"))
 
 ISSUE_TITLE = "Weekly ratchet sweep is red"
+DAILY_ISSUE_TITLE = "Daily security scan is red"
 ISSUE_LABEL = "chore"
 #: Judged in the sweep: the weekly tier's ratchets, and the one whose per-change run reads changed files only.
 SWEPT = (*(name.removesuffix("_ratchet") for name in _baseline.WEEKLY if name != "test_value_ratchet"),
@@ -73,9 +79,9 @@ PASS, FAIL, UNKNOWN = "pass", "FAIL", "NOT CONFIRMED"
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 
-def enabled(data: dict[str, Any]) -> list[str]:
-    """The swept checks this `.fleet.toml` enables, test value last."""
-    return [name for name in (*SWEPT, "test_value")
+def enabled(data: dict[str, Any], daily: bool = False) -> list[str]:
+    """The swept checks this `.fleet.toml` enables, test value last; the daily run has the security ratchet alone."""
+    return [name for name in (("security",) if daily else (*SWEPT, "test_value"))
             if isinstance(table := data.get(f"{name}_ratchet"), dict) and table.get("enabled") is True]
 
 
@@ -129,10 +135,14 @@ def test_value_args(tree: Path, state: Path, table: dict[str, Any]) -> list[str]
     return args + (["--probe-dir", str(probe)] if probe else [])
 
 
-def run_check(cmd: list[str], tree: Path, log: Any) -> str:
+def run_check(cmd: list[str], tree: Path, log: Any, daily: bool = False) -> str:
     """Run one ratchet in the worktree; its output goes to the local log only."""
     env = {**os.environ, "PYTHONUTF8": "1", _baseline.TIER_ENV: _baseline.WEEKLY_TIER}
     env.pop("PYTHONPATH", None)
+    if daily:
+        env["FLEET_SECURITY_SCAN"] = "daily"
+    else:
+        env.pop("FLEET_SECURITY_SCAN", None)
     log.write(f"\n$ {' '.join(cmd)}\n")
     try:
         done = subprocess.run(cmd, cwd=tree, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -145,7 +155,8 @@ def run_check(cmd: list[str], tree: Path, log: Any) -> str:
     return PASS if done.returncode == 0 else FAIL if done.returncode in (1, 4) else UNKNOWN
 
 
-def sweep_tree(root: Path, tree: Path, names: list[str], data: dict[str, Any], state: Path, log: Any) -> dict[str, str]:
+def sweep_tree(root: Path, tree: Path, names: list[str], data: dict[str, Any], state: Path, log: Any,
+               daily: bool = False) -> dict[str, str]:
     """Each enabled check's state in the worktree of `root`."""
     python = _bot.venv_python(root)
     results: dict[str, str] = {}
@@ -162,12 +173,22 @@ def sweep_tree(root: Path, tree: Path, names: list[str], data: dict[str, Any], s
                 results[name] = UNKNOWN
                 continue
             cmd += args
-        results[name] = run_check(cmd, tree, log)
+        results[name] = run_check(cmd, tree, log, daily)
     return results
 
 
-def issue_body(results: dict[str, str], commit: str, log_name: str, today: str) -> str:
-    rows = "\n".join(f"| {name.replace('_', ' ')} | {state} |" for name, state in results.items() if state != PASS)
+def issue_rows(results: dict[str, str]) -> str:
+    return "\n".join(f"| {name.replace('_', ' ')} | {state} |" for name, state in results.items() if state != PASS)
+
+
+def issue_body(results: dict[str, str], commit: str, log_name: str, today: str, daily: bool = False) -> str:
+    rows = issue_rows(results)
+    if daily:
+        return (f"The daily security scan of {today} at `{commit[:10]}` did not pass.\n\n| check | state |\n|---|---|\n"
+                f"{rows}\n\nA change is checked only on what it touches, so nothing else may report this. To reproduce, set "
+                "`FLEET_SECURITY_SCAN=daily` and run the security ratchet; the output is in the job's local log "
+                f"`{log_name}`. Fix the findings or, after review, raise the baseline; then close this issue. "
+                "NOT CONFIRMED means the scan could not run, which is not a pass.\n")
     return (f"The weekly ratchet sweep of {today} at `{commit[:10]}` did not pass.\n\n| check | state |\n|---|---|\n"
             f"{rows}\n\nThese checks are not judged on a change, so nothing else will report them. To reproduce, set "
             f"`{_baseline.TIER_ENV}={_baseline.WEEKLY_TIER}` and run the ratchet; the output is in the job's local "
@@ -175,19 +196,24 @@ def issue_body(results: dict[str, str], commit: str, log_name: str, today: str) 
             "NOT CONFIRMED means the check could not run, which is not a pass.\n")
 
 
-def file_issue(root: Path, remote: str, body: str) -> str:
-    """Open the repo's sweep issue, or comment on the open one; `StepError` when the forge did not do it."""
+def file_issue(root: Path, remote: str, body: str, title: str = ISSUE_TITLE, told: str = "") -> str:
+    """Open the repo's sweep issue, or comment on the open one; `StepError` when the forge did not do it. An open
+    issue that already holds `told`, in its body or a comment, gets no comment."""
     url = _bot.run(["git", "remote", "get-url", remote], root, step="read remote").strip()
     host, slug = _bot.remote_slug(url)
     if "github" not in host:
         raise _bot.StepError(f"issues are filed on GitHub only, and this remote is on {host}")
     found = json.loads(_bot.run(["gh", "issue", "list", "--repo", slug, "--state", "open", "--limit", "200",
-                                 "--json", "number,title"], root, step="gh issue list"))
-    number = next((str(i["number"]) for i in found if i["title"] == ISSUE_TITLE), None)
-    if number:
+                                 "--json", "number,title,body,comments"], root, step="gh issue list"))
+    issue = next((i for i in found if i["title"] == title), None)
+    if issue:
+        number = str(issue["number"])
+        said = [str(issue.get("body", "")), *(str(c.get("body", "")) for c in issue.get("comments") or [])]
+        if told and told in said[-1].replace("\r\n", "\n"):
+            return f"already open as #{number}"
         _bot.run(["gh", "issue", "comment", number, "--repo", slug, "--body", body], root, step="gh issue comment")
         return f"commented on #{number}"
-    create = ["gh", "issue", "create", "--repo", slug, "--title", ISSUE_TITLE, "--body", body,
+    create = ["gh", "issue", "create", "--repo", slug, "--title", title, "--body", body,
               "--assignee", "@me", "--label", ISSUE_LABEL]
     try:
         return _bot.run(create, root, step="gh issue create").strip()
@@ -208,14 +234,15 @@ def base_branch(root: Path, table: dict[str, Any]) -> tuple[str, str]:
     return remote, head.removeprefix(f"{remote}/") or "main"
 
 
-def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool) -> tuple[str, str]:
+def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool, daily: bool = False) -> tuple[str, str]:
     """(state, detail) for one repo: none, green, filed, unfiled or unknown."""
     today = datetime.now(UTC).date().isoformat()
-    log_path = log_dir / f"{today}-{root.name}.log"
+    log_path = log_dir / f"{today}-{root.name}{'-security' if daily else ''}.log"
     try:
         own = tomllib.loads((root / ".fleet.toml").read_text(encoding="utf-8-sig"))
-        if not enabled(own):
-            return "none", "no weekly check is enabled"
+        nothing = "the security ratchet is not enabled" if daily else "no weekly check is enabled"
+        if not enabled(own, daily):
+            return "none", nothing
         remote, base = base_branch(root, own.get("ratchets_update", {}))
         _bot.run(["git", "fetch", "-q", remote, base], root, step="fetch base branch")
         commit = _bot.run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
@@ -223,16 +250,16 @@ def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool) -> tuple[str,
         data = tomllib.loads(text.lstrip("\ufeff"))
     except (OSError, ValueError, _bot.StepError) as exc:
         return "unknown", str(exc)
-    names = enabled(data)
+    names = enabled(data, daily)
     if not names:
-        return "none", "no weekly check is enabled"
+        return "none", nothing
     work = Path(tempfile.mkdtemp(prefix="weekly_sweep_"))
     tree = work / root.name
     # runtime-write-exempt: the log folder the caller names, in its runtime state location
     with open(log_path, "w", encoding="utf-8") as log:  # must-use-exempt: a portable stdlib script
         try:
             _bot.run(["git", "worktree", "add", "-q", "--detach", str(tree), commit], root, step="add worktree")
-            results = sweep_tree(root, tree, names, data, state, log)
+            results = sweep_tree(root, tree, names, data, state, log, daily)
         except _bot.StepError as exc:
             log.write(f"{exc}\n")
             results = dict.fromkeys(names, UNKNOWN)
@@ -248,7 +275,9 @@ def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool) -> tuple[str,
     if not file:
         return "unfiled", f"{said} (--no-issue)"
     try:
-        where = file_issue(root, remote, issue_body(results, commit, log_path.name, today))
+        body = issue_body(results, commit, log_path.name, today, daily)
+        where = (file_issue(root, remote, body, DAILY_ISSUE_TITLE, told=issue_rows(results)) if daily
+                 else file_issue(root, remote, body))
     except (ValueError, _bot.StepError) as exc:
         return "unfiled", f"{said}; {exc}"
     return "filed", f"{said}; {where}"
@@ -263,6 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--repo", action="append", type=Path, default=[], help="a repo to sweep (repeatable)")
     parser.add_argument("--fleet-root", type=Path, help="sweep every checkout directly under this folder")
+    parser.add_argument("--daily", action="store_true", help="the daily full security scan alone")
     parser.add_argument("--state-root", type=Path, help="where the weekly bursts keep their ledgers")
     parser.add_argument("--test-value-state", action="append", default=[], metavar="REPO=FOLDER",
                         help="a repo whose ledger and coverage map are somewhere else")
@@ -284,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
     for root in dict.fromkeys(repos):
         state = Path(elsewhere.get(root.name, state_root / root.name / "test-value"))
         try:
-            outcome, detail = sweep_repo(root, state, log_dir, not args.no_issue)
+            outcome, detail = sweep_repo(root, state, log_dir, not args.no_issue, args.daily)
         except Exception as exc:  # one repo's crash must not end the other repos' sweep
             outcome, detail = "unknown", f"{type(exc).__name__}: {exc}"
         print(f"SWEEP={outcome} repo={root.name} {detail}", flush=True)

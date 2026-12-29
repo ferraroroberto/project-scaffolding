@@ -624,3 +624,67 @@ def test_history_that_cannot_be_read_is_not_confirmed(tmp_path: Path, capsys: py
     git(tmp_path, "clone", "-q", "--depth", "1", root.as_uri(), "shallow")
     code, out = history(tmp_path / "shallow", capsys)
     assert code == sr.EXIT_NOT_CONFIRMED and "shallow" in out
+
+
+@pytest.mark.parametrize("touched", ["app.py", "requirements.txt"])
+def test_a_change_gives_semgrep_its_files_and_audits_only_a_touched_dependency_file(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], touched: str) -> None:
+    monkeypatch.delenv("FLEET_SECURITY_SCAN", raising=False)
+    monkeypatch.delenv("FLEET_RATCHET_TIER", raising=False)
+    (tmp_path / ".fleet.toml").write_text(
+        '[security_ratchet]\nenabled = true\ntools = ["semgrep", "pip-audit"]\nbase_ref = "HEAD"\n', encoding="utf-8")
+    for name in ("app.py", "other.py", "requirements.txt"):
+        (tmp_path / name).write_text("x = 1\n", encoding="utf-8")
+    (tmp_path / "base.json").write_text("", encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "config", "core.hooksPath", str(tmp_path / "no-hooks"))  # the machine's commit hooks are not under test
+    git(tmp_path, "commit", "-qm", "base")
+    (tmp_path / touched).write_text("x = 2\n", encoding="utf-8")
+    real, calls = sr._run, []
+
+    def fake_run(cmd: list[str], cwd: Path, tool: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        if tool == "git":
+            return real(cmd, cwd, tool, env)
+        calls.append(cmd)
+        empty = {"results": [], "errors": [], "skipped_rules": [], "time": {"fixpoint_timeouts": []}, "dependencies": []}
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(empty), "")
+
+    monkeypatch.setattr(sr, "find_exe", lambda name: name)
+    monkeypatch.setattr(sr, "_module_or_exe", lambda module, exe: [exe])
+    monkeypatch.setattr(sr, "_run", fake_run)
+    baseline = tmp_path / ".ratchets" / "security.json"
+    baseline.parent.mkdir()
+    baseline.write_text(sr.render_baseline({"semgrep:r:other.py:0": "other.py"}), encoding="utf-8")
+
+    assert sr.run(tmp_path, init=False, update=False, allow_additions=False) == sr.EXIT_PASS
+
+    out = capsys.readouterr().out
+    scans = [c for c in calls if c[:2] == ["semgrep", "scan"]]
+    assert touched in scans[0] and "." not in scans[0] and "other.py" not in scans[0]
+    assert any(c[0] == "pip-audit" and "-r" in c for c in calls) == (touched == "requirements.txt")
+    assert "CHANGED FILES" in out and "are gone" not in out  # an unread file's baseline entry is not called gone
+
+    calls.clear()
+    assert sr.run(tmp_path, init=False, update=False, allow_additions=False, full=True) == sr.EXIT_PASS
+    assert "." in next(c for c in calls if c[:2] == ["semgrep", "scan"])
+    assert "are gone" in capsys.readouterr().out
+
+
+def test_the_daily_scan_fails_on_a_finding_no_change_touches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("FLEET_RATCHET_TIER", raising=False)
+    monkeypatch.delenv("FLEET_SECURITY_SCAN", raising=False)
+    (tmp_path / ".fleet.toml").write_text(
+        '[security_ratchet]\nenabled = true\ntools = ["ruff"]\nbase_ref = "HEAD"\n', encoding="utf-8")
+    (tmp_path / "app.py").write_text("import marshal\n\nmarshal.loads(b'')\n", encoding="utf-8")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "config", "core.hooksPath", str(tmp_path / "no-hooks"))  # the machine's commit hooks are not under test
+    git(tmp_path, "commit", "-qm", "base")
+    baseline = tmp_path / ".ratchets" / "security.json"
+    baseline.parent.mkdir()
+    baseline.write_text(sr.render_baseline({}), encoding="utf-8")
+
+    assert sr.run(tmp_path, init=False, update=False, allow_additions=False) == sr.EXIT_PASS
+    monkeypatch.setenv("FLEET_SECURITY_SCAN", "daily")
+    assert sr.run(tmp_path, init=False, update=False, allow_additions=False) == sr.EXIT_NEW
