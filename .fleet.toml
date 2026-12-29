@@ -125,6 +125,7 @@ not_run      = [
     "scripts/shot_baseline.py: the committed screenshots are the PC's rendering",
     "scripts/ledger/unit_ledger.py: the run ledger is the PC's history; the unit tests run here unrecorded",
     "scripts/ratchets/test_value_ratchet.py: it reads that ledger and the PC's weekly coverage map",
+    "scripts/tools/unit_workers.py: it sizes the PC's unit stage; the unit command here sets its own -n",
 ]
 
 # Diff-proportionate e2e routing (project-scaffolding#180). scripts/verify-
@@ -233,6 +234,10 @@ path = "tests/_streamlit_lifecycle.py"
 [[e2e.rule]]
 tier = "full"
 path = "tests/_port_probe.py"
+# ...and the per-worker port picker _tray_harness.py boots the tray on.
+[[e2e.rule]]
+tier = "full"
+path = "tests/_free_port.py"
 
 # Test support the suite loads from outside tests/e2e/: the root conftest, the
 # synthetic host it registers and the git helper the screenshot proof imports.

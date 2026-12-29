@@ -36,6 +36,7 @@ from wsproto.events import AcceptConnection, Message, Request, TextMessage
 
 from app.webapp import serve
 from src.no_window import NO_WINDOW
+from tests._free_port import free_port as _free_port
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_APP = "tests.fixtures.serve_app:app"
@@ -353,12 +354,6 @@ def test_a_late_body_for_a_closed_h2_stream_keeps_the_connection(monkeypatch: py
 
 
 # ------------------------------------------------------------ process half
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
 
 
 @pytest.fixture(scope="module")

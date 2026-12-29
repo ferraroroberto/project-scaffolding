@@ -30,7 +30,6 @@ import datetime
 import json
 import os
 import shutil
-import socket
 import subprocess
 import time
 from collections.abc import Iterator
@@ -40,6 +39,7 @@ import pytest
 
 from src import installer_migrate as m
 from src.no_window import NO_WINDOW
+from tests._free_port import free_port as _free_port
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CANARY = "CANARY-LIVE-91d2"
@@ -92,12 +92,6 @@ def _git(cwd: Path, *args: str) -> str:
     done = subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
                           creationflags=NO_WINDOW, timeout=120)
     return done.stdout.strip()
-
-
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
 
 
 def _seed(tmp_path: Path, declared: int) -> Path:
