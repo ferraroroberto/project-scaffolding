@@ -793,7 +793,7 @@ def test_scaffold_adopts_the_stage_and_commits_a_parseable_baseline() -> None:
 def test_gate_runs_the_stage_after_the_docs_ratchet_and_before_mypy() -> None:
     text = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
     docs, stage, mypy = (
-        text.index(s) for s in ('Invoke-Stage "docs ratchet"', 'Invoke-Stage "structure ratchet"', 'Invoke-Stage "mypy')
+        text.index(s) for s in ('Invoke-Stage "docs ratchet', 'Invoke-Stage "structure ratchet"', 'Invoke-Stage "mypy')
     )
     assert docs < stage < mypy
     assert "scripts/ratchets/structure_ratchet.py" in text

@@ -512,8 +512,35 @@ def _report_context(cfg: Config, tree: Tree) -> None:
         print(f"  [[request_budget.loops]] {entry} matches no loop any more -- remove the declaration")
 
 
-def _check(cfg: Config, tree: Tree, current: Counts, baseline: Counts) -> int:
+def changed_files(root: Path) -> set[str] | None:
+    """The files this change touches, against `origin/main`; None when git cannot say, so everything is judged."""
+    def git(*args: str) -> str | None:
+        try:
+            # git-wrapper-exempt: a portable stdlib script; it sets GIT_OPTIONAL_LOCKS=0 itself
+            proc = subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                                  env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, timeout=60, check=False,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return proc.stdout if proc.returncode == 0 else None
+
+    base = git("merge-base", "origin/main", "HEAD")
+    if base is None:
+        return None
+    changed = git("diff", "--name-only", "--no-renames", "-z", base.strip())
+    untracked = git("ls-files", "--others", "--exclude-standard", "-z")
+    if changed is None or untracked is None:
+        return None
+    return {path for path in (changed + untracked).split("\0") if path}
+
+
+def _check(cfg: Config, tree: Tree, current: Counts, baseline: Counts, changed: set[str] | None = None) -> int:
     added, gone = diff(current, baseline)
+    if changed is not None:
+        print(f"request budget ratchet: judging the files this change touches ({len(changed)}); "
+              "the others are the weekly sweep's")
+        added = {path: extra for path, extra in added.items() if path in changed}
     if added:
         _report_added(added, tree.found, baseline)
         print("  Poll through the vendored startPoll, declare a background loop, read through the stat cache, use a "
@@ -580,7 +607,8 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         print(f"request budget ratchet: wrote {cfg.baseline} with {_total(current)} hit(s) in {len(current)} file(s)")
         return EXIT_PASS
     if not update:
-        return _check(cfg, tree, current, baseline)
+        weekly = os.environ.get(_baseline.TIER_ENV) == _baseline.WEEKLY_TIER
+        return _check(cfg, tree, current, baseline, None if weekly else changed_files(root))
     added, gone = diff(current, baseline)
     if added and not allow_additions:
         _report_added(added, tree.found, baseline)

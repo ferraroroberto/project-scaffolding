@@ -788,6 +788,11 @@ def main(argv: list[str] | None = None) -> int:
         path = _baseline.resolve(root, cfg.baseline, DEFAULT_BASELINE, "test_value_ratchet")
         if path is None:
             return 2
+        checked = {r.strip() for r in args.rules.split(",") if r.strip()}
+        if (not (args.build_map or args.update_baseline) and checked and checked <= set(PER_CHANGE_RULES)
+                and _baseline.deferred("test_value_ratchet")):
+            _baseline.report_deferred("test_value_ratchet", f"{', '.join(sorted(checked))} is")
+            return 0
         baseline = parse_baseline(path.read_text(encoding="utf-8")) if path.exists() else None
         if args.build_map:
             if not args.out:

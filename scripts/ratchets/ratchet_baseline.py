@@ -19,6 +19,9 @@ instead of holding a copy, for the ratchets that would otherwise look for the co
 And it holds the scan guard: a check whose scan target matched no file read nothing, so it exits 4
 (`EMPTY_SCAN`), never a pass, unless `may_be_empty` in the ratchet's table names the target and why.
 
+It also holds the tiers: the checks in `WEEKLY` are judged by the weekly sweep (`update_bot/weekly_sweep.py`, which
+sets `FLEET_RATCHET_TIER=weekly`) and not by the per-change gate, which says so instead of passing them.
+
 And it holds the patterns of the personal data ratchet, beside the private address the port host ratchet reads too.
 
 Vendor-verbatim (manifest key `ratchet_baseline`), stdlib-only, no import of any ratchet.
@@ -28,6 +31,7 @@ Mechanism: docs/ratchets/general/ratchet-catalog.md in project-scaffolding.
 from __future__ import annotations
 
 import importlib.util
+import os
 import re
 import sys
 import tomllib
@@ -46,6 +50,23 @@ WARN_FIRST: dict[str, tuple[str, ...]] = {
     "personal_data_ratchet": ("internal-host", "internal-value"),
     "structure_ratchet": ("loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain",
                           "security-tests"),
+}
+
+#: Set to `WEEKLY_TIER` by the weekly sweep; any other value is a per-change run.
+TIER_ENV = "FLEET_RATCHET_TIER"
+WEEKLY_TIER = "weekly"
+#: A ratchet whose whole check is weekly, rather than some of its rules.
+WHOLE_CHECK = "*"
+#: Checks the weekly sweep judges, by table name. Everything not listed is judged on every change.
+#: A check belongs here when its reds have been upkeep rather than a functional or security defect.
+WEEKLY: dict[str, tuple[str, ...]] = {
+    "dead_code_ratchet": (WHOLE_CHECK,),
+    "glossary_ratchet": (WHOLE_CHECK,),
+    "instruction_ratchet": ("R-14", "S-03"),  # the two size caps
+    "personal_data_ratchet": ("user-path",),
+    "runtime_write_ratchet": (WHOLE_CHECK,),  # the static scan; the probe around the tests stays per change
+    "structure_ratchet": ("band",),
+    "test_value_ratchet": (WHOLE_CHECK,),
 }
 
 EXIT_CONFIG, EXIT_EMPTY_SCAN = 2, 4
@@ -115,6 +136,16 @@ def report_warned(label: str, table_name: str, counts: dict[str, int]) -> None:
         print(f"{label}: WARN (warn-first rule, not failing): {counts[rule]} hit(s) of `{rule}` -- to make it "
               f"fail, add \"{rule}\" to {SWITCH_ON} in [{table_name}] and run --update-baseline "
               "--allow-additions once, so the baseline absorbs what exists")
+
+
+def deferred(table_name: str, rule: str = WHOLE_CHECK) -> bool:
+    """True when this is a per-change run and the check (or `rule` of it) is the weekly sweep's to judge."""
+    return os.environ.get(TIER_ENV) != WEEKLY_TIER and rule in WEEKLY.get(table_name, ())
+
+
+def report_deferred(label: str, what: str) -> None:
+    """Say what a per-change run did not judge, so it never reads as checked and clean."""
+    print(f"{label}: WEEKLY -- {what} not judged on this change, so not checked as clean; the weekly sweep fails on it")
 
 
 _PRIVATE_V4 = re.compile(

@@ -614,11 +614,11 @@ def test_the_new_docs_follow_their_own_rule() -> None:
         assert dr.scan_text(text) == [], f"{rel} must carry no history marker"
 
 
-def test_gate_runs_the_stage_after_the_comment_ratchet_and_before_mypy() -> None:
+def test_gate_runs_the_docs_group_after_the_static_ratchet_and_before_mypy() -> None:
     text = (REPO_ROOT / "scripts" / "verify-before-ship.ps1").read_text(encoding="utf-8")
-    comment, stage, mypy = (text.index(s) for s in ('Invoke-Stage "comment ratchet"', 'Invoke-Stage "docs ratchet"', 'Invoke-Stage "mypy'))
-    assert comment < stage < mypy
-    assert "scripts/ratchets/docs_ratchet.py" in text
+    static, stage, mypy = (text.index(s) for s in ('Invoke-Stage "static ratchet"', 'Invoke-Stage "docs ratchet', 'Invoke-Stage "mypy'))
+    assert static < stage < mypy
+    assert '"scripts/ratchets/run_ratchets.py" --docs' in text
 
 
 def test_an_untracked_file_with_a_violation_fails(repo: Path) -> None:

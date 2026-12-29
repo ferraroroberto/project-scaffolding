@@ -283,7 +283,21 @@ function Write-GateResult($verdict) {
     Write-Host "GATE-RESULT: $verdict"
 }
 
+function Write-DisabledRules {
+    $lines = $null
+    try {
+        $python = Join-Path $PSScriptRoot "..\.venv\Scripts\python.exe"
+        if (Test-Path $python) { $lines = & $python (Join-Path $PSScriptRoot "ratchets\run_ratchets.py") --off }
+    } catch {
+        $lines = $null
+    }
+    if (-not $lines) { $lines = "rules off: UNKNOWN (the listing did not run)" }
+    Write-Host ""
+    $lines | ForEach-Object { Write-Host $_ }
+}
+
 function Complete-Gate([int]$Code) {
+    Write-DisabledRules
     Write-GateResult $(if ($Code -eq 0) { "PASS" } else { "FAIL" })
     exit $Code
 }
@@ -371,8 +385,7 @@ Write-Host "vendored components (mypy --strict): $($VendoredModules.Count) targe
 Invoke-Stage "byte-compile"                      { & $py -m compileall -q app src tests }
 Invoke-Stage "ruff"                               { & $py -m ruff check . }
 Invoke-Stage "static ratchet"                     { & $py "scripts/ratchets/static_ratchet.py" }
-Invoke-Stage "comment ratchet"                    { & $py "scripts/ratchets/comment_ratchet.py" }
-Invoke-Stage "docs ratchet"                       { & $py "scripts/ratchets/docs_ratchet.py" }
+Invoke-Stage "docs ratchet (docs, comment, start here)" { & $py "scripts/ratchets/run_ratchets.py" --docs }
 Invoke-Stage "structure ratchet"                  { & $py "scripts/ratchets/structure_ratchet.py" }
 Invoke-Stage "instruction ratchet"                { & $py "scripts/ratchets/instruction_ratchet.py" }
 Invoke-Stage "doc refs ratchet"                   { & $py "scripts/ratchets/doc_refs_ratchet.py" }
@@ -391,7 +404,6 @@ Invoke-Stage "clean tree ratchet"                 { & $py "scripts/ratchets/clea
 Invoke-Stage "personal data ratchet"              { & $py "scripts/ratchets/personal_data_ratchet.py" }
 Invoke-Stage "glossary ratchet"                   { & $py "scripts/ratchets/glossary_ratchet.py" }
 Invoke-Stage "unknown state ratchet"              { & $py "scripts/ratchets/unknown_state_ratchet.py" }
-Invoke-Stage "start here ratchet"                 { & $py "scripts/ratchets/start_here_ratchet.py" }
 Invoke-Stage "security ratchet"                   { & $py "scripts/ratchets/security_ratchet.py" }
 Invoke-Stage "untrack pull ratchet"               { & $py "scripts/ratchets/untrack_pull_ratchet.py" }
 Invoke-Stage "mypy --strict (vendored)"           { & $py -m mypy @VendoredModules }

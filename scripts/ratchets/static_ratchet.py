@@ -79,6 +79,7 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -548,6 +549,22 @@ def scanned_files(root: Path, cfg: Config) -> list[str]:
             if path.endswith(suffixes) and not is_excluded(path, BUILTIN_EXCLUDES + cfg.exclude)]
 
 
+def fix_import_order(root: Path, new: list[Finding]) -> list[str]:
+    """Sort the import blocks of the files with a new `I001` finding, in place; returns those files.
+
+    Only those files: a file whose unsorted block is baselined is left alone. A CI run never edits its
+    checkout, so there the finding fails as any other.
+    """
+    files = sorted({f.files[0] for f in new if f.kind == "order"})
+    if not files or os.environ.get("CI", "").lower() == "true":
+        return []
+    proc = _run([sys.executable, "-m", "ruff", "check", "--select", IMPORT_ORDER_RULE, "--fix", "--no-cache",
+                 "--force-exclude", "--", *files], root, "ruff --fix")
+    if proc.returncode not in (0, 1):
+        raise NotConfirmed(f"ruff --fix exited {proc.returncode}: {_tail(proc.stderr or proc.stdout)}")
+    return files
+
+
 def collect(root: Path, cfg: Config) -> dict[str, Finding]:
     _baseline.ScanGuard(root, "static_ratchet").check(scanned_files(root, cfg))
     found = (run_jscpd(root, cfg) if cfg.duplicates else []) + (run_ruff(root, cfg) if cfg.ruff else [])
@@ -677,6 +694,9 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
 
     try:
         current = collect(root, cfg)
+        if not (init or update) and (fixed := fix_import_order(root, diff(current, baseline, cfg)[0])):
+            print(f"static ratchet: IMPORT ORDER FIXED in {', '.join(fixed)} -- commit the change")
+            current = collect(root, cfg)
     except NotConfirmed as exc:
         print(f"static ratchet: NOT CONFIRMED: {exc}")
         print("  (the check could not run, so it is neither a pass nor a clean tree)")

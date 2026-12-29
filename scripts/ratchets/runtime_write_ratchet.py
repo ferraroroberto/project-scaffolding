@@ -458,6 +458,9 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if isinstance(loaded, int):
         return loaded
     cfg, baseline, vendored = loaded
+    if not (init or update) and _baseline.deferred("runtime_write_ratchet"):
+        _baseline.report_deferred("runtime write ratchet", "write targets in the code (the static scan) are")
+        return EXIT_PASS
     baseline_path = _baseline.resolve(root, cfg.baseline, DEFAULT_BASELINE, "runtime write ratchet")
     if baseline_path is None:
         return EXIT_CONFIG

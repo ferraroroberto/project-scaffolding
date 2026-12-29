@@ -2,6 +2,13 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (minor)
+
+- **Some checks are weekly** ([the list](ratchet-catalog.md#tiers)): test value, dead code, glossary, the runtime write static scan, the structure near-limit band, the instruction size caps and the personal data `user-path` rule. A per-change run says `WEEKLY` and does not fail on them. **Migration:** run `update_bot/weekly_sweep.py` on a schedule over the repo, or set `FLEET_RATCHET_TIER=weekly` in the gate to keep them per change.
+- A check run of the static ratchet sorts a new unsorted import block itself and prints the file to commit; `CI=true` edits nothing.
+- The request budget ratchet judges only the files a change touches; the sweep judges the whole tree.
+- `run_ratchets.py` runs docs, comment and start-here as one stage, ends its summary with the ratchets and rules that are off, and gains `--docs` and `--off`.
+
 ## 6.0.0 (major)
 
 - **`cross-helper-path-flow` reads more of a setting's way to a file.** A configured path counts where a helper writes, moves or copies to it, no longer only where it deletes it; what `load_settings()` or `get_config()` returns counts in the function that calls it; and a page field stored under a path key of a config object is followed with that object ([what it sees](../safety/security-ratchet.md#a-path-in-another-function)). **Migration:** pass the value through `path_inside`, or give the line a `security-exempt: <reason>` where only the owner sets the folder. A read-only run over the local checkouts found 61 new hits in 17 of them, which is why this is a major.
