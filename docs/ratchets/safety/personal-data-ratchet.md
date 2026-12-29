@@ -22,7 +22,7 @@ An absolute local user or checkout path:
 
 Separators may be `\`, `\\` (an escaped string) or `/`.
 
-The segments `<root>`, `<you>`, `me`, `you` and `sample` are placeholders and never a hit. Under a users root, a segment that names nobody (`%USERNAME%`, `$USER`, `{user}`, `...`, or nothing at all) is not a hit either. A projects root is itself the checkout path, so only a placeholder right after it clears it. A URL path (`https://host/home/page`) and a path after an interpolated base (`{base}/home/page`) are not read as local paths.
+The segments `<root>`, `<you>`, `me`, `you` and `sample` are placeholders and never a hit. Under a users root, a segment that names nobody (`%USERNAME%`, `$USER`, `{user}`, `...`, or nothing at all) is not a hit either. A projects root is itself the checkout path, so only a placeholder right after it clears it. In a settings file (the suffixes [`internal-host`](#internal-host) lists) a server folder is a hit too: `/srv/<name>`, `/mnt/<name>` and `/opt/<name>`, but not `/opt/homebrew` or `/opt/local`. In code those are mostly samples. A URL path (`https://host/home/page`) and a path after an interpolated base (`{base}/home/page`) are not read as local paths.
 
 ### `personal-email`
 
@@ -44,10 +44,27 @@ With only one of the two sources the rule is **partly measured**: there is no te
 
 A name only an internal network resolves, or an address inside one:
 
-- a host name ending in `.internal`, `.lan`, `.local`, `.home.arpa`, `.corp` or `.intranet`, written where a host is written: after `//` or `@`, or at the start of a quoted string or a value. `threading.local()` and `.env.local` are not hits;
+- a host name ending in `.internal`, `.lan`, `.local`, `.home.arpa`, `.corp` or `.intranet`, written where a host is written: after `//` or `@`, or at the start of a quoted string or a value; in a settings file also without quotes (`host: node1.lan`). `threading.local()` and `.env.local` are not hits;
 - a private IPv4 address (`10.x`, `172.16`-`31.x`, `192.168.x`, or `100.64`-`127.x`, a tailnet's range) or a `*.ts.net` name in a config file: `.json`, `.toml`, `.yml`, `.yaml`, `.ini`, `.cfg`, `.conf`, `.env` or `.xml`. The pattern is written once, in `ratchet_baseline.py`: in code the port host ratchet's `host-literal` reads the same one, and in a document it is an example. The two rules stay apart because they read different files: the port host ratchet reads neither documents, config files nor past commits. A network range (`10.0.0.0/8`) is not a hit.
 
 It is warn-first: it fails once `switch_on` names it. A company's own domain has no shape a pattern can know: list it under `domains`.
+
+### `national-id`
+
+A Spanish NIF, NIE or CIF whose check character is right, in any text file. A number of one repeated digit and the two numbers every form shows as its example (`12345678Z`, `X1234567L`) are left alone, and so is a number inside a longer code. It fails from the start, without `switch_on`. In a test, compute the check letter of a low number instead of writing the whole one.
+
+### `internal-value`
+
+A setting whose name says a resource or a person **and** whose value looks internal. Both have to fit:
+
+| The name ends in | The value is |
+|---|---|
+| `project`, `host`, `server`, `service_name`, `proxy`, `dataset`, `bucket`, `instance`, `tenant`, `account_id`, `subscription_id`, `schema_name` | a host with an internal label before its domain (`corp`, `intranet`, `lan`, `prod`, `uat`...), or an identifier of two parts or more that holds an environment word, starts with a staff id or is all capitals |
+| `owner`, `contact`, `responsible`, `user_id`, `employee_id`, `email`, `recipient` | a staff id: one to three letters and four to nine digits |
+
+It reads a quoted value after `:` or `=`, the fallback in `getenv("X", "...")` or `.get("X", "...")` and a command's `--project <value>`, in code and settings files; a value without quotes only in settings and shell files, because in a program it is code. Made-up words (`example`, `demo`, `your`, `test`...) and the reserved domains are left alone.
+
+It is warn-first, because it judges by shape: it fails once `switch_on` names it. A shape of your own that it does not know goes into [`patterns`](#the-term-list-location-and-format). A value built at run time, or held under a name that says neither, is not seen.
 
 ### `live-operational-identifier-url`
 
@@ -68,6 +85,7 @@ Names that no pattern can find come from a machine-local term list.
 | `term-email` | `emails` | email addresses |
 | `term-domain` | `domains` | personal domains |
 | `term-app` | `apps` | private app and repository names |
+| `term-pattern` | `patterns` | regular expressions, for a shape that is private itself |
 
 Every text file is read, comments and documents included. Matching ignores case and does not match inside a longer word; `_`, `-` and `.` separate words, so a term `acme-tool` is found in `ACME-TOOL_DIR` and a term `acme` in `acme-tool`.
 
@@ -83,14 +101,17 @@ handles = ["account-handle"]
 emails  = ["person@example.com"]
 domains = ["personal-site.example"]
 apps    = ["private-app-name"]
+patterns = ['\bTEAM-[0-9]{4}\b']  # optional
 ```
+
+`patterns` holds regular expressions, matched without regard to case. They live here and never in `.fleet.toml`, where the list would publish the shape it is meant to hide. An invalid one, or one that matches an empty line, is a configuration error that gives its number and not its text.
 
 ### Unknown is never a pass
 
 A rule with no terms to read is reported `unknown`, and the run exits 3 even when nothing rose:
 
 - no term list: every term rule is unknown;
-- a key missing from the list: that rule is unknown. Write `apps = []` to declare there are none.
+- a key missing from the list: that rule is unknown. Write `apps = []` to declare there are none. `patterns` is the exception: a list without it has none, so `term-pattern` is never unknown.
 
 The pattern rules are enforced all the same, and a new pattern hit is still exit 1. A rewrite of the baseline (`--update-baseline`) keeps the entries of every unknown rule, since it could not measure them, and never lowers the counts of a [partly measured](#handle-default) one.
 
@@ -118,6 +139,7 @@ It is deliberately narrow. Every other rule still reads that line, so a listed e
 - A path: derive it from the file's own location or an environment variable in code; write `<root>/<repo>` or `<drive>:\Users\<you>` in documents.
 - An email: use an `example.com` address, or move the real one to ignored machine-local config.
 - A handle default: read it from the repository context (in a workflow, `github.repository_owner`) or from ignored config.
+- An internal value: read it from ignored configuration or the environment, with no fallback in the code.
 - A term: reword. `repo-a` and `repo-b` stand in for private app names.
 
 ## What is not checked
@@ -163,16 +185,16 @@ A write made while a rule is unknown still exits 3.
 [personal_data_ratchet]
 enabled  = true
 baseline = ".ratchets/personal-data.json"  # default
-rules    = ["user-path", "personal-email", "handle-default", "internal-host", "live-operational-identifier-url", "term-name", "term-handle", "term-email", "term-domain", "term-app", "bare-exempt"]  # default: all
+rules    = ["user-path", "personal-email", "handle-default", "internal-host", "national-id", "internal-value", "live-operational-identifier-url", "term-name", "term-handle", "term-email", "term-domain", "term-app", "term-pattern", "bare-exempt"]  # default: all
 exclude  = ["third_party/**"]              # globs; never scanned
-switch_on = ["internal-host"]              # warn-first rules made to fail
+switch_on = ["internal-host", "internal-value"]  # warn-first rules made to fail
 ```
 
-A rule added after the ratchets package's 1.0.0 is warn-first, `live-operational-identifier-url` excepted: its hits print as a warning and stay out of the baseline until it is listed in `switch_on` ([ratchets-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/ratchets-package.md)).
+A rule added after the ratchets package's 1.0.0 is warn-first, `live-operational-identifier-url`, `national-id` and `term-pattern` excepted: its hits print as a warning and stay out of the baseline until it is listed in `switch_on` ([ratchets-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/ratchets-package.md)).
 
 Then `scripts/tools/adopt_ratchets.py <target> --ratchets personal_data` copies the script, records it under `[vendored]` and writes the first baseline, or do the same by hand ([adopting-ratchets.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/general/adopting-ratchets.md)).
 
-The scaffold enables it for itself with every rule, the warn-first one switched on, because a scan run before publishing it reads every term too: a rule left `OFF` here would pass the gate and be blocked there. Its gate therefore needs a term list on the machine; a clone with no private terms uses one with five empty lists.
+The scaffold enables it for itself with every rule, the warn-first ones switched on, because a scan run before publishing it reads every term too: a rule left `OFF` here would pass the gate and be blocked there. Its gate therefore needs a term list on the machine; a clone with no private terms uses one with five empty lists.
 
 ## Tests
 

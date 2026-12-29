@@ -19,6 +19,8 @@ instead of holding a copy, for the ratchets that would otherwise look for the co
 And it holds the scan guard: a check whose scan target matched no file read nothing, so it exits 4
 (`EMPTY_SCAN`), never a pass, unless `may_be_empty` in the ratchet's table names the target and why.
 
+And it holds the patterns of the personal data ratchet, beside the private address the port host ratchet reads too.
+
 Vendor-verbatim (manifest key `ratchet_baseline`), stdlib-only, no import of any ratchet.
 Mechanism: docs/ratchets/general/ratchet-catalog.md in project-scaffolding.
 """
@@ -41,7 +43,7 @@ HELPERS_PACKAGE = "fleet-helpers"
 #: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
 #: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.
 WARN_FIRST: dict[str, tuple[str, ...]] = {
-    "personal_data_ratchet": ("internal-host",),
+    "personal_data_ratchet": ("internal-host", "internal-value"),
     "structure_ratchet": ("loose", "entries", "name-claim", "thin", "init-only", "test-level", "test-domain",
                           "security-tests"),
 }
@@ -126,8 +128,124 @@ def private_host(line: str) -> str | None:
     for match in _PRIVATE_V4.finditer(line):
         if all(int(octet) <= 255 for octet in match.group(0).split(".")):
             return match.group(0)
-    tailnet = _TAILNET_NAME.search(line)
+    # Looked for first: on a long line of dotted words the pattern alone takes seconds.
+    tailnet = _TAILNET_NAME.search(line) if ".ts.net" in line.lower() else None
     return tailnet.group(0) if tailnet else None
+
+
+# ------------------------------------------- what a line says about a network or a person
+# The personal data ratchet's patterns. They need no term list; every one answers yes or no, so no caller can print a match.
+
+_PLACEHOLDERS = frozenset({"<root>", "<you>", "me", "you", "sample"})
+_PROJECT_ROOTS = r"(?:projects?|automation|code|dev|repos?|git|github|src|work|workspace)"
+_SEGMENT = r"([^\\/\s\"'`|:;,()\[\]{}*?]*(?:\{[^}\s]*\})?)"
+_AFTER_ROOT = r"(?![\w.\-])(?:[\\/]+" + _SEGMENT + r")?"
+# `<letter>:\Users\<name>` and `<letter>:\<projects root>`, with `\`, `\\` or `/` separators.
+_DRIVE_PATH = re.compile(
+    r"(?<![A-Za-z0-9])[A-Za-z]:[\\/]+(?:(?P<users>(?i:users))|(?i:" + _PROJECT_ROOTS + r"))" + _AFTER_ROOT)
+# The same through a Git Bash or WSL mount (`/c/...`, `/mnt/e/...`).
+_MOUNT_PATH = re.compile(
+    r"(?<![\w.\-~}\]:])(?:/mnt)?/[a-z]/(?:(?P<users>(?i:users))|" + _PROJECT_ROOTS + r")" + _AFTER_ROOT)
+# `/home/<you>` and `/Users/<you>`; a URL path or `{base}/home/` is preceded by a character excluded here.
+_HOME_PATH = re.compile(r"(?<![\w.\-~}\]:>])/(?P<users>home|Users)/" + _SEGMENT)
+# `/opt/homebrew` and `/opt/local` are where a Mac package manager lives on every machine.
+_SERVER_PATH = re.compile(r"(?<![\w.\-~}\]:>/])/(?:srv|mnt|opt(?!/(?:homebrew|local)\b))/([\w-]+)")
+
+# Where a host is written: after `//` or `@`, or alone in quotes or as a value. `threading.local` and `.env.local` are not.
+_INTERNAL_HOST = re.compile(
+    r"(?i)(?:(?<=//)|(?<=[\w]@)|(?<=[\"'=]))(?:[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?\.)+(?:internal|lan|local|home\.arpa|corp|intranet)"
+    r"(?=[:/\"'`\s,;)\]}<]|$)")
+_UNQUOTED_HOST = re.compile(r"(?i)[:=]\s*(?:[a-z0-9][\w-]*\.)+(?:internal|lan|local|home\.arpa|corp|intranet)(?=[:/\s,;]|$)")
+
+_LIVE_LINK = re.compile(
+    r"(?i)https?://(?:(?:www\.)?mentimeter\.com/app/presentation/[\w-]{12,}"
+    r"|play\.kahoot\.it/v2/[^\s\"'<>]*\b(?:quizId|hostId)=[0-9a-f-]{36}"
+    r"|(?:[a-z0-9-]+\.)?(?:zoom\.us|zoomgov\.com)/(?:j|wc)/\d{9,11}\b"
+    r"|meet\.google\.com/[a-z]{3}-[a-z]{4}-[a-z]{3}\b"
+    r"|teams\.microsoft\.com/l/meetup-join/[^\s\"'<>]+)")
+_NOT_LIVE = re.compile(r"(?i)placeholder|synthetic|fixture|0{8}-0{4}-0{4}-0{4}-0{12}")
+
+#: A setting named for a resource, and one named for a person, with any prefix (`bq_project`, `report-owner`).
+_RESOURCE = re.compile(
+    r"(?i)^(?:[a-z0-9]+[_-])*(?:project(?:[_-]id)?|host(?:[_-]?name)?|server|service[_-]name|proxy|dataset|bucket(?:[_-]name)?"
+    r"|instance(?:[_-]name)?|account[_-]id|tenant(?:[_-]id)?|subscription[_-]id|schema[_-]name)$")
+_PERSON = re.compile(
+    r"(?i)^(?:[a-z0-9]+[_-])*(?:owner|contact|responsible|user(?:[_-]id)?|employee(?:[_-]id)?|email|recipient)$")
+_QUOTED = re.compile(r"""(?<![\w$.-])(["']?)(?P<name>[A-Za-z][\w-]*)\1\s*[:=]\s*(["'])(?P<value>[^"'\r\n]*)\3""")
+_FALLBACK = re.compile(r"""(?:getenv|\.get)\(\s*["'](?P<name>[\w-]+)["']\s*,\s*["'](?P<value>[^"'\r\n]*)["']""")
+_FLAG = re.compile(r"--(?P<name>[a-z][a-z-]*)[= ](?P<value>[\w.:/-]+)")
+_UNQUOTED = re.compile(
+    r"""^\s*(?:-\s+|export\s+|set\s+"?|\$(?:env:)?)?(?P<name>[A-Za-z][\w-]*)\s*[:=]\s*(?P<value>[^\s"',;#}\](){\[]+)\s*"?\s*(?:#.*)?$""")
+_HOST = re.compile(r"(?i)^(?:https?://)?(?:[a-z0-9_-]+\.)+[a-z][a-z0-9-]*(?::\d+)?(?:/|$)")
+_INTERNAL_LABEL = re.compile(r"(?i)(?:^|//|\.)(?:corp|intra|intranet|internal|lan|priv|private|prod|pre|uat|qa)\.")
+_IDENTIFIER = re.compile(r"[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)+")
+_ENVIRONMENT = re.compile(r"(?i)(?:^|[-_])(?:prod|prd|pre|preprod|dev|uat|qa|stg|staging)(?:[-_]|$)")
+_STAFF_ID = r"(?i:[a-z]{1,3}\d{4,9})"
+_VARIABLE_NAME = re.compile(r"(?i)(?:env|var|host|project|name|_id)$")  # `project = "GCP_PROJECT"` names a variable
+_MADE_UP = re.compile(
+    r"(?i)[<>{}$%*]|(?:^|[^a-z])(?:mock|demo|samples?|synthetic|placeholder|dummy|redacted|canary|your|my|test|fake|fixture|example"
+    r"|invalid|localhost|default|acme|foo|bar)(?:[^a-z]|$)|127\.0\.0\.1|0\.0\.0\.0")
+_PERSON_ID = re.compile(r"(?<![A-Za-z0-9])([XYZ]\d{7}|\d{8})([A-Z])(?![A-Za-z0-9])")
+_COMPANY_ID = re.compile(r"(?<![A-Za-z0-9])[ABCDEFGHJNPQRSUVW](\d{7})([0-9A-J])(?![A-Za-z0-9])")
+_SPECIMENS = ("12345678Z", "X1234567L")  # the numbers every form shows as its example
+
+
+def has_user_path(line: str, in_config: bool = False) -> bool:
+    """An absolute local user or checkout path; in a settings file also a server folder (`/srv/<name>`)."""
+    for pattern in (_DRIVE_PATH, _MOUNT_PATH, _HOME_PATH):
+        for match in pattern.finditer(line):
+            segment = (match.group(match.re.groups) or "").rstrip(".")
+            if segment.lower() in _PLACEHOLDERS:
+                continue
+            # Under a users root only a literal name is personal: `%USERNAME%`, `$USER`, `{user}` and `...`
+            # name nobody. A projects root is itself the checkout path, whatever follows it.
+            if match.group("users") is None or re.match(r"[\w<]", segment):
+                return True
+    return in_config and any(m.group(1).lower() not in _PLACEHOLDERS for m in _SERVER_PATH.finditer(line))
+
+
+def has_internal_host(line: str, in_config: bool) -> bool:
+    return _INTERNAL_HOST.search(line) is not None or (
+        in_config and (private_host(line) is not None or _UNQUOTED_HOST.search(line) is not None))
+
+
+def has_live_link(line: str) -> bool:
+    return _LIVE_LINK.search(line) is not None and not _NOT_LIVE.search(line)
+
+
+def has_national_id(line: str) -> bool:
+    """A Spanish NIF, NIE or CIF whose check character is right; one repeated digit or a specimen number is nobody's."""
+    for match in _PERSON_ID.finditer(line):
+        body, letter = match.groups()
+        number = int(body.translate(str.maketrans("XYZ", "012")))
+        if match.group(0) not in _SPECIMENS and len(set(body[-7:])) > 1 and "TRWAGMYFPDXBNJZSQVHLCKE"[number % 23] == letter:
+            return True
+    for match in _COMPANY_ID.finditer(line):
+        body, check = match.groups()
+        total = sum(map(int, body[1::2])) + sum(sum(divmod(2 * int(digit), 10)) for digit in body[0::2])
+        if len(set(body)) > 1 and check in (str(-total % 10), "JABCDEFGHI"[-total % 10]):
+            return True
+    return False
+
+
+def _looks_internal(name: str, value: str) -> bool:
+    if len(value) < 6 or _MADE_UP.search(value):
+        return False
+    if _PERSON.match(name):
+        return re.fullmatch(_STAFF_ID, value) is not None
+    if not _RESOURCE.match(name):
+        return False
+    if _HOST.match(value):
+        return _INTERNAL_LABEL.search(value) is not None
+    return _IDENTIFIER.fullmatch(value) is not None and bool(
+        _ENVIRONMENT.search(value) or re.match(_STAFF_ID + "[-_]", value) or (re.fullmatch(r"[A-Z0-9_]+", value) and not _VARIABLE_NAME.search(value)))
+
+
+def has_internal_value(line: str, in_code: bool) -> bool:
+    """A setting whose name says a resource or a person and whose value looks internal; both have to fit.
+    An unquoted word after `=` is a value in a settings or shell file, and code in a program."""
+    patterns = (_QUOTED, _FALLBACK, _FLAG) if in_code else (_QUOTED, _FALLBACK, _FLAG, _UNQUOTED)
+    return any(_looks_internal(m["name"], m["value"]) for pattern in patterns for m in pattern.finditer(line))
 
 
 def history_gap(git: Callable[..., str | None], revisions: str) -> str | None:
