@@ -175,7 +175,8 @@ WARN_FIRST + switch_on: a rule added after 1.0.0 warns until switched on"]
 scripts/ratchets/ as fleet_ratchets, security_rules/,
 the security contract helper, the ratchet docs;
 released as tag ratchets-v<version> (docs/ratchets/general/ratchets-package.md);
-update_bot/: opens the bump pull request in a pinning repo,
+update_bot/: weekly_sweep.py judges the weekly-tier checks and files
+an issue per red repo; bump.py opens the bump pull request in a pinning repo,
 merges any passing bump (merge_decision, the rule every pin mover calls),
 closes the ones the pin has reached;
 scripts/tools/ratchets_release.py: before the tag, every

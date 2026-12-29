@@ -702,6 +702,10 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
     if baseline_path is None:
         return EXIT_CONFIG
 
+    if not (init or update) and _baseline.deferred("dead_code_ratchet"):
+        _baseline.report_deferred("dead code ratchet", "dead definitions are")
+        return EXIT_PASS
+
     baseline: dict[str, Counter[str]] = {}
     if init:
         if baseline_path.exists():

@@ -116,6 +116,7 @@
     "tests/unit/ratchets/general/test_ratchet_console_encoding.py": 10,
     "tests/unit/ratchets/general/test_ratchets_package.py": 81,
     "tests/unit/ratchets/general/test_ratchets_release.py": 260,
+    "tests/unit/ratchets/general/test_ratchet_tiers.py": 15,
     "tests/unit/ratchets/general/test_run_ratchets_files.py": 176,
     "tests/unit/ratchets/general/test_run_ratchets_temp_guard.py": 0,
     "tests/unit/ratchets/general/test_scan_guard.py": 295,

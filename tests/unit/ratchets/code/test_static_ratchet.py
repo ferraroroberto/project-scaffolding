@@ -743,7 +743,9 @@ def test_every_curated_code_is_known_to_the_installed_ruff(tmp_path: Path) -> No
 
 # ------------------------------------------------ import order (I001), real ruff
 
-def test_a_new_unsorted_import_block_fails_by_name_and_names_the_fix(tree: Path) -> None:
+def test_a_new_unsorted_import_block_fails_by_name_and_names_the_fix(
+        tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CI", "true")
     assert ratchet(tree, "--init").returncode == 0
     (tree / "order.py").write_text("import sys\nimport os\n\nprint(os.name, sys.argv)\n", encoding="utf-8")
     result = ratchet(tree)
@@ -763,7 +765,9 @@ def test_stdlib_then_third_party_then_local_passes(tree: Path) -> None:
     assert ratchet(tree).returncode == 0
 
 
-def test_a_baselined_unsorted_block_passes_and_a_second_one_fails(tree: Path) -> None:
+def test_a_baselined_unsorted_block_passes_and_a_second_one_fails(
+        tree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CI", "true")  # a CI run edits nothing, so the finding shows
     body = "import sys\nimport os\n\nprint(os.name, sys.argv)\n"
     (tree / "order.py").write_text(body, encoding="utf-8")
     assert ratchet(tree, "--init").returncode == 0

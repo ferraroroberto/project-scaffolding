@@ -957,6 +957,9 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
         print("\n".join(near_band.warning_lines(members, cfg.near_limit_ratio)))  # informational: never the exit code
         _baseline.report_warned("structure ratchet", "structure_ratchet", Counter(_kind(key) for key in warned))
         print("".join(f"{line}\n" for line in folders.warning_lines({k: (f.value, f.detail) for k, f in warned.items()})), end="")
+        if _baseline.deferred("structure_ratchet", "band"):
+            _baseline.report_deferred("structure ratchet", "growth of the near-limit band is")
+            baseline.update((k, max(f.value, baseline.get(k, 0))) for k, f in found.items() if _kind(k) == "band")
         return _check(paths, cfg, found, baseline)
     rose, shrank = diff(current, baseline)
     if rose and not allow_additions:

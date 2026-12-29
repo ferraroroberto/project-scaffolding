@@ -784,6 +784,11 @@ class Run:
 
 def _check(run: Run) -> int:
     added, gone = run.diff()
+    late = {rule for rule in run.cfg.rules if _baseline.deferred("personal_data_ratchet", rule)}
+    if late:
+        _baseline.report_deferred(LABEL, f"{', '.join(sorted(late))} is")
+        added = {path: kept for path, extra in added.items()
+                 if (kept := Counter({r: n for r, n in extra.items() if r not in late}))}
     if added:
         run.report_added(added)
         print("  Replace the value with a placeholder or move it to ignored machine-local config "

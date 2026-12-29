@@ -607,6 +607,9 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
                 return EXIT_CONFIG
             print(f"{LABEL}: not enabled (no [glossary_ratchet] enabled = true in .fleet.toml)")
             return EXIT_PASS
+        if not (init or update) and _baseline.deferred("glossary_ratchet"):
+            _baseline.report_deferred(LABEL, "avoided words are")
+            return EXIT_PASS
         baseline_path = _baseline.resolve(root, cfg.baseline, DEFAULT_BASELINE, LABEL)
         if baseline_path is None:
             return EXIT_CONFIG

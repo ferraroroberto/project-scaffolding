@@ -961,6 +961,10 @@ def run(root: Path, *, init: bool, update: bool, allow_additions: bool) -> int:
               f"({len(shrank)} lowered or dropped, {len(rose)} raised or added)")
         return EXIT_PASS
 
+    late = {r for r in ("R-14", "S-03") if _baseline.deferred("instruction_ratchet", r)}
+    if late:
+        _baseline.report_deferred("instruction ratchet", "a file over its size cap is")
+        rose = [p for p in rose if set(risen_rules(current[p], baseline.get(p, Entry()))) - late]
     if rose:
         _report_rose(rose, scan, current, baseline)
         print("  What an R-rule catches: docs/ratchets/writing/instruction-ratchet.md \"What is counted\"; an S-rule's line names "

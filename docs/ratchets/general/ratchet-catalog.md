@@ -5,6 +5,7 @@ Every rule every vendored ratchet enforces, grouped by what it protects, each wi
 The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-only scripts that measure one kind of debt and fail only when it grows. They sit in `scripts/ratchets/` in this scaffold and flat in `scripts/` in a repo that adopts them, so every path on this page and in each ratchet's own page is the adopter's, `scripts/<name>.py`. This page is the rule reference. The steps to bring them into a repository are in [adopting-ratchets.md](adopting-ratchets.md), the shared contract is in [architecture-decisions.md](../../architecture-decisions.md), and each ratchet's own page (linked in its section) holds its limits and procedure. Every rule below was derived from the scripts' own rule tables and the bad and fixed snippets were run against them; `tests/unit/ratchets/general/test_ratchet_catalog.py` fails when a script gains or drops a rule this page does not list.
 
 - [The mechanism in one screen](#the-mechanism-in-one-screen)
+- [Tiers: per change and weekly](#tiers)
 - [How to read an entry](#how-to-read-an-entry)
 - [Code shape: structure](#code-shape-structure)
 - [Comments and docs: comment, docs, doc references](#comments-and-docs)
@@ -115,6 +116,30 @@ An entry that names no target of that ratchet is a configuration error (exit 2),
 Every baseline lives in the `.ratchets/` folder at the repository root, one `<name>.json` per ratchet, so the root shows what the project is rather than its debt records. Every ratchet resolves the path through one shared sibling, `scripts/ratchet_baseline.py`, vendored with each. A ratchet that finds its baseline at the old root path (`.<name>-ratchet-baseline.json`) moves it into `.ratchets/` on its next run and says so; commit the move. It never keeps two copies: when both exist it stops with exit 2 and leaves both untouched until one is deleted. A `baseline` key in `.fleet.toml` that names the old root path is read as the new default, so an adopter's existing table needs no edit; any other `baseline` value is used as written.
 
 A check that is switched off (`duplicates = false`, a runtime probe with no test command) prints **OFF**, never "clean". `scripts/run_ratchets.py` runs every enabled ratchet in stage order: static, comment, docs, structure, instruction, doc references, dead code, conventions, runtime write, usage track, ux surface, design lint.
+
+## Tiers
+
+Every ratchet is judged on each change, except the checks below, whose reds have been upkeep rather than a functional or security defect. The list is `WEEKLY` in `ratchet_baseline.py`.
+
+| Weekly check | Still judged on each change |
+|---|---|
+| test value (`new-test-value`, `spawn-budget`, `flake-ledger`) | nothing |
+| dead code | nothing |
+| glossary | nothing |
+| runtime write, the static scan | the probe around the tests |
+| structure, the near-limit band | the hard limits and folder rules |
+| instruction, the size caps (`R-14`, `S-03`) | the lint rules |
+| personal data, `user-path` | terms, email and every other rule |
+
+A per-change run prints `WEEKLY` for what it did not judge, which is not a pass of it. `--init` and `--update-baseline` measure everything. `FLEET_RATCHET_TIER=weekly` makes any ratchet judge everything.
+
+Two checks are narrower on a change without being weekly. The request budget ratchet judges the files the change touches against `origin/main` (everything when git cannot say), and the sweep judges the whole tree. The static ratchet sorts a new unsorted import block in place with `ruff --fix` before it judges, prints `IMPORT ORDER FIXED` for the files to commit, and edits nothing when `CI=true`.
+
+The docs, comment and start-here checks run as one stage (`run_ratchets.py --docs`), each with its own baseline and state line.
+
+Every `run_ratchets.py` summary ends with what is not enforced: ratchets off, rules off, weekly checks. A gate that calls the ratchets one by one prints the same list with `python -m fleet_ratchets.run_ratchets --off`.
+
+**The weekly sweep** is `update_bot/weekly_sweep.py`, run by a scheduled job over `--repo` folders or `--fleet-root`. It judges each repo's weekly checks in a detached worktree of its base branch, and reads the weekly burst's ledger for test value. A repo with a red or unconfirmed check gets one open issue, `Weekly ratchet sweep is red`, assigned to the person running the job; later sweeps comment on it. A weekly check in a repo the job does not sweep is not checked anywhere.
 
 ## How to read an entry
 

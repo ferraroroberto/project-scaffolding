@@ -21,6 +21,10 @@ the quick answer right after an edit; the gate still runs every stage, and the
 whole-tree checks (duplicates, cross-module state rules, request budget, test
 value, runtime write) run only there.
 
+The docs, comment and start-here checks are one stage. Some checks are weekly (`ratchet_baseline.WEEKLY`):
+a per-change run says so and does not judge them, and `update_bot/weekly_sweep.py` does. Every summary lists the
+disabled rules (`--off` prints just that list).
+
 Exit codes (a state is never folded into a pass):
 
   0  every enabled stage passed
@@ -68,6 +72,8 @@ STAGES = ("static", "comment", "docs", "structure", "instruction", "doc_refs",
           "personal_data", "glossary", "unknown_state", "start_here", "security", "untrack_pull")
 #: The stages `--files` runs: each can judge one file from that file's own baseline entries.
 PER_FILE_STAGES = ("static", "comment", "structure", "conventions", "glossary")
+#: Run as one stage in one process: the three judge the same prose.
+DOCS_GROUP = ("docs", "comment", "start_here")
 STAGE_TIMEOUT_S = 1800
 EXIT_PASS, EXIT_FAIL, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 STATE = {EXIT_PASS: "PASS", EXIT_FAIL: "FAIL", EXIT_CONFIG: "CONFIG ERROR", EXIT_NOT_CONFIRMED: "NOT CONFIRMED"}
@@ -136,12 +142,92 @@ def guarded_tests(root: Path, tests: list[str]) -> list[str] | None:
     return [sys.executable, str(script), "--root", str(root), "--", *tests]
 
 
+def run_docs_group(root: Path) -> int:
+    """`--docs`: the enabled docs, comment and start-here checks in this process; the worst exit of them."""
+    try:
+        enabled = [name for name in enabled_stages(root) if name in DOCS_GROUP]
+    except ValueError as exc:
+        print(f"docs ratchet: CONFIG ERROR: {exc}")
+        return EXIT_CONFIG
+    codes: list[int] = []
+    for name in enabled:
+        try:
+            code = _sibling(f"{name}_ratchet").main(["--root", str(root)])
+        except SystemExit as exc:  # the empty-scan guard ends a check this way
+            code = exc.code if isinstance(exc.code, int) else EXIT_NOT_CONFIRMED
+        except Unknown as exc:
+            print(f"{name.replace('_', ' ')} ratchet: {exc}")
+            code = EXIT_NOT_CONFIRMED
+        print(f"[{STAGE_STATE.get(code, f'exit {code}')}] {name.replace('_', ' ')} ratchet", flush=True)
+        codes.append(code)
+    return worst(codes) if codes else EXIT_PASS
+
+
+def grouped(stages: list[str]) -> list[str]:
+    """`stages` with the docs group as one `docs` entry, where its first member stood."""
+    out: list[str] = []
+    for name in ("docs" if s in DOCS_GROUP else s for s in stages):
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def docs_stage(root: Path) -> int:
+    """The docs group as one step; a member whose script is missing is named here and is not confirmed."""
+    missing = [name for name in enabled_stages(root) if name in DOCS_GROUP
+               and not any((folder / f"{name}_ratchet.py").is_file() for folder in script_folders(root))]
+    for name in missing:
+        print(f"\n>> {name.replace('_', ' ')} ratchet\nscripts/{name}_ratchet.py is missing though "
+              f"[{name}_ratchet] is enabled\n[NOT CONFIRMED] {name.replace('_', ' ')} ratchet")
+    if missing:
+        return EXIT_NOT_CONFIRMED
+    script = next((f / "run_ratchets.py" for f in script_folders(root) if (f / "run_ratchets.py").is_file()), _HERE)
+    return run_step("docs ratchet (docs, comment, start here)",
+                    [sys.executable, str(script), "--root", str(root), "--docs"], root, STAGE_TIMEOUT_S, STAGE_STATE)
+
+
 def worst(codes: list[int]) -> int:
     """A new hit outranks a config error, which outranks an unknown; anything else is a failure."""
     for code in (EXIT_FAIL, EXIT_CONFIG, EXIT_NOT_CONFIRMED):
         if code in codes:
             return code
     return EXIT_PASS if all(c == EXIT_PASS for c in codes) else EXIT_FAIL
+
+
+def _off_in_table(name: str, table: dict[str, Any]) -> list[str]:
+    """The rules one enabled table leaves out."""
+    off: list[str] = []
+    listed = table.get("rules")
+    if isinstance(listed, list):
+        off += [str(rule) for rule in getattr(_sibling(f"{name}_ratchet"), "RULES", ()) if rule not in listed]
+    off += [check for check in ("duplicates", "ruff") if table.get(check) is False]
+    try:
+        off += sorted(_sibling("ratchet_baseline").warned_rules(f"{name}_ratchet", table))
+    except ValueError:
+        off.append("UNKNOWN (malformed switch_on)")
+    return off
+
+
+def off_lines(root: Path) -> list[str]:
+    """What the gate does not enforce on a change: ratchets off, rules off, weekly checks.
+
+    Three states, never folded into one another, and a table that cannot be read is UNKNOWN.
+    """
+    try:
+        data = tomllib.loads((root / ".fleet.toml").read_text(encoding="utf-8-sig"))
+        baseline = _sibling("ratchet_baseline")
+        stages = (*STAGES, "test_value")
+        enabled = {name: table for name in stages
+                   if isinstance(table := data.get(f"{name}_ratchet"), dict) and table.get("enabled") is True}
+        rules = [f"{name}: {', '.join(off)}" for name, table in enabled.items() if (off := _off_in_table(name, table))]
+        weekly = [name if baseline.WHOLE_CHECK in checks else f"{name}: {', '.join(checks)}"
+                  for table_name, checks in baseline.WEEKLY.items()
+                  if (name := table_name.removesuffix("_ratchet")) in enabled]
+    except (OSError, tomllib.TOMLDecodeError, Unknown) as exc:
+        return [f"rules off: UNKNOWN ({type(exc).__name__})"]
+    return [f"ratchets off: {', '.join(n for n in stages if n not in enabled) or 'none'}",
+            f"rules off: {'; '.join(rules) or 'none'}",
+            f"weekly, not judged per change: {'; '.join(weekly) or 'none'}"]
 
 
 def run(root: Path, tests: list[str] | None, tests_timeout: float) -> int:
@@ -153,7 +239,8 @@ def run(root: Path, tests: list[str] | None, tests_timeout: float) -> int:
     if not stages:
         print("run ratchets: CONFIG ERROR: no [<name>_ratchet] table has enabled = true in .fleet.toml")
         return EXIT_CONFIG
-    results: list[tuple[str, int]] = [(s, stage(root, s)) for s in stages]
+    results: list[tuple[str, int]] = [(s, docs_stage(root) if s == "docs" else stage(root, s))
+                                      for s in grouped(stages)]
     probe = "runtime_write" in stages
     command = guarded_tests(root, tests) if tests else None
     if not tests:
@@ -177,6 +264,7 @@ def run(root: Path, tests: list[str] | None, tests_timeout: float) -> int:
     for name, code in results:
         states = STATE if name == "tests" else STAGE_STATE
         print(f"  {states.get(code, f'exit {code}'):<13} {name}")
+    print("\n".join(off_lines(root)))
     final = worst([c for _, c in results])
     print(f"run ratchets: {STATE.get(final, 'FAIL')}")
     return final
@@ -390,7 +478,8 @@ def repo_paths(root: Path, files: list[str]) -> tuple[list[str], list[str]]:
 def run_files(root: Path, files: list[str]) -> int:
     """The enabled per-file stages over `files`: each new hit, then `PER_FILE=<state>`."""
     try:
-        stages = [s for s in enabled_stages(root) if s in PER_FILE_STAGES]
+        deferred = _sibling("ratchet_baseline").deferred
+        stages = [s for s in enabled_stages(root) if s in PER_FILE_STAGES and not deferred(f"{s}_ratchet")]
     except ValueError as exc:
         print(f"unknown: {exc}\nPER_FILE=unknown")
         return EXIT_CONFIG
@@ -422,10 +511,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=REPO_ROOT, help="repo root (default: the folder above scripts/)")
     parser.add_argument("--tests-timeout", type=float, default=3600, help="seconds the test command may run")
     parser.add_argument("--files", nargs="+", metavar="PATH", help="run only the per-file stages, on these files")
+    parser.add_argument("--docs", action="store_true", help="run only the docs group: docs, comment, start here")
+    parser.add_argument("--off", action="store_true", help="only list what the gate does not enforce")
     parser.add_argument("--tests", nargs=argparse.REMAINDER, help="the test command; must come last")
     args = parser.parse_args(argv)
     if args.files and args.tests:
         parser.error("--files and --tests are separate modes")
+    if args.off:
+        print("\n".join(off_lines(args.root.resolve())))
+        return EXIT_PASS
+    if args.docs:
+        return run_docs_group(args.root.resolve())
     if args.files:
         return run_files(args.root.resolve(), args.files)
     return run(args.root.resolve(), args.tests or None, args.tests_timeout)
