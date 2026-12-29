@@ -2,7 +2,7 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (major)
+## 5.0.0 (major)
 
 - **A ratchet that reads no files fails with `EMPTY_SCAN` (exit 4) instead of passing.** It covers every ratchet that scans files, for each target the repo declares (`include`, `paths`, `code_folders` and the like) and for the scan as a whole, and each ratchet now prints how many files it read ([the rule](ratchet-catalog.md#a-scan-that-reads-nothing)). **Migration:** point the target at the folder the files moved to, delete a target that is gone, or declare it with `may_be_empty = { "<target>" = "<reason>" }` in the ratchet's table. The new key and the pin move in one change: an earlier version refuses the key as unknown. A read-only run over 50 adopter checkouts found 8 empty targets in 7 of them, which is why this is a major.
 - The static ratchet lists its files with `git`, so outside a git work tree it is not confirmed (exit 3), like the others.
