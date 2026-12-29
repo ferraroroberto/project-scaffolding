@@ -170,7 +170,7 @@ def assert_action_row_split_meta(page: Page) -> None:
     A long status line of words beside two non-shrinking tails, at the 390px
     phone width: the words end in an ellipsis, every tail is whole and beside
     them, nothing wraps (so no text node wraps inside the main button), and the
-    group header above the rows is the `overline` role, the one set in capitals.
+    group header above the rows is the `overline` role, in sentence case.
     """
     original = page.viewport_size
     page.set_viewport_size({"width": 390, "height": 844})
@@ -180,9 +180,9 @@ def assert_action_row_split_meta(page: Page) -> None:
                        "tailShrink": "0", "tailWrap": "nowrap"}, got
         assert page.eval_on_selector(
             "#demoActionMetaSplitText", "el => getComputedStyle(el).textOverflow") == "ellipsis"
-        assert _style(page, "#demoOverline", "textTransform") == "uppercase"
-        assert _style(page, "#demoOverline", "fontSize") == "12px"
-        assert _style(page, "#demoOverline", "letterSpacing") != "normal"
+        assert _style(page, "#demoOverline", "textTransform") == "none"
+        assert _style(page, "#demoOverline", "fontSize") == "14px"
+        assert _style(page, "#demoOverline", "letterSpacing") == "normal"
     finally:
         if original:
             page.set_viewport_size(original)
