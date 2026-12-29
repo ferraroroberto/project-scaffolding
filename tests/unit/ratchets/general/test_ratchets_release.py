@@ -16,7 +16,7 @@ import pytest
 from scripts.ratchets.update_bot import bump as bot
 from scripts.tools import ratchets_release as rel
 from src.no_window import NO_WINDOW
-from tests._git_repo import git, write
+from tests._git_repo import git, init_repo, write
 
 PIN = "fleet-ratchets @ https://example.invalid/ratchets-v1.0.0/fleet_ratchets-1.0.0-py3-none-any.whl\n"
 PASS_GATE = '["{python}", "-c", "import candidate_marker"]'
@@ -29,7 +29,7 @@ CHANGELOG = "# fleet-ratchets changelog\n\n## Unreleased (minor)\n\nAdds a thing
 
 def _init(root: Path) -> None:
     root.mkdir(parents=True)
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     git(root, "config", "core.hooksPath", str(root / "no-hooks"))  # the machine's commit hooks are not under test
     git(root, "config", "user.name", "t")
     git(root, "config", "user.email", "t@example.invalid")
@@ -94,7 +94,7 @@ def test_only_already_red_repos_vouch_for_nothing() -> None:
 
 def _adopter(fleet: Path, name: str, gate: str) -> Path:
     remote = fleet / f"{name}.git"
-    git(fleet, "init", "-q", "--bare", "-b", "main", str(remote))
+    init_repo(remote, bare=True)
     repo = fleet / name
     _init(repo)
     write(repo, ".fleet.toml", f"[ratchets_update]\nenabled = true\ngate = {gate}\n")

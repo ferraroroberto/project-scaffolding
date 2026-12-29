@@ -218,7 +218,8 @@ def build_replay(scratch: Path, root: Path, merge_base: str, paths: list[str]) -
     clone itself: a checkout may convert line endings, and the Pull must keep the file as it is.
     """
     origin, live = scratch / "origin", scratch / "live"
-    git(scratch, "init", "-q", "-b", "main", str(origin))
+    git(scratch, "init", "-q", str(origin))
+    git(origin, "symbolic-ref", "HEAD", "refs/heads/main")  # `init -b` needs Git 2.28
     rules = ignore_files(paths)
     tracked: list[str] = []
     for rel in paths:

@@ -12,6 +12,7 @@ import pytest
 from scripts.ratchets import security_ratchet as sr
 from scripts.ratchets.security_rules import path_flow, semgrep_scan, streamlit_config
 from scripts.ratchets.security_rules import security_categories as cats
+from tests._git_repo import init_repo
 from tests.unit.ratchets.safety.test_security_ratchet import check, collector, git
 
 BROKEN = "import subprocess\ndef f(:\n    return ((\n"
@@ -22,7 +23,7 @@ def repo(tmp_path: Path, table: str) -> Path:
     root.mkdir()
     (root / ".fleet.toml").write_text(f'[security_ratchet]\nenabled = true\nbase_ref = "main"\n{table}\n', encoding="utf-8")
     (root / "app.py").write_text("import socketserver\n\nsocketserver.TCPServer(('0.0.0.0', 80), None)\n", encoding="utf-8")
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     git(root, "config", "core.hooksPath", str(tmp_path / "no-hooks"))
     return root
 

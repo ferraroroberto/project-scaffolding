@@ -40,6 +40,7 @@ import pytest
 from src import installer_migrate as m
 from src.no_window import NO_WINDOW
 from tests._free_port import free_port as _free_port
+from tests._git_repo import init_repo
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 CANARY = "CANARY-LIVE-91d2"
@@ -111,8 +112,8 @@ def _seed(tmp_path: Path, declared: int) -> Path:
     (seed / ".fleet.toml").write_text(TOML.format(declared=declared), encoding="utf-8")
     (seed / ".gitignore").write_text(".venv/\nconfig.json\n*.json.bak-*\ndata/\nsecret.key\n__pycache__/\n",
                                      encoding="utf-8")
-    _git(tmp_path, "init", "-q", "--bare", "--initial-branch=main", str(origin))
-    _git(seed, "init", "-q", "--initial-branch=main")
+    init_repo(origin, bare=True)
+    init_repo(seed)
     _git(seed, "add", "-A")
     # The machine's commit hooks are not under test.
     _git(seed, "-c", f"core.hooksPath={tmp_path / 'no-hooks'}", "-c", "user.name=t",

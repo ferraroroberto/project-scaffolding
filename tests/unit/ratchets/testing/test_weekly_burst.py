@@ -22,7 +22,7 @@ import pytest
 
 from scripts.ledger import unit_ledger as ul
 from scripts.ledger import weekly_burst as wb
-from tests._git_repo import git, write
+from tests._git_repo import git, init_repo, write
 
 RATCHET = Path(__file__).resolve().parents[4] / "scripts" / "ratchets" / "test_value_ratchet.py"
 
@@ -58,7 +58,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def burst(tmp_path: Path) -> wb.Burst:
     repo = tmp_path / "repo"
     repo.mkdir()
-    git(repo, "init", "-q", "-b", "main")
+    init_repo(repo)
     git(repo, "config", "user.email", "t@example.invalid")
     git(repo, "config", "user.name", "t")
     git(repo, "config", "core.hooksPath", str(tmp_path / "no-hooks"))  # the machine's commit hooks are not under test

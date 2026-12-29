@@ -4,6 +4,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 
 ## Unreleased (minor)
 
+- The untrack pull ratchet builds its replay repository on a Git older than 2.28, which has no `git init -b`. **Migration:** none.
 - **Some checks are weekly** ([the list](ratchet-catalog.md#tiers)): test value, dead code, glossary, the runtime write static scan, the structure near-limit band, the instruction size caps and the personal data `user-path` rule. A per-change run says `WEEKLY` and does not fail on them. **Migration:** run `update_bot/weekly_sweep.py` on a schedule over the repo, or set `FLEET_RATCHET_TIER=weekly` in the gate to keep them per change.
 - A check run of the static ratchet sorts a new unsorted import block itself and prints the file to commit; `CI=true` edits nothing.
 - The request budget ratchet judges only the files a change touches; the sweep judges the whole tree.

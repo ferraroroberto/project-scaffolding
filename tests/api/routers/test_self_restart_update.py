@@ -28,6 +28,7 @@ from src import self_restart, self_update
 from src.no_window import NO_WINDOW
 from src.self_restart import RestartStore, RestartTarget, restart_router, run_spec
 from src.self_update import inspect_update, pull_update
+from tests._git_repo import init_repo
 
 ORIGIN = {"origin": "http://testserver"}
 APP_TARGET = RestartTarget("app", "Restart app", self_restart.TRAY_RESTART)
@@ -55,8 +56,7 @@ def pair(tmp_path: Path) -> tuple[Path, Path]:
     """``(checkout, upstream)``: the app's clone and a second clone that pushes."""
     bare = tmp_path / "remote.git"
     seed = tmp_path / "seed"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True,
-                   timeout=30, creationflags=NO_WINDOW)
+    init_repo(bare, bare=True)
     subprocess.run(["git", "clone", "-q", str(bare), str(seed)], check=True, timeout=30,
                    creationflags=NO_WINDOW, capture_output=True)
     _git(seed, "checkout", "-q", "-b", "main")

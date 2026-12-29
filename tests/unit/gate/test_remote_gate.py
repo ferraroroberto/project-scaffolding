@@ -29,6 +29,7 @@ import remote_gate_host as rh  # noqa: E402 -- needs the sys.path line above
 import remote_gate_skips as skips_plugin  # noqa: E402 -- needs the sys.path line above
 
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
+from tests._git_repo import init_repo  # noqa: E402 -- needs the sys.path line above
 
 VERSION = f"{sys.version_info.major}.{sys.version_info.minor}"
 DESTINATION = "someone@gate.example.com"
@@ -52,7 +53,7 @@ def py(code: str) -> list[str]:
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "app-a"
     root.mkdir()
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     git(root, "config", "core.autocrlf", "false")
     (root / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
     (root / ".fleet.toml").write_text(table(py("print('green')")), encoding="utf-8")
