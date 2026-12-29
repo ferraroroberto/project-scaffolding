@@ -213,8 +213,8 @@ STAFF = "qz" + "40312"
     ("config/app.toml", 'bq_project = "quillon-ledger' + '-prod"'),
     ("src/app.py", 'DATASET = "QUILLON' + '_LEDGER"'),
     ("src/app.py", 'os.getenv("GCP_PROJECT", "quillon' + '-uat-7")'),
-    ("src/app.py", 'os.getenv("LEDGER_DB_HOST", "scan.quillon' + '.zzz")'),  # a fallback needs no internal label
-    ("src/app.py", 'cfg.get("service_name", "ledger.vantablatt' + '.io")'),
+    ("src/app.py", 'os.getenv("LEDGER_DB_HOST", "scan' + '.quillon.zzz")'),  # a fallback needs no internal label
+    ("src/app.py", 'cfg.get("service_name", "ledger' + '.vantablatt.io")'),
     ("src/app.js", "const cfg = { tenant_id: '" + STAFF + "-ledger' };"),
     ("scripts/run.sh", "export BUCKET=" + "quillon-dev-exports"),
     ("scripts/run.ps1", "gcloud run deploy --project " + "quillon-prd-1"),
