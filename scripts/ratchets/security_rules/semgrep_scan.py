@@ -2,14 +2,18 @@
 
 Semgrep scans on when a rule stops halfway through a file, a file does not parse or a file is too big, and says so in
 three places or not at all. Each is a file that was not read here, never a clean one.
+It also hands Semgrep the scripts a page holds inside a Python string or an HTML file, which it does not look into.
 Vendor-verbatim, part of the folder component `security_rules`; loaded by `security_ratchet.py`.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 import stat
-from collections.abc import Callable
+import tempfile
+import warnings
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Protocol
 
@@ -22,6 +26,14 @@ UNFINISHED_REGISTRY_RULES = ("python.boto3.security.hardcoded-token.hardcoded-to
 #: test file that holds such a field is named to it.
 SAVED_PAGE_RULE = "live-looking-fixture-token"
 _SAVED_PAGE = re.compile(rb"(?i)csrf|xsrf|authenticity|name=[^\w\s]{1,2}[\w-]*token")
+_SCRIPT = re.compile(r"(?is)<script\b([^>]*)>(.*?)</script\s*>")
+#: Loaded from elsewhere, or no program: JSON, an import map, a template.
+_NOT_A_PROGRAM = re.compile(r"(?i)\bsrc\s*=|\btype\s*=\s*[\"']?(?!module\b|(?:text|application)/(?:java|ecma)script\b)[\w/]")
+_HTML_COMMENT = re.compile(r"(?s)<!--.*?-->")
+#: `const ROWS = /*DATA*/;`: a mark the page's builder fills in, which leaves no value behind.
+_FILLED_IN = re.compile(r"([=(,:]\s*)/\*[^*\n]*\*/(?=\s*[;,)\n])")
+_TEMPLATE_VALUE = re.compile(r"\{\{[^{}\n]*\}\}")
+_TEMPLATE_TAG = re.compile(r"\{%[^\n]*?%\}")
 SEVERITY = {"ERROR": "high", "WARNING": "medium", "INFO": "low"}
 
 
@@ -98,6 +110,72 @@ def reread_stopped(report: object, scan: Callable[[list[str]], object]) -> objec
             "errors": report["errors"] + again["errors"], "skipped_rules": [], "time": {"fixpoint_timeouts": unnamed + _stops(again)}}
 
 
+def _programs(markup: str) -> Iterator[tuple[int, str]]:
+    """(lines before it, body) of each inline script of a page."""
+    markup = _HTML_COMMENT.sub(lambda m: re.sub(r"[^\n]", " ", m[0]), markup)
+    for script in _SCRIPT.finditer(markup):
+        if script[2].strip() and not _NOT_A_PROGRAM.search(script[1]):
+            yield markup.count("\n", 0, script.start(2)), _FILLED_IN.sub(r"\g<1>0", script[2])
+
+
+def inline_scripts(text: str, suffix: str) -> Iterator[tuple[int, str]]:
+    """(line, body) of each script in an HTML file, or in a string of a Python file; a value put into it becomes a name."""
+    if "<script" not in text.lower():
+        return
+    if suffix != ".py":
+        yield from ((before + 1, _TEMPLATE_TAG.sub("", _TEMPLATE_VALUE.sub("__value__", body))) for before, body in _programs(text))
+        return
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            nodes = list(ast.walk(ast.parse(text)))
+    except (SyntaxError, ValueError):
+        return  # Semgrep reads this file too, and reports it
+    pieces = {id(part) for node in nodes if isinstance(node, ast.JoinedStr) for part in node.values}
+    for node in nodes:
+        if isinstance(node, ast.JoinedStr):
+            markup = "".join(str(p.value) if isinstance(p, ast.Constant) else "__value__" for p in node.values)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in pieces:
+            markup = node.value
+        else:
+            continue
+        # A line break written as an escape is no line of the file, so the count stops at the string's last one.
+        yield from ((min(node.lineno + before, node.end_lineno or node.lineno), body) for before, body in _programs(markup))
+
+
+def _scan_inline(root: Path, listed: list[str], ask: Callable[[list[str]], object]) -> dict[str, list[object]] | None:
+    """The report on every inline script, under the name and line of the file that holds it; None when there is no script."""
+    with tempfile.TemporaryDirectory(prefix="security-ratchet-") as tmp:
+        holder: dict[str, str] = {}
+        for rel in listed:
+            if not rel.lower().endswith((".py", ".html", ".htm")):
+                continue
+            text = (root / rel).read_text(encoding="utf-8-sig", errors="replace")
+            for line, body in inline_scripts(text, Path(rel).suffix.lower()):
+                name = f"{len(holder)}.js"
+                holder[name] = rel
+                # runtime-write-exempt: a throwaway copy inside this function's own temporary folder
+                (Path(tmp) / name).write_text("\n" * (line - 1) + body, encoding="utf-8")
+        if not holder:
+            return None
+        report = reread_stopped(ask([tmp]), ask)
+        need(isinstance(report, dict) and all(isinstance(report.get(k), list) for k in ("results", "errors")), "semgrep",
+             "no `results` or `errors` list")
+        assert isinstance(report, dict)
+        stops = _stops(report)
+        for entry in (*report["results"], *report["errors"], *(s.get("location") for s in stops if isinstance(s, dict))):
+            if isinstance(entry, dict) and entry.get("path"):
+                entry["path"] = holder.get(Path(str(entry["path"]).replace("\\", "/")).name, entry["path"])
+        return report
+
+
+def _spots(report: object) -> set[tuple[str, str, object]]:
+    """(rule, file, line) of each result; `parse_semgrep` judges the report's shape."""
+    results = report.get("results") if isinstance(report, dict) else None
+    return {(str(r.get("check_id")).rsplit(".", 1)[-1], str(r.get("path")).replace("\\", "/"), (r.get("start") or {}).get("line"))
+            for r in results or [] if isinstance(r, dict)}
+
+
 def parse_semgrep(report: object, col: Collector, custom: dict[str, str], category_of_cwe: Callable[[object], str]) -> None:
     """Semgrep JSON -> findings; `custom` maps each of our own rules to its category."""
     need(isinstance(report, dict) and isinstance(report.get("results"), list), "semgrep", "no `results` list")
@@ -127,19 +205,22 @@ def parse_semgrep(report: object, col: Collector, custom: dict[str, str], catego
         col.code("semgrep", rule, path, row, severity, message[:200], category=category)
 
 
-def scan(root: Path, listed: list[str], configs: list[str], col: Collector, custom: dict[str, str],
+def scan(root: Path, listed: list[str], registry: list[str], own: list[str], col: Collector, custom: dict[str, str],
          category_of_cwe: Callable[[object], str], *, max_bytes: int, ask: Callable[[list[str]], object]) -> None:
     """Scan the repo; `ask` runs Semgrep with the arguments it is given and returns its JSON report."""
     # Semgrep already skips what .gitignore lists; excludes are applied to its results, because its own
     # `--exclude` aborts the whole scan on some globs (`**/.venv/**` on Windows). 120 s: the default 5 s runs out under load.
-    options = [arg for c in configs for arg in ("--config", c)]
-    options += [arg for rule in UNFINISHED_REGISTRY_RULES for arg in ("--exclude-rule", rule)]
+    options = [arg for rule in UNFINISHED_REGISTRY_RULES for arg in ("--exclude-rule", rule)]
     options += ["--json", "--metrics=off", "--disable-version-check", "--timeout", "120", "--max-target-bytes", str(max_bytes), "--quiet"]
 
     def run(targets: list[str]) -> object:
-        return ask(["scan", *options, *targets])
+        return ask(["scan", *(arg for c in (*registry, *own) for arg in ("--config", c)), *options, *targets])
+
+    def run_own(targets: list[str]) -> object:
+        return ask(["scan", *(arg for c in own for arg in ("--config", c)), *options, *targets])
 
     saved_pages: list[str] = []
+    code: list[str] = []
     for rel in listed:
         if not rel.lower().endswith(READ_SUFFIXES) or (size := file_size(root / rel)) is None:
             continue
@@ -147,4 +228,12 @@ def scan(root: Path, listed: list[str], configs: list[str], col: Collector, cust
             col.not_read(rel)
         elif col.in_tests(rel) and _SAVED_PAGE.search((root / rel).read_bytes()):
             saved_pages.append(rel)
-    parse_semgrep(reread_stopped(run([".", *saved_pages]), run), col, custom, category_of_cwe)
+        elif not col.in_tests(rel):
+            code.append(rel)
+    report = reread_stopped(run([".", *saved_pages]), run)
+    parse_semgrep(report, col, custom, category_of_cwe)
+    if (inline := _scan_inline(root, code, run_own)) is not None:
+        # A rule that searches text saw the script where it stands, too: one finding, not two.
+        seen = _spots(report)
+        fresh = [r for r in inline["results"] if not _spots({"results": [r]}) & seen]
+        parse_semgrep({**inline, "results": fresh}, col, custom, category_of_cwe)

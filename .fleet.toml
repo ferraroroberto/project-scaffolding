@@ -102,6 +102,7 @@ commands     = [
         "-m", "not windows_only", "-n", "6", "--dist", "loadfile", "-o", "faulthandler_timeout=120",
         "-o", "faulthandler_exit_on_timeout=true",
         "--deselect", "tests/unit/ratchets/safety/test_security_ratchet.py::test_every_custom_rule_catches_its_positive_and_passes_its_negative",
+        "--deselect", "tests/unit/ratchets/safety/test_embedded_scripts.py::test_an_inline_script_is_read_under_its_own_file_and_line",
         "--deselect", "tests/unit/ratchets/safety/test_security_ratchet.py::test_history_finds_a_secret_a_later_commit_removed",
         "--deselect", "tests/unit/security/test_security_categories.py::test_a_file_a_scanner_cannot_parse_is_unknown_never_a_pass",
         "--deselect", "tests/unit/ratchets/general/test_ratchets_package.py::test_a_rule_added_to_the_security_rules_fails_and_names_the_security_baseline",

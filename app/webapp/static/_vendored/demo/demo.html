@@ -789,7 +789,7 @@
 
   // Inject the real vendored sprite so <use href="#i-NAME"> resolves.
   const sprite = await fetch('../shell/icons/icons-sprite.html').then((r) => r.text());
-  document.body.insertAdjacentHTML('afterbegin', sprite);
+  document.body.insertAdjacentHTML('afterbegin', sprite); // security-exempt: this folder's own sprite file
 
   // Empty state, built by the vendored builder.
   document.getElementById('demoEmptyHost').appendChild(
