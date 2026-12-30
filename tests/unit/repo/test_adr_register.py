@@ -11,7 +11,7 @@ snapshot of the issues (`docs/architecture-decisions.issues.json`), offline:
 
 It also holds every entry to the one template (status, decision date, the four
 sections, a word cap) and every replacement to both directions: the new entry's
-`Supersedes #N` and the old record's line under "Superseded".
+`Supersedes` line and the old record's line under "Superseded".
 
 The snapshot is refreshed with the command in the register's "How it works"
 section whenever an `adr` issue is filed, closed or superseded. This module is
@@ -41,7 +41,9 @@ SUPERSEDED_HEADING = "## Superseded"
 MAX_ENTRY_WORDS = 150
 STATUSES = ("Accepted", "Deprecated")
 SECTIONS = ("Context", "Decision", "Consequences", "Enforcement")
-STUB_LINE = re.compile(r"^- \[#(\d+)\]\(" + re.escape(ISSUE_URL) + r"\1\) .+: superseded by #(\d+)\.$")
+_RECORD = r"\[[Rr]ecord (\d+)\]\(" + re.escape(ISSUE_URL)
+STUB_LINE = re.compile(r"^- " + _RECORD + r"\1\), .+: superseded by " + _RECORD + r"\2\)\.$")
+SUPERSEDES_LINE = re.compile(r"(?m)^- Supersedes " + _RECORD + r"\1\)$")
 
 
 def parse_register(text: str) -> dict[str, list[int]]:
@@ -133,7 +135,7 @@ def replacement_drift(text: str, issues: list[dict[str, Any]]) -> list[str]:
     numbers = parse_register(text)
     claimed: dict[int, int] = {}
     for title, block in entry_blocks(text).items():
-        for old in re.findall(r"(?m)^- Supersedes #(\d+)$", block):
+        for old in SUPERSEDES_LINE.findall(block):
             claimed[int(old)] = numbers[title][0] if numbers[title] else 0
     problems = [
         f"#{old}: `Supersedes` says #{claimed.get(old, 'nothing')}, its stub says #{stubs.get(old, 'nothing')}"
@@ -197,8 +199,8 @@ def test_template_departure_is_reported(block: str, fragment: str) -> None:
 
 def test_one_way_replacement_is_reported() -> None:
     issues = [_issue(2), _issue(1, "CLOSED", "NOT_PLANNED")]
-    entry = _register(("B", [2])).replace("Decision text.", "- Supersedes #1")
-    stub = f"\n{SUPERSEDED_HEADING}\n\n- [#1]({ISSUE_URL}1) Old: superseded by #2.\n"
+    entry = _register(("B", [2])).replace("Decision text.", f"- Supersedes [record 1]({ISSUE_URL}1)")
+    stub = f"\n{SUPERSEDED_HEADING}\n\n- [Record 1]({ISSUE_URL}1), old: superseded by [record 2]({ISSUE_URL}2).\n"
     assert replacement_drift(entry + stub, issues) == []
     assert replacement_drift(entry, issues)
     assert replacement_drift(_register(("B", [2])) + stub, issues)

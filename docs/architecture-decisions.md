@@ -9,7 +9,7 @@ An architecture decision record (ADR) here is one GitHub issue in this repo labe
 - **One template**, for the entry and the issue body: `Status` (Proposed, Accepted, Superseded or Deprecated), `Decided` (the date the owner took it), `Supersedes` / `Superseded by` where they apply, then Context, Decision, Consequences and Enforcement. Mechanics belong in the ratchet or topic doc, linked from the entry.
 - **When one is offered:** only a decision that passes all [three tests](repo-standards/owner-decisions.md#when-a-decision-is-offered-as-an-adr).
 - **Add one:** file the issue with the `adr` label, then add its entry below in the same PR that applies the decision. Until then the record is `Proposed`: it has no entry and is left out of the snapshot.
-- **Supersede one:** file the new `adr` issue with `Supersedes #N`, set the old one to `Status: Superseded` with `Superseded by #M`, close it as not planned, and in the same PR replace its entry here and add its line under "Superseded".
+- **Supersede one:** file the new `adr` issue with a `Supersedes` line, set the old one to `Status: Superseded` with a `Superseded by` line, close it as not planned, and in the same PR replace its entry here and add its line under "Superseded".
 - **Keep it present tense:** an entry says what is true now. History lives in the issue and in `git log`.
 - **Keep it in sync:** `tests/unit/repo/test_adr_register.py` runs in the gate and holds the entries to the template and the committed snapshot `docs/architecture-decisions.issues.json`, so it runs offline. Refresh the snapshot in the same PR whenever an `adr` issue is filed or closed:
 
@@ -23,7 +23,7 @@ gh issue list --label adr --state all --limit 500 --json number,title,state,stat
 
 - Status: Accepted
 - Decided: 2026-12-09
-- Supersedes #560
+- Supersedes [record 560](https://github.com/ferraroroberto/project-scaffolding/issues/560)
 
 Context: prose rules and review steps drift.
 
@@ -477,7 +477,7 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1018
 
 Context: apps bound loopback without a tailnet certificate, so a computer reached over a VPN by IP was unreachable from a phone.
 
-Decision: every web app decides where it listens through the vendored `src/remote_bind.py`: remote access on by default, HTTPS on every interface with its own or a self-signed certificate, loopback until a password is set, sign-in for every caller but this PC.
+Decision: every web app decides where it listens through the vendored `src/remote_bind.py`. Remote access is on unless switched off, served over HTTPS on all interfaces with a tailnet or self-signed certificate; with no password the app stays local, and any other device must sign in.
 
 Consequences: the browser warns once about a self-signed certificate; installing as an app still needs the tailnet one.
 
@@ -654,7 +654,7 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1580
 
 - Status: Accepted
 - Decided: 2026-12-27
-- Supersedes #1355
+- Supersedes [record 1355](https://github.com/ferraroroberto/project-scaffolding/issues/1355)
 
 Context: a release that passed a hand-kept sample broke five adopters outside it.
 
@@ -728,5 +728,5 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1392
 
 ## Superseded
 
-- [#560](https://github.com/ferraroroberto/project-scaffolding/issues/560) Ratchets are the default way to enforce a convention: superseded by #1215.
-- [#1355](https://github.com/ferraroroberto/project-scaffolding/issues/1355) The release step runs a sample of consuming repos' checks before tagging: superseded by #1501.
+- [Record 560](https://github.com/ferraroroberto/project-scaffolding/issues/560), ratchets are the default way to enforce a convention: superseded by [record 1215](https://github.com/ferraroroberto/project-scaffolding/issues/1215).
+- [Record 1355](https://github.com/ferraroroberto/project-scaffolding/issues/1355), the release step runs a sample of consuming repos' checks before tagging: superseded by [record 1501](https://github.com/ferraroroberto/project-scaffolding/issues/1501).
