@@ -23,6 +23,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "ci"))
 
 import nightly_matrix as nm  # noqa: E402 -- needs the sys.path line above
+
 from tests._git_repo import init_repo  # noqa: E402 -- needs the sys.path line above
 
 SHA_A = "a" * 40
