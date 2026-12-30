@@ -84,6 +84,16 @@ def test_the_listing_names_what_is_off_and_what_is_weekly(tmp_path: Path) -> Non
     assert run_ratchets.off_lines(tmp_path / "absent")[0].startswith("rules off: UNKNOWN")
 
 
+def test_the_listing_reads_a_design_lint_switch_on_as_the_lints_own_names(tmp_path: Path) -> None:
+    repo(tmp_path, '[design_lint_ratchet]\nenabled = true\nswitch_on = ["palette-role"]\n'
+                   '[personal_data_ratchet]\nenabled = true\nswitch_on = ["no-such-rule"]\n', {})
+
+    _off, rules, _weekly = run_ratchets.off_lines(tmp_path)
+
+    assert "design_lint" not in rules
+    assert "personal_data: UNKNOWN" in rules
+
+
 @pytest.mark.parametrize("existing", [None, 7], ids=["opens", "comments"])
 def test_a_red_sweep_files_one_issue_and_never_a_second(
         tmp_path: Path, monkeypatch: pytest.MonkeyPatch, existing: int | None) -> None:
