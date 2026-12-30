@@ -12,7 +12,8 @@
  * "Update downloaded · Restart" for `pulled`. One tap pulls if needed, then
  * runs the declared restart target the server named, then the restart sheet's
  * post-restart build check. The toast counts the packages the restart will
- * install, leaving their names to the restart sheet, and says how that went.
+ * install, before the tap and while they install, leaving their names to the
+ * restart sheet, and says how that went.
  * Nothing restarts without that tap, and an unknown answer is never shown as
  * in sync.
  */
@@ -161,7 +162,7 @@ async function act(deps, flow, say) {
   }
   say('Restarting…', '', null);
   await runRestart(deps, {
-    progress(text) { say(text, '', null); },
+    progress(text, brief) { say(brief || text, '', null); },
     finish(text, tone) { flow.armed = false; say(text, tone, 'Try again'); },
     done(text) { say(text, '', null); deps.reload(); },
   }, target, flow.upd);

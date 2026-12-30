@@ -178,6 +178,12 @@ def test_the_toast_lists_the_packages_before_the_tap(probe: dict[str, Any]) -> N
     )
 
 
+def test_the_toast_only_counts_the_packages_while_they_install(probe: dict[str, Any]) -> None:
+    said = probe["runs"]["installing"]["said"]
+    assert "Installing 2 packages…" in said
+    assert not any("a 1.0" in line for line in said)
+
+
 def test_the_toast_says_a_failed_install_and_does_not_reload(probe: dict[str, Any]) -> None:
     run = probe["runs"]["installFailed"]
     assert run["texts"][-1].endswith("Package install failed: boom; the app started on the old packages.")

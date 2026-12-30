@@ -186,9 +186,16 @@ def check_prompt_hides_what_is_behind(
     assert busy == clear, f"page text behind the {prompt_id} prompt shows through its fill ({theme})"
 
 
+# Behind by two packages; after the tap, the runner stays in its install step.
 _PACKAGES_BOOT = (
-    "await initStartupUpdate({ fetchJson: async () => ({ state: 'behind', checked_at: 'now', "
-    "target: 'webapp', packages: ['fleet-helpers 1.4.0 → 1.5.0', 'fleet-ratchets 2.10.0 → 2.11.0'] }) });"
+    "const packages = ['fleet-helpers 1.4.0 → 1.5.0', 'fleet-ratchets 2.10.0 → 2.11.0']; "
+    "await initStartupUpdate({ sleep: (ms) => new Promise((done) => setTimeout(done, ms / 20)), "
+    "fetchJson: async (url) => (url === '/api/restart/startup-check' "
+    "? { state: 'behind', checked_at: 'now', target: 'webapp', packages } "
+    ": { targets: [{ id: 'webapp' }], last: { id: 'r1', state: 'running', "
+    "install: { state: 'installing', packages } } }), "
+    "postJson: async (url) => (url === '/api/restart/pull' ? { status: 200, body: { state: 'pulled' } } "
+    ": { status: 202, body: { restart_id: 'r1' } }) });"
 )
 # How many lines each match of a pattern is laid out over, across child elements.
 _LINES_OF = """([selector, pattern]) => {
@@ -219,7 +226,7 @@ _PAIR = r"[\w.-]+ [\d.]+ → [\d.]+"
 
 
 def check_startup_toast_counts_packages(page: Page, static_server: str, theme: str) -> None:
-    """With two packages the toast says how many, in at most three lines on a phone."""
+    """With two packages the toast says how many, before and while they install, in three lines at most."""
     url = f"{static_server}/packages-probe.html"
     html = _PROMPT_PAGE.format(
         base=f"{static_server}{_VENDORED}", theme=theme, markup="", boot=_PACKAGES_BOOT
@@ -231,6 +238,8 @@ def check_startup_toast_counts_packages(page: Page, static_server: str, theme: s
     [(_, lines)] = page.evaluate(_LINES_OF, ["#startupUpdatePrompt .build-prompt-text", "[^]+"])
     assert lines <= 3, f"the toast takes {lines} lines at 390px"
     expect(text).to_have_text("Update available, installs 2 packages")
+    page.locator("#startupUpdatePrompt .build-prompt-reload").click()
+    expect(text).to_have_text("Installing 2 packages…")
 
 
 def check_sheet_keeps_each_package_pair_on_one_line(page: Page, selector: str, count: int) -> None:

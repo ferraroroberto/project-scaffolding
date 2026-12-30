@@ -352,8 +352,8 @@ function refusedText(before, live, install, listed) {
   return kept + ' Package install failed: ' + blamed + sentence(install.reason || 'no reason given') + recoveryText(install);
 }
 
-// Starts one restart and waits for its outcome; `ui.progress(text)` says how it
-// goes, `ui.finish(text, tone, lines)` ends a run that leaves the sheet open,
+// Starts one restart and waits for its outcome; `ui.progress(text, brief)` says
+// how it goes (`brief`, when given, is for a caller with room for one line), `ui.finish(text, tone, lines)` ends a run that leaves the sheet open,
 // `ui.done(text)` one that reloads. `ui.steps(list)`, when the caller has it,
 // shows the update's steps: the pull's (`upd.steps`), the server's, the restart.
 export async function runRestart(deps, ui, target, upd) {
@@ -402,8 +402,12 @@ export async function runRestart(deps, ui, target, upd) {
       // (a runner that vanished reads `unknown`), so the wait starts after it.
       t0 = deps.now();
       installing = true;
-      ui.progress(mine.install.packages.length ? 'Installing ' + packageList(mine.install.packages) + '…'
-        : 'Installing everything in requirements.txt…');
+      const names = mine.install.packages;
+      if (names.length) {
+        ui.progress('Installing ' + packageList(names) + '…', 'Installing ' + packageCount(names.length) + '…');
+      } else {
+        ui.progress('Installing everything in requirements.txt…');
+      }
       continue;
     }
     if (installing && (mine || !live)) {
