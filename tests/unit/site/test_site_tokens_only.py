@@ -12,27 +12,12 @@ from pathlib import Path
 
 import pytest
 
+from scripts.ratchets.web.design_lint_streamlit import NAMED_COLORS
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 VENDORED = REPO_ROOT / "app" / "site" / "static" / "_vendored"
 TOKEN_FILE = "site-tokens.css"
 
-NAMED = frozenset(
-    """aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown
-    burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan
-    darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
-    darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet
-    deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro
-    ghostwhite gold goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki
-    lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow
-    lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
-    lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine
-    mediumblue mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise
-    mediumvioletred midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab
-    orange orangered orchid palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru
-    pink plum powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown
-    seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen steelblue tan
-    teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen""".split()
-)
 COLOUR_PROPERTY = re.compile(
     r"(?:^|-)(?:color|background|border|outline|fill|stroke|shadow|decoration)(?:-[a-z]+)*$"
 )
@@ -54,7 +39,7 @@ def literal_colours(text: str, suffix: str) -> list[str]:
         for declaration in re.findall(r"([a-z-]+)\s*:\s*([^;{}]+)", code):
             prop, value = declaration
             if COLOUR_PROPERTY.search(prop):
-                found += [w for w in re.findall(r"[a-z]+", value.lower()) if w in NAMED]
+                found += [w for w in re.findall(r"[a-z]+", value.lower()) if w in NAMED_COLORS]
     return found
 
 

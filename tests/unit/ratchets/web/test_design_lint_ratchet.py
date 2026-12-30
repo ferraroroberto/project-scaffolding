@@ -573,7 +573,8 @@ def test_this_repo_holds_its_own_components_with_an_empty_baseline() -> None:
     assert dlr.published_folder(data) == REF
     assert {"palette-role", *SEEDS, "decorative-gradient", "accent-stripe", "padded-counter",
             "js-color-literal"} <= dlr.switched_on(data)
-    assert dlr.read_baseline(REPO_ROOT / str(dlr.parse_config(data))) == {}
+    held = dlr.read_baseline(REPO_ROOT / str(dlr.parse_config(data)))
+    assert not [key for key in held if not key.startswith("streamlit-")]  # the starter app's own debt is another profile
 
 
 @needs_real_lint

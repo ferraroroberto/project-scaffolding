@@ -138,6 +138,7 @@
     "tests/unit/ratchets/testing/test_weekly_burst.py": 0,
     "tests/unit/ratchets/testing/test_windows_only_ratchet.py": 72,
     "tests/unit/ratchets/web/test_design_lint_ratchet.py": 910,
+    "tests/unit/ratchets/web/test_design_lint_streamlit.py": 168,
     "tests/unit/ratchets/web/test_request_budget_ratchet.py": 123,
     "tests/unit/ratchets/web/test_usage_track_ratchet.py": 195,
     "tests/unit/ratchets/web/test_ux_surface_captures.py": 0,

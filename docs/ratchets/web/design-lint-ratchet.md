@@ -2,11 +2,18 @@
 
 `scripts/design_lint_ratchet.py` is a baseline-and-ratchet stage of the gate. It runs `fleet-config`'s `design_lint` where the design spec applies and fails the change that adds a finding, so a design drift is blocked where it is made instead of found by the weekly `/design-sync` sweep.
 
+It has two profiles, and a repo may use both:
+
+| Profile | Judges | Switched on by |
+|---|---|---|
+| Web | Component contracts and vendored files, through `design_lint` | the `## UX surface` block (or `publishes`, below) |
+| Streamlit | Colours and fonts an app writes beside its theme | `streamlit = ["app"]` in the ratchet's table |
+
 ## Why
 
 `design_lint` is deterministic: the same tree and spec give the same rows. A check like that belongs in the gate. Run weekly, a non-canonical `data-state` value or an in-app edit of a vendored component lands, ships and is only then filed.
 
-## Where it runs
+## Where the web profile runs
 
 Only where `fleet-config`'s `ux_surface.py applies` says the design spec applies (the `## UX surface` block). Elsewhere it prints "not applicable" and passes. The same answer names the surface: a web app is linted against `design.md` and `design.dark.md`, a static site against `design.web.md`.
 
@@ -38,7 +45,46 @@ Where `fleet-config` is missing, publisher mode is not confirmed like any other 
 | A remote gate host | The stage is in the `not_run` list of `[ci.remote_gate]`, so the host names it as not run and the PC runs it after the host's pass |
 | The nightly Mac | Nothing: it runs each adopter's tests, never this gate |
 
-## The rules
+## The Streamlit profile
+
+A Streamlit app takes its colours and fonts from `[theme]` in `.streamlit/config.toml`. The profile finds what an app writes around it. Name the folders or files that hold the app's pages:
+
+```toml
+[design_lint_ratchet]
+enabled   = true
+streamlit = ["app"]
+```
+
+Then run `--init`, or `--update-baseline --allow-additions` where a baseline exists. The baseline takes what is there, and a change that adds a finding fails. A named folder with no `.py`, `.css` or `.html` file fails with `EMPTY_SCAN` (exit 4). `_vendored/`, `node_modules/` and `*.min.css` are left out. The profile reads only the repo, so a repo with no `## UX surface` block needs no fleet machine.
+
+| Rule | What fails |
+|---|---|
+| `streamlit-color` | A hex, `rgb()`, `hsl()`, `oklch()` or named colour in CSS, a `style` attribute or a colour attribute such as `fill` |
+| `streamlit-font` | A font family in `font-family`, `font` or `face`, or a style sheet of a font host |
+| `streamlit-theme` | No `.streamlit/config.toml` in the repo has a `[theme]` value |
+| `streamlit-copy` | A function of a shared Streamlit component defined in another module: `stream_to_streamlit` and `render_log_panel` belong to `log_panel.py` |
+
+```python
+# bad
+st.markdown("<b style='color:#1E88E5'>Late</b>", unsafe_allow_html=True)
+
+# fixed: the theme's own value
+accent = st.get_option("theme.primaryColor")
+st.markdown(f"<b style='color:{accent}'>Late</b>", unsafe_allow_html=True)
+```
+
+A Python string is read by its form, not by the call it ends in, so CSS kept in a constant or returned by a helper counts like CSS written inside `st.markdown` or `st.html`. A name, an attribute of an app module or a dict entry put into the string is followed to its literal. A finding is one per rule and file and holds each value with its count, so one colour swapped for another fails and a moved line does not.
+
+A `<rule>-exempt: <reason>` comment on the line, or alone on the line above, exempts that line, or the whole Python string that starts there.
+
+What the profile does not see:
+
+- A colour passed to a widget or a chart (`st.color_picker`, a plot's `marker_color`): that is data, not CSS.
+- A colour that a function call or a loop variable brings into the string, or one built at run time.
+- A style sheet outside the named folders.
+- A copy of a shared component under another name.
+
+## The rules of the web profile
 
 ### `contract`
 
@@ -127,11 +173,11 @@ The lint and the spec are read live from `fleet-config`, not vendored. A changed
 | 0 | Pass, not enabled, or not applicable |
 | 1 | A finding the baseline does not hold, the baseline is missing, or `--update-baseline` was refused |
 | 2 | Bad configuration, baseline or arguments |
-| 3 | **Not confirmed**: `fleet-config`, the scaffold checkout, the lint, the spec or git could not answer, the lint reports no `copy_state` or not a contract `switch_on` names, a vendored file cannot be read, or the scaffold is a shallow clone. A failure, never a pass |
+| 3 | **Not confirmed**: a file of the Streamlit app cannot be read or parsed, or `fleet-config`, the scaffold checkout, the lint, the spec or git could not answer, the lint reports no `copy_state` or not a contract `switch_on` names, a vendored file cannot be read, or the scaffold is a shallow clone. A failure, never a pass |
 
 ## The baseline file
 
-`.ratchets/design-lint.json`: `{"version": 1, "entries": [{"key": "contract: <check>" | "vendored: <component>/<file>", "items": {"<item>": N}}]}`, sorted, one entry per line. It only shrinks on its own.
+`.ratchets/design-lint.json`: `{"version": 1, "entries": [{"key": "contract: <check>" | "vendored: <component>/<file>" | "streamlit-<rule>: <file>", "items": {"<item>": N}}]}`, sorted, one entry per line. It only shrinks on its own.
 
 ## Modes
 
