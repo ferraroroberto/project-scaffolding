@@ -566,6 +566,7 @@ EXPECTED_SHAPES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "static-site": ((), ("src", "tests", "css", "js", "assets", "games", "content", "site", "scripts")),
     "agent-workspace": ((), ("src", "tests", "scripts")),
     "service": (("src", "tests", "app_web", "tray"), ("scripts", "config", "launchers", "assets")),
+    "desktop-tray": (("src", "tests"), ("scripts", "data", "brand", "assets", "config")),
 }
 SHAPE_IDS = list(EXPECTED_SHAPES)
 SHAPES_WITH_REQUIRED = [(s, f) for s, (required, _allowed) in EXPECTED_SHAPES.items() for f in required]
@@ -775,7 +776,7 @@ def test_the_shape_fills_the_layer_pair_only_when_the_table_does_not_set_one() -
 
     assert layers('shape = "webapp-tray"\n') == (("src", "app"),)
     assert layers('shape = "streamlit"\n') == (("src", "app"),)
-    for shape in ("pipeline-cli", "skills-governance", "node", "static-site", "agent-workspace", "service"):
+    for shape in ("pipeline-cli", "skills-governance", "node", "static-site", "agent-workspace", "service", "desktop-tray"):
         assert layers(f'shape = "{shape}"\n') == ()
     assert layers('shape = "pipeline-cli"\n', 'layers = [["lib", "ui"]]\n') == (("lib", "ui"),)
     assert layers("") == sr.DEFAULT_LAYERS, "a repo with no shape keeps the default pair"

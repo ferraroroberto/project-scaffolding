@@ -37,10 +37,12 @@ SURFACE_ENTRY = "server.py"
 #: The folder name of a component channel (`app/webapp/static/_vendored/`): the components, their readme and gallery.
 CHANNEL = "_vendored"
 
-#: Root files every shape allows, as names or globs: instructions, the repo glossary, licence, tool config. Ratchet baselines live in `.ratchets/`.
+#: Root files every shape allows, as names or globs: instructions, the repo glossary, licence, tool config, the
+#: installer's launcher (its published path is the root, and a new PC runs it by name from there) and the committed
+#: template of a machine-local config file. Ratchet baselines live in `.ratchets/`.
 COMMON_ROOT_FILES = (
     "README.md", "CLAUDE.md", "AGENTS.md", "GLOSSARY.md", "LICENSE", ".fleet.toml", ".gitignore", ".gitattributes", ".ignore",
-    ".env.example", "requirements*.txt", "pyproject.toml", "pytest.ini", "package*.json",
+    ".env.example", "requirements*.txt", "pyproject.toml", "pytest.ini", "package*.json", "setup.bat", "*.example.*", "*.sample.*",
 )
 
 _IMAGES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico"})
@@ -116,14 +118,13 @@ SHAPES = {
         ("app", "src", "tests", "docs"), ("scripts", "data", "brand", "assets", "config", "webapp"), DEFAULT_LAYERS,
         ("app/*.py", "app/cli/", "app/tray/", "app/webapp/*.py", "app/webapp/routers/", "app/webapp/static/", "src/"),
         ("app/webapp",),
-        ("tray.bat", "setup.bat", "*.example.*", "*.sample.*"),
+        ("tray.bat",),
         (("app", "code"), ("app/webapp", "web")),
     ),
     "streamlit": Shape(
         ("app", "src", "tests"), ("scripts", "data", "brand", "assets", "config"), DEFAULT_LAYERS,
         ("app/*.py", "app/views/", "app/styles/", "app/.streamlit/"), (),
-        ("launch_app.bat", "launch_app.sh", "launch_server.bat", "launch_server.sh", "*.example.*", "*.json.example",
-         "tray.bat.template"),
+        ("launch_app.bat", "launch_app.sh", "launch_server.bat", "launch_server.sh", "*.json.example", "tray.bat.template"),
         (("app", "code"), ("app/styles", "css")),
     ),
     "pipeline-cli": Shape(
@@ -146,6 +147,11 @@ SHAPES = {
         homes=("app_web/*.py", "app_web/routers/", "app_web/static/", "tray/*.py"),
         root_files=("tray.bat", "run_*.bat", "run_*.sh"),
         folder_types=(("app_web", "web"), ("tray", "code+shell"), ("launchers", "shell")),
+    ),
+    # `src` is `web`: the package ships the pages its own windows show, and no `app/` exists to hold them.
+    "desktop-tray": Shape(
+        ("src", "tests"), ("scripts", "data", "brand", "assets", "config"),
+        root_files=("tray.bat",), folder_types=(("src", "web"),),
     ),
 }
 
