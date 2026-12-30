@@ -48,3 +48,7 @@ body {
 #demoBusyFinish, #demoBusyFail { min-width: 44px; }
 /* The note-field demo card: the reference input and the fields stacked. */
 .demo-note-stack { display: flex; flex-direction: column; gap: var(--space-sm); }
+/* A short list, so the gallery shows an inner scrollbar. */
+.demo-scroll { height: 140px; overflow-y: auto; margin: 0; padding: var(--space-sm) var(--space-md); list-style: none; }
+.demo-scroll li { padding: var(--space-xs) 0; }
+#demoScrollTextarea { font: inherit; }
