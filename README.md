@@ -14,10 +14,9 @@ Clone this directory, rename it, and start building. Pinned packages instead: [a
 - `launch_server.{bat,sh}` — local launch + Cloudflare Tunnel for public sharing.
 - `tray.bat.template` + vendor-verbatim `src/ps_script.py` and `scripts/tray_lifecycle.ps1` (keys `ps_script`, `tray_lifecycle`) — copy-to-adapt tray launcher; AllSigned-safe, standalone. See [`windows-tray.md`](docs/processes/windows-tray.md).
 - `scripts/templates/setup.bat` + `src/installer.py` — clone-and-setup installer (manifest keys `setup_bat`, `installer`). See [`installer.md`](docs/shared-code/installer.md).
-- `.github/workflows/ci.yml.template` — copy-to-adapt web-app CI gate (unit + Playwright desktop/phone). See [`ci-conventions.md`](docs/testing/ci-conventions.md) ("Web-app CI template").
+- `.github/workflows/ci.yml.template` — copy-to-adapt hosted CI gate for a private web app (unit + Playwright desktop/phone). See [`ci-conventions.md`](docs/testing/ci-conventions.md) ("Web-app CI template").
 - `.github/workflows/nightly-mac.yml` + `scripts/ci/nightly_matrix.py` + `.github/nightly-adopters.example.txt` + `scripts/ci/ios_sim_smoke.py` + `scripts/ci/mac_runner_setup.sh` (+ `audio_latency_probe.py`, `nightly_mac_fallback.py` and `scripts/tools/routing_audit.py`) — the fleet's nightly CI on a self-hosted Mac runner: for each adopter whose `main` changed (all of them on Sunday), its unit suite, WebKit e2e and an iOS Simulator Mobile Safari smoke, built from its `.fleet.toml` `[ci.nightly]` table, with one retry and flakes recorded; `mac_premerge.py`: pre-merge check. See [`mac-runner.md`](docs/testing/mac-runner.md).
 - `scripts/ci/remote_gate.py` — runs a repo's gate on another machine (macOS or Linux) over SSH at the exact tree. See [`remote-gate-hosts.md`](docs/testing/remote-gate-hosts.md).
-- `.github/workflows/main-gate-watch.yml.template` — copy-to-adapt watcher that files a tracking issue when your Actions gate goes red on `main`. See `CLAUDE.md` ("GitHub Actions CI conventions").
 - `scripts/gen_tailscale_cert.py` — copy-to-adapt HTTPS cert generator via `tailscale cert`. See [`app-onboarding.md`](docs/webapp/app-onboarding.md) §2.
 - `app/tray/single_instance.py` — vendor-verbatim named-mutex primitive for tray apps. See [`windows-tray.md`](docs/processes/windows-tray.md) (single-instance gotcha).
 - `app/tray/watchdog.py` — vendor-verbatim tray self-heal primitives (manifest key `tray_watchdog`): spawn retry/backoff, dead/wedged health watchdog, breadcrumb log. See [`windows-tray.md`](docs/processes/windows-tray.md) (webapp self-heal gotcha).
@@ -211,7 +210,6 @@ launch_server.{bat,sh}
 tray.bat.template           canonical tray launcher (copy + adapt for tray apps)
 .github/workflows/
   ci.yml.template                web-app CI gate: install, unit, Playwright desktop + phone (copy + adapt)
-  main-gate-watch.yml.template   red-main issue filer (copy + adapt; needs an Actions gate)
 ```
 
 See `CLAUDE.md` for the cross-project agent conventions.

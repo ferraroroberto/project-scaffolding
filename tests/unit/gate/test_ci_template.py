@@ -5,8 +5,8 @@ The template is the web-app CI gate every adopting repo copies, so the rules in
 left to a careful reader. A scaffold that drifted back to `windows-latest` or a
 Node-20 action major would propagate that into every new adopter.
 
-Checks are line-based on the executable body (comments stripped), the same
-approach as `test_main_gate_watch_template.py`, so no YAML dependency is needed.
+Checks are line-based on the executable body (comments stripped), so no YAML
+dependency is needed.
 The structural lint (`actionlint`) is run by hand on a `.yml` copy; see
 `docs/testing/ci-conventions.md` -> "Web-app CI template".
 """

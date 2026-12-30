@@ -100,9 +100,9 @@ Diff-keyed gate at finish: checks the touched web UI still conforms to the desig
 
 - Pin `runs-on: windows-2025` (never `windows-latest`); use Node-24 action majors `actions/checkout@v6`, `actions/setup-python@v6`, `actions/upload-artifact@v7`.
 - Trigger once per commit: `push:[main]` + `pull_request:[main]` — never `push` on feature branches.
-- Install `main-gate-watch` (copied from `.github/workflows/main-gate-watch.yml.template`) only where Actions runs the real gate on pushes to `main`; a local-only-gate repo (this scaffold included) has no automated red-`main` detection — report it **unknown**, never green.
+- A public repo's CI is the Mac nightly (`[ci.nightly]`, `docs/testing/mac-runner.md`); a hosted gate is only for a private repo, and a repo with neither has no automated red-`main` detection — report it **unknown**, never green.
 - Canonical YAML, run-count table, sister-repo tracking and the watcher's issue contract: `docs/testing/ci-conventions.md` → "GitHub Actions CI conventions".
-- A web app gets its gate by copying `.github/workflows/ci.yml.template` (install, unit, Playwright desktop + phone, artifacts only on failure; no secrets); adoption steps and CI-safe test rules: `docs/testing/ci-conventions.md` → "Web-app CI template". (`#351`.)
+- A private web app gets its hosted gate by copying `.github/workflows/ci.yml.template` (install, unit, Playwright desktop + phone, artifacts only on failure; no secrets); adoption steps and CI-safe test rules: `docs/testing/ci-conventions.md` → "Web-app CI template". (`#351`.)
 ## CI is advisory — `## CI expectations` block + e2e-surface skip rule
 *Apply whenever the project has a `.github/workflows/` file **and** a gate it runs locally.*
 
