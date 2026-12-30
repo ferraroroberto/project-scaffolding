@@ -30,6 +30,7 @@ A component sits one folder down, in the group that says what it is for, and kee
 | --- | --- | --- |
 | [`base/`](shell/base/) | Element-level rules under every component: bare `button`/`input`/`select`/`textarea` inherit the app's font and text color (UA default is Arial on Windows Chrome). Link it first. | ✅ |
 | [`color-scheme/`](shell/color-scheme/) | The page's `color-scheme` follows the chosen `data-theme`, so native popups, pickers and scrollbars match the app theme rather than the OS. The one source of the three rules; `base.css` repeats them byte for byte, so only an app without `base/` links it. | ✅ |
+| [`scrollbar/`](shell/scrollbar/) | The thin scrollbar: transparent track, no arrows, rounded thumb; flush in a full-bleed area, inset in a rounded pane. `base.css` repeats it byte for byte, so only an app without `base/` links it. | ✅ |
 | [`nav/`](shell/nav/) | Floating bottom-tab navigation (desktop segmented control → mobile pill), with an optional count badge via `setBadge`. The fleet navigation contract. | ✅ |
 | [`icons/`](shell/icons/) | Inline Lucide icon sprite + `icon()` helper. The fleet's one icon set (24×24, 2px stroke, currentColor). | ✅ |
 | [`card/`](surfaces/card/) | The base elevated content group: `rounded.lg` surface + hairline border + the one-row header (glyph + bold title + muted meta + right-pinned meta). | ✅ |
