@@ -99,7 +99,9 @@
                          contracts and vendored-byte compare and fails on a
                          finding, or an in-app edit of a vendored file, that the
                          committed baseline does not hold; a copy only behind
-                         the scaffold never blocks; opt-in via .fleet.toml
+                         the scaffold never blocks; the repo that authors the
+                         components names them in `publishes` and is judged on
+                         them instead; opt-in via .fleet.toml
                          [design_lint_ratchet]; exit 3 = "not confirmed", a
                          failure, never a pass (docs/ratchets/web/design-lint-ratchet.md)
      12c. request budget ratchet — scripts/ratchets/request_budget_ratchet.py: fails when

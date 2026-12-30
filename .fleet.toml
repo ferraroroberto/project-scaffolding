@@ -82,7 +82,6 @@ commands     = [
     ["python", "scripts/ratchets/runtime_write_ratchet.py"],
     ["python", "scripts/ratchets/usage_track_ratchet.py"],
     ["python", "scripts/ratchets/ux_surface_ratchet.py"],
-    ["python", "scripts/ratchets/design_lint_ratchet.py"],
     ["python", "scripts/ratchets/request_budget_ratchet.py"],
     ["python", "scripts/ratchets/windows_only_ratchet.py"],
     ["python", "scripts/ratchets/probe_fake_ratchet.py"],
@@ -118,6 +117,7 @@ commands     = [
     ["bash", "-c", "python scripts/ratchets/runtime_write_ratchet.py --probe $TMPDIR/runtime-write.json"],
 ]
 not_run      = [
+    "scripts/ratchets/design_lint_ratchet.py: it reads fleet-config's design_lint and the design spec, which a host does not have",
     "scripts/ratchets/personal_data_ratchet.py: its list of private terms never leaves the PC",
     "scripts/ratchets/security_ratchet.py: its scanners are not on a host by default",
     "scripts/shot_baseline.py: the committed screenshots are the PC's rendering",
@@ -816,11 +816,19 @@ enabled = false
 # scripts/ratchets/design_lint_ratchet.py, which runs fleet-config's design_lint where the
 # design spec applies and fails on a contract finding, or an in-app edit of a
 # vendored UI file, that the committed baseline does not hold. Opt-in per repo
-# through this table. Off here: the scaffold's `## UX surface` block says no
-# design spec applies, and it is the publisher the vendored bytes are compared
-# with. Mechanism + limits: docs/ratchets/web/design-lint-ratchet.md.
+# through this table. Here it runs in publisher mode: `publishes` names the folder
+# of shared components this repo authors. An app's lint skips its copies of them, so
+# this is the only gate that judges their shadows, tints, corners and colours. The
+# `## UX surface` block still says no design spec applies, because no web app is
+# served, and the vendored-byte rule is left out: it would compare the folder with
+# itself. app/site/ follows design.web.md and is not judged. A project cloned from
+# this repo deletes `publishes`: its components are copies. Without fleet-config on
+# the machine the stage is not confirmed (exit 3), a red gate; a clone outside the
+# fleet sets `enabled = false`. Mechanism + limits: docs/ratchets/web/design-lint-ratchet.md.
 [design_lint_ratchet]
-enabled = false
+enabled   = true
+publishes = "app/webapp/static/_vendored"
+switch_on = ["palette-role", "shadow-layer", "decorative-gradient", "tint-mix", "radius-role", "accent-stripe", "padded-counter", "overline-caps"]
 
 # ---------------------------------------------------------------------------
 # Request budget ratchet. scripts/verify-before-ship.ps1 runs

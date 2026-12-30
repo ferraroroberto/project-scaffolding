@@ -460,17 +460,75 @@ def test_an_off_palette_variable_moved_between_files_fails_where_the_contract_is
     assert dlr.run(app, tools=REAL) == 0
 
 
+PUBLISHER = f'{FLEET}publishes = "{REF}"\nswitch_on = ["shadow-layer", "tint-mix", "radius-role"]\n'
+CHIP_DIR = f"{REF}/controls/chip"
+CHIP = f"{CHIP_DIR}/chip.css"
+SEEDS = {
+    "shadow-layer": ".chip { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }\n",
+    "tint-mix": ".chip { background: color-mix(in srgb, var(--accent) 12%, transparent); }\n",
+    "radius-role": ".chip { border-radius: 8px; }\n",
+}
+
+
+def test_a_publisher_without_the_lints_own_count_is_not_confirmed(
+        fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
+    (fx.app / ".fleet.toml").write_text(f'{FLEET}publishes = "{REF}"\n', encoding="utf-8")
+    fx.applies("no")  # a publisher serves no app, and the stage runs all the same
+    assert fx.run(init=True) == 3
+    assert "judged no component" in capsys.readouterr().out
+    fx.contracts(row(dlr.PUBLISHED, "PASS", "judged 1 CSS"), row("icon-set", "WARN", "emoji"))
+    assert fx.run(init=True) == 0
+    assert "judged 1 CSS" in capsys.readouterr().out
+    fx.contracts(row(dlr.PUBLISHED, "PASS", "judged 1 CSS"), row("icon-set", "FAIL", "emoji"))
+    assert fx.run() == 1
+
+
+def test_a_publisher_folder_with_no_component_files_fails(fx: Fixture, capsys: pytest.CaptureFixture[str]) -> None:
+    (fx.app / ".fleet.toml").write_text(f'{FLEET}publishes = "app/moved/_vendored"\n', encoding="utf-8")
+    fx.contracts(row(dlr.PUBLISHED, "PASS", "judged 0 CSS"))
+    with pytest.raises(SystemExit) as stop:
+        fx.run(init=True)
+    assert stop.value.code == 4
+    assert "EMPTY_SCAN" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("folder", ['""', '"../other"', '"/app"', '"C:/app"', '["app"]', "true"])
+def test_a_publisher_folder_outside_the_repo_is_refused(fx: Fixture, folder: str) -> None:
+    (fx.app / ".fleet.toml").write_text(f"{FLEET}publishes = {folder}\n", encoding="utf-8")
+    assert fx.run() == 2
+
+
 @needs_real_lint
-def test_every_vendored_value_is_one_the_opt_in_contracts_allow(tmp_path: Path) -> None:
-    """An app's lint does not judge `_vendored/` values, so the publisher holds them here."""
+@pytest.mark.parametrize("contract", sorted(SEEDS))
+def test_a_seeded_component_value_fails_the_publisher_and_not_an_app(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str], contract: str) -> None:
     assert REAL is not None
-    app = repo(tmp_path / "app")
-    shutil.copytree(REPO_ROOT / REF, app / "components")  # out of `_vendored/`, so judged as the app's own
-    git(app, "add", "-A")
-    rows = dlr.lint(REAL, app, "contracts", "web-app", {})
-    found = {r["id"]: (r.get("raised_status") or r["status"], r["detail"]) for r in rows}
-    for contract in ("decorative-gradient", "tint-mix", "radius-role", "accent-stripe", "padded-counter"):
-        assert found[contract][0] == "PASS", found[contract][1]
+    publisher, app = repo(tmp_path / "publisher"), repo(tmp_path / "app")
+    surface = "## UX surface\n- design spec applies: {}\n- paths:\n  - app/webapp/static/**\n"
+    commit(publisher, {".fleet.toml": PUBLISHER, "CLAUDE.md": surface.format("no")})
+    commit(app, {".fleet.toml": PUBLISHER.replace(f'publishes = "{REF}"\n', ""), "CLAUDE.md": surface.format("yes"),
+                 "app/webapp/static/index.html": "<!doctype html>\n"})
+    for root in (publisher, app):
+        shutil.copytree(REPO_ROOT / CHIP_DIR, root / CHIP_DIR)
+    assert dlr.run(publisher, init=True, tools=REAL) == 0
+    assert dlr.run(app, init=True, tools=REAL) == 0
+
+    for root in (publisher, app):
+        chip = root / CHIP
+        chip.write_text(chip.read_text(encoding="utf-8") + SEEDS[contract], encoding="utf-8")
+    capsys.readouterr()
+    assert dlr.run(publisher, tools=REAL) == 1
+    assert f"contract: {contract} @ {CHIP}" in capsys.readouterr().out
+    assert dlr.run(app, tools=REAL) == 1  # the edited copy is the vendored rule's finding, not the contract's
+    said = capsys.readouterr().out
+    assert "vendored: chip/chip.css" in said and f"contract: {contract}" not in said
+
+
+def test_this_repo_holds_its_own_components_with_an_empty_baseline() -> None:
+    data = dlr.read_toml(REPO_ROOT)
+    assert dlr.published_folder(data) == REF
+    assert {"palette-role", *SEEDS, "decorative-gradient", "accent-stripe", "padded-counter"} <= dlr.switched_on(data)
+    assert dlr.read_baseline(REPO_ROOT / str(dlr.parse_config(data))) == {}
 
 
 @needs_real_lint

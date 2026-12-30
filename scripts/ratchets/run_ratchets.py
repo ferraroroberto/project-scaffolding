@@ -201,6 +201,8 @@ def _off_in_table(name: str, table: dict[str, Any]) -> list[str]:
     if isinstance(listed, list):
         off += [str(rule) for rule in getattr(_sibling(f"{name}_ratchet"), "RULES", ()) if rule not in listed]
     off += [check for check in ("duplicates", "ruff") if table.get(check) is False]
+    if name == "design_lint":  # its `switch_on` names the lint's contracts; the stage itself lists the ones left out
+        return off
     try:
         off += sorted(_sibling("ratchet_baseline").warned_rules(f"{name}_ratchet", table))
     except ValueError:
