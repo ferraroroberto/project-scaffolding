@@ -32,7 +32,9 @@ uvicorn>=0.30.0
 # boots this repo's own copy. uvicorn above stays for its proxy middleware and
 # the --server uvicorn fallback. cryptography (above) mints the test's TLS cert,
 # and wsproto (a hypercorn dependency) is its websocket client.
-hypercorn>=0.18.0
+# Below 0.19: it keeps an HTTP/2 connection whose client left without a GOAWAY
+# running forever (tests/api/serving/test_serve.py proves it).
+hypercorn>=0.18,<0.19
 
 # Testing — unit (pytest) + headless e2e (pytest-playwright).
 # After install: .venv\Scripts\python.exe -m playwright install chromium

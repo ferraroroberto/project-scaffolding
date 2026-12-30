@@ -197,6 +197,16 @@ def test_wrap_app_trusts_forwarded_for_from_loopback_only() -> None:
     assert "0.0.0.0" not in wrapped.trusted_hosts
 
 
+async def _connect(port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+    """A client connection to the server task, once it listens."""
+    for _ in range(100):
+        try:
+            return await asyncio.open_connection("127.0.0.1", port)
+        except OSError:
+            await asyncio.sleep(0.05)
+    raise AssertionError("hypercorn never listened")
+
+
 async def _unanswered_h2_requests(total: int, batch: int) -> list[int]:
     """Serve over h2c with the launch config and send ``total`` requests on one
     connection, ``batch`` in flight at a time; the streams that never got an answer."""
@@ -217,14 +227,7 @@ async def _unanswered_h2_requests(total: int, batch: int) -> list[int]:
         hypercorn_serve(app, serve.build_config("127.0.0.1", port), shutdown_trigger=stop.wait)
     )
     try:
-        for _ in range(100):
-            try:
-                reader, writer = await asyncio.open_connection("127.0.0.1", port)
-                break
-            except OSError:
-                await asyncio.sleep(0.05)
-        else:
-            raise AssertionError("hypercorn never listened")
+        reader, writer = await _connect(port)
         conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
         conn.initiate_connection()
         sent = 0
@@ -311,14 +314,7 @@ async def _answered_after_a_late_body() -> bool:
                 return True
 
     try:
-        for _ in range(100):
-            try:
-                reader, writer = await asyncio.open_connection("127.0.0.1", port)
-                break
-            except OSError:
-                await asyncio.sleep(0.05)
-        else:
-            raise AssertionError("hypercorn never listened")
+        reader, writer = await _connect(port)
         conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
         conn.initiate_connection()
         early = conn.get_next_available_stream_id()
@@ -354,6 +350,92 @@ def test_a_late_body_for_a_closed_h2_stream_keeps_the_connection(monkeypatch: py
 
 
 # ------------------------------------------------------------ process half
+
+
+async def _connections_left_after_clients_vanish(clients: int) -> int:
+    """Serve over h2c with the launch config, let ``clients`` each get one answer and then
+    close the socket with no GOAWAY; the server connections still running afterwards."""
+    import h2.config
+    import h2.connection
+    import h2.events
+    from hypercorn.asyncio import serve as hypercorn_serve
+    from hypercorn.asyncio.tcp_server import TCPServer
+
+    async def app(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            return
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+
+    original_run = TCPServer.run
+    running: set[asyncio.Task[Any]] = set()
+
+    async def tracked_run(self: Any) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        running.add(task)
+        try:
+            await original_run(self)
+        finally:
+            running.discard(task)
+
+    port = _free_port()
+    stop = asyncio.Event()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(TCPServer, "run", tracked_run)
+        server = asyncio.create_task(
+            hypercorn_serve(app, serve.build_config("127.0.0.1", port), shutdown_trigger=stop.wait)
+        )
+        try:
+            for _ in range(clients):
+                reader, writer = await _connect(port)
+                conn = h2.connection.H2Connection(h2.config.H2Configuration(client_side=True))
+                conn.initiate_connection()
+                stream_id = conn.get_next_available_stream_id()
+                headers = [(":method", "GET"), (":path", "/"), (":scheme", "http"), (":authority", "t")]
+                conn.send_headers(stream_id, headers, end_stream=True)
+                writer.write(conn.data_to_send())
+                answered = False
+                while not answered:
+                    data = await asyncio.wait_for(reader.read(65_536), 2)
+                    assert data, "the server closed before answering"
+                    events = conn.receive_data(data)
+                    answered = any(isinstance(e, h2.events.StreamEnded) for e in events)
+                    writer.write(conn.data_to_send())
+                writer.close()
+            # Past the keep-alive timer, so a connection still running now never ends.
+            left = set(running)
+            if left:
+                timeout = serve.build_config("127.0.0.1", port).keep_alive_timeout + 5
+                _, left = await asyncio.wait(left, timeout=timeout)
+            return len(left)
+        finally:
+            # Cancelled outright and waited on with a bound, so a leak fails instead of hanging.
+            stop.set()
+            for task in (server, *running):
+                task.cancel()
+            await asyncio.wait({server, *running}, timeout=5)
+
+
+def test_an_h2_client_that_leaves_without_goaway_leaves_no_connection_behind(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dropped phone or a killed tab just closes the socket. Hypercorn 0.19 never ends
+    such a connection, which is why the requirement is capped below it."""
+    from hypercorn.asyncio.tcp_server import TCPServer
+    from hypercorn.protocol.h2 import H2Protocol
+
+    for owner, name in (
+        (H2Protocol, "handle"),
+        (H2Protocol, "_handle_events"),
+        (TCPServer, "_initiate_server_close"),
+        (TCPServer, "_close"),
+    ):
+        monkeypatch.setattr(owner, name, getattr(owner, name))  # restored after the test
+    serve.release_h2_streams_on_disconnect()
+    serve.skip_late_h2_stream_events()
+    serve.send_goaway_before_idle_close()
+    assert asyncio.run(_connections_left_after_clients_vanish(10)) == 0
 
 
 @pytest.fixture(scope="module")
