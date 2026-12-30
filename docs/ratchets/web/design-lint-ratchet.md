@@ -36,7 +36,7 @@ Where `fleet-config` is missing, publisher mode is not confirmed like any other 
 |---|---|
 | A clone outside the fleet | Red until its owner sets `enabled = false`; the tests that need the real lint are skipped |
 | A remote gate host | The stage is in the `not_run` list of `[ci.remote_gate]`, so the host names it as not run and the PC runs it after the host's pass |
-| The nightly Mac | Nothing: it runs each adopter's tests, never this gate, and the scaffold is not an adopter |
+| The nightly Mac | Nothing: it runs each adopter's tests, never this gate |
 
 ## The rules
 

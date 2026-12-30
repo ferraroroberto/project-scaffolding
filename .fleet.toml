@@ -897,8 +897,8 @@ why        = "logs the process's thread, handle and memory counts every 5 minute
 # os.startfile, the Windows subprocess flags, a Windows-only environment read, or
 # a .exe planted under a fake ProgramFiles) without the windows_only marker the
 # Mac nightly's unit leg filters on, beyond the committed baseline. Adopt it
-# alongside [ci.nightly]; opt-in per repo through this table. On here although
-# the scaffold's own [ci.nightly] is not declared: the scaffold dogfoods every
+# alongside [ci.nightly]; opt-in per repo through this table. On here because the
+# scaffold dogfoods every
 # ratchet it publishes. Mechanism + limits: docs/ratchets/testing/windows-only-ratchet.md.
 [windows_only_ratchet]
 enabled = true
