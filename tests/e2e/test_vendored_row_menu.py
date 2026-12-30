@@ -552,6 +552,76 @@ def _check_row_menu_placement_and_size_on_a_phone(phone: Page) -> None:
     _assert_survives_a_list_rebuild(phone)
 
 
+# --- item groups ---
+
+# Open a menu of invented items built from `spec` rows of [label, group, flags];
+# `flags` holds "danger" and "hidden". `window.__hidden` hides a label on the
+# next open.
+_GROUPS_SETUP = """
+async (spec) => {
+  const { createRowMenu } = await import('/_vendored/controls/row-menu/row-menu.js');
+  document.getElementById('groupKebab')?.remove();
+  const kebab = document.createElement('button');
+  kebab.id = 'groupKebab';
+  kebab.type = 'button';
+  kebab.textContent = '⋮';
+  kebab.style.cssText = 'position:fixed;top:8px;left:8px;width:44px;height:44px;z-index:100';
+  document.body.appendChild(kebab);
+  window.__hidden = null;
+  createRowMenu().attach('groups', kebab, spec.map(([label, group, flags = '']) => {
+    const item = { label, onTap() {}, danger: flags.includes('danger'),
+      hidden: () => flags.includes('hidden') || window.__hidden === label };
+    if (group) item.group = group;
+    return item;
+  }));
+}
+"""
+
+# The open menu top to bottom: a row's caption (with "!" in danger colour), "---" for a divider.
+_DRAWN = """
+() => Array.from(document.querySelector('.row-menu').children, (el) =>
+  el.getAttribute('role') === 'separator' ? '---'
+    : el.textContent + (el.classList.contains('row-menu-danger') ? '!' : ''))
+"""
+
+
+def _drawn(page: Page, spec: list[list[str]]) -> list[str]:
+    """What the menu for `spec` draws; leaves it open."""
+    page.keyboard.press("Escape")
+    page.evaluate(_GROUPS_SETUP, spec)
+    page.click("#groupKebab")
+    drawn: list[str] = page.evaluate(_DRAWN)
+    return drawn
+
+
+def _check_row_menu_groups(gallery: Page) -> None:
+    """One divider between groups; destructive rows and their group mates sit last."""
+    # No group anywhere: the caller's order, destructive rows last behind one divider.
+    ungrouped = [["Stop", "", "danger"], ["Open", ""], ["Delete", "", "danger"], ["Rename", ""]]
+    assert _drawn(gallery, ungrouped) == ["Open", "Rename", "---", "Stop!", "Delete!"]
+
+    # Groups in order of first appearance, caller order inside each; a group
+    # whose rows are all hidden draws no divider; a safe row naming a destructive
+    # row's group sits above it in the bottom block, in the normal colour.
+    grouped = [
+        ["Stop", "end", "danger"],
+        ["Open", "view"],
+        ["Copy", "edit"],
+        ["Gone", "other", "hidden"],
+        ["Logs", "view"],
+        ["Compact and quit", "end"],
+    ]
+    expected = ["Open", "Logs", "---", "Copy", "---", "Compact and quit", "Stop!"]
+    assert _drawn(gallery, grouped) == expected
+
+    # A group hidden between two opens takes its divider with it.
+    gallery.keyboard.press("Escape")
+    gallery.evaluate("() => { window.__hidden = 'Copy'; }")
+    gallery.click("#groupKebab")
+    assert gallery.evaluate(_DRAWN) == ["Open", "Logs", "---", "Compact and quit", "Stop!"]
+    gallery.keyboard.press("Escape")
+
+
 # --- repeat attach on one anchor ---
 
 # A standalone header button, the shape a list redraw re-attaches on every
@@ -622,11 +692,13 @@ def _check_row_menu_reattach(gallery: Page) -> None:
 def test_row_menu_contract(
     new_gallery: Callable[[], AbstractContextManager[Page]], static_server: str, browser: Browser
 ) -> None:
-    """The row-menu contract on the gallery, repeat attach, and its placement on a phone."""
+    """The row-menu contract on the gallery, repeat attach, item groups, and phone placement."""
     with cases() as c:
         with c.case("row_menu_contract"), new_gallery() as gallery:
             _check_row_menu_contract(gallery)
         with c.case("row_menu_reattach_is_idempotent"), new_gallery() as gallery:
             _check_row_menu_reattach(gallery)
+        with c.case("row_menu_groups"), new_gallery() as gallery:
+            _check_row_menu_groups(gallery)
         with c.case("row_menu_placement_and_size_on_a_phone"), _phone(static_server, browser) as phone:
             _check_row_menu_placement_and_size_on_a_phone(phone)
