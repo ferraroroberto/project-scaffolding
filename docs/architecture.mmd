@@ -391,7 +391,6 @@ opt-in via .fleet.toml [temp_leak_guard]; folder not listable = exit 3"]
     MASTERSYNC["test_claude_master_sync.py\nasserts docs/agents/CLAUDE.master.md's body\nis byte-identical to CLAUDE.md's\n(footer excluded) — #59/#211 drift guard"]
     GENVERIFYTEST["test_gen_verify_skill.py (#412)\nhermetic: tests/fixtures/verify_skill/ synthetic adopter,\ngolden feature files, idempotence, --check clean/changed/blocked,\nunreachable port + real pytest junit; tests/conftest.py\nkeeps fixtures/ out of collection"]
     CITEST["test_ci_template.py (#351)\nasserts the template's contract: windows-2025 runner,\nNode-24 action majors, one run per commit,\nread-only permissions, no secrets"]
-    GATEWATCHTEST["test_main_gate_watch_template.py (#222)\nstill-a-template · failure+main-only · idempotency\n+ anti-false-coverage guard: a live watcher\nmust name a workflow that exists"]
     E2E["e2e/conftest.py + test_smoke.py\npytest-playwright, boots a disposable\nStreamlit via _streamlit_lifecycle.py\n(occupied port refused unless STREAMLIT_E2E_LIVE)\n+ test_vendored_components.py\n(drives _vendored/demo/demo.html, light+dark;\nalso the avatar, code-listing and day checks)\n+ test_vendored_nav.py\n(mounts _vendored/shell/nav skeleton, desktop+pill)\nboth via e2e/_color_assertions.py\n(style · set_theme · rgba, #208)\n+ e2e/_nav_graft.py (nav mount +\nphone context, #394)\n+ e2e/_cases.py (one test per contract,\nisolated cases, every failure named)"]
     LIVEGUARD["e2e/_e2e_live_guard.py (vendor-verbatim)\nrequire_disposable_instance(port, flag_env_name):\npytest.exit(2) on an occupied port with no\nopt-in env var, never kills or adopts silently"]
     PORTPROBE["_port_probe.py (#208)\nlistening_pids(port): ports_scan on win32\n(raises when unknown), lsof on POSIX\nboth lifecycle harnesses import it"]
@@ -451,7 +450,6 @@ opt-in via .fleet.toml [temp_leak_guard]; folder not listable = exit 3"]
   CLAUDEMD -.->|points to full text in| CONVDOCS
   AGENTSDIR -.->|source of truth for| CLAUDEMD
   MASTERSYNC -.->|asserts CLAUDE.master.md == CLAUDE.md body| AGENTSDIR
-  GATEWATCHTEST -.->|asserts the template's contract| GATEWATCH
   CITEST -.->|asserts the template's contract| CITEMPLATE
   TRAYDOC -.->|documents| TRAYLIB
   TRAYDOC -.->|documents ownership of| FLEETCFGTRAY
@@ -460,7 +458,6 @@ opt-in via .fleet.toml [temp_leak_guard]; folder not listable = exit 3"]
 
   CLAUDEMD["CLAUDE.md\n(+ one-line AGENTS.md pointer)\nagent conventions for derived repos"]
   FLEETTOML[".fleet.toml\nfleet-map card + [e2e] routing rules (#180)"]
-  GATEWATCH[".github/workflows/main-gate-watch.yml.template (#222)\ncopy-to-adapt red-main issue filer\nworkflow_run on the gate: main only, failure only\nidempotent — comments on the open ci-red-main issue\ninert here: this repo's gate is local-only, so nothing fires it"]
   CITEMPLATE[".github/workflows/ci.yml.template (#351)\ncopy-to-adapt web-app CI gate\nfresh .venv · unit · Playwright desktop + phone\ntraces uploaded only on failure; advisory, not required"]
   NIGHTLYMAC[".github/workflows/nightly-mac.yml
 the fleet's nightly CI on the self-hosted Mac runner
@@ -489,7 +486,6 @@ docs/testing/remote-gate-hosts.md: host setup, table, reason codes"]
   MACDOC -.->|sets up the runner for| NIGHTLYMAC
   REMOTEGATE -.->|shares the Mac lock with| NIGHTLYMAC
   MACPREMERGE -.->|shares the Mac lock with| NIGHTLYMAC
-  CLAUDEMD -.->|documents the Actions precondition for| GATEWATCH
   CONVDOCS -.->|documents the adoption steps for| CITEMPLATE
 
   subgraph external["External dependencies"]

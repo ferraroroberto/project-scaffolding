@@ -47,17 +47,23 @@ reason = "component gallery harness, no app shell; demo.html is deliberately a 4
 # Nightly CI on the self-hosted Mac (docs/testing/mac-runner.md, "The [ci.nightly] table"). A
 # public repo opts in with this table plus its name in project-scaffolding's
 # NIGHTLY_ADOPTERS repository variable; scripts/ci/nightly_matrix.py reads it from `main`
-# and refuses unknown keys or values outside a safe character set. The scaffold
-# itself has no web app to check, so it is not an adopter. Uncomment and edit:
-# [ci.nightly]
-# python         = "3.14"
-# requirements   = ["requirements.txt", "requirements-dev.txt"]
-# samples        = "config"                          # folder of committed *.sample.* config twins
-# unit           = ["tests", "--ignore=tests/e2e"]   # pytest arguments; Windows-only tests excluded by marker
-# e2e            = ["tests/e2e", "--e2e-autoboot"]   # pytest arguments for the WebKit e2e leg
-# views          = ["/"]                             # simulator smoke; needs [design.review.synthetic] command
-# exclude_marker = "not windows_only"                # the default
-# skip_reason    = "..."                             # instead of the keys above: listed but cannot run here
+# and refuses unknown keys or values outside a safe character set. The scaffold runs its
+# unit suite only. The deselected tests are [ci.remote_gate]'s: each needs a scanner or a
+# git history that the nightly does not have.
+[ci.nightly]
+python       = "3.14"
+requirements = ["requirements.txt"]
+unit         = [
+    "tests", "--ignore=tests/e2e",
+    "--deselect=tests/unit/ratchets/safety/test_security_ratchet.py::test_every_custom_rule_catches_its_positive_and_passes_its_negative",
+    "--deselect=tests/unit/ratchets/safety/test_embedded_scripts.py::test_an_inline_script_is_read_under_its_own_file_and_line",
+    "--deselect=tests/unit/ratchets/safety/test_security_ratchet.py::test_history_finds_a_secret_a_later_commit_removed",
+    "--deselect=tests/unit/security/test_security_categories.py::test_a_file_a_scanner_cannot_parse_is_unknown_never_a_pass",
+    "--deselect=tests/unit/ratchets/general/test_ratchets_package.py::test_a_rule_added_to_the_security_rules_fails_and_names_the_security_baseline",
+    "--deselect=tests/unit/ratchets/safety/test_untrack_pull_ratchet.py::test_replays_the_incident_and_blocks_a_pull_that_refuses",
+    "--deselect=tests/unit/ratchets/safety/test_untrack_pull_ratchet.py::test_an_untrack_only_in_the_work_tree_counts",
+    "--deselect=tests/unit/ratchets/safety/test_untrack_pull_ratchet.py::test_an_ordinary_delete_is_not_an_untrack",
+]
 
 # The gate on another machine (docs/testing/remote-gate-hosts.md, "The [ci.remote_gate] table"):
 # scripts/ci/remote_gate.py runs these commands on a registered host at the exact tree. They are
@@ -631,7 +637,6 @@ allow_refs = [
     "app/cli",
     "app/webapp/routers",
     ".github/workflows/ci.yml",
-    ".github/workflows/main-gate-watch.yml",
     "scripts/gen_icons.py",
     "scripts/gen_ssl_cert.py",
     "docs/ux-surfaces.yaml",
@@ -892,8 +897,8 @@ why        = "logs the process's thread, handle and memory counts every 5 minute
 # os.startfile, the Windows subprocess flags, a Windows-only environment read, or
 # a .exe planted under a fake ProgramFiles) without the windows_only marker the
 # Mac nightly's unit leg filters on, beyond the committed baseline. Adopt it
-# alongside [ci.nightly]; opt-in per repo through this table. On here although
-# the scaffold's own [ci.nightly] is not declared: the scaffold dogfoods every
+# alongside [ci.nightly]; opt-in per repo through this table. On here because the
+# scaffold dogfoods every
 # ratchet it publishes. Mechanism + limits: docs/ratchets/testing/windows-only-ratchet.md.
 [windows_only_ratchet]
 enabled = true
@@ -1127,7 +1132,7 @@ capture   = ["-m", "pytest", "tests/e2e/test_shot_capture.py::test_gallery_shots
 #     `scripts/verify-before-ship.ps1` derives its `mypy --strict` gate list
 #     from this table -- one catalog, not three hand-maintained lists.
 #   * Copy-to-adapt templates (`tray.bat.template`,
-#     `.github/workflows/main-gate-watch.yml.template`, `scripts/gen_tailscale_cert.py`)
+#     `.github/workflows/ci.yml.template`, `scripts/gen_tailscale_cert.py`)
 #     are deliberately ABSENT: they are edited on arrival, so byte-identity
 #     never holds and an "undeclared carrier" finding over them would be pure
 #     noise.

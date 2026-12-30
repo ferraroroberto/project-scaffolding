@@ -100,7 +100,7 @@ Clone this repository anywhere (it is the source; nothing is installed from it),
    .venv/Scripts/python.exe scripts/run_ratchets.py --tests ./.venv/Scripts/python.exe -m pytest -q
    ```
 
-   Everything after `--tests` is the test command. The runner runs every enabled ratchet in stage order, then takes the runtime write snapshot, runs the tests and runs the probe, so a file the tests leave under a code folder fails the gate. Without `--tests` the probe prints OFF. On GitHub Actions, copy `.github/workflows/ci-ratchets.yml.template` to `ci-ratchets.yml` in the target's workflows folder.
+   Everything after `--tests` is the test command. The runner runs every enabled ratchet in stage order, then takes the runtime write snapshot, runs the tests and runs the probe, so a file the tests leave under a code folder fails the gate. Without `--tests` the probe prints OFF.
 
    Never path-route a ratchet stage (run it only when some files changed): each one compares the whole tree with its baseline.
 
