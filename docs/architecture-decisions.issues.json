@@ -1,5 +1,47 @@
 [
     {
+        "number": 1581,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: A hub caller never assumes a model is served"
+    },
+    {
+        "number": 1580,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: A package bump that passes its adopter's check merges itself"
+    },
+    {
+        "number": 1579,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: Data folder roots are not fleet paths"
+    },
+    {
+        "number": 1578,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: Security is checked in 13 categories, each in the first layer that can decide it"
+    },
+    {
+        "number": 1577,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: Settings is a full page with sentence-case group labels"
+    },
+    {
+        "number": 1576,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: A view with several filters has one Filters & sort sheet"
+    },
+    {
+        "number": 1575,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: Each shared rule is explained once, in a doc that ships with its script"
+    },
+    {
         "number": 1501,
         "state": "CLOSED",
         "stateReason": "COMPLETED",
