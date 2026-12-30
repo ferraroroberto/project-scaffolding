@@ -1,5 +1,5 @@
-# The manifest of the `fleet-helpers` package: the shared helpers in src/, published as a versioned
-# wheel and pinned by other repos (docs/shared-code/helpers-package.md: shim, pin line, exceptions, versioning rule).
+# The manifest of the `fleet-helpers` package: the shared helpers in src/ and the web components, published
+# as a versioned wheel and pinned by other repos (docs/shared-code/helpers-package.md: shim, pin line, exceptions, versioning rule).
 # Lint and type settings stay in the root pyproject.toml; the modules are read from ../../src at build time.
 
 [build-system]
@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 name = "fleet-helpers"
 # Bumped only by a release: a changelog entry in docs/shared-code/helpers-changelog.md names its kind and why.
 version = "1.5.0"
-description = "Shared src/ helpers for fleet apps: build identity, restart, sign-in, binding, usage log and more."
+description = "Shared src/ helpers and web components for fleet apps: build identity, restart, sign-in, usage log and more."
 requires-python = ">=3.9"
 license = "MIT"
 # Each app already pins the web framework or client a helper uses; the package adds none.
@@ -21,6 +21,7 @@ bypass-selection = true
 
 [tool.hatch.build.targets.wheel.force-include]
 "../../scripts/helpers_package/fleet_helpers_init.py" = "fleet_helpers/__init__.py"
+"../../scripts/helpers_package/web_components.py" = "fleet_helpers/web_components.py"
 "../../src/build_info.py" = "fleet_helpers/modules/build_info.py"
 "../../src/compression.py" = "fleet_helpers/modules/compression.py"
 "../../src/doc_capture" = "fleet_helpers/modules/doc_capture"
@@ -65,3 +66,9 @@ bypass-selection = true
 "../../src/usage_log.py" = "fleet_helpers/modules/usage_log.py"
 "../../src/usage_log_starlette.py" = "fleet_helpers/modules/usage_log_starlette.py"
 "../../src/webhook_replay.py" = "fleet_helpers/modules/webhook_replay.py"
+# The web components, at the path an app serves them from; the gallery (demo/) stays here.
+"../../app/webapp/static/_vendored/access" = "fleet_helpers/web/_vendored/access"
+"../../app/webapp/static/_vendored/controls" = "fleet_helpers/web/_vendored/controls"
+"../../app/webapp/static/_vendored/data" = "fleet_helpers/web/_vendored/data"
+"../../app/webapp/static/_vendored/shell" = "fleet_helpers/web/_vendored/shell"
+"../../app/webapp/static/_vendored/surfaces" = "fleet_helpers/web/_vendored/surfaces"

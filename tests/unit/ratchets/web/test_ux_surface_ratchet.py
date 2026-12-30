@@ -35,6 +35,7 @@ from tests._ratchet_not_confirmed import (
     assert_unlistable_git_not_confirmed,
     assert_unreadable_file_not_confirmed,
 )
+from tests.unit.helpers._fake_helpers import install_fake_helpers
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 HTML = "app/webapp/static/index.html"
@@ -534,6 +535,22 @@ def test_an_id_a_vendored_component_stamps_keeps_its_map_entry_from_being_stale(
           "const el = document.createElement('div');\nel.dataset.surface = 'app.banner';\n"
           "const d = document.createElement('dialog');\n")
     assert run_mode(repo) == us.EXIT_PASS, "the vendored stamp counts; its unmarked dialog is not the app's hit"
+
+
+def test_an_id_a_packaged_component_stamps_counts_only_once_the_app_uses_it(
+    repo: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The component is served from the installed package, with no copy in the tree; `sheet` reaches it by import."""
+    site = tmp_path_factory.mktemp("site")
+    install_fake_helpers(monkeypatch, site, "build_info")
+    write(site, "fleet_helpers/web/_vendored/shell/sheet/sheet.js", "import { bw } from '../../shell/bw/bw.js';\n", track=False)
+    write(site, "fleet_helpers/web/_vendored/shell/bw/bw.js", "el.dataset.surface = 'app.banner';\n", track=False)
+    write(repo, "requirements.txt", "fleet-helpers @ https://example.invalid/fleet_helpers-1.6.0-py3-none-any.whl\n")
+    run_mode(repo, init=True)
+    write_map(repo, GOOD_MAP + entry("app.banner"))
+    assert run_mode(repo) == us.EXIT_RISE, "no page loads the component"
+    write(repo, "app/webapp/static/boot.js", "import '/static/_vendored/shell/sheet/sheet.js';\n")
+    assert run_mode(repo) == us.EXIT_PASS
 
 
 @pytest.mark.parametrize(

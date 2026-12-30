@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from src import ps_script
+from src import ps_script, self_update
 from src.no_window import NO_WINDOW
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -182,3 +182,40 @@ def test_the_script_output_reaches_a_real_console(tmp_path: Path) -> None:
 def test_a_missing_script_or_none_at_all_exits_nonzero(tmp_path: Path) -> None:
     assert ps_script.main([str(tmp_path / "gone.ps1")]) == 1
     assert ps_script.main([]) == 2
+
+
+def _restart_env(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    """What `tray.bat --restart` hands the launcher."""
+    monkeypatch.setenv("PSL_ARG_ScriptDir", str(root))
+    monkeypatch.setenv("PSL_SWITCH_Restart", "1")
+
+
+@pytest.mark.parametrize(("state", "code", "ran"), [("failed", 1, False), ("installed", 0, True), ("ok", 0, True)])
+def test_a_restart_installs_the_packages_first_and_a_failed_install_stops_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, state: str, code: int, ran: bool
+) -> None:
+    order: list[str] = []
+
+    def sync(requirements: Path, on_install: object = None) -> self_update.SyncResult:
+        assert requirements == tmp_path / "requirements.txt"
+        order.append("install")
+        return self_update.SyncResult(state, reason="no route to the index", package="fleet-helpers 1.5.0 → 1.6.0")
+
+    monkeypatch.setattr(self_update, "sync_requirements", sync)
+    monkeypatch.setattr(ps_script, "run_script", lambda *_a, **_k: order.append("script") or 0)
+    _restart_env(monkeypatch, tmp_path)
+
+    assert ps_script.main([str(_script(tmp_path, "exit 0\n"))]) == code
+    assert order == ["install", "script"][: 1 + ran]
+    if not ran:
+        assert "nothing was stopped" in caplog.text and "no route to the index" in caplog.text
+        assert "fleet-helpers 1.5.0 → 1.6.0" in caplog.text and self_update.INSTALL_RECOVERY in caplog.text
+
+
+def test_a_plain_start_installs_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(self_update, "sync_requirements", lambda *_a, **_k: pytest.fail("a plain start ran the install"))
+    monkeypatch.setattr(ps_script, "run_script", lambda *_a, **_k: 0)
+    _restart_env(monkeypatch, tmp_path)
+    monkeypatch.setenv("PSL_SWITCH_Restart", "")
+
+    assert ps_script.main([str(_script(tmp_path, "exit 0\n"))]) == 0

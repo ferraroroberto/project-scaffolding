@@ -122,6 +122,11 @@ ETag over the bytes sent, immutable or no-cache by policy
 vendor-verbatim; the conventions ratchet's static-mount rule
 fails a StaticFiles mount or subclass anywhere else"]
     STATICMOUNT -->|tag and If-None-Match| SHELLETAG
+    WEBCOMPONENTS["helpers_package/web_components.py
+the web components served from the fleet-helpers wheel:
+static_root() for the mount, refused when older than the pin"]
+    WEBCOMPONENTS -->|components folder| STATICMOUNT
+    WEBCOMPONENTS -->|installed against pinned| SELFUPDATE
     JSBUNDLE["js_bundle.py
 JsBundleHost: pinned esbuild bundle built on a thread,
 cached under the fleet hash, chunk imports stamped ?v=;

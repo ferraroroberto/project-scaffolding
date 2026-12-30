@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import posixpath
 import re
 import sys
 import tomllib
@@ -44,6 +45,10 @@ FOLDER = ".ratchets"
 SWITCH_ON = "switch_on"
 #: The package `src/__init__.py` puts on the app's own `src` path (docs/shared-code/helpers-package.md in project-scaffolding).
 HELPERS_PACKAGE = "fleet-helpers"
+_WEB_SUFFIXES = (".html", ".js", ".mjs", ".css")
+#: `<group>/<component>` in a path that goes through the component channel.
+_COMPONENT = re.compile(r"_vendored/([\w-]+/[\w-]+)/")
+_RELATIVE = re.compile(r"""['"](\.{1,2}/[\w\-./]+)['"]""")
 #: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
 #: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.
 WARN_FIRST: dict[str, tuple[str, ...]] = {
@@ -115,6 +120,34 @@ def packaged_helpers(root: Path) -> frozenset[str]:
     modules = packaged_helpers_dir(root)
     return frozenset() if modules is None else frozenset(
         p.stem for p in modules.iterdir() if p.suffix == ".py" or (p / "__init__.py").is_file())
+
+
+def packaged_components(root: Path, paths: Iterable[str]) -> dict[str, Path]:
+    """The web component files this repo uses from the installed `fleet-helpers`, `_vendored/<path>` -> file.
+
+    Used means a web file among `paths` names the component, or a component so named imports it: the package
+    holds every component, and one no page loads says nothing about the app.
+    """
+    modules = packaged_helpers_dir(root)
+    web = modules.parent / "web" if modules is not None else None
+    if web is None or not web.is_dir():
+        return {}
+    named: set[str] = set()
+    for path in paths:
+        if path.endswith(_WEB_SUFFIXES) and (root / path).is_file():
+            named |= set(_COMPONENT.findall((root / path).read_text(encoding="utf-8", errors="replace")))
+    found: dict[str, Path] = {}
+    while named:
+        folder = web / "_vendored" / named.pop()
+        for file in sorted(folder.rglob("*")) if folder.is_dir() else ():
+            key = file.relative_to(web).as_posix()
+            if key in found or file.suffix not in _WEB_SUFFIXES:
+                continue
+            found[key] = file
+            text = file.read_text(encoding="utf-8", errors="replace")
+            linked = [posixpath.normpath(posixpath.join(posixpath.dirname(key), rel)) for rel in _RELATIVE.findall(text)]
+            named |= set(_COMPONENT.findall("\n".join(linked)))
+    return found
 
 
 def warned_rules(table_name: str, table: dict[str, object]) -> frozenset[str]:

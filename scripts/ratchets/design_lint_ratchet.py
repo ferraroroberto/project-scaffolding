@@ -290,6 +290,49 @@ def working_tree_index(root: Path) -> Iterator[dict[str, str]]:
         yield env
 
 
+def _static_folder(root: Path, listed: list[str]) -> str:
+    """The folder the app's page serves its files from: the `static` above the files that name a component."""
+    found = {path[:path.index("static/") + len("static")] for path in listed
+             if "static/" in path and _baseline.packaged_components(root, [path])}
+    if len(found) != 1:
+        raise NotConfirmed("the app loads packaged web components, but which `static` folder serves them is unclear: "
+                           f"{', '.join(sorted(found)) or 'none names one'}")
+    return found.pop()
+
+
+@contextmanager
+def with_packaged_components(root: Path, listed: list[str], env: dict[str, str]) -> Iterator[tuple[Path, dict[str, str]]]:
+    """The tree the contracts are judged on, and its git environment.
+
+    The lint asks whether the nav, a modal's rules or the motion rule exist in what the app ships, and
+    reads that from its folder. An app that serves components from the installed `fleet-helpers` has no
+    copy there, so it is judged on a throwaway copy of its files with the ones it loads put in place.
+    """
+    packaged = _baseline.packaged_components(root, listed)
+    if not packaged:
+        yield root, env
+        return
+    static = _static_folder(root, listed)
+    with tempfile.TemporaryDirectory(prefix="design-lint-tree-") as tmp:
+        tree = Path(tmp) / root.name
+        wanted = {path: root / path for path in listed if path}
+        # A file the app keeps wins, as it does when the page is served.
+        wanted = {f"{static}/{path}": file for path, file in packaged.items()} | wanted
+        try:
+            for path, file in wanted.items():
+                if file.is_file():  # tracked but deleted in the working tree: nothing to judge
+                    # runtime-write-exempt: a throwaway tree in the temp dir, removed with it
+                    (tree / path).parent.mkdir(parents=True, exist_ok=True)
+                    # runtime-write-exempt: a throwaway tree in the temp dir, removed with it
+                    shutil.copyfile(file, tree / path)
+        except OSError as exc:
+            raise NotConfirmed(f"cannot lay out {root.name} with its packaged components: {exc}") from exc
+        print(f"{LABEL}: judged with {len(packaged)} component file(s) of the installed fleet-helpers in place")
+        _git(tree, "init", "-q")
+        _git(tree, "add", "--intent-to-add", "-f", "--", ".")
+        yield tree, {}
+
+
 def ux_surface(tools: Tools, root: Path) -> str | None:
     """The spec this repo is held to (`web-app` / `web-page`), or None when no design spec applies."""
     out = _run([sys.executable, str(tools.lib / "ux_surface.py"), "applies", str(root)], "ux_surface.py")
@@ -452,7 +495,9 @@ def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[
     with working_tree_index(root) as env:
         listed = _git(root, "ls-files", "-z", extra_env=env).decode("utf-8", "replace").split("\0")
         _baseline.ScanGuard(root, "design_lint_ratchet").check([p for p in listed if p.lower().endswith(UI_SUFFIXES)])
-        contracts, contract_notes = contract_findings(lint(tools, root, "contracts", surface, env), switched_on(data))
+        with with_packaged_components(root, listed, env) as (tree, tree_env):
+            rows = lint(tools, tree, "contracts", surface, tree_env)
+        contracts, contract_notes = contract_findings(rows, switched_on(data))
         copies, copy_notes = vendored_findings(tools, root, surface, declared_forks(data), env)
     return contracts + copies, contract_notes + copy_notes
 

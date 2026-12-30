@@ -574,6 +574,27 @@ def packages_to_install(text: str) -> list[str]:
     return [change_label(line) for line in _unmet(text)]
 
 
+def helpers_behind_pin(root: Path) -> Optional[str]:
+    """How the installed ``fleet-helpers`` falls short of the pin in ``root``'s requirements; None when it does not.
+
+    A newer install is not behind. A pin that names no wheel version cannot be compared, and the log says so.
+    """
+    pin = _helpers_pin(root)
+    if pin is None:
+        return None
+    req = _requirement(pin.split(" #", 1)[0])
+    try:
+        installed = metadata.version(req.name)
+    except metadata.PackageNotFoundError:
+        return f"{req.name} is pinned and not installed"
+    wanted = _wheel_version(req.url) if req.url is not None else None
+    if wanted is None:
+        logger.warning("⚠️ the %s pin names no wheel version, so whether %s is new enough is unknown", req.name, installed)
+        return None
+    parse = _wheel_names().Version
+    return f"{req.name} {installed} is installed and {wanted} is pinned" if parse(installed) < parse(wanted) else None
+
+
 def _python() -> str:
     """The console interpreter beside this one: a tray and its children run under ``pythonw``."""
     console = Path(sys.executable).with_name("python.exe")

@@ -484,6 +484,9 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...], map_text: str)
             text = _read_text(root, path)
             if text is not None:
                 from_vendored += scan_code(text, path, ())[1]  # ids only: no rule applies to a vendored copy
+    for path, file in _baseline.packaged_components(root, files).items():
+        if _is_source(path):
+            from_vendored += scan_code(file.read_text(encoding="utf-8"), path, ())[1]
     loaded = smap.load(map_text, cfg.map)
     smap.render(loaded, cfg.map)  # output discarded: no page is committed, so this is the proof one can be built
     entries, map_hits = read_map(loaded, cfg.map)

@@ -13,6 +13,7 @@ import pytest
 
 from scripts.ratchets import conventions_ratchet as cr
 from tests._git_repo import git, write
+from tests.unit.helpers._fake_helpers import install_fake_helpers
 
 RULE = "chip-class"
 CFG = cr.Config(cr.DEFAULT_BASELINE, (RULE,))
@@ -50,6 +51,22 @@ def test_vendoring_chip_beside_a_local_chip_badge_fails_the_gate(
 
     write(tmp_path, "app/webapp/static/app.css", BADGE_CSS.replace(".chip", ".status-chip"))
     assert run_mode(tmp_path) == cr.EXIT_PASS
+
+
+def test_linking_the_packaged_chip_binds_the_rule_with_no_copy_in_the_tree(
+    tmp_path: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = tmp_path_factory.mktemp("site")
+    install_fake_helpers(monkeypatch, site, "build_info")
+    write(site, "fleet_helpers/web/_vendored/controls/chip/chip.css", ".chip { height: var(--control-h); }\n", track=False)
+    git(tmp_path, "init", "-q")
+    write(tmp_path, ".fleet.toml", f'[conventions_ratchet]\nenabled = true\nrules = ["{RULE}"]\n')
+    write(tmp_path, "requirements.txt", "fleet-helpers @ https://example.invalid/fleet_helpers-1.6.0-py3-none-any.whl\n")
+    write(tmp_path, "app/webapp/static/app.css", BADGE_CSS)
+    assert run_mode(tmp_path, init=True) == cr.EXIT_PASS
+    write(tmp_path, "app/webapp/static/index.html",
+          '<link rel="stylesheet" href="/static/_vendored/controls/chip/chip.css">\n')
+    assert run_mode(tmp_path) == cr.EXIT_RISE
 
 
 @pytest.mark.parametrize(

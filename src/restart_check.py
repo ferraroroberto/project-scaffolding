@@ -61,9 +61,10 @@ _NO_WINDOW: int = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 
 DEFAULT_VERSION_PATH = "/api/version"
 DEFAULT_VERIFY_TIMEOUT_S = 60.0
-# tray_lifecycle.ps1 stops the old tray, waits up to 5 s per held port, sleeps 2 s, then polls
-# the new build for 30 s; 180 s is that chain with margin, so a bat past it is hung, not slow.
-TRAY_RESTART_TIMEOUT_S = 180.0
+# The bat first installs changed packages (src/ps_script.py; pip ends at self_update's 300 s), then
+# tray_lifecycle.ps1 stops the old tray, waits up to 5 s per held port, sleeps 2 s and polls the new
+# build for 30 s: 180 s with margin. A bat past the sum is hung, not slow.
+TRAY_RESTART_TIMEOUT_S = 480.0
 _PROBE_TIMEOUT_S = 3.0
 # Enough of the bat's tail to name the failing step, small enough for one log screen.
 _TAIL_LINES = 15

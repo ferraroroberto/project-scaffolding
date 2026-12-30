@@ -14,6 +14,7 @@ import pytest
 from scripts.ratchets import design_lint_ratchet as dlr
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, write
+from tests.unit.helpers._fake_helpers import install_fake_helpers
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 FLEET = "[design_lint_ratchet]\nenabled = true\n"
@@ -434,6 +435,35 @@ def test_seeded_state_value_and_vendored_edit_each_fail_the_gate(tmp_path: Path)
     nav.write_text(nav.read_text(encoding="utf-8") + "// edited in the app\n", encoding="utf-8")
     seeded = check()
     assert seeded.returncode == 1 and "vendored: nav/nav-tabs.js" in seeded.stdout, seeded.stdout
+
+
+def test_components_served_from_the_package_are_judged_where_a_copy_would_sit(
+    fx: Fixture, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The lint answers PASS only when it finds the nav, the app's own file and the app's `.fleet.toml`."""
+    site = tmp_path / "site"
+    install_fake_helpers(monkeypatch, site, "build_info")
+    write(site, "fleet_helpers/web/_vendored/shell/nav/nav-tabs.js", "// packaged\n", track=False)
+    (fx.lib / "design_lint" / "__main__.py").write_text(
+        "import json, pathlib, sys\n"
+        "root = pathlib.Path(sys.argv[2])\n"
+        "if sys.argv[1] == 'vendored':\n"
+        "    print(json.dumps({'components': {}}))\n"
+        "else:\n"
+        f"    nav = root / '{NAV}'\n"
+        "    seen = nav.is_file() and 'packaged' in nav.read_text() and (root / '.fleet.toml').is_file()\n"
+        "    print(json.dumps([{'id': 'nav-contract', 'status': 'PASS' if seen else 'FAIL', 'detail': 'no nav'}]))\n",
+        encoding="utf-8")
+    write(fx.app, "requirements.txt", "fleet-helpers @ https://example.invalid/fleet_helpers-1.6.0-py3-none-any.whl\n")
+    git(fx.app, "rm", "-q", NAV)
+    assert fx.run(init=True) == dlr.EXIT_PASS
+    (fx.app / ".ratchets" / "design-lint.json").write_text(dlr.render_baseline({}), encoding="utf-8")
+    assert fx.run() == dlr.EXIT_RISE, "no page loads the nav, so the app has none"
+    write(fx.app, "app/webapp/static/app.js", "import '/static/_vendored/shell/nav/nav-tabs.js';\n")
+    capsys.readouterr()
+    assert fx.run() == dlr.EXIT_PASS
+    assert "1 component file(s) of the installed fleet-helpers" in capsys.readouterr().out
+    assert not (fx.app / NAV).exists()
 
 
 @needs_real_lint

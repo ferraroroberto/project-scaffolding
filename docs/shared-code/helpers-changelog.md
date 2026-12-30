@@ -4,6 +4,9 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 
 ## Unreleased (minor)
 
+- **The package carries the web components** (the nav, the restart sheet and the rest), and the new module `fleet_helpers.web_components` with `StampedStaticFiles(components=...)` serves them at the URLs an app's copies had ([web components](helpers-package.md#web-components)). Nothing to edit on upgrade; an app moves by wiring the mount and deleting its copies.
+- `tray.bat --restart` installs changed requirements before it stops anything, through `ps_script`. A failed install refuses the restart and the old build keeps serving. `restart_check` waits up to 480 s for the bat, so an install fits.
+- The shim says on stderr when the installed package is older than the pin. An adopter gets it by pasting `helpers_shim.py` again.
 - `safe_paths` gains `safe_filename(value)`: one plain file name made from the last part of a URL, a path or a title. The security ratchet's `url-derived-filename-as-path` rule sends code to it. Nothing to edit on upgrade.
 
 ## 1.5.0 (minor)
