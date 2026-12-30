@@ -13,7 +13,7 @@ function list(id, className, label) {
   return el('ul', { id, class: className, tabindex: '0', 'aria-label': label }, ...rows);
 }
 
-document.getElementById('demoScrollbar').append(
+document.getElementById('demoScrollbar').replaceWith(
   el('h2', {}, 'scrollbar (the page, a full-bleed list, a rounded list and a textarea)'),
   list('demoScrollBleed', 'demo-scroll', 'Full-bleed list'),
   list('demoScrollInset', 'card demo-scroll', 'Rounded list'),
