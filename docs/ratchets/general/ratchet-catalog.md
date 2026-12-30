@@ -2,7 +2,7 @@
 
 Every rule every vendored ratchet enforces, grouped by what it protects, each with what it catches, a minimal bad and fixed snippet, whether it is on by default, and how to except one hit. Read it top to bottom to learn the system; open one section to look a rule up. A person and an agent read the same page.
 
-The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-only scripts that measure one kind of debt and fail only when it grows. They sit in `scripts/ratchets/` in this scaffold and flat in `scripts/` in a repo that adopts them, so every path on this page and in each ratchet's own page is the adopter's, `scripts/<name>.py`. This page is the rule reference. The steps to bring them into a repository are in [adopting-ratchets.md](adopting-ratchets.md), the shared contract is in [architecture-decisions.md](../../architecture-decisions.md), and each ratchet's own page (linked in its section) holds its limits and procedure. Every rule below was derived from the scripts' own rule tables and the bad and fixed snippets were run against them; `tests/unit/ratchets/general/test_ratchet_catalog.py` fails when a script gains or drops a rule this page does not list.
+The ratchets are the baseline-and-ratchet stages of the pre-ship gate: stdlib-only scripts that measure one kind of debt and fail only when it grows. They sit in `scripts/ratchets/` in this scaffold and flat in `scripts/` in a repo that adopts them, so every path on this page and in each ratchet's own page is the adopter's, `scripts/<name>.py`. This page is the rule reference. The steps to bring them into a repository are in [adopting-ratchets.md](adopting-ratchets.md), every ratchet has [one shared shape](#the-shared-shape), and each ratchet's own page (linked in its section) holds its limits and procedure. Every rule below was derived from the scripts' own rule tables and the bad and fixed snippets were run against them; `tests/unit/ratchets/general/test_ratchet_catalog.py` fails when a script gains or drops a rule this page does not list.
 
 - [The mechanism in one screen](#the-mechanism-in-one-screen)
 - [Tiers: per change and weekly](#tiers)
@@ -90,6 +90,27 @@ comment ratchet: .ratchets/comment.json now has 0 entr(ies), 0 finding(s) (1 low
 | 2 | Bad configuration, baseline or arguments | fails |
 | 3 | **Not confirmed**: the check could not run (a tool, sibling module or file missing, `git` unusable). Its own state, never folded into a pass | fails |
 | 4 | **`EMPTY_SCAN`**: a scan target matched no files, so nothing was checked. The message names the target | fails |
+
+### The shared shape
+
+Every ratchet is built the same way; only its perimeter and scope differ:
+
+- one stdlib script, `scripts/ratchets/<name>_ratchet.py`, shipped in the [`fleet-ratchets` package](ratchets-package.md) that every repo pins;
+- a `[<name>_ratchet]` table in `.fleet.toml` (`enabled`, `baseline`, scope options);
+- a committed `.ratchets/<name>.json`: `--update-baseline` only shrinks it, `--allow-additions` adds and shows in review;
+- exit 0 pass, 1 a measure rose, 2 bad config, 3 not confirmed (fails the gate, never a skip);
+- its own stage in `verify-before-ship`, never path-routed;
+- one `docs/<name>-ratchet.md` explaining the rule and how to fix a hit, shipped with the package, published as its own `[components]` entry, kept at the same path in an adopter and named in the script's failure output;
+- a legitimate single exception carries `<rule>-exempt: <reason>`.
+
+### How a new convention joins
+
+A new convention is a ratchet change in project-scaffolding, then a `fleet-ratchets` release that the update bot brings to each repo, [warn-first](ratchets-package.md#new-rules-ship-warn-first-with-three-exceptions) until the repo switches the rule on; adopters go in green on an `--init` baseline and burn it down. Where it goes depends on its shape:
+
+- **One pattern** joins the [conventions ratchet](../code/conventions-ratchet.md) as an opt-in rule, even when it reads text files rather than Python (`no-pwsh-stub`, `subprocess-timeout`).
+- **Its own perimeter, baseline semantics or size measure** makes it a new ratchet.
+- **A job with one home** (a pooled HTTP session, one connection dependency, one static-file class) is a [`[[conventions_ratchet.must_use]]`](../code/conventions-ratchet.md#must-use) entry in the adopting repo's `.fleet.toml`, so it needs data, not new code.
+- **A name a repo removes** (a flag, a skill, an environment variable, a config key) is a `retired` entry in the [doc references ratchet](../writing/doc-refs-ratchet.md), added in the PR that removes it.
 
 ### A scan that reads nothing
 

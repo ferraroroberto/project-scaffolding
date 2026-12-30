@@ -9,6 +9,10 @@ Each machine keeps its answer once, in the harness-neutral folder `~/.fleet`, wr
 - `fleet.toml` — `version = 1`, `config_kind` (`fleet-config` or `fleet-config-lite`), `config_home`, `fleet_root`, `written_by`, `written_at`;
 - `config/`, `venv/`, `root/` — junctions to the config repo, its `.venv` and the fleet root, for text an agent runs in a shell (`~/.fleet/venv/Scripts/python.exe`, `~/.fleet/root/<repo>`).
 
+Only one installer writes the folder on a machine: `fleet-config`'s `install.ps1` on a full machine, the lite config repo's `install.ps1` on a lite machine (`fleet-config-lite`, or a clone under another name). The lite launcher's Copilot installer only reads it and warns when its own location disagrees.
+
+Text an agent executes names it in the form its shell expands: `~/.fleet/...` in Git Bash, PowerShell 7 and Python; `"$env:USERPROFILE/.fleet/..."` in Windows PowerShell 5.1, which does not expand `~` for a native program; `%USERPROFILE%\.fleet\...` in cmd.exe. Hook wiring files (the Claude settings template, the Codex hooks file, the Copilot hook file) are instead rendered by the installer with resolved absolute paths, because the shell a harness runs hooks under is not known; they are machine-local install output, so a hook-wiring edit needs a re-install.
+
 `FLEET_HOME` redirects the folder. It replaces `~/.fleet` rather than adding to it, so a test pointed at a scratch home never reads the real one.
 
 ## Resolution order
