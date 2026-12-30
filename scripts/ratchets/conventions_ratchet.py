@@ -90,6 +90,7 @@ from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import Any, Union
 
+
 def _load_sibling(name: str) -> ModuleType:
     """A sibling module, loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
     try:
@@ -668,6 +669,8 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, l
     modules = [path for path in files if path.endswith(".py")]
     _baseline.ScanGuard(root, "conventions_ratchet").declared("print_paths", modules, _under).targets(
         [folder for entry in cfg.must_use for folder in entry.paths], modules, _under).check(files)
+    chip = _readers.CHIP_CLASS_RULE in cfg.rules
+    carried = [*paths, *_baseline.packaged_components(root, files)] if chip else paths
     for path in files:
         try:
             source = (root / path).read_bytes()
@@ -675,7 +678,7 @@ def scan_tree(root: Path, cfg: Config, vendored: tuple[str, ...]) -> dict[str, l
             continue  # tracked but deleted in the working tree: nothing to read
         except OSError as exc:
             raise NotConfirmed(f"{path}: cannot be read: {exc}") from exc
-        rules = _readers.armed_rules(rules_for(path, cfg), paths)
+        rules = _readers.armed_rules(rules_for(path, cfg), carried)
         # A declared module's spellings count toward the cross-module rules; only its hits are dropped.
         collect = sink.rules and not is_test_module(path)
         if is_web_file(path):

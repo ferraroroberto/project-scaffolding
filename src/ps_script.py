@@ -25,6 +25,11 @@ processes under the repo's ``.venv``, and a launcher carrying the tray's own lau
 would match -- a plain start would report "already running" and a restart would stop itself.
 No ``PSL_`` variable reaches the script or anything it starts.
 
+``tray.bat --restart`` arrives here as ``PSL_SWITCH_Restart``. Before the script stops anything,
+the packages the checkout's ``requirements.txt`` asks for are installed (``src/self_update.py``),
+because a restart alone would start pulled code on the old ones. A failed install exits non-zero
+without running the script, so the old build keeps serving.
+
 A script run this way must not rely on ``$PSCommandPath`` or
 ``$MyInvocation.MyCommand.Path`` (empty: there is no file behind a ScriptBlock).
 ``$PSScriptRoot`` is supplied. A .NET or cmdlet statement-terminating error ends the script
@@ -171,6 +176,26 @@ def env_args(environ: Mapping[str, str]) -> list[str]:
     return args
 
 
+def packages_ready(root: Path) -> bool:
+    """Install what the checkout's requirements ask for; False when that failed and nothing may be restarted."""
+    try:
+        from src.self_update import INSTALL_RECOVERY, SYNC_FAILED, sync_requirements
+    except ImportError:
+        _log.warning("packages not checked before the restart: this app has no src.self_update")
+        return True
+    result = sync_requirements(
+        root / "requirements.txt",
+        on_install=lambda names: _log.info("installing before the restart: %s", ", ".join(names) or "requirements.txt"),
+    )
+    if result.state != SYNC_FAILED:
+        _log.info("packages before the restart: %s %s", result.state, result.detail)
+        return True
+    blamed = f"{result.package}: " if result.package else ""
+    _log.error("restart refused, nothing was stopped: the packages did not install. %s%s", blamed, result.reason)
+    _log.error("to fix it: %s", INSTALL_RECOVERY)
+    return False
+
+
 def _child_flags() -> int:
     """No window of its own only when there is no console here to share.
 
@@ -233,6 +258,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     script, args = items[0], items[1:]
     if not Path(script).is_file():
         _log.error("missing PowerShell script: %s", script)
+        return 1
+    carried = {key.upper(): value for key, value in os.environ.items()}
+    if carried.get(_SWITCH_PREFIX + "RESTART") and not packages_ready(Path(carried.get(_ARG_PREFIX + "SCRIPTDIR") or ".")):
         return 1
     # No timeout: the script's lifetime is the caller's to bound.
     return run_script(script, args + env_args(os.environ), timeout=None)

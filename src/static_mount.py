@@ -20,6 +20,8 @@ or not:
   ``no-cache`` so it is never pinned. ``"no-cache"`` is for assets served live from the checkout:
   every answer revalidates. ``no-cache`` alone does not rescue a browser that already holds a copy
   cached without the header, so the stamp is needed under both.
+* ``components=`` names a second folder, looked in after ``directory``: the web components of the
+  ``fleet-helpers`` package (``fleet_helpers.web_components``), so an app serves them with no copy of its own.
 * ``fleet_hash(directory)`` is one hash over every script, stylesheet and icon, for an app that has
   no build identity of its own: any edit rotates every stamp, so a transitive edit is never missed.
 
@@ -146,6 +148,7 @@ class StampedStaticFiles(StaticFiles):
         build: str,
         policy: str = "immutable",
         url_prefix: str = DEFAULT_URL_PREFIX,
+        components: str | os.PathLike[str] | None = None,
         **options: Any,
     ) -> None:
         if not build:
@@ -153,6 +156,11 @@ class StampedStaticFiles(StaticFiles):
         if policy not in POLICIES:
             raise ValueError(f"policy must be one of {', '.join(POLICIES)}, not {policy!r}")
         super().__init__(directory=directory, **options)
+        if components is not None:
+            if not Path(components).is_dir():
+                raise ValueError(f"the components folder does not exist: {components}")
+            # Starlette tries these in order, so a file the app keeps itself wins over the package's.
+            self.all_directories = [*self.all_directories, components]
         self._build = build
         self._policy = policy
         self._url_prefix = url_prefix

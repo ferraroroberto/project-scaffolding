@@ -13,6 +13,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 - A check run of the static ratchet sorts a new unsorted import block itself and prints the file to commit; `CI=true` edits nothing.
 - The request budget ratchet judges only the files a change touches; the sweep judges the whole tree.
 - **The security ratchet reads the change on a change.** Semgrep gets the touched files and a dependency audit runs only when a dependency file is touched; the secret scan and the other readers still read the whole tree ([what a run reads](../safety/security-ratchet.md#what-a-run-reads)). **Migration:** run `update_bot/weekly_sweep.py --daily` on a schedule over the repo, or set `FLEET_SECURITY_SCAN=full` in the gate.
+- The UX surface ratchet and `chip-class` read the web components an app serves from the installed `fleet-helpers`, as they read a `[vendored]` copy; only components a page loads count. **Migration:** none; a `stale-entry-exempt` marker added for a packaged surface can go.
 - `run_ratchets.py` runs docs, comment and start-here as one stage, ends its summary with the ratchets and rules that are off, and gains `--docs` and `--off`.
 
 ## 6.0.0 (major)

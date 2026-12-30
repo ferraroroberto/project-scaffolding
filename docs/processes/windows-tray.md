@@ -110,6 +110,8 @@ It prints the method used (`PowerShell launch: -File …` or `… ScriptBlock �
 - **A repo with no `.venv`** starts nothing; see "No `.venv`" below.
 - **A script run this way** must not rely on `$PSCommandPath` or `$MyInvocation.MyCommand.Path` (empty under a ScriptBlock); `$PSScriptRoot` is supplied. A statement-terminating error ends it with exit 1, where `-File` would print it and carry on.
 
+On `--restart` it first installs what the checkout's `requirements.txt` asks for and the `.venv` lacks. If that fails it exits 1 before the helper runs, so nothing is stopped and the old build keeps serving. A plain start installs nothing.
+
 An adopter carries `src/ps_script.py` byte-for-byte and re-copies the matching `tray.bat` lines; those lines without the file exit non-zero.
 
 ### No `.venv`: say so and stop

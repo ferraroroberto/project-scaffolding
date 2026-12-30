@@ -627,9 +627,9 @@ Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1388
 
 Context: copies filled every folder and had no version.
 
-Decision: the ratchet scripts and `src/` helpers are versioned packages from project-scaffolding that every other repo pins, with Semantic Versioning from 1.0.0 and a changelog entry per release. An update bot opens the pin change.
+Decision: the ratchet scripts, the `src/` helpers and the web components are versioned packages from project-scaffolding that every other repo pins, with Semantic Versioning from 1.0.0 and a changelog entry per release. An update bot opens the pin change.
 
-Consequences: an update is one line. Helpers keep their `src.<name>` imports ([helpers-package.md](shared-code/helpers-package.md)); web components stay vendored.
+Consequences: an update is one line. Helpers keep their `src.<name>` imports, and the web components ship in `fleet-helpers` too, not in a package of their own: they call its routes, so one pin keeps both halves in step ([helpers-package.md](shared-code/helpers-package.md)). An app that has not moved keeps its component copies.
 
 Enforcement: `fleet-ratchets` and `fleet-helpers` sit outside the vendored manifest.
 

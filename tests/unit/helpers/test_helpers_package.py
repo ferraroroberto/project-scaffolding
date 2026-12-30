@@ -19,6 +19,7 @@ PACKAGE = REPO_ROOT / "scripts" / "helpers_package"
 SHIM = (PACKAGE / "helpers_shim.py").read_text(encoding="utf-8")
 MANIFEST = tomllib.loads((REPO_ROOT / "config" / "helpers_package" / "pyproject.toml").read_text(encoding="utf-8"))
 # Kept as copies in an app; the reasons are in docs/shared-code/helpers-package.md ("What stays a copy").
+CHANNEL = "app/webapp/static/_vendored"
 STAYS_VENDORED = {"installer", "installer_migrate", "installer_declaration", "installer_inplace", "ports_scan",
                   "usage_log_worker"}
 
@@ -51,8 +52,20 @@ def test_the_wheel_holds_every_src_component_but_the_listed_exceptions() -> None
     published = {v["src"].removeprefix("src/") for k, v in components.items()
                  if v["src"].startswith("src/") and k not in STAYS_VENDORED}
     files = MANIFEST["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
-    shipped = {src.removeprefix("../../src/") for src in files} - {"../../scripts/helpers_package/fleet_helpers_init.py"}
+    shipped = {src.removeprefix("../../src/") for src in files if src.startswith("../../src/")}
     assert shipped == published
+
+
+def test_the_wheel_holds_every_web_component_byte_for_byte(site: Path) -> None:
+    """The release step gates adopters on this wheel, so a component missing here would reach no gate."""
+    components = tomllib.loads((REPO_ROOT / ".fleet.toml").read_text(encoding="utf-8"))["components"]
+    folders = [v["src"] for v in components.values() if v["src"].startswith(f"{CHANNEL}/")]
+    assert len(folders) > 30
+    for folder in folders:
+        source = REPO_ROOT / folder
+        packaged = site / "fleet_helpers" / "web" / "_vendored" / source.relative_to(REPO_ROOT / CHANNEL)
+        wanted = {f.relative_to(source): f.read_bytes() for f in source.rglob("*") if f.is_file()}
+        assert wanted == {f.relative_to(packaged): f.read_bytes() for f in packaged.rglob("*") if f.is_file()}, folder
 
 
 def test_every_module_imports_as_src_and_answers_for_the_app_not_the_package(app: Path, site: Path) -> None:

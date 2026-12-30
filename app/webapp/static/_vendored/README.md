@@ -2,6 +2,8 @@
 
 Byte-copyable UI components shared across every fleet web app (FastAPI + static PWA). This is the **UI-layer** counterpart to the tray's vendored primitives (`app/tray/single_instance.py`, `scripts/tray_lifecycle.ps1`): the same "copy verbatim, never fork per-app" channel, for HTML/CSS/JS.
 
+An app gets them from the `fleet-helpers` package, with no copy of its own, or as vendored copies until it moves: [helpers-package.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/shared-code/helpers-package.md#web-components).
+
 ## The split (single-home-by-altitude)
 
 - **`fleet-config`** owns the *spec*: `design.md` + `design.dark.md` (the agent-readable visual identity + navigation contract, junctioned into the agent's user folder) and the `/design-sync` skill. The rules.
