@@ -9,6 +9,10 @@ snapshot of the issues (`docs/architecture-decisions.issues.json`), offline:
 - every register entry links exactly one issue, and that issue is in the snapshot;
 - no superseded issue (closed as not planned) stays listed.
 
+It also holds every entry to the one template (status, decision date, the four
+sections, a word cap) and every replacement to both directions: the new entry's
+`Supersedes #N` and the old record's line under "Superseded".
+
 The snapshot is refreshed with the command in the register's "How it works"
 section whenever an `adr` issue is filed, closed or superseded. This module is
 scaffold-only: it is not in the `[components]` catalog, so a re-vendor never
@@ -32,6 +36,12 @@ SNAPSHOT = REPO_ROOT / "docs" / "architecture-decisions.issues.json"
 ISSUE_URL = "https://github.com/ferraroroberto/project-scaffolding/issues/"
 ISSUE_LINE = re.compile(r"^Issue: " + re.escape(ISSUE_URL) + r"(\d+)\s*$")
 IN_FORCE_HEADING = "## Decisions in force"
+SUPERSEDED_HEADING = "## Superseded"
+# "About 150 words" for an entry's own prose: heading, links' targets and the issue line not counted.
+MAX_ENTRY_WORDS = 150
+STATUSES = ("Accepted", "Deprecated")
+SECTIONS = ("Context", "Decision", "Consequences", "Enforcement")
+STUB_LINE = re.compile(r"^- \[#(\d+)\]\(" + re.escape(ISSUE_URL) + r"\1\) .+: superseded by #(\d+)\.$")
 
 
 def parse_register(text: str) -> dict[str, list[int]]:
@@ -82,6 +92,60 @@ def register_drift(entries: dict[str, list[int]], issues: list[dict[str, Any]]) 
     return problems
 
 
+def entry_blocks(text: str) -> dict[str, str]:
+    """Map each entry title under "Decisions in force" to the text below its heading."""
+    body = text.split(IN_FORCE_HEADING, 1)[1].split("\n## ", 1)[0]
+    blocks = (block.partition("\n") for block in re.split(r"(?m)^### ", body)[1:])
+    return {title.strip(): rest for title, _, rest in blocks}
+
+
+def word_count(block: str) -> int:
+    prose = re.sub(r"\]\([^)]*\)", "]", block)
+    prose = re.sub(r"(?m)^Issue:.*$|https?://\S+", "", prose)
+    return sum(1 for word in prose.split() if re.search(r"\w", word))
+
+
+def template_problems(entries: dict[str, str]) -> list[str]:
+    """Every way an entry departs from the one template; empty means all follow it."""
+    problems: list[str] = []
+    for title, block in entries.items():
+        status = re.findall(r"(?m)^- Status: (.+)$", block)
+        if len(status) != 1 or status[0] not in STATUSES:
+            problems.append(f"entry {title!r} needs one `- Status:` line, one of {', '.join(STATUSES)}")
+        if len(re.findall(r"(?m)^- Decided: \d{4}-\d{2}-\d{2}$", block)) != 1:
+            problems.append(f"entry {title!r} needs one `- Decided: YYYY-MM-DD` line")
+        for section in SECTIONS:
+            if len(re.findall(rf"(?m)^{section}: \S", block)) != 1:
+                problems.append(f"entry {title!r} needs one `{section}:` paragraph")
+        if word_count(block) > MAX_ENTRY_WORDS:
+            problems.append(f"entry {title!r} has {word_count(block)} words, at most {MAX_ENTRY_WORDS}")
+    return problems
+
+
+def replacement_drift(text: str, issues: list[dict[str, Any]]) -> list[str]:
+    """Every replacement not linked in both directions; empty means all are."""
+    stubs: dict[int, int] = {}
+    if SUPERSEDED_HEADING in text:
+        for line in text.split(SUPERSEDED_HEADING, 1)[1].splitlines():
+            match = STUB_LINE.match(line)
+            if match:
+                stubs[int(match.group(1))] = int(match.group(2))
+    numbers = parse_register(text)
+    claimed: dict[int, int] = {}
+    for title, block in entry_blocks(text).items():
+        for old in re.findall(r"(?m)^- Supersedes #(\d+)$", block):
+            claimed[int(old)] = numbers[title][0] if numbers[title] else 0
+    problems = [
+        f"#{old}: `Supersedes` says #{claimed.get(old, 'nothing')}, its stub says #{stubs.get(old, 'nothing')}"
+        for old in sorted(set(stubs) | set(claimed))
+        if stubs.get(old) != claimed.get(old)
+    ]
+    superseded = {int(i["number"]) for i in issues if is_superseded(i)}
+    problems += [f"#{n} is superseded but has no line under `Superseded`" for n in sorted(superseded - set(stubs))]
+    problems += [f"#{n} has a superseded line but is not closed as not planned" for n in sorted(set(stubs) - superseded)]
+    return problems
+
+
 def _load_snapshot() -> list[dict[str, Any]]:
     data = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     assert isinstance(data, list), "snapshot must be the JSON list `gh issue list --json` prints"
@@ -101,6 +165,43 @@ def test_register_matches_adr_issues() -> None:
     entries = parse_register(REGISTER.read_text(encoding="utf-8"))
     problems = register_drift(entries, _load_snapshot())
     assert not problems, "ADR register out of sync:\n- " + "\n- ".join(problems)
+
+
+def test_every_entry_follows_the_template() -> None:
+    problems = template_problems(entry_blocks(REGISTER.read_text(encoding="utf-8")))
+    assert not problems, "ADR entries off the template:\n- " + "\n- ".join(problems)
+
+
+def test_every_replacement_is_linked_both_ways() -> None:
+    problems = replacement_drift(REGISTER.read_text(encoding="utf-8"), _load_snapshot())
+    assert not problems, "ADR replacements not two-way:\n- " + "\n- ".join(problems)
+
+
+_GOOD_ENTRY = "- Status: Accepted\n- Decided: 2026-01-02\n" + "".join(f"\n{s}: text.\n" for s in SECTIONS)
+
+
+@pytest.mark.parametrize(
+    ("block", "fragment"),
+    [
+        (_GOOD_ENTRY.replace("Accepted", "Agreed"), "`- Status:`"),
+        (_GOOD_ENTRY.replace("- Decided: 2026-01-02", ""), "`- Decided:"),
+        (_GOOD_ENTRY.replace("Consequences: text.", ""), "`Consequences:`"),
+        (_GOOD_ENTRY + "word " * MAX_ENTRY_WORDS, "words, at most"),
+    ],
+)
+def test_template_departure_is_reported(block: str, fragment: str) -> None:
+    assert template_problems({"A": _GOOD_ENTRY}) == []
+    problems = template_problems({"A": block})
+    assert any(fragment in p for p in problems), problems
+
+
+def test_one_way_replacement_is_reported() -> None:
+    issues = [_issue(2), _issue(1, "CLOSED", "NOT_PLANNED")]
+    entry = _register(("B", [2])).replace("Decision text.", "- Supersedes #1")
+    stub = f"\n{SUPERSEDED_HEADING}\n\n- [#1]({ISSUE_URL}1) Old: superseded by #2.\n"
+    assert replacement_drift(entry + stub, issues) == []
+    assert replacement_drift(entry, issues)
+    assert replacement_drift(_register(("B", [2])) + stub, issues)
 
 
 def _issue(number: int, state: str = "OPEN", reason: str = "") -> dict[str, Any]:
