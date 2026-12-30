@@ -14,6 +14,30 @@ It lints every file git tracks or does not ignore, staged or not. `design_lint` 
 
 It needs a fleet machine. The config repo and `project-scaffolding` are found through the app's vendored `src/fleet_paths.py` ([fleet paths](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/shared-code/fleet-paths.md)); an app without it, or a machine with no answer there, falls back to `$FLEET_ROOT`, else the checkout that `~/.claude/skills/_lib` points at. A machine without them gets exit 3, never a pass.
 
+## The repo that publishes the components
+
+An app's contracts skip its `_vendored/` copies, because an app cannot fix them there. The component's own values are therefore judged where it is authored, in `project-scaffolding`, by the same stage in publisher mode:
+
+```toml
+[design_lint_ratchet]
+enabled   = true
+publishes = "app/webapp/static/_vendored"
+```
+
+- The stage lints the component files under that folder as the repo's own source (`design_lint contracts --publisher`) and prints how many it judged. The `demo/` gallery is left out, and so is everything outside the folder: `app/site/` follows `design.web.md`.
+- `ux_surface.py` is not asked, because the repo serves no app. The `vendored` rule does not run: it would compare the folder with itself.
+- A check that needs an app around the components (the page measure, the token values, the theme button, the page foot) answers `NA`.
+- No component file under the folder fails with `EMPTY_SCAN` (exit 4), and a lint that does not say it judged any is not confirmed (exit 3).
+- Only the publisher sets the key. A project cloned from the scaffold deletes the line, since its components are copies.
+
+Where `fleet-config` is missing, publisher mode is not confirmed like any other run (exit 3), so the gate is red:
+
+| Where | What happens |
+|---|---|
+| A clone outside the fleet | Red until its owner sets `enabled = false`; the tests that need the real lint are skipped |
+| A remote gate host | The stage is in the `not_run` list of `[ci.remote_gate]`, so the host names it as not run and the PC runs it after the host's pass |
+| The nightly Mac | Nothing: it runs each adopter's tests, never this gate, and the scaffold is not an adopter |
+
 ## The rules
 
 ### `contract`
@@ -48,6 +72,7 @@ Then run `--update-baseline --allow-additions` once: the baseline takes what exi
 | `tint-mix` | A palette colour mixed with `transparent` or a surface, as `color-mix()` or a relative colour, is the spec's tint strength on a fill (the accent-border strengths also pass on a hairline), or a mix the spec names under `mixes:`. A scale whose strength carries data takes the line marker. One finding per stylesheet, like `palette-role` |
 | `radius-role` | A `border-radius`, longhands included, is a radius token (or a variable or `calc()` over one), `0`, `50%` or a CSS-wide keyword; on `.card`, `.chip`, `.settings-group`, `.code-inline` and a bare `button`, `input`, `select` or `textarea` it is that role's token. The prompt bubble's small corner is read from the spec. One finding per stylesheet, like `palette-role` |
 | `accent-stripe` | No rule with a radius draws one side (left, right, the logical pair or top) 2px or wider in an accent, status or tile colour, as a border or an unblurred inset shadow; `var()` chains are followed, and neutral lines and circles pass. One finding per stylesheet, like `palette-role` |
+| `overline-caps` | No list group header is set in capitals |
 | `padded-counter` | No CSS `decimal-leading-zero`, and no markup or JavaScript text that is only `01` to `09`; clock and date parts and chart labels are left out. One finding per file, like `palette-role` |
 
 ### `vendored`
@@ -126,4 +151,4 @@ Run `python scripts/design_lint_ratchet.py --init`, review the baseline, commit 
 
 ## Tests
 
-`tests/unit/ratchets/web/test_design_lint_ratchet.py`: the comparison of contract rows, the not-confirmed paths, the opt-in contracts, and, on a machine with the real `design_lint`, every vendored verdict against the lint's own answer and a seeded non-canonical state value and a seeded vendored edit each failing.
+`tests/unit/ratchets/web/test_design_lint_ratchet.py`: the comparison of contract rows, the not-confirmed paths, the opt-in contracts, publisher mode (a shadow, a tint and a radius seeded into a component each fail the publisher and not an app's contracts), and, on a machine with the real `design_lint`, every vendored verdict against the lint's own answer and a seeded non-canonical state value and a seeded vendored edit each failing.

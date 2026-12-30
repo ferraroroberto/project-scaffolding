@@ -26,12 +26,19 @@ A contract the lint reports as `OPT-IN` (`palette-role`) counts only where
 The stage runs only where `fleet-config`'s `ux_surface.py applies` says the design
 spec applies; elsewhere it says "not applicable" and passes.
 
+`publishes` is for the repo the shared components are authored in, which serves no
+app. An app's contracts skip its `_vendored/` copies, so a component's own values are
+judged only here: the stage then lints the component files under that folder, does not
+ask `ux_surface.py`, and leaves out the `vendored` rule, which would compare the
+folder with itself. No component file there is a failure, never a pass.
+
 Opt-in, per adopter, in its own `.fleet.toml`:
 
     [design_lint_ratchet]
     enabled  = true
     baseline = ".ratchets/design-lint.json"  # default
     switch_on = ["palette-role"]             # opt-in contracts that count here; default none
+    publishes = "app/webapp/static/_vendored"  # only in the repo that authors the components
 
 The config repo and `project-scaffolding` are found through the app's vendored
 `src/fleet_paths.py`; without it or without an answer, under `$FLEET_ROOT`, else
@@ -101,7 +108,9 @@ _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 REPORT_ONLY = frozenset({"spec-contrast", "accepted-exception"})
 #: The lint's status for a finding of a contract that counts only where `switch_on` names it.
 OPT_IN = "OPT-IN"
-_CONFIG_KEYS = {"enabled", "baseline", _baseline.SWITCH_ON, _baseline.MAY_BE_EMPTY}
+#: The row in which a publisher's lint says how many component files it judged.
+PUBLISHED = "published-components"
+_CONFIG_KEYS = {"enabled", "baseline", "publishes", _baseline.SWITCH_ON, _baseline.MAY_BE_EMPTY}
 #: The app files the lint judges.
 UI_SUFFIXES = (".css", ".html", ".js")
 _LINE_NUMBER = re.compile(r"(\.[A-Za-z]{2,5}):\d+")
@@ -164,6 +173,17 @@ def switched_on(data: dict[str, Any]) -> frozenset[str]:
     if not isinstance(names, list) or not all(isinstance(n, str) and n for n in names):
         raise ConfigError("[design_lint_ratchet] switch_on must be a list of contract names")
     return frozenset(names)
+
+
+def published_folder(data: dict[str, Any]) -> str | None:
+    """The folder of components this repo authors, or None in an app that only copies them."""
+    folder = data["design_lint_ratchet"].get("publishes")
+    if folder is None:
+        return None
+    if not isinstance(folder, str) or any(
+            p in ("", ".", "..") or ":" in p or "\\" in p for p in folder.split("/")):
+        raise ConfigError("[design_lint_ratchet] publishes must be a folder relative to the repo root, with `/`")
+    return folder
 
 
 def read_toml(root: Path) -> dict[str, Any]:
@@ -282,8 +302,8 @@ def ux_surface(tools: Tools, root: Path) -> str | None:
     return kind
 
 
-def lint(tools: Tools, root: Path, lens: str, surface: str, env: dict[str, str]) -> Any:
-    cmd = [sys.executable, str(tools.lib / "design_lint"), lens, str(root), "--surface", surface]
+def lint(tools: Tools, root: Path, lens: str, surface: str, env: dict[str, str], *extra: str) -> Any:
+    cmd = [sys.executable, str(tools.lib / "design_lint"), lens, str(root), "--surface", surface, *extra]
     if lens == "vendored":
         cmd += ["--scaffold", str(tools.scaffold)]
     return _json(cmd, f"design_lint {lens}", env)
@@ -408,6 +428,26 @@ def vendored_findings(tools: Tools, root: Path, surface: str, forks: list[str],
     return found, notes
 
 
+def _published_rows(tools: Tools, root: Path, folder: str, env: dict[str, str]) -> Any:
+    """The contract rows for the components under `folder`; NotConfirmed unless the lint says it judged them."""
+    rows = lint(tools, root, "contracts", "web-app", env, "--publisher", folder)
+    read = [row for row in rows if isinstance(row, dict) and row.get("id") == PUBLISHED] if isinstance(rows, list) else []
+    if not read:
+        raise NotConfirmed(f"design_lint contracts returned no {PUBLISHED} row, so it judged no component")
+    print(f"{LABEL}: {read[0].get('detail')}")
+    return rows
+
+
+def scan_published(tools: Tools, root: Path, folder: str, data: dict[str, Any]) -> tuple[list[Finding], list[str]]:
+    """(findings, notes) of the contracts on the components this repo authors."""
+    with working_tree_index(root) as env:
+        listed = _git(root, "ls-files", "-z", "--", folder, extra_env=env).decode("utf-8", "replace").split("\0")
+        files = [p for p in listed if p.lower().endswith(UI_SUFFIXES)]
+        _baseline.ScanGuard(root, "design_lint_ratchet").targets(
+            [folder], files, lambda path, name: path.startswith(f"{name}/")).check(files)
+        return contract_findings(_published_rows(tools, root, folder, env), switched_on(data))
+
+
 def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[list[Finding], list[str]]:
     with working_tree_index(root) as env:
         listed = _git(root, "ls-files", "-z", extra_env=env).decode("utf-8", "replace").split("\0")
@@ -524,6 +564,7 @@ def run(root: Path, *, init: bool = False, update: bool = False, allow_additions
         name = parse_config(data)
         if name is not None:
             switched_on(data)
+            folder = published_folder(data)
     except ConfigError as exc:
         print(f"{LABEL}: CONFIG ERROR: {exc}")
         return EXIT_CONFIG
@@ -535,7 +576,7 @@ def run(root: Path, *, init: bool = False, update: bool = False, allow_additions
         return EXIT_PASS
     try:
         tools = tools or find_tools(root)
-        surface = ux_surface(tools, root)
+        surface = "web-app" if folder else ux_surface(tools, root)
         if surface is None:
             print(f"{LABEL}: not applicable (the `## UX surface` block says no design spec applies)")
             return EXIT_PASS
@@ -545,7 +586,7 @@ def run(root: Path, *, init: bool = False, update: bool = False, allow_additions
         baseline = _load_baseline(path, name, init)
         if isinstance(baseline, int):
             return baseline
-        found, notes = scan(tools, root, surface, data)
+        found, notes = scan_published(tools, root, folder, data) if folder else scan(tools, root, surface, data)
     except NotConfirmed as exc:
         print(f"{LABEL}: NOT CONFIRMED: {exc}")
         print("  (the lint did not run to an answer, so this is neither a pass nor a finding)")
