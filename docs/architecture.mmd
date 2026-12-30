@@ -201,7 +201,7 @@ surface roots with no constant data-surface, ids and e2e capture names with no
 docs/ux-surfaces.yaml entry, entries with no walk, a committed page: always fail;
 entries no element carries, duplicated ids, dangling links
 may not rise per file and rule vs .ratchets/ux-surface.json;
-reads the e2e tests through ux_surface/ux_surface_captures.py,
+reads the e2e tests through web/ux_surface_captures.py,
 JS through usage_track_scan.py, the YAML map through ux_surface_map.py
 (which also generates docs/ux-surface-map.md: one Mermaid diagram per area, never committed)
 opt-in via .fleet.toml [ux_surface_ratchet]; exit 3 = not confirmed"]
@@ -265,6 +265,8 @@ docs/ratchets/testing/test-value-ratchet.md"]
 runs fleet-config's design_lint where the UX surface applies:
 contract findings and in-app edits of vendored UI files may not rise
 vs .ratchets/design-lint.json; a copy only behind never blocks
+loads sibling web/design_lint_streamlit.py: hard-coded colours and
+fonts of the Streamlit app named in `streamlit`
 opt-in via .fleet.toml [design_lint_ratchet]; exit 3 = not confirmed"]
   VERIFY -->|runs, opt-in, after the ux surface ratchet| DLRATCHET
   DLRATCHET -.->|reads [design_lint_ratchet] + [vendored_forks] from| FLEETTOML

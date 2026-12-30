@@ -32,6 +32,11 @@ judged only here: the stage then lints the component files under that folder, do
 ask `ux_surface.py`, and leaves out the `vendored` rule, which would compare the
 folder with itself. No component file there is a failure, never a pass.
 
+`streamlit` adds the Streamlit profile for the folders it names: colours and fonts written
+beside the theme of `.streamlit/config.toml`, a missing theme, and a function of a shared
+Streamlit component defined again (`web/design_lint_streamlit.py`). It needs neither
+`fleet-config` nor the scaffold. The web rules above still run where the design spec applies.
+
 Opt-in, per adopter, in its own `.fleet.toml`:
 
     [design_lint_ratchet]
@@ -39,6 +44,7 @@ Opt-in, per adopter, in its own `.fleet.toml`:
     baseline = ".ratchets/design-lint.json"  # default
     switch_on = ["palette-role"]             # opt-in contracts that count here; default none
     publishes = "app/webapp/static/_vendored"  # only in the repo that authors the components
+    streamlit = ["app"]                      # folders or files of a Streamlit app; default none
 
 The config repo and `project-scaffolding` are found through the app's vendored
 `src/fleet_paths.py`; without it or without an answer, under `$FLEET_ROOT`, else
@@ -50,7 +56,7 @@ CONFIRMED (`fleet-config`, the scaffold, the lint, the spec or git could not
 answer) -- the gate fails on it. Modes: `check`, `--init`, `--update-baseline`
 (shrink only), `--update-baseline --allow-additions` (shows in review).
 
-Vendor-verbatim (manifest key `design_lint_ratchet`), stdlib-only.
+Vendor-verbatim (manifest key `design_lint_ratchet`, siblings `ratchet_baseline` and `design_lint_streamlit`), stdlib-only.
 Mechanism and limits: docs/ratchets/web/design-lint-ratchet.md in project-scaffolding.
 """
 
@@ -77,22 +83,23 @@ from typing import Any
 
 
 def _load_sibling(name: str) -> ModuleType:
-    """A sibling module, loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
+    """A sibling module (`x` or `folder/x`), loaded by path so `python -P` (scripts/ off `sys.path`) finds it."""
     try:
         if __package__:  # imported as a package member (the tests)
-            return importlib.import_module(f"{__package__}.{name}")
-        spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+            return importlib.import_module(f"{__package__}.{name.replace('/', '.')}")
+        spec = importlib.util.spec_from_file_location(name.rpartition("/")[2], Path(__file__).parent / f"{name}.py")
         assert spec is not None and spec.loader is not None
         module = sys.modules[spec.name] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         return module
     except (ImportError, OSError, SyntaxError):
-        print(f"design lint ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor both "
-              "(manifest keys design_lint_ratchet and ratchet_baseline)")
+        print(f"design lint ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor it with its "
+              "siblings (manifest keys design_lint_ratchet, ratchet_baseline and design_lint_streamlit)")
         sys.exit(3)
 
 
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
+_streamlit = _load_sibling("web/design_lint_streamlit")  # the Streamlit profile
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
 
@@ -110,7 +117,7 @@ REPORT_ONLY = frozenset({"spec-contrast", "accepted-exception"})
 OPT_IN = "OPT-IN"
 #: The row in which a publisher's lint says how many component files it judged.
 PUBLISHED = "published-components"
-_CONFIG_KEYS = {"enabled", "baseline", "publishes", _baseline.SWITCH_ON, _baseline.MAY_BE_EMPTY}
+_CONFIG_KEYS = {"enabled", "baseline", "publishes", "streamlit", _baseline.SWITCH_ON, _baseline.MAY_BE_EMPTY}
 #: The app files the lint judges.
 UI_SUFFIXES = (".css", ".html", ".js")
 _LINE_NUMBER = re.compile(r"(\.[A-Za-z]{2,5}):\d+")
@@ -175,15 +182,28 @@ def switched_on(data: dict[str, Any]) -> frozenset[str]:
     return frozenset(names)
 
 
+def _is_repo_path(value: object) -> bool:
+    return isinstance(value, str) and not any(
+        p in ("", ".", "..") or ":" in p or "\\" in p for p in value.split("/"))
+
+
 def published_folder(data: dict[str, Any]) -> str | None:
     """The folder of components this repo authors, or None in an app that only copies them."""
     folder = data["design_lint_ratchet"].get("publishes")
     if folder is None:
         return None
-    if not isinstance(folder, str) or any(
-            p in ("", ".", "..") or ":" in p or "\\" in p for p in folder.split("/")):
+    if not _is_repo_path(folder):
         raise ConfigError("[design_lint_ratchet] publishes must be a folder relative to the repo root, with `/`")
-    return folder
+    return str(folder)
+
+
+def streamlit_targets(data: dict[str, Any]) -> list[str]:
+    """The folders or files of this repo's Streamlit app; empty in a repo without the Streamlit profile."""
+    targets = data["design_lint_ratchet"].get("streamlit", [])
+    if not isinstance(targets, list) or not all(_is_repo_path(t) for t in targets):
+        raise ConfigError("[design_lint_ratchet] streamlit must be a list of folders or files relative to the "
+                          "repo root, with `/`")
+    return targets
 
 
 def read_toml(root: Path) -> dict[str, Any]:
@@ -502,6 +522,39 @@ def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[
     return contracts + copies, contract_notes + copy_notes
 
 
+def scan_streamlit(root: Path, targets: list[str]) -> list[Finding]:
+    """The findings of the Streamlit profile on the files under `targets`."""
+    with working_tree_index(root) as env:
+        listed = _git(root, "ls-files", "-z", extra_env=env).decode("utf-8", "replace").split("\0")
+    files = _streamlit.app_files(listed, targets)
+    _baseline.ScanGuard(root, "design_lint_ratchet").targets(targets, files, _streamlit.under).check(files)
+    try:
+        return [Finding(*found) for found in _streamlit.findings(root, listed, files)]
+    except _streamlit.Unreadable as exc:
+        raise NotConfirmed(str(exc)) from exc
+
+
+def _declares_ux_surface(root: Path) -> bool:
+    """False when the repo has no `## UX surface` block, which `ux_surface.py` answers as `SPEC_APPLIES=no`."""
+    path = root / "CLAUDE.md"
+    try:
+        return path.is_file() and re.search(r"^##\s+UX surface\b", path.read_text(encoding="utf-8-sig"), re.M) is not None
+    except (OSError, UnicodeDecodeError) as exc:
+        raise NotConfirmed(f"cannot read CLAUDE.md: {exc}") from exc
+
+
+def web_findings(root: Path, data: dict[str, Any], tools: Tools | None) -> tuple[list[Finding], list[str]] | None:
+    """(findings, notes) of the web rules, or None when no design spec applies here."""
+    folder = published_folder(data)
+    if streamlit_targets(data) and not folder and not _declares_ux_surface(root):
+        return None  # so a Streamlit repo needs no fleet machine
+    tools = tools or find_tools(root)
+    surface = "web-app" if folder else ux_surface(tools, root)
+    if surface is None:
+        return None
+    return scan_published(tools, root, folder, data) if folder else scan(tools, root, surface, data)
+
+
 # ---------------------------------------------------------------- baseline
 
 def read_baseline(path: Path) -> dict[str, Counter[str]]:
@@ -590,7 +643,8 @@ def _verdict(path: Path, name: str, found: list[Finding], baseline: dict[str, Co
         return EXIT_PASS
     if rose:
         _report(rose, baseline)
-        print("  Fix it here: follow design.md for a contract; change a vendored component in "
+        print("  Fix it here: follow design.md for a contract; take a Streamlit colour or font from "
+              "`[theme]` in .streamlit/config.toml (`st.get_option(\"theme.primaryColor\")`); change a vendored component in "
               "project-scaffolding and re-vendor it, never in the app (docs/ratchets/web/design-lint-ratchet.md). A real "
               "exception is a `<rule>-exempt: <reason>` comment where the contract reads one, or a [[design.accepted]] or [vendored_forks] entry with its reason; or (reviewed) "
               "raise the baseline with `--update-baseline --allow-additions`.")
@@ -609,7 +663,8 @@ def run(root: Path, *, init: bool = False, update: bool = False, allow_additions
         name = parse_config(data)
         if name is not None:
             switched_on(data)
-            folder = published_folder(data)
+            published_folder(data)
+            streamlit = streamlit_targets(data)
     except ConfigError as exc:
         print(f"{LABEL}: CONFIG ERROR: {exc}")
         return EXIT_CONFIG
@@ -620,18 +675,18 @@ def run(root: Path, *, init: bool = False, update: bool = False, allow_additions
         print(f"{LABEL}: not enabled (no [design_lint_ratchet] enabled = true in .fleet.toml)")
         return EXIT_PASS
     try:
-        tools = tools or find_tools(root)
-        surface = "web-app" if folder else ux_surface(tools, root)
-        if surface is None:
+        web = web_findings(root, data, tools)
+        if web is None and not streamlit:
             print(f"{LABEL}: not applicable (the `## UX surface` block says no design spec applies)")
             return EXIT_PASS
+        found, notes = web or ([], [])
+        found += scan_streamlit(root, streamlit) if streamlit else []
         path = _baseline.resolve(root, name, DEFAULT_BASELINE, LABEL)
         if path is None:
             return EXIT_CONFIG
         baseline = _load_baseline(path, name, init)
         if isinstance(baseline, int):
             return baseline
-        found, notes = scan_published(tools, root, folder, data) if folder else scan(tools, root, surface, data)
     except NotConfirmed as exc:
         print(f"{LABEL}: NOT CONFIRMED: {exc}")
         print("  (the lint did not run to an answer, so this is neither a pass nor a finding)")

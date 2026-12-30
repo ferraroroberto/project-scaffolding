@@ -1475,12 +1475,13 @@ fixed: docs/ux-surface-map.md in .gitignore; a tracked copy removed with git rm 
 
 ## Design system
 
-[design-lint-ratchet.md](../web/design-lint-ratchet.md). Where a repository's `## UX surface` block says the design spec applies, this ratchet runs `fleet-config`'s `design_lint` contracts and vendored-byte compare, so a drift is blocked by the change that makes it instead of the weekly sweep. It needs a fleet machine: without the lint, the spec or the scaffold checkout it is not confirmed. **Both rules are on**; `switch_on` adds the lint's opt-in contracts, which are only printed until a repository names them. The repository that authors the shared components names their folder in `publishes`: the contracts then judge the components themselves, which an app's run skips, and the vendored compare is left out. **Except** a contract with a `[[design.accepted]]` entry, a line of an opt-in contract with a `<contract>-exempt: <reason>` comment, and a deliberate fork with a `[vendored_forks]` entry, each with its reason.
+[design-lint-ratchet.md](../web/design-lint-ratchet.md). Where a repository's `## UX surface` block says the design spec applies, this ratchet runs `fleet-config`'s `design_lint` contracts and vendored-byte compare, so a drift is blocked by the change that makes it instead of the weekly sweep. It needs a fleet machine: without the lint, the spec or the scaffold checkout it is not confirmed. **Both rules are on**; `switch_on` adds the lint's opt-in contracts, which are only printed until a repository names them. The repository that authors the shared components names their folder in `publishes`: the contracts then judge the components themselves, which an app's run skips, and the vendored compare is left out. **Except** a contract with a `[[design.accepted]]` entry, a line of an opt-in contract with a `<contract>-exempt: <reason>` comment, and a deliberate fork with a `[vendored_forks]` entry, each with its reason. A Streamlit app names its folders in `streamlit` and gets the four `streamlit-*` rules, which need no fleet machine.
 
 ```toml
 [design_lint_ratchet]
 enabled   = true
 switch_on = ["palette-role"]   # opt-in contracts that count here; default none
+streamlit = ["app"]            # the folders of a Streamlit app; default none
 ```
 
 #### `contract`
@@ -3322,7 +3323,7 @@ Which ratchets take which:
 | runtime write | `# runtime-write-exempt: <reason>` | `exclude`, `safe_calls`, `code_folders` |
 | usage track | `<rule>-exempt: <reason>` | `exclude`, `paths`, `builders` |
 | ux surface | `<rule>-exempt: <reason>` | `exclude`, `paths`, `rules` |
-| design lint | `<contract>-exempt: <reason>` for an opt-in contract; else `[[design.accepted]]`, `[vendored_forks]` | `switch_on` |
+| design lint | `<contract>-exempt: <reason>` for an opt-in contract or a `streamlit-*` rule; else `[[design.accepted]]`, `[vendored_forks]` | `switch_on` |
 | windows only | `windows-only-exempt: <reason>` | `exclude`, `test_paths`, `rules` |
 | probe fake | `probe-fake-exempt: <reason>` in the probe module | `probes`, `platforms`, `test_paths` |
 | port host | `port-host-exempt: <reason>` | `resolvers`, `exclude`, `include_tests`, `rules` |

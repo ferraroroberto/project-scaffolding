@@ -67,7 +67,7 @@ base to tell whether the change touches it) -- the gate fails on it. Modes:
 Vendor-verbatim (manifest key `ux_surface_ratchet`), stdlib-only; it reads JS
 through the usage track ratchet's tokenizer, `usage_track_scan.py` (manifest key
 `usage_track_scan`), the map through `ux_surface_map.py` (manifest key
-`ux_surface_map`) and the rest through the modules in `ux_surface/`. Procedure and limits: docs/ratchets/web/ux-surface-ratchet.md.
+`ux_surface_map`) and the rest through the modules in `web/`. Procedure and limits: docs/ratchets/web/ux-surface-ratchet.md.
 """
 
 from __future__ import annotations
@@ -98,15 +98,15 @@ def _load_sibling(name: str) -> ModuleType:
         return module
     except (ImportError, OSError, SyntaxError):
         print(f"ux surface ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor it with its "
-              "siblings (usage_track_scan, ux_surface_map, the ux_surface/ folder, ratchet_baseline)")
+              "siblings (usage_track_scan, ux_surface_map, the web/ folder, ratchet_baseline)")
         sys.exit(3)
 
 
 scan = _load_sibling("usage_track_scan")
 smap = _load_sibling("ux_surface_map")
-_code = _load_sibling("ux_surface/ux_surface_code")  # the ids and unmarked roots of one HTML or JS file
-_git = _load_sibling("ux_surface/ux_surface_git")
-_captures = _load_sibling("ux_surface/ux_surface_captures")  # the names the e2e tests give what they open
+_code = _load_sibling("web/ux_surface_code")  # the ids and unmarked roots of one HTML or JS file
+_git = _load_sibling("web/ux_surface_git")
+_captures = _load_sibling("web/ux_surface_captures")  # the names the e2e tests give what they open
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
 NotConfirmed: type[RuntimeError] = scan.NotConfirmed
 
