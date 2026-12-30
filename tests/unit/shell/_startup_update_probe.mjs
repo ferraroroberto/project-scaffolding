@@ -75,7 +75,7 @@ const fresh = { git_sha: 'bbb2222', built_at: '2026-11-21T10:01:00' };
 // One scripted boot: `answers` are the startup-check reads in order (the last
 // repeats; an Error rejects); `pull` and `restart` are the POST answers.
 async function scenario({ answers, pull = null, restart = { status: 202, body: { restart_id: 'r1' } },
-  targets = [{ id: 'app', label: 'Restart app', warning: '' }], taps = 1, dismiss = false, install = undefined }) {
+  targets = [{ id: 'app', label: 'Restart app', warning: '' }], taps = 1, dismiss = false, install = undefined, installingReads = 0 }) {
   body.children = [];
   let clock = 0;
   let reloads = 0;
@@ -84,6 +84,8 @@ async function scenario({ answers, pull = null, restart = { status: 202, body: {
   const reads = [];
   const posts = [];
   const versions = [before, null, fresh];
+  let installing = installingReads;
+  const said = [];
   const fetchJson = async (url) => {
     reads.push(url);
     if (url === '/api/restart/startup-check') {
@@ -93,6 +95,10 @@ async function scenario({ answers, pull = null, restart = { status: 202, body: {
     }
     if (url === '/api/restart') {
       const last = posts.some((p) => p.url === '/api/restart') ? { id: 'r1', state: 'ok', head: 'bbb2222', install } : null;
+      if (last && installing > 0) {
+        installing -= 1;
+        return { targets, last: { id: 'r1', state: 'running', install: { state: 'installing', packages: ['a 1.0', 'b 2.0'] } } };
+      }
       return { targets, last };
     }
     const next = versions[Math.min(v++, versions.length - 1)];
@@ -112,6 +118,8 @@ async function scenario({ answers, pull = null, restart = { status: 202, body: {
   const toast = body.children[0] || null;
   if (!toast) return { shown, toast: null, reads: reads.length, waitedMs: clock };
   const [text, action, close] = toast.children;
+  let line = text.textContent;
+  Object.defineProperty(text, 'textContent', { get: () => line, set: (v) => { line = v; said.push(v); } });
   const texts = [text.textContent];
   const labels = [action.hidden ? null : action.textContent];
   for (let i = 0; i < taps; i += 1) {
@@ -134,6 +142,7 @@ async function scenario({ answers, pull = null, restart = { status: 202, body: {
     labels,
     posts: posts.map((p) => [p.url, p.payload]),
     reloads,
+    said,
   };
 }
 
@@ -156,6 +165,7 @@ const runs = {
     answers: [answerPulled], install: { state: 'failed', packages: ['a 1.0'], reason: 'boom' },
   }),
   pulledRestart: await scenario({ answers: [answerPulled] }),
+  installing: await scenario({ answers: [answerPulled], installingReads: 2 }),
   warned: await scenario({
     answers: [answerPulled], targets: [{ id: 'app', label: 'Restart app', warning: 'Ends 2 live sessions.' }],
   }),
