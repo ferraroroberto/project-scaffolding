@@ -148,7 +148,7 @@ With `update` on, `restart_router` also checks the remote **once per process sta
   | `up-to-date`, `checking` past the wait, `not-started`, unreadable | nothing | |
   | `behind` (setting off) | "Update available" | **Pull and restart** |
   | `behind`, `pull.state` `pulled` | "Update downloaded" | **Restart** |
-  | `behind` with `packages`, either case above | the same text and "This update also installs 2 packages: …" (two names, then a count) | the same |
+  | `behind` with `packages`, either case above | the same text with ", installs 2 packages" (a count; the sheet names them) | the same |
   | `behind`, `pull.state` `refused` or `failed` | "Not updated automatically. Pull refused: …" / "Pull failed: …" | none |
   | `ahead`, `diverged`, `dirty`, `wrong-branch`, `unknown`, setting **on** | "Not updated automatically." and the sheet's wording for that state | none |
   | the same states, setting off | nothing (the sheet's Check for update says it on a tap) | |

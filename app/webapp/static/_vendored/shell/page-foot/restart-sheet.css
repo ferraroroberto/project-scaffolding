@@ -39,6 +39,14 @@
 .restart-sheet-note {
   margin: var(--space-sm, 8px) 0;
   color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* A package's name and two versions wrap as one; only a pair wider than the
+   sheet breaks inside itself. */
+.restart-sheet-pair {
+  display: inline-block;
+  max-width: 100%;
 }
 
 .restart-sheet-note[data-tone="warning"],
@@ -103,6 +111,7 @@
 .restart-sheet-update-note {
   margin: var(--space-sm, 8px) 0;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .restart-sheet-update-note[data-tone="warning"],

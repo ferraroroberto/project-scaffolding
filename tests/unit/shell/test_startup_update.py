@@ -170,8 +170,12 @@ def test_the_row_stays_hidden_without_the_route(probe: dict[str, Any]) -> None:
 
 def test_the_toast_lists_the_packages_before_the_tap(probe: dict[str, Any]) -> None:
     p = probe["prompts"]
-    assert p["behindPackages"]["text"] == "Update available. This update also installs 1 package: a 1.0."
-    assert p["pulledPackages"]["text"] == "Update downloaded. This update also installs 3 packages: a 1.0, b 2.0 and 1 more."
+    assert p["behindPackages"]["text"] == "Update available, installs 1 package"
+    assert p["pulledPackages"]["text"] == "Update downloaded, installs 3 packages"
+    assert p["keptPackages"]["text"] == "Update downloaded. Kept docs/map.md (no longer tracked). Installs 2 packages."
+    assert p["untoldPackages"]["text"] == (
+        "Update available. Could not tell which packages this update installs: offline."
+    )
 
 
 def test_the_toast_says_a_failed_install_and_does_not_reload(probe: dict[str, Any]) -> None:
