@@ -15,7 +15,7 @@ import pytest
 from scripts.ratchets import personal_data_ratchet as pd
 from scripts.ratchets import ratchet_baseline as rb
 from scripts.ratchets import security_ratchet as sr
-from tests._git_repo import git, write
+from tests._git_repo import git, init_repo, write
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 RATCHETS = REPO_ROOT / "scripts" / "ratchets"
@@ -53,7 +53,7 @@ def test_a_rule_added_to_the_security_rules_fails_and_names_the_security_baselin
     monkeypatch.setattr(sr, "RULES_DIR", rules.parent)
     root = tmp_path / "repo"
     root.mkdir()
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     git(root, "config", "core.hooksPath", str(tmp_path / "no-hooks"))
     write(root, ".fleet.toml", '[security_ratchet]\nenabled = true\ntools = ["semgrep"]\nsemgrep_configs = []\n'
                                'base_ref = "main"\n')

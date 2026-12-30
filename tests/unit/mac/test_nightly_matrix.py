@@ -24,6 +24,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "ci"))
 
 import nightly_matrix as nm  # noqa: E402 -- needs the sys.path line above
 
+from tests._git_repo import init_repo  # noqa: E402 -- needs the sys.path line above
+
 SHA_A = "a" * 40
 SHA_B = "b" * 40
 
@@ -184,7 +186,7 @@ def test_fetch_main_reads_sha_and_table_from_one_shallow_fetch(tmp_path: Path) -
         )
         return out.stdout.strip()
 
-    git("init", "-q", "-b", "main")
+    init_repo(origin)
     (origin / ".fleet.toml").write_text(TABLE, encoding="utf-8")
     git("add", "-A")
     git("commit", "-q", "-m", "init")

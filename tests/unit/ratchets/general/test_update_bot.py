@@ -18,7 +18,7 @@ import pytest
 
 from scripts.ratchets.update_bot import bump as bot
 from src.no_window import NO_WINDOW
-from tests._git_repo import git, write
+from tests._git_repo import git, init_repo, write
 
 PIN = "fleet-ratchets @ https://github.com/o/r/releases/download/ratchets-v{v}/fleet_ratchets-{v}-py3-none-any.whl\n"
 CHANGELOG = """\
@@ -50,7 +50,7 @@ def _commit(root: Path, message: str) -> None:
 
 def _init(root: Path) -> None:
     root.mkdir()
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     git(root, "config", "core.hooksPath", str(root / "no-hooks"))  # the machine's commit hooks are not under test
     git(root, "config", "user.name", "t")
     git(root, "config", "user.email", "t@example.invalid")
@@ -140,7 +140,7 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     git(src, "tag", "ratchets-sandbox")  # not a version: ignored
 
     remote = tmp_path / "remote.git"
-    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
+    init_repo(remote, bare=True)
     repo = tmp_path / "repo"
     _init(repo)
     write(repo, "requirements.txt", PIN.format(v="1.0.0"))

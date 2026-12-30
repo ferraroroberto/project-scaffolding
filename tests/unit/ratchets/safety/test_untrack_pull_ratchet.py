@@ -18,6 +18,7 @@ import pytest
 
 from scripts.ratchets import untrack_pull_ratchet as up
 from src.no_window import NO_WINDOW
+from tests._git_repo import init_repo
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 ENABLED = "[untrack_pull_ratchet]\nenabled = true\nbase = \"main\"\n"
@@ -57,7 +58,7 @@ def _repo(tmp_path: Path, module: str | None) -> Path:
     """A repo on `feature`, branched from a `main` that tracks the map and carries `module` as its Pull."""
     root = tmp_path / "repo"
     root.mkdir()
-    _git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     _write(root, ".fleet.toml", ENABLED)
     _write(root, ".gitignore", "__pycache__/\n")
     _write(root, MAP, "# UX surface map\n\ngenerated\n")

@@ -20,6 +20,7 @@ from scripts.ratchets.security_rules import security_categories as cats
 from scripts.ratchets.security_rules import security_contract_state as contract
 from scripts.ratchets.security_rules import semgrep_scan
 from src.no_window import NO_WINDOW
+from tests._git_repo import init_repo
 from tests.unit.ratchets.safety._web_rule_samples import SAMPLES as WEB_SAMPLES
 from tests.unit.security._caller_rule_samples import SAMPLES as CALLER_SAMPLES
 from tests.unit.security._disclosure_rule_samples import SAMPLES as DISCLOSURE_SAMPLES
@@ -331,7 +332,7 @@ def repo(tmp_path: Path, rules: str) -> Path:
         "socketserver.TCPServer(('0.0.0.0', 80), None)\n"
         "LOG = '/tmp/app.log'\n"
         "requests.get('https://example.invalid', verify=False, timeout=5)\n", encoding="utf-8")
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     git(root, "config", "core.hooksPath", str(tmp_path / "no-hooks"))  # the machine's commit hooks are not under test
     git(root, "add", ".")
     git(root, "commit", "-q", "-m", "base")

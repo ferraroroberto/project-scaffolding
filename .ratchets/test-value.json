@@ -154,6 +154,7 @@
     "tests/unit/ratchets/writing/test_start_here_ratchet.py": 15,
     "tests/unit/repo/test_adr_register.py": 0,
     "tests/unit/repo/test_claude_master_sync.py": 0,
+    "tests/unit/repo/test_git_init_convention.py": 0,
     "tests/unit/repo/test_no_window_convention.py": 0,
     "tests/unit/repo/test_readme_e2e_file_list.py": 0,
     "tests/unit/repo/test_repo_role_sentence.py": 0,

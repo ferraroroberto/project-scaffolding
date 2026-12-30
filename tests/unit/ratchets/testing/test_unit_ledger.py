@@ -24,7 +24,7 @@ import pytest
 
 from scripts.ledger import unit_ledger as ul
 from src.no_window import NO_WINDOW
-from tests._git_repo import git, write
+from tests._git_repo import init_repo, write
 
 SCRIPTS = Path(__file__).resolve().parents[4] / "scripts" / "ledger"
 ALL_ENVS = (ul.UNIT_REPORT_ENV, ul.SPAWN_REPORT_ENV, ul.CURRENT_UNIT_ENV, ul.TREE_ENV, ul.ONLY_ENV,
@@ -63,7 +63,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def project(tmp_path: Path) -> Path:
     root = tmp_path / "proj"
     root.mkdir()
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     write(root, ".gitignore", "__pycache__/\n")
     write(root, "pytest.ini", "[pytest]\ntestpaths = tests\npythonpath = .\n")
     write(root, "src/__init__.py", "")

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from src import self_update as su
-from tests._git_repo import git, write
+from tests._git_repo import git, init_repo, write
 
 PIN = "fleet-helpers @ https://example.invalid/helpers-v{0}/fleet_helpers-{0}-py3-none-any.whl"
 
@@ -22,7 +22,7 @@ def _commit(root: Path) -> None:
 def clone(tmp_path: Path) -> tuple[Path, Path]:
     origin, app = tmp_path / "origin", tmp_path / "app"
     origin.mkdir()
-    git(origin, "init", "-q", "-b", "main")
+    init_repo(origin)
     write(origin, "requirements.txt", PIN.format("1.0.0") + "\n")
     _commit(origin)
     git(tmp_path, "clone", "-q", str(origin), str(app))

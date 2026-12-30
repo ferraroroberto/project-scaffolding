@@ -20,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts" / "tools"
 
 import routing_audit as audit  # noqa: E402 -- needs the sys.path line above
 
+from tests._git_repo import init_repo  # noqa: E402 -- needs the sys.path line above
+
 FLEET = """
 [e2e]
 static_pytest_target = "tests/e2e/test_smoke.py"
@@ -66,7 +68,7 @@ def _commit(repo: Path, rel: str, text: str = "x") -> str:
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "adopter"
     root.mkdir()
-    _git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     (root / ".fleet.toml").write_text(FLEET, encoding="utf-8")
     (root / "tests" / "e2e").mkdir(parents=True)
     (root / "tests" / "e2e" / "test_smoke.py").write_text("", encoding="utf-8")

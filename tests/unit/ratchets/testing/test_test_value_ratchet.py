@@ -36,7 +36,7 @@ import pytest
 
 from scripts.ratchets import test_value_ratchet as tvr
 from scripts.ratchets.test_value import test_value_mutants as tvm
-from tests._git_repo import git, write
+from tests._git_repo import git, init_repo, write
 
 NOW = datetime.now(UTC)
 CONFIG = """[test_value_ratchet]
@@ -80,7 +80,7 @@ def repo(tmp_path: Path) -> Path:
     """`main` holds a baseline with `_old_unit_check`; the checked-out `feature` branch adds units."""
     root = tmp_path / "repo"
     root.mkdir()
-    git(root, "init", "-q", "-b", "main")
+    init_repo(root)
     git(root, "config", "user.email", "t@example.invalid")
     git(root, "config", "user.name", "t")
     git(root, "config", "core.hooksPath", str(tmp_path / "no-hooks"))  # the machine's commit hooks are not under test
