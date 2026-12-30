@@ -2,7 +2,7 @@
 
 Where code goes in a fleet repo. Every repo has one **shape**, declared as `shape` in its `.fleet.toml`; this page gives each shape a canonical tree, a placement rule for new code, and the extra roots it allows. The structure ratchet (`scripts/structure_ratchet.py`) points its failure messages at the section anchors below, so the headings are stable: rename one only together with the ratchet.
 
-Shape ids (the exact `.fleet.toml` `shape` values): [`webapp-tray`](#webapp-tray), [`streamlit`](#streamlit), [`pipeline-cli`](#pipeline-cli), [`skills-governance`](#skills-governance), [`node`](#node), [`static-site`](#static-site), [`agent-workspace`](#agent-workspace), [`service`](#service).
+Shape ids (the exact `.fleet.toml` `shape` values): [`webapp-tray`](#webapp-tray), [`streamlit`](#streamlit), [`pipeline-cli`](#pipeline-cli), [`skills-governance`](#skills-governance), [`node`](#node), [`static-site`](#static-site), [`agent-workspace`](#agent-workspace), [`service`](#service), [`desktop-tray`](#desktop-tray).
 
 ## Rules for every shape
 
@@ -56,11 +56,11 @@ Every exception is a to-do, not a permission. **An `extra_roots` or `extra_root_
 
 *Enforced, shrink-only.* A file directly at the root is one the common set or the shape's contract table lists, as a name or a glob. Anything else (a loose script, a second README, a one-off launcher) goes into a folder the shape lists: `scripts/` for a tool, `docs/` for a document, `config/` for a sample. A ratchet baseline lives in `.ratchets/<name>.json`, never at the root. A root file a repo must keep (a framework reads it there, a scheduled job calls it by path) is declared in `extra_root_files` in `.fleet.toml` with its reason in a comment beside it, and is recorded in the baseline like an extra root.
 
-A config template (`*.example.*`, `*.sample.*`, `*.json.example`) is the committed copy of a gitignored machine-local file the app reads from the root, so it sits beside that file; the `webapp-tray` and `streamlit` presets list the forms their repos use.
+A config template (`*.example.*`, `*.sample.*`, `*.json.example`) is the committed copy of a gitignored machine-local file the app reads from the root, so it sits beside that file. The common set takes the first two forms, and the `streamlit` preset adds the third. `setup.bat` is in the common set because the [installer](../shared-code/installer.md) publishes it at that path and a new PC runs it from the clone root.
 
 | Common root files (every shape) |
 |---|
-| `README.md`, `CLAUDE.md`, `AGENTS.md`, `GLOSSARY.md`, `LICENSE`, `.fleet.toml`, `.gitignore`, `.gitattributes`, `.ignore`, `.env.example`, `requirements*.txt`, `pyproject.toml`, `pytest.ini`, `package*.json` |
+| `README.md`, `CLAUDE.md`, `AGENTS.md`, `GLOSSARY.md`, `LICENSE`, `.fleet.toml`, `.gitignore`, `.gitattributes`, `.ignore`, `.env.example`, `requirements*.txt`, `pyproject.toml`, `pytest.ini`, `package*.json`, `setup.bat`, `*.example.*`, `*.sample.*` |
 
 ### Folder types
 
@@ -104,7 +104,7 @@ A FastAPI + static PWA app owned by a Windows tray.
 | Contract | |
 |---|---|
 | Root folders | required `app`, `src`, `tests`, `docs`; also `scripts`, `data`, `brand`, `assets`, `config`, `webapp` |
-| Root files | the common set, plus `tray.bat`, `setup.bat`, `*.example.*`, `*.sample.*` |
+| Root files | the common set, plus `tray.bat` |
 | Folder types | the common set, plus `app/` `code`, `app/webapp/` `web` |
 | Homes | `app/*.py`, `app/cli/`, `app/tray/`, `app/webapp/*.py`, `app/webapp/routers/`, `app/webapp/static/`, `src/`, and a surface package `app/webapp/<package>/` |
 
@@ -169,7 +169,7 @@ A Streamlit app with Python pipelines.
 | Contract | |
 |---|---|
 | Root folders | required `app`, `src`, `tests`; also `scripts`, `data`, `brand`, `assets`, `config` |
-| Root files | the common set, plus `launch_app.bat`, `launch_app.sh`, `launch_server.bat`, `launch_server.sh`, `*.example.*`, `*.json.example`, `tray.bat.template` |
+| Root files | the common set, plus `launch_app.bat`, `launch_app.sh`, `launch_server.bat`, `launch_server.sh`, `*.json.example`, `tray.bat.template` |
 | Folder types | the common set, plus `app/` `code`, `app/styles/` `css` |
 | Homes | `app/*.py`, `app/views/`, `app/styles/`, `app/.streamlit/` |
 
@@ -390,6 +390,31 @@ docs/layout.md
 Where new code goes: service logic goes in `src/`, an admin page or endpoint in `app_web/`, tray behaviour in `tray/`. `src/` mounts `app_web/`, so this shape sets no layer pair.
 
 Allowed extra roots: `assets/`, which is untyped, so it holds whatever the service ships (compose files, shell, plist, Swift). A repo that ships per-platform deploy trees puts each under `assets/deploy/<platform>/` (`assets/deploy/docker/`, `assets/deploy/linux/`, `assets/deploy/mac/`) and needs no `extra_roots` entry. Keep each leaf folder name stable, because a Compose project name derives from its directory.
+
+## desktop-tray
+
+A desktop app that lives in the Windows tray and draws its own windows: one package in `src/`, no `app/` web server tree.
+
+| Contract | |
+|---|---|
+| Root folders | required `src`, `tests`; also `scripts`, `data`, `brand`, `assets`, `config` |
+| Root files | the common set, plus `tray.bat` |
+| Folder types | the common set, plus `src/` `web` |
+| Homes | none: the package splits by feature, and one adopter shows no shared second level yet |
+
+```
+tray.bat  setup.bat
+src/<package>/
+  <feature>/                one subpackage per feature
+  static/                   the pages the app's own windows show
+scripts/
+tests/<level>/<domain>/
+docs/layout.md
+```
+
+Where new code goes: a feature goes in `src/<package>/<feature>/`, its page in `src/<package>/static/`. An app whose main surface is a served web page is a `webapp-tray` repo instead.
+
+Allowed extra roots: none beyond the tree.
 
 ## Every repo's `docs/layout.md`
 

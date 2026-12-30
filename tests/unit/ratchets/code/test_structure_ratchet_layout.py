@@ -116,7 +116,7 @@ def test_surface_packages_leave_routers_and_static_meaning_unchanged() -> None:
 
 
 def test_shapes_without_homes_check_nothing() -> None:
-    homeless = ("pipeline-cli", "node", "static-site", "agent-workspace")
+    homeless = ("pipeline-cli", "node", "static-site", "agent-workspace", "desktop-tray")
     assert all(layout.SHAPES[name].home_roots == frozenset() for name in homeless)
     assert layout.misplaced(["src/helpers/x.py", "test/x.png", "anything/deep/x.py"], "node") == {}
 

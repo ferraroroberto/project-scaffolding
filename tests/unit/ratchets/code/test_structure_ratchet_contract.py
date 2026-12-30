@@ -62,7 +62,8 @@ def contract(root: Path) -> dict[str, object]:
         ("streamlit", "README.md"), ("node", "package-lock.json"),
         ("webapp-tray", "requirements-dev.txt"), ("webapp-tray", "tray.bat"), ("streamlit", "launch_app.sh"),
         ("pipeline-cli", "launch_scan.bat"), ("static-site", "about.html"), ("service", "run_hub.sh"),
-        ("skills-governance", "install.ps1"), ("webapp-tray", "setup.bat"),
+        ("skills-governance", "install.ps1"), ("webapp-tray", "setup.bat"), ("service", "setup.bat"),
+        ("agent-workspace", "setup.bat"), ("pipeline-cli", "setup.bat"), ("desktop-tray", "tray.bat"),
     ],
 )
 def test_a_root_file_the_common_set_or_the_shape_lists_is_allowed(shape: str, name: str) -> None:
@@ -77,7 +78,7 @@ def test_a_root_file_the_common_set_or_the_shape_lists_is_allowed(shape: str, na
         ("streamlit", ".structure-ratchet-baseline.json"), ("webapp-tray", ".docstring-issue-refs-baseline.json"),
         # A tray app keeps only tray.bat and setup.bat at its root; every other launcher lives in scripts/.
         ("webapp-tray", "launcher.py"), ("webapp-tray", "webapp.bat"), ("webapp-tray", "webapp_tunnel_named.bat"),
-        ("webapp-tray", "start.bat"), ("webapp-tray", "launch_app.bat"),
+        ("webapp-tray", "start.bat"), ("webapp-tray", "launch_app.bat"), ("desktop-tray", "launch_app.bat"),
     ],
 )
 def test_any_other_root_file_is_loose(shape: str, name: str) -> None:
@@ -90,17 +91,18 @@ def test_any_other_root_file_is_loose(shape: str, name: str) -> None:
         ("webapp-tray", "config.example.json"), ("webapp-tray", "sessions.example.yaml"),
         ("webapp-tray", "mailboxes.sample.json"), ("streamlit", "config.json.example"),
         ("streamlit", "vendors.json.example"), ("streamlit", "config.example.json"),
+        ("agent-workspace", "config.example.json"), ("desktop-tray", "layouts.sample.json"),
     ],
 )
-def test_a_config_template_beside_its_ignored_file_is_allowed_where_its_shape_keeps_one(shape: str, name: str) -> None:
+def test_a_config_template_beside_its_ignored_file_is_allowed(shape: str, name: str) -> None:
     assert layout.loose_root_files([name, "src/x.py"], shape) == []
 
 
 @pytest.mark.parametrize(
     ("shape", "name"),
-    [("pipeline-cli", "config.example.json"), ("webapp-tray", "vendors.json.example"), ("streamlit", "notes.sample.md")],
+    [("webapp-tray", "vendors.json.example"), ("pipeline-cli", ".env.sample")],
 )
-def test_a_config_template_is_loose_in_a_shape_whose_preset_does_not_take_it(shape: str, name: str) -> None:
+def test_a_config_template_in_a_form_the_shape_does_not_take_is_loose(shape: str, name: str) -> None:
     assert layout.loose_root_files([name, "src/x.py"], shape) == [name]
 
 
@@ -138,6 +140,7 @@ def test_a_malformed_extra_root_files_is_a_config_error(tmp_path: Path, value: s
         ("service", "launchers/start.sh"), ("static-site", "css/site.css"), ("skills-governance", "skills/a/SKILL.md"),
         ("streamlit", "config/app.json.example"), ("node", "patches/left-pad+1.0.0.patch"),
         ("webapp-tray", "docs/ux-surfaces.yaml"), ("streamlit", "docs/templates/ux-surfaces.yaml"),
+        ("desktop-tray", "src/pkg/static/index.html"), ("desktop-tray", "src/pkg/static/styles/app.css"),
     ],
 )
 def test_a_file_its_folder_type_takes_is_not_mistyped(shape: str, path: str) -> None:
@@ -153,6 +156,7 @@ def test_a_file_its_folder_type_takes_is_not_mistyped(shape: str, path: str) -> 
         ("service", "launchers/start.py", "launchers", ".py"), ("static-site", "js/app.css", "js", ".css"),
         ("node", "test/snap", "test", "(none)"), ("node", "patches/fix.js", "patches", ".js"),
         ("node", "scripts/fix.patch", "scripts", ".patch"), ("webapp-tray", "docs/other.yaml", "docs", ".yaml"),
+        ("desktop-tray", "src/pkg/tool.exe", "src/pkg", ".exe"),
     ],
 )
 def test_a_file_its_folder_type_does_not_take_is_counted_per_folder(
