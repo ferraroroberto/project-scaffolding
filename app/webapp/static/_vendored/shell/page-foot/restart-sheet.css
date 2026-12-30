@@ -88,8 +88,10 @@
 .restart-sheet-log {
   margin: 0 0 var(--space-sm, 8px);
   max-height: 10rem;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: var(--muted);
 }

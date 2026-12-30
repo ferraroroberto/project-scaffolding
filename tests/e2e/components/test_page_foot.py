@@ -262,7 +262,8 @@ app.endPull = () => app.answerPull({{ status: 200, body: {{ state: 'pulled', sha
 app.failInstall = () => {{
   const why = {{ package: 'zz-lib 2.0 (new)', reason: 'No matching distribution found for zz-lib==2.0',
     recovery: 'try the restart again' }};
-  app.last = {{ id: 'r1', state: 'failed', exit_code: null, install: {{ state: 'failed', packages: [why.package], ...why }},
+  const log_tail = ['GET https://example.invalid/' + 'a'.repeat(160) + ' failed'];
+  app.last = {{ id: 'r1', state: 'failed', exit_code: null, log_tail, install: {{ state: 'failed', packages: [why.package], ...why }},
     steps: [{{ id: 'install', state: 'failed', text: 'Installing zz-lib 2.0 (new) failed', ...why }}] }};
 }};
 await initRestartSheet({{
@@ -320,6 +321,10 @@ def check_update_steps_show_live_and_a_failed_install_says_why(page: Page, stati
     overflow = page.evaluate("(() => { const d = document.querySelector('.restart-sheet');"
                              " return d.scrollWidth - d.clientWidth; })()")
     assert overflow <= 0, f"the steps widen the sheet by {overflow}px on a phone"
+    log = page.locator(".restart-sheet-log")
+    expect(log).to_contain_text("https://example.invalid/")
+    sideways = log.evaluate("(el) => el.scrollWidth - el.clientWidth")
+    assert sideways <= 0, f"the restart log scrolls {sideways}px sideways on a phone"
 
 
 def test_restart_readout_hit_area(
