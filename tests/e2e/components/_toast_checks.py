@@ -216,11 +216,38 @@ def check_action_prompt(page: Page) -> None:
     _assert_centred(page, "#startupUpdatePrompt", None, "the prompt with an action")
 
 
+# A fine pointer on a wide window turns the nav into a left rail that the content
+# clears; the toast centres on what is left of the window, not on the window.
+_ADD_NAV = """async (base) => {
+  const css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = base + '/shell/nav/nav-tabs.css';
+  await new Promise((done) => { css.onload = done; document.head.append(css); });
+  document.body.insertAdjacentHTML('afterbegin',
+    '<nav class="tabs"><button type="button" class="tab">Home</button></nav><div class="app">Content</div>');
+}"""
+
+
+def check_toast_clears_the_rail(page: Page, static_server: str) -> None:
+    """With the nav a side rail the toast and prompt centre on the content; without, on the window."""
+    page.evaluate(_ADD_NAV, f"{static_server}{_VENDORED}")
+    page.evaluate("(m) => window.toasts.showToast(m, undefined, { ms: 0 })", _MESSAGES["short"])
+    _assert_centred(page, "#toast", ".app", "the page toast beside the nav")
+    page.evaluate(
+        "window.toasts.initStartupUpdate({ fetchJson: async () =>"
+        " ({ state: 'behind', checked_at: 'rail', target: 'webapp' }) })"
+    )
+    _assert_centred(page, "#startupUpdatePrompt", ".app", "the prompt beside the nav")
+
+
 def run_toast_centring_cases(
     c: Cases, new_page: Callable[..., AbstractContextManager[Page]], static_server: str
 ) -> None:
     """Equal left and right gaps for every toast shape, width, theme and message length."""
     for width, viewport in _VIEWPORTS.items():
+        with c.case(f"toast_centred_beside_the_nav[{width}]"), new_page(viewport=viewport) as page:
+            _open(page, static_server, "light")
+            check_toast_clears_the_rail(page, static_server)
         for theme in ("light", "dark"):
             for length, message in _MESSAGES.items():
                 leg = f"{width}-{theme}-{length}"

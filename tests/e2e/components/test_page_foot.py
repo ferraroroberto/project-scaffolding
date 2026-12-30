@@ -186,6 +186,62 @@ def check_prompt_hides_what_is_behind(
     assert busy == clear, f"page text behind the {prompt_id} prompt shows through its fill ({theme})"
 
 
+_PACKAGES_BOOT = (
+    "await initStartupUpdate({ fetchJson: async () => ({ state: 'behind', checked_at: 'now', "
+    "target: 'webapp', packages: ['fleet-helpers 1.4.0 → 1.5.0', 'fleet-ratchets 2.10.0 → 2.11.0'] }) });"
+)
+# How many lines each match of a pattern is laid out over, across child elements.
+_LINES_OF = """([selector, pattern]) => {
+  const out = [];
+  for (const el of document.querySelectorAll(selector)) {
+    const nodes = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let text = '';
+    while (walker.nextNode()) { nodes.push([text.length, walker.currentNode]); text += walker.currentNode.data; }
+    const at = (offset) => {
+      const [start, node] = nodes.filter(([s]) => s <= offset).pop();
+      return [node, offset - start];
+    };
+    for (const match of text.matchAll(new RegExp(pattern, 'g'))) {
+      const range = document.createRange();
+      range.setStart(...at(match.index));
+      range.setEnd(...at(match.index + match[0].length));
+      const tops = [];
+      for (const r of range.getClientRects()) {
+        if (r.width && !tops.some((t) => Math.abs(t - r.top) < r.height / 2)) tops.push(r.top);
+      }
+      out.push([match[0], tops.length]);
+    }
+  }
+  return out;
+}"""
+_PAIR = r"[\w.-]+ [\d.]+ → [\d.]+"
+
+
+def check_startup_toast_counts_packages(page: Page, static_server: str, theme: str) -> None:
+    """With two packages the toast says how many, in at most three lines on a phone."""
+    url = f"{static_server}/packages-probe.html"
+    html = _PROMPT_PAGE.format(
+        base=f"{static_server}{_VENDORED}", theme=theme, markup="", boot=_PACKAGES_BOOT
+    )
+    page.route(url, lambda route: route.fulfill(body=html, content_type="text/html; charset=utf-8"))
+    page.goto(url)
+    text = page.locator("#startupUpdatePrompt .build-prompt-text")
+    expect(text).to_be_visible()
+    [(_, lines)] = page.evaluate(_LINES_OF, ["#startupUpdatePrompt .build-prompt-text", "[^]+"])
+    assert lines <= 3, f"the toast takes {lines} lines at 390px"
+    expect(text).to_have_text("Update available, installs 2 packages")
+
+
+def check_sheet_keeps_each_package_pair_on_one_line(page: Page, selector: str, count: int) -> None:
+    """A name and its two versions stay together at every phone width."""
+    for width in range(320, 431, 10):
+        page.set_viewport_size({"width": width, "height": 800})
+        found = page.evaluate(_LINES_OF, [selector, _PAIR])
+        assert len(found) == count and all(lines == 1 for _, lines in found), f"{width}px: {found}"
+    page.set_viewport_size({"width": 390, "height": 800})
+
+
 # A scripted app: the pull and the install each stay running until the test lets
 # them end, so the sheet is read in the middle of both. Its waits are shortened.
 _STEPS_PAGE = """<!doctype html>
@@ -206,7 +262,8 @@ app.endPull = () => app.answerPull({{ status: 200, body: {{ state: 'pulled', sha
 app.failInstall = () => {{
   const why = {{ package: 'zz-lib 2.0 (new)', reason: 'No matching distribution found for zz-lib==2.0',
     recovery: 'try the restart again' }};
-  app.last = {{ id: 'r1', state: 'failed', exit_code: null, install: {{ state: 'failed', packages: [why.package], ...why }},
+  const log_tail = ['GET https://example.invalid/' + 'a'.repeat(160) + ' failed'];
+  app.last = {{ id: 'r1', state: 'failed', exit_code: null, log_tail, install: {{ state: 'failed', packages: [why.package], ...why }},
     steps: [{{ id: 'install', state: 'failed', text: 'Installing zz-lib 2.0 (new) failed', ...why }}] }};
 }};
 await initRestartSheet({{
@@ -216,7 +273,8 @@ await initRestartSheet({{
     : {{ targets: [{{ id: 'app', label: 'Restart app', warning: '' }}], update: true,
         last: app.last, pull_steps: app.pull_steps }}),
   postJson: async (url) => {{
-    if (url === '/api/restart/check') return {{ status: 200, body: {{ state: 'behind', branch: 'main', behind: 2 }} }};
+    if (url === '/api/restart/check') return {{ status: 200, body: {{ state: 'behind', branch: 'main', behind: 2,
+      packages: ['fleet-helpers 1.4.0 → 1.5.0', 'fleet-ratchets 2.10.0 → 2.11.0'] }} }};
     if (url === '/api/restart/pull') {{
       app.pull_steps = [pulled, helpers('running', 'New shared helpers version found: fleet-helpers 1.3.0 → 1.4.0')];
       return new Promise((done) => {{ app.answerPull = done; }});
@@ -239,6 +297,8 @@ def check_update_steps_show_live_and_a_failed_install_says_why(page: Page, stati
     steps = page.locator(".restart-sheet-steps > li")
     page.locator("#buildReadout").click()
     page.locator(".restart-sheet-check").click()
+    expect(page.locator(".restart-sheet-update-note")).to_contain_text("installs 2 packages")
+    check_sheet_keeps_each_package_pair_on_one_line(page, ".restart-sheet-update-note", 2)
     page.locator(".restart-sheet-pull").click()
     expect(steps).to_have_text([
         "Pulled 2 commits, now at bbb2222.",
@@ -246,6 +306,7 @@ def check_update_steps_show_live_and_a_failed_install_says_why(page: Page, stati
     ])
     page.evaluate("fakeApp.endPull()")
     expect(steps.nth(1)).to_have_text("Installed fleet-helpers 1.3.0 → 1.4.0.")
+    check_sheet_keeps_each_package_pair_on_one_line(page, ".restart-sheet-steps > li", 1)
     page.locator(".detail-save-btn").click()
     expect(steps).to_have_count(3)
     expect(steps.nth(2)).to_have_text("Installing new or changed dependencies: zz-lib 2.0 (new)…")
@@ -260,6 +321,10 @@ def check_update_steps_show_live_and_a_failed_install_says_why(page: Page, stati
     overflow = page.evaluate("(() => { const d = document.querySelector('.restart-sheet');"
                              " return d.scrollWidth - d.clientWidth; })()")
     assert overflow <= 0, f"the steps widen the sheet by {overflow}px on a phone"
+    log = page.locator(".restart-sheet-log")
+    expect(log).to_contain_text("https://example.invalid/")
+    sideways = log.evaluate("(el) => el.scrollWidth - el.clientWidth")
+    assert sideways <= 0, f"the restart log scrolls {sideways}px sideways on a phone"
 
 
 def test_restart_readout_hit_area(
@@ -288,6 +353,11 @@ def test_restart_readout_hit_area(
             check_prompt_hides_what_is_behind(
                 page, static_server, "light", "buildPrompt", _BUILD_WATCH_MARKUP, ""
             )
+        for theme in ("light", "dark"):
+            with c.case(f"startup_toast_counts_packages[{theme}]"), new_page(
+                viewport={"width": 390, "height": 800}
+            ) as page:
+                check_startup_toast_counts_packages(page, static_server, theme)
         for engine, device in (("webkit", "iPhone 14"), ("chromium", "Desktop Chrome")):
             browser = getattr(playwright, engine).launch()
             try:

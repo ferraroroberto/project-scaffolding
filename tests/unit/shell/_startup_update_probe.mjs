@@ -56,6 +56,8 @@ const prompts = {
   pulled: startupPrompt({ state: 'behind', pull: { state: 'pulled', sha: 'bbb2222' } }),
   behindPackages: startupPrompt({ state: 'behind', behind: 2, packages: ['a 1.0'] }),
   pulledPackages: startupPrompt({ state: 'behind', packages: ['a 1.0', 'b 2.0', 'c 3.0'], pull: { state: 'pulled', sha: 'bbb2222' } }),
+  keptPackages: startupPrompt({ state: 'behind', packages: ['a 1.0', 'b 2.0'], pull: { state: 'pulled', sha: 'bbb2222', restored: ['docs/map.md'] } }),
+  untoldPackages: startupPrompt({ state: 'behind', packages: null, packages_reason: 'offline' }),
   pulledKept: startupPrompt({ state: 'behind', pull: { state: 'pulled', sha: 'bbb2222', restored: ['docs/map.md'] } }),
   keptAside: startupPrompt({ state: 'behind', pull: { state: 'kept-aside', reason: 'could not put back docs/map.md; a copy is kept in T' } }),
   refused: startupPrompt({ state: 'behind', pull: { state: 'refused', reason: 'a restart is running' } }),
