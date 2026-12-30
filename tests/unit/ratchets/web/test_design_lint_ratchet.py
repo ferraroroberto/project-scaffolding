@@ -524,10 +524,25 @@ def test_a_seeded_component_value_fails_the_publisher_and_not_an_app(
     assert "vendored: chip/chip.css" in said and f"contract: {contract}" not in said
 
 
+@needs_real_lint
+def test_a_colour_literal_in_a_component_script_fails_the_publisher(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert REAL is not None
+    publisher = repo(tmp_path / "publisher")
+    commit(publisher, {".fleet.toml": f'{FLEET}publishes = "{REF}"\nswitch_on = ["js-color-literal"]\n'})
+    shutil.copytree(REPO_ROOT / CHIP_DIR, publisher / CHIP_DIR)
+    assert dlr.run(publisher, init=True, tools=REAL) == 0
+    write(publisher, f"{CHIP_DIR}/chip-ink.js", "ctx.fillStyle = '#d97757';\n")
+    capsys.readouterr()
+    assert dlr.run(publisher, tools=REAL) == 1
+    assert f"contract: js-color-literal @ {CHIP_DIR}/chip-ink.js" in capsys.readouterr().out
+
+
 def test_this_repo_holds_its_own_components_with_an_empty_baseline() -> None:
     data = dlr.read_toml(REPO_ROOT)
     assert dlr.published_folder(data) == REF
-    assert {"palette-role", *SEEDS, "decorative-gradient", "accent-stripe", "padded-counter"} <= dlr.switched_on(data)
+    assert {"palette-role", *SEEDS, "decorative-gradient", "accent-stripe", "padded-counter",
+            "js-color-literal"} <= dlr.switched_on(data)
     assert dlr.read_baseline(REPO_ROOT / str(dlr.parse_config(data))) == {}
 
 
