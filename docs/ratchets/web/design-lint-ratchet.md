@@ -73,6 +73,7 @@ Then run `--update-baseline --allow-additions` once: the baseline takes what exi
 | `radius-role` | A `border-radius`, longhands included, is a radius token (or a variable or `calc()` over one), `0`, `50%` or a CSS-wide keyword; on `.card`, `.chip`, `.settings-group`, `.code-inline` and a bare `button`, `input`, `select` or `textarea` it is that role's token. The prompt bubble's small corner is read from the spec. One finding per stylesheet, like `palette-role` |
 | `accent-stripe` | No rule with a radius draws one side (left, right, the logical pair or top) 2px or wider in an accent, status or tile colour, as a border or an unblurred inset shadow; `var()` chains are followed, and neutral lines and circles pass. One finding per stylesheet, like `palette-role` |
 | `overline-caps` | No list group header is set in capitals |
+| `js-color-literal` | No hex, `rgb()`, `hsl()` or `oklch()` literal in an app-authored script string or an inline `style` attribute; a bare hex counts only where it is used as a colour, so an element id, an issue number and a URL fragment pass. A marker above a declaration covers the whole object. One finding per file, like `palette-role` |
 | `padded-counter` | No CSS `decimal-leading-zero`, and no markup or JavaScript text that is only `01` to `09`; clock and date parts and chart labels are left out. One finding per file, like `palette-role` |
 
 ### `vendored`
@@ -113,6 +114,7 @@ The contracts that are not opt-in read no line marker.
 - A component folder removed whole: `design_lint` reads it as not adopted.
 - `accent-stripe` reads one rule at a time: a bar drawn by a `::before` box, or a radius or width set in another rule, is left to the rendered review.
 - `padded-counter` does not read a number padded in JavaScript (`padStart`).
+- `js-color-literal` does not read CSS named colours (`red` in a string is usually a word), a hex held under a name that says nothing about colour, SVG paint attributes or `theme-color` written in HTML, or a literal assembled from parts.
 
 ## What moves without a change in the app
 
