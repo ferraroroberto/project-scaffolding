@@ -70,3 +70,6 @@ webapp/certificates/
 
 # Top-up backups of a settings file hold its values (src/installer.py)
 *.json.bak-*
+
+# The release step's per-repo table names private repos (scripts/tools/ratchets_release.py)
+*.adopters.md

@@ -51,7 +51,7 @@ def _r(repo: str, state: str) -> rel.Result:
 def test_one_failure_makes_the_release_a_major_that_waits() -> None:
     v = rel.decide([_r("a", "pass"), _r("b", "fail"), _r("c", "unknown")], "patch")
     assert (v.label, v.ready, v.exit) == ("major", False, 1)
-    assert "b" in v.reason and "waits for the owner" in v.reason
+    assert "1 adopter gate(s) failed" in v.reason and "waits for the owner" in v.reason
 
 
 def test_an_unknown_result_holds_the_release_and_is_never_a_pass() -> None:
@@ -84,7 +84,7 @@ def test_the_version_entry_wins_over_unreleased_and_unreleased_is_the_fallback()
 def test_a_repo_already_red_is_named_but_does_not_block() -> None:
     v = rel.decide([_r("a", "pass"), _r("b", rel.PRE_EXISTING)], "minor")
     assert (v.label, v.ready, v.exit) == ("minor", True, 0)
-    assert "already red" in v.reason and "(b)" in v.reason
+    assert "1 already red" in v.reason
 
 
 def test_only_already_red_repos_vouch_for_nothing() -> None:
@@ -146,6 +146,10 @@ def _main(r: dict[str, Path], *extra: str) -> int:
                      "--record", str(r["record"]), *extra])
 
 
+def _table(r: dict[str, Path]) -> str:
+    return r["record"].with_name("record.adopters.md").read_text(encoding="utf-8")
+
+
 def _tags(cand: Path) -> list[str]:
     return _git_out(cand, "tag", "-l").split()
 
@@ -155,9 +159,9 @@ def test_a_clean_candidate_with_every_gate_green_is_ready_and_tagged(release: di
     out = capsys.readouterr().out
     assert "RELEASE=ready label=minor version=1.1.0" in out
     record = release["record"].read_text(encoding="utf-8")
-    assert "| good | pass |" in record and "| bad | pass |" in record and "Label: **minor**" in record
+    assert "| good | pass |" in _table(release) and "| bad | pass |" in _table(release) and "Label: **minor**" in record
     assert _tags(release["cand"]) == ["ratchets-v1.1.0"]
-    assert "| good | pass |" in _git_out(release["cand"], "tag", "-l", "-n99", "ratchets-v1.1.0")
+    assert "passed 2, failed 0" in _git_out(release["cand"], "tag", "-l", "-n99", "ratchets-v1.1.0")
     recorded = release_files.tag_record(release["cand"], "ratchets-v1.1.0")
     assert recorded["commit"] == _git_out(release["cand"], "rev-parse", "HEAD").strip()
     assert (recorded["wheel_sha256"], recorded["sdist_sha256"]) == tuple(
@@ -205,15 +209,15 @@ def test_a_candidate_that_breaks_one_adopter_nobody_listed_is_refused_as_a_minor
     out = capsys.readouterr().out
     assert "RELEASE=hold label=major" in out and "TAG=held" in out
     record = release["record"].read_text(encoding="utf-8")
-    assert "| bad | fail |" in record and "| good | pass |" in record and "Label: **major**" in record
-    assert "passes on the release it pins" in record
+    assert "| bad | fail |" in _table(release) and "| good | pass |" in _table(release) and "Label: **major**" in record
+    assert "passes on the release it pins" in _table(release)
     assert _tags(release["cand"]) == []
 
 
 def test_an_adopter_red_on_its_own_base_is_reported_apart_and_the_release_goes_ahead(release: dict) -> None:
     _set_gate(release["fleet"] / "bad", FAIL_GATE)
     assert _main(release, "--tag") == 0
-    assert "| bad | pre-existing red |" in release["record"].read_text(encoding="utf-8")
+    assert "| bad | pre-existing red |" in _table(release)
     assert _tags(release["cand"]) == ["ratchets-v1.1.0"]
     assert len(_git_out(release["fleet"] / "bad", "worktree", "list").splitlines()) == 1
 
@@ -226,7 +230,7 @@ def test_a_failure_whose_pinned_release_cannot_be_checked_still_blocks(release: 
     monkeypatch.setattr(bot, "fetch_release", gone)
     _set_gate(release["fleet"] / "bad", FAIL_GATE)
     assert _main(release, "--tag") == 1
-    assert "| bad | fail |" in release["record"].read_text(encoding="utf-8")
+    assert "| bad | fail |" in _table(release)
 
 
 @pytest.mark.parametrize(("second", "exit_code", "row"), [
@@ -236,8 +240,8 @@ def test_only_a_failure_that_repeats_counts_and_a_flake_is_named(
     answers = {"good": "pass", "bad": "fail", "bad-pinned": "pass", "bad-again": second}
     monkeypatch.setattr(bot, "run_gate", lambda cfg, root, tree, overlay: (answers[tree.name], "exit 9"))
     assert _main(release) == exit_code
-    record = release["record"].read_text(encoding="utf-8")
-    assert row in record and ("flaky: the first was exit 9" in record) is (second == "pass")
+    table = _table(release)
+    assert row in table and ("flaky: the first was exit 9" in table) is (second == "pass")
 
 
 def test_adopters_are_the_repos_that_pin_the_package(release: dict) -> None:
@@ -270,7 +274,7 @@ def test_an_unreachable_adopter_is_unknown_and_stops_the_tag(release: dict, caps
     assert _main(release, "--tag") == 3
     out = capsys.readouterr().out
     assert "RELEASE=hold label=unknown" in out
-    assert "| bad | unknown |" in release["record"].read_text(encoding="utf-8")
+    assert "| bad | unknown |" in _table(release)
     assert _tags(release["cand"]) == []
 
 
@@ -278,9 +282,10 @@ def test_an_unreadable_or_excluded_adopter_is_unknown(release: dict, tmp_path: P
     _init(release["fleet"] / "broken")
     (release["fleet"] / "broken" / ".fleet.toml").write_text("[ratchets_update\n", encoding="utf-8")
     assert _main(release, "--exclude", "bad") == 3
-    record = release["record"].read_text(encoding="utf-8")
-    assert "| bad | unknown | 0s | not run: excluded by the operator |" in record
-    assert "| broken | unknown |" in record and str(tmp_path) not in record
+    record, table = release["record"].read_text(encoding="utf-8"), _table(release)
+    assert "| bad | unknown | 0s | not run: excluded by the operator |" in table
+    assert "| broken | unknown |" in table and str(tmp_path) not in table + record
+    assert "Adopters gated: 2 (passed 1, failed 0, already red 0, unconfirmed 1); skipped: 1" in record
 
 
 def test_a_dirty_candidate_passes_but_is_not_tagged(release: dict, capsys: pytest.CaptureFixture[str]) -> None:
@@ -294,9 +299,26 @@ def test_a_gate_detail_that_could_name_a_path_is_not_recorded(release: dict, mon
                                                                 tmp_path: Path) -> None:
     monkeypatch.setattr(bot, "run_gate", lambda cfg, root, tree, overlay: ("unknown", f"could not start: {tmp_path}"))
     assert _main(release) == 3
-    record = release["record"].read_text(encoding="utf-8")
-    assert "the gate could not start" in record and str(tmp_path) not in record
+    table = _table(release)
+    assert "the gate could not start" in table and str(tmp_path) not in table
 
 
 def test_an_exclude_that_is_no_adopter_is_a_configuration_error(release: dict) -> None:
     assert _main(release, "--exclude", "nope") == 2
+
+
+def test_the_tag_message_holds_counts_and_digests_and_names_no_adopter(release: dict,
+                                                                       capsys: pytest.CaptureFixture[str]) -> None:
+    fleet = release["fleet"]
+    _adopter(fleet, "invented-lighthouse", PASS_GATE)
+    _set_gate(_adopter(fleet, "invented-orchard", PASS_GATE), FAIL_GATE)  # already red: the verdict's reason covers it
+    assert _main(release, "--tag") == 0
+    message = _git_out(release["cand"], "cat-file", "tag", "ratchets-v1.1.0")
+    record = release["record"].read_text(encoding="utf-8")
+    for public in (message, record):  # a hand-made tag takes the record file, so it is public text too
+        assert not [name for name in ("invented-lighthouse", "invented-orchard") if name in public]
+        assert "Adopters gated: 4 (passed 3, failed 0, already red 1, unconfirmed 0); skipped: 0" in public
+        assert "wheel_sha256=" in public and "sdist_sha256=" in public
+    table = release["record"].with_name("record.adopters.md").read_text(encoding="utf-8")
+    assert "| invented-orchard | pre-existing red |" in table and "| invented-lighthouse | pass |" in table
+    assert "| invented-orchard | pre-existing red |" in capsys.readouterr().out
