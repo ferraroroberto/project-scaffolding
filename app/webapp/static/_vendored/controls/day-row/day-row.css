@@ -29,7 +29,7 @@
 
 /* The main button lays out as a row: tile, text, chip, chevron. (action-row.css
  * does this only for an avatar.) A row that opens nothing is the same markup in
- * a <div>, so it neither shows a pointer nor flashes the press tint. */
+ * a <div>, so it shows no pointer and takes none of the row states. */
 .action-row .day-row-main {
   font: inherit;
   line-height: normal;
@@ -39,7 +39,6 @@
   gap: var(--gap);
 }
 .action-row .day-row-main--static { cursor: default; }
-.action-row .day-row-main--static:active { background: transparent; }
 /* A day row keeps its context line to one line, as it always has: a day list
  * shares one rhythm and its pinned one-line contract. action-row's meta now
  * wraps to two lines; this restores the one-line

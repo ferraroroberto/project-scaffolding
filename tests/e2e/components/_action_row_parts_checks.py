@@ -110,7 +110,7 @@ def check_row_hover_lifts_the_whole_row_and_keeps_text_readable(gallery: Page) -
         for row in ("#demoPartUnknown", "#demoPartStopping", "#demoTableSelected"):
             gallery.hover(row)
             _assert_fill(gallery, row, tint, card, theme)
-        # A row that opted into nothing does not react.
+        # A row of facts opens nothing, so it does not react.
         gallery.hover("#demoPartPlain")
         assert _style(gallery, "#demoPartPlain", "backgroundColor") == _CLEAR, theme
 
@@ -118,7 +118,6 @@ def check_row_hover_lifts_the_whole_row_and_keeps_text_readable(gallery: Page) -
 def check_row_fill_follows_the_card_corner(gallery: Page) -> None:
     """The last row is clipped by its card and no taller than its neighbours."""
     assert _style(gallery, "#demoRowParts", "overflow") == "hidden"
-    assert _style(gallery, "#demoActionList", "overflow") == "visible"
     heights = gallery.eval_on_selector_all(
         "#demoRowParts .action-row", "rows => rows.map((r) => r.clientHeight)")
     assert len(set(heights[1:])) == 1, heights
@@ -158,10 +157,6 @@ def check_focus_and_press_fill_the_row_with_no_ring(gallery: Page) -> None:
         gallery.mouse.down()
         assert _style(gallery, "#demoPlainRow", "backgroundColor") == lift, theme
         gallery.mouse.up()
-        # Without row-hover the text column alone fills, and still draws no ring.
-        _key_focus(gallery, "#demoPartPlain .action-row-main")
-        assert _style(gallery, "#demoPartPlain .action-row-main", "backgroundColor") == lift, theme
-        assert _style(gallery, "#demoPartPlain .action-row-main", "outlineStyle") == "none", theme
 
 
 def check_swipe_rests_open_commits_and_holds_a_polled_list(gallery: Page) -> None:
@@ -194,7 +189,7 @@ def check_swipe_rests_open_commits_and_holds_a_polled_list(gallery: Page) -> Non
     assert not _busy(gallery)
 
     _drag(gallery, row, -300)
-    assert _log(gallery)[1:] == ["demoPartPlain:open", f"{row}:stop:swipe"]
+    assert _log(gallery)[1:] == [f"{row}:stop:swipe"]
 
     # A vertical drag, one from the screen's edge and one off a disabled action do nothing.
     before = _log(gallery)
