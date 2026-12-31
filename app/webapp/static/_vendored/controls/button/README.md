@@ -177,6 +177,8 @@ Define these CSS custom properties in your app's `:root` / `[data-theme="dark"]`
 | `--danger-text` | `#a40e26` (dark `#ff7b72`) | danger label (7.87:1 light / 6.86:1 dark on the card) |
 | `--radius-md` | `12px` | corners (`rounded.md`), all tiers |
 | `--control-h` | `36px` | ghost and surface tier height; their `::before` grows the tap target to 44px vertically (4px past the border box on each side), so a stack needs a gap of at least 8px |
+| `--button-h`, `--button-pad-block`, `--button-pad-inline` (optional, fallback `--control-h` / `8px` / `12px`) | `36px` / `8px` / `12px` | ghost and surface height and padding (surface has a fixed height, so no block padding) |
+| `--button-h-lg`, `--button-pad-block-lg`, `--button-pad-inline-lg` (optional, fallback `48px` / `12px` / `16px`) | `48px` / `12px` / `16px` | primary and tint height and padding (primary has no block padding) |
 | `--font-body` | `1rem` | tint text |
 | `--font-label` | `0.875rem` | surface text |
 | `--font-caption` | `0.75rem` | ghost text |

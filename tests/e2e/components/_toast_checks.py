@@ -32,7 +32,7 @@ _MESSAGES = {
 _PAGE = """<!doctype html>
 <html><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/shell/tokens/tokens.css">
 <link rel="stylesheet" href="{base}/controls/button/button.css">
 <link rel="stylesheet" href="{base}/controls/icon-button/icon-button.css">
 <link rel="stylesheet" href="{base}/surfaces/modal/modal.css">

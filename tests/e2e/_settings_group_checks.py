@@ -428,7 +428,7 @@ def check_settings_group_edge_rows_follow_the_card_corners(gallery: Page) -> Non
             assert _corner_radii(gallery, "#demoSettingsLong") == (square,) * 4, where
             assert _corner_radii(gallery, "#demoSettingsTone") == (square, square, round_, round_), where
             assert _corner_radii(gallery, "#probeSingleRow") == (round_,) * 4, where
-            fill = "rgb(246, 248, 250)" if theme == "light" else "rgb(33, 38, 45)"
+            fill = "rgb(234, 238, 242)" if theme == "light" else "rgb(33, 38, 45)"
             for sel in ("#demoSettingsLink", "#demoSettingsLong", "#demoSettingsTone", "#probeSingleRow"):
                 gallery.locator(sel).focus()
                 gallery.keyboard.press("Shift+Tab")

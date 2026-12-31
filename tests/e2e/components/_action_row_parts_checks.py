@@ -21,7 +21,7 @@ from tests.e2e.conftest import load_gallery
 
 _AA = 4.5
 _THEMES = {
-    "light": {"card": "rgb(255, 255, 255)", "lift": "rgb(246, 248, 250)"},
+    "light": {"card": "rgb(255, 255, 255)", "lift": "rgb(234, 238, 242)"},
     "dark": {"card": "rgb(22, 27, 34)", "lift": "rgb(33, 38, 45)"},
 }
 _CLEAR = "rgba(0, 0, 0, 0)"
@@ -90,14 +90,14 @@ def _assert_fill(page: Page, row: str, fill: str, card: str, theme: str) -> None
 
 
 def check_row_hover_lifts_the_whole_row_and_keeps_text_readable(gallery: Page) -> None:
-    """row-hover: the lift, the open row's held lift and the selected tint, on a list and a table."""
+    """row-hover: the hover fill, and one tint for an open and a selected row, on a list and a table."""
     for theme, want in _THEMES.items():
         _set_theme(gallery, theme)
         lift, card = want["lift"], want["card"]
         gallery.mouse.move(0, 0)
         tint = _style(gallery, "#demoPartUnknown", "backgroundColor")
         assert tint not in (_CLEAR, lift), theme
-        _assert_fill(gallery, "#demoPartStopping", lift, card, theme)  # open: held with no pointer
+        _assert_fill(gallery, "#demoPartStopping", tint, card, theme)  # open is selected
         _assert_fill(gallery, "#demoPartUnknown", tint, card, theme)
         for row in ("#demoPartRunning", "#demoTableRow"):
             assert _style(gallery, row, "backgroundColor") == _CLEAR, (theme, row)
@@ -107,7 +107,7 @@ def check_row_hover_lifts_the_whole_row_and_keeps_text_readable(gallery: Page) -
         gallery.hover("#demoPartRunning")
         surface = _style(gallery, "#demoPartRunning .action-row-swipe-surface", "boxShadow")
         assert lift in surface, (theme, surface)
-        for row in ("#demoPartUnknown", "#demoTableSelected"):
+        for row in ("#demoPartUnknown", "#demoPartStopping", "#demoTableSelected"):
             gallery.hover(row)
             _assert_fill(gallery, row, tint, card, theme)
         # A row that opted into nothing does not react.
@@ -188,12 +188,13 @@ def check_swipe_pane_text_holds_aa(gallery: Page) -> None:
 
 
 def check_a_touch_screen_shows_no_hover(page: Page, static_server: str) -> None:
-    """row-hover: a tap on a touch screen leaves no lift behind; the open row still holds its own."""
+    """row-hover: a tap on a touch screen leaves no lift behind; the open row keeps its tint."""
     load_gallery(page, static_server)
     page.locator("#demoPartPlain").scroll_into_view_if_needed()
     page.tap("#demoTableRow")
     assert _style(page, "#demoTableRow", "backgroundColor") == _CLEAR
-    assert _style(page, "#demoPartStopping", "backgroundColor") == _THEMES["light"]["lift"]
+    open_fill = _style(page, "#demoPartStopping", "backgroundColor")
+    assert open_fill not in (_CLEAR, _THEMES["light"]["lift"])
 
 
 def run_action_row_parts_cases(c: Cases, new_gallery: Callable[[], AbstractContextManager[Page]],

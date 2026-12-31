@@ -9,7 +9,7 @@ An app gets them from the `fleet-helpers` package, with no copy of its own, or a
 - **`fleet-config`** owns the *spec*: `design.md` + `design.dark.md` (the agent-readable visual identity + navigation contract, junctioned into the agent's user folder) and the `/design-sync` skill. The rules.
 - **`project-scaffolding`** (here) owns the *implementation*: the actual HTML/CSS/JS snippets an app copies verbatim. The code.
 
-A cloned web app inherits both: design **tokens** (wire your CSS custom properties to the fleet design system) and **components** (vendor from here). It re-authors neither.
+A cloned web app inherits both: design **tokens** (link [`tokens/`](shell/tokens/), which carries the fleet design system's values) and **components** (vendor from here). It re-authors neither.
 
 ## Layout
 
@@ -28,6 +28,7 @@ A component sits one folder down, in the group that says what it is for, and kee
 
 | Folder | What | Status |
 | --- | --- | --- |
+| [`tokens/`](shell/tokens/) | The shared design tokens: colours, sizes, type, the state fills (hover, pressed, selected, focus, disabled) with their readable text, motion, layers, button and scrollbar values, in light and dark. Generated from one Design Tokens source and contrast-checked. Link it before everything else. | ✅ |
 | [`base/`](shell/base/) | Element-level rules under every component: bare `button`/`input`/`select`/`textarea` inherit the app's font and text color (UA default is Arial on Windows Chrome). Link it first. | ✅ |
 | [`color-scheme/`](shell/color-scheme/) | The page's `color-scheme` follows the chosen `data-theme`, so native popups, pickers and scrollbars match the app theme rather than the OS. The one source of the three rules; `base.css` repeats them byte for byte, so only an app without `base/` links it. | ✅ |
 | [`scrollbar/`](shell/scrollbar/) | The thin scrollbar: transparent track, no arrows, rounded thumb; flush in a full-bleed area, inset in a rounded pane. `base.css` repeats it byte for byte, so only an app without `base/` links it. | ✅ |

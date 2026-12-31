@@ -24,7 +24,7 @@ _PHONE = {"width": 390, "height": 844}
 _CLEAR = "rgba(0, 0, 0, 0)"
 _AA = 4.5
 _MUTED = {"light": "rgb(101, 109, 118)", "dark": "rgb(125, 133, 144)"}
-_FILL = {"light": "rgb(246, 248, 250)", "dark": "rgb(33, 38, 45)"}
+_FILL = {"light": "rgb(234, 238, 242)", "dark": "rgb(33, 38, 45)"}
 _FIELDS = {
     "#demoRowPick": ".settings-row-select",
     "#demoRowText": ".row-control-input",

@@ -246,6 +246,10 @@ Native controls (a `<select>`'s option list, date and time pickers, scrollbars) 
 
 Either way, stamp `data-theme` on `<html>` before first paint with the `text-size/` boot script; until the stamp lands the page falls back to the OS scheme. `design_lint`'s `color-scheme-theme` contract flags an app that declares `color-scheme` without following the theme. Contract and proof: `app/webapp/static/_vendored/shell/color-scheme/README.md`.
 
+### 4d. Design tokens come from one shared file
+
+Link `app/webapp/static/_vendored/shell/tokens/tokens.css` before every other stylesheet, then `tokens-p3.css`, and record `tokens` in the `[vendored]` table. The app's own stylesheet defines only what is its own: never a shared colour or size, and never a hover colour. Groups, state rules and how to change a value: `app/webapp/static/_vendored/shell/tokens/README.md`.
+
 ---
 
 ## See also

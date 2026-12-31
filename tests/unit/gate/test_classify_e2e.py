@@ -477,6 +477,8 @@ def test_real_surfaces_route_representative_paths() -> None:
     assert route("app/webapp/static/_vendored/shell/base/base.css") == (
         "surface",
         _COMPONENTS_TARGETS)
+    # Every component on the page reads the tokens.
+    assert route("app/webapp/static/_vendored/shell/tokens/tokens.css") == ("surface", _COMPONENTS_TARGETS)
     # A new gallery component owns a prefix and its own harness.
     assert route("app/webapp/static/_vendored/surfaces/code-listing/code-listing.css") == (
         "surface", _COMPONENTS_TARGETS)

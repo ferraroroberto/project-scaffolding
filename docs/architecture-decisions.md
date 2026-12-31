@@ -185,6 +185,21 @@ Enforcement: the `row-box` contract of the [design lint ratchet](ratchets/web/de
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1640
 
+### Interaction states come from one shared token file
+
+- Status: Accepted
+- Decided: 2026-12-29
+
+Context: every web app carried its own copy of the same design values, and none named hover, pressed or selected, so an open row looked hovered in some apps and selected in others.
+
+Decision: every shared value sits in the vendored [`tokens.css`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/shell/tokens), generated from one Design Tokens source. Hover is one grey and nothing else, and a row or option with keyboard focus takes the same fill with no ring. An open row is a selected row, in the accent tint. An app defines no hover colour of its own.
+
+Consequences: a value changes once and reaches the apps with the next re-vendor or package release. An app links the file first, so its own values win until it deletes them.
+
+Enforcement: `tests/unit/styles/test_design_tokens.py` fails a stale stylesheet or a text and fill pair under 4.5:1; the design lint compares an app's state tokens with the spec.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1650
+
 ### LLM access goes through the local LLM hub
 
 - Status: Accepted

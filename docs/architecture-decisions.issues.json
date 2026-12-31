@@ -1,5 +1,11 @@
 [
     {
+        "number": 1650,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: interaction states come from one shared token file"
+    },
+    {
         "number": 1640,
         "state": "CLOSED",
         "stateReason": "COMPLETED",
