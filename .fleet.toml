@@ -426,6 +426,7 @@ prefixes = [
 ]
 paths          = [
     "tests/e2e/_action_row_avatar_checks.py",
+    "tests/e2e/components/_action_row_parts_checks.py",
     "tests/e2e/_chip_checks.py",
     "tests/e2e/_code_listing_checks.py",
     "tests/e2e/_day_checks.py",

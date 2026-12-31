@@ -1,0 +1,54 @@
+// The action-row's opt-in parts: status marks, swipe actions and the whole-row hover, on a list and a table.
+import { icon } from '../shell/icons/icons.js';
+import { statusMark } from '../controls/action-row/status-mark.js';
+import { attachSwipe, swipeInProgress } from '../controls/action-row/swipe.js';
+
+const HOST = `
+  <h2>action-row opt-in parts (status mark, swipe on touch, whole-row hover; open and selected rows)</h2>
+  <div class="card action-list" id="demoRowParts"><ul class="action-rows"></ul></div>
+  <div class="card action-list" style="margin-top: var(--gap);">
+    <table id="demoRowTable" style="width: 100%; border-collapse: collapse;"><tbody>
+      <tr class="row-hover" id="demoTableRow"><td style="padding: 12px 14px;">Table row</td><td><span class="action-row-meta">12 rows</span></td></tr>
+      <tr class="row-hover is-selected" id="demoTableSelected"><td style="padding: 12px 14px;">Selected</td><td><span class="action-row-meta">3 rows</span></td></tr>
+    </tbody></table>
+  </div>`;
+
+const log = [];
+
+function row(id, title, meta, state, className = '') {
+  const li = document.createElement('li');
+  li.className = `action-row ${className}`.trim();
+  li.id = id;
+  li.innerHTML = `
+    <button type="button" class="action-row-main">
+      <span class="action-row-title">${title}</span><span class="action-row-meta">${meta}</span>
+    </button>
+    <button type="button" class="icon-button action-row-kebab" aria-label="More actions for ${title}"
+            aria-haspopup="menu" aria-expanded="false">${icon('ellipsis-vertical')}</button>`;
+  const mark = statusMark(state);
+  if (mark) li.querySelector('.action-row-kebab').before(mark);
+  li.querySelector('.action-row-main').addEventListener('click', () => log.push(`${id}:open`));
+  return li;
+}
+
+function swipe(li, trailing = {}) {
+  attachSwipe(li, {
+    leading: { label: 'Resume', glyph: 'play', onCommit: (via) => log.push(`${li.id}:resume:${via}`) },
+    trailing: { label: 'Stop', glyph: 'square', tone: 'danger', onCommit: (via) => log.push(`${li.id}:stop:${via}`), ...trailing },
+  });
+  return li;
+}
+
+const mount = document.getElementById('demoRowPartsMount');
+mount.innerHTML = HOST;
+const list = mount.querySelector('.action-rows');
+list.append(
+  swipe(row('demoPartRunning', 'Running lane', 'Started 2h ago', 'running', 'row-hover')),
+  swipe(row('demoPartWaiting', 'Waiting lane', 'Asked 5 min ago', 'waiting', 'row-hover'),
+    { label: 'New', glyph: 'plus', tone: 'neutral', disabled: true, reason: 'Not now' }),
+  row('demoPartStopping', 'Stopping lane', 'Stop sent', 'stopping', 'row-hover is-open'),
+  row('demoPartUnknown', 'Unread lane', 'Last seen 1h ago', 'unknown', 'row-hover is-selected'),
+  row('demoPartPlain', 'Plain lane', 'No opt-in part', ''),
+  swipe(row('demoPartLast', 'Last lane', 'Rounded by its card', '', 'row-hover is-selected')),
+);
+window.demoRowParts = { log, busy: () => swipeInProgress(list) };

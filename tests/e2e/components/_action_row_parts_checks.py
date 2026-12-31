@@ -1,0 +1,214 @@
+"""Checks for the action-row's opt-in parts: status mark, swipe actions, whole-row hover.
+
+Each check takes a freshly loaded `demo.html` gallery; `test_vendored_components.py`
+runs them as cases. The swipe is driven with synthetic touch pointer events on the
+real row; its thresholds are pinned in `tests/unit/widgets/test_row_swipe.py`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from typing import Any
+
+from playwright.sync_api import Page, expect
+
+from tests.e2e._cases import Cases
+from tests.e2e._color_assertions import contrast as _contrast
+from tests.e2e._color_assertions import set_theme as _set_theme
+from tests.e2e._color_assertions import style as _style
+from tests.e2e.conftest import load_gallery
+
+_AA = 4.5
+_THEMES = {
+    "light": {"card": "rgb(255, 255, 255)", "lift": "rgb(246, 248, 250)"},
+    "dark": {"card": "rgb(22, 27, 34)", "lift": "rgb(33, 38, 45)"},
+}
+_CLEAR = "rgba(0, 0, 0, 0)"
+_PHONE = {"width": 390, "height": 844}
+
+# One finger down on the row's text, moved in steps, then released (or left down).
+_DRAG_JS = """([id, dx, dy, end, startX]) => {
+  const main = document.querySelector(`#${id} .action-row-main`);
+  const box = main.getBoundingClientRect();
+  const x = startX ?? box.left + box.width / 2, y = box.top + box.height / 2;
+  const fire = (type, f) => main.dispatchEvent(new PointerEvent(type, {
+    bubbles: true, cancelable: true, isPrimary: true, pointerId: 77, pointerType: 'touch',
+    clientX: x + dx * f, clientY: y + dy * f }));
+  fire('pointerdown', 0);
+  for (const f of [0.25, 0.5, 0.75, 1]) fire('pointermove', f);
+  if (end) fire(end, 1);
+}"""
+
+
+def _drag(page: Page, row: str, dx: int, dy: int = 0, end: str | None = "pointerup",
+          start_x: int | None = None) -> None:
+    page.evaluate(_DRAG_JS, [row, dx, dy, end, start_x])
+
+
+def _log(page: Page) -> list[str]:
+    return page.evaluate("() => window.demoRowParts.log")
+
+
+def _busy(page: Page) -> bool:
+    return page.evaluate("() => window.demoRowParts.busy()")
+
+
+def _offset(page: Page, row: str) -> str:
+    return page.eval_on_selector(f"#{row} .action-row-swipe-surface", "el => el.style.transform")
+
+
+def check_status_mark_names_each_state_and_reads_without_hue(gallery: Page) -> None:
+    """status mark: words as name and tooltip, a shape per state, null for anything else."""
+    shapes = set()
+    for row, state, words in (
+        ("demoPartRunning", "running", "Running"),
+        ("demoPartWaiting", "waiting", "Waiting for you"),
+        ("demoPartStopping", "stopping", "Stopping"),
+        ("demoPartUnknown", "unknown", "Status unknown"),
+    ):
+        mark = gallery.locator(f"#{row} .action-row-status")
+        expect(mark).to_have_attribute("data-status", state)
+        expect(mark).to_have_attribute("role", "img")
+        expect(mark).to_have_attribute("aria-label", words)
+        expect(mark).to_have_attribute("title", words)
+        shapes.add(mark.evaluate(
+            "el => { const s = getComputedStyle(el, '::before');"
+            " return [s.content, s.width, s.borderRadius, s.borderTopWidth].join('|'); }"))
+    assert len(shapes) == 4, shapes
+    expect(gallery.locator("#demoPartPlain .action-row-status")).to_have_count(0)
+    gallery.emulate_media(reduced_motion="reduce")
+    assert gallery.eval_on_selector(
+        "#demoPartRunning .action-row-status", "el => getComputedStyle(el, '::before').animationName") == "none"
+
+
+def _assert_fill(page: Page, row: str, fill: str, card: str, theme: str) -> None:
+    """The row paints `fill`, and its secondary text holds AA on it."""
+    assert _style(page, row, "backgroundColor") == fill, (theme, row)
+    ratio = _contrast(_style(page, f"{row} .action-row-meta", "color"), fill, card)
+    assert ratio >= _AA, f"{theme} {row}: muted text {ratio:.2f}:1"
+
+
+def check_row_hover_lifts_the_whole_row_and_keeps_text_readable(gallery: Page) -> None:
+    """row-hover: the lift, the open row's held lift and the selected tint, on a list and a table."""
+    for theme, want in _THEMES.items():
+        _set_theme(gallery, theme)
+        lift, card = want["lift"], want["card"]
+        gallery.mouse.move(0, 0)
+        tint = _style(gallery, "#demoPartUnknown", "backgroundColor")
+        assert tint not in (_CLEAR, lift), theme
+        _assert_fill(gallery, "#demoPartStopping", lift, card, theme)  # open: held with no pointer
+        _assert_fill(gallery, "#demoPartUnknown", tint, card, theme)
+        for row in ("#demoPartRunning", "#demoTableRow"):
+            assert _style(gallery, row, "backgroundColor") == _CLEAR, (theme, row)
+            gallery.hover(row)
+            _assert_fill(gallery, row, lift, card, theme)
+        # The sliding surface is opaque, so the lift has to reach it too.
+        gallery.hover("#demoPartRunning")
+        surface = _style(gallery, "#demoPartRunning .action-row-swipe-surface", "backgroundImage")
+        assert lift in surface, (theme, surface)
+        for row in ("#demoPartUnknown", "#demoTableSelected"):
+            gallery.hover(row)
+            _assert_fill(gallery, row, tint, card, theme)
+        # A row that opted into nothing does not react.
+        gallery.hover("#demoPartPlain")
+        assert _style(gallery, "#demoPartPlain", "backgroundColor") == _CLEAR, theme
+
+
+def check_row_fill_follows_the_card_corner(gallery: Page) -> None:
+    """The last row is clipped by its card and no taller than its neighbours; its ring is inside."""
+    assert _style(gallery, "#demoRowParts", "overflow") == "hidden"
+    assert _style(gallery, "#demoActionList", "overflow") == "visible"
+    heights = gallery.eval_on_selector_all(
+        "#demoRowParts .action-row", "rows => rows.map((r) => r.clientHeight)")
+    assert len(set(heights[1:])) == 1, heights
+    gallery.focus("#demoPartRunning .action-row-main")
+    gallery.keyboard.press("Tab")
+    gallery.keyboard.press("Shift+Tab")
+    assert _style(gallery, "#demoPartRunning .action-row-main", "outlineOffset") == "-2px"
+
+
+def check_swipe_rests_open_commits_and_holds_a_polled_list(gallery: Page) -> None:
+    """swipe: partial rests open, full commits, scroll and mouse never swipe, the list is held meanwhile."""
+    gallery.set_viewport_size(_PHONE)
+    row = "demoPartRunning"
+    gallery.locator(f"#{row}").scroll_into_view_if_needed()
+    assert not _busy(gallery)
+
+    _drag(gallery, row, 60, end=None)
+    assert _busy(gallery), "a row under a finger must hold the rebuild"
+    _drag(gallery, row, 60, end="pointercancel")
+    assert _offset(gallery, row) == "" and not _busy(gallery)
+
+    _drag(gallery, row, 60)
+    assert _offset(gallery, row) == "translateX(88px)"
+    assert _busy(gallery), "a row resting open must hold the rebuild"
+    pane = gallery.locator(f"#{row} .action-row-swipe-pane[data-side='leading']")
+    expect(pane).to_be_visible()
+    assert pane.locator("button").bounding_box()["width"] == 88
+    pane.locator("button").click()
+    assert _log(gallery) == [f"{row}:resume:tap"]
+    assert not _busy(gallery)
+
+    # A second row opening closes the first; a tap elsewhere closes that one.
+    _drag(gallery, row, -60)
+    _drag(gallery, "demoPartLast", 60)
+    assert _offset(gallery, row) == "" and _offset(gallery, "demoPartLast") == "translateX(88px)"
+    gallery.locator("#demoPartPlain .action-row-title").click()
+    assert not _busy(gallery)
+
+    _drag(gallery, row, -300)
+    assert _log(gallery)[1:] == ["demoPartPlain:open", f"{row}:stop:swipe"]
+
+    # A vertical drag, one from the screen's edge and one off a disabled action do nothing.
+    before = _log(gallery)
+    _drag(gallery, row, 10, 80)
+    _drag(gallery, row, 300, start_x=10)
+    assert _offset(gallery, row) == "" and not _busy(gallery)
+    _drag(gallery, "demoPartWaiting", -300)
+    assert _offset(gallery, "demoPartWaiting") == "translateX(-88px)"
+    off = gallery.locator("#demoPartWaiting .action-row-swipe-pane[data-side='trailing']")
+    expect(off).to_have_text("Not now")
+    off.locator("button").click()
+    assert _log(gallery) == before and not _busy(gallery)
+    # Nothing swallowed the next real tap.
+    gallery.locator(f"#{row} .action-row-title").click()
+    assert _log(gallery) == [*before, f"{row}:open"]
+
+
+def check_swipe_pane_text_holds_aa(gallery: Page) -> None:
+    """swipe: every pane tone, and a disabled one, holds AA on its fill in both themes."""
+    for theme, want in _THEMES.items():
+        _set_theme(gallery, theme)
+        for pane in ("#demoPartRunning [data-tone='accent']", "#demoPartRunning [data-tone='danger']",
+                     "#demoPartWaiting .is-disabled"):
+            fill = _style(gallery, pane, "backgroundColor")
+            ratio = _contrast(_style(gallery, pane, "color"), fill, want["card"])
+            assert ratio >= _AA, f"{theme} {pane}: {ratio:.2f}:1"
+
+
+def check_a_touch_screen_shows_no_hover(page: Page, static_server: str) -> None:
+    """row-hover: a tap on a touch screen leaves no lift behind; the open row still holds its own."""
+    load_gallery(page, static_server)
+    page.locator("#demoPartPlain").scroll_into_view_if_needed()
+    page.tap("#demoTableRow")
+    assert _style(page, "#demoTableRow", "backgroundColor") == _CLEAR
+    assert _style(page, "#demoPartStopping", "backgroundColor") == _THEMES["light"]["lift"]
+
+
+def run_action_row_parts_cases(c: Cases, new_gallery: Callable[[], AbstractContextManager[Page]],
+                               new_page: Callable[..., AbstractContextManager[Page]],
+                               static_server: str) -> None:
+    """Run every opt-in part check as its own case, each on a freshly loaded gallery."""
+    for check in (
+        check_status_mark_names_each_state_and_reads_without_hue,
+        check_row_hover_lifts_the_whole_row_and_keeps_text_readable,
+        check_row_fill_follows_the_card_corner,
+        check_swipe_rests_open_commits_and_holds_a_polled_list,
+        check_swipe_pane_text_holds_aa,
+    ):
+        with c.case(check.__name__.removeprefix("check_")), new_gallery() as gallery:
+            check(gallery)
+    phone: dict[str, Any] = {"viewport": _PHONE, "has_touch": True, "is_mobile": True}
+    with c.case("a_touch_screen_shows_no_hover"), new_page(**phone) as page:
+        check_a_touch_screen_shows_no_hover(page, static_server)
