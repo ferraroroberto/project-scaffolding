@@ -120,6 +120,7 @@
     "tests/unit/ratchets/general/test_ratchets_release.py": 260,
     "tests/unit/ratchets/general/test_run_ratchets_files.py": 176,
     "tests/unit/ratchets/general/test_run_ratchets_temp_guard.py": 0,
+    "tests/unit/ratchets/general/test_run_ratchets_test_command.py": 12,
     "tests/unit/ratchets/general/test_scan_guard.py": 295,
     "tests/unit/ratchets/general/test_update_bot.py": 1125,
     "tests/unit/ratchets/machine/test_clean_tree_ratchet.py": 264,
