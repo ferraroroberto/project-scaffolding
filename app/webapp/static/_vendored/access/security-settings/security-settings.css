@@ -34,7 +34,7 @@
 
 /* The minimum length, under the New password field it describes. */
 .security-password .security-password-minimum {
-  margin: 0 0 var(--space-sm);
+  margin: var(--space-sm) 0;
   color: var(--muted);
   font-size: var(--font-body-sm);
 }

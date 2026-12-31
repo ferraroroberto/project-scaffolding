@@ -75,6 +75,16 @@ def check_sheet_says_how_to_reconnect_only_when_not_connected(gallery: Page, the
         ("account", "s***e@example.com"), ("scopes", "gmail.readonly"), ("lastUsed", "2026-11-30 09:15"),
     ):
         expect(sheet.locator(f'[data-field="{field}"]')).to_have_text(want)
+    # Each value starts beside its key: one column, a short gap after the longest key.
+    gaps = sheet.evaluate("""(el) => [...el.querySelectorAll('.settings-sheet-body > .row')].map((row) => {
+      const [key, value] = [...row.children].map((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        return range.getBoundingClientRect();
+      });
+      return value.left - key.right;
+    })""")
+    assert len(gaps) == 4 and 0 < min(gaps) <= 16, f"key to value gaps: {gaps}"
     expect(fix).to_be_hidden()
     gallery.click(f"{_SHEET} .google-connection-done")
     expect(sheet).to_be_hidden()

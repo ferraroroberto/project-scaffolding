@@ -61,7 +61,7 @@ The fleet's **Settings page**: a full page opened from the header gear, never a 
 - **Tone:** `data-tone="attention"` or `data-tone="danger"` on `.settings-row-value` for an exception only (a failing check, a setting that needs you). A health check that passes reads as a plain value.
 - **Wide layout:** `aria-current="true"` on the row whose sheet is open beside the list tints it `accent-soft` and moves its value and glyphs to `accent-text`.
 - A row that acts on tap (Delete all…) carries no chevron. A control changed often (Text size, a segmented mode) is placed in a row without a value or chevron.
-- **The footnote** (`.settings-footnote`) sits on the canvas under its card, on the content edge.
+- **The footnote** (`.settings-footnote`) sits on the canvas under its card, on the content edge, in the group label's ink so it clears AA there.
 - Usage tracking: each interactive control carries a constant `data-track`, and the page and each sheet a constant `data-track-view`, as everywhere in the fleet.
 
 ## Detail sheets

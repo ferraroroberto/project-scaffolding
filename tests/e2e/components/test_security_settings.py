@@ -135,6 +135,8 @@ def _check_the_minimum_is_shown_and_a_shorter_entry_is_refused_before_any_reques
     expect(minimum).to_have_text("At least 8 characters.")
     assert gallery.get_attribute(_NEW, "minlength") == "8"
     assert gallery.get_attribute(_NEW, "aria-describedby") == minimum.get_attribute("id")
+    row, line = gallery.locator(f"{_DIALOG} .row").first.bounding_box(), minimum.bounding_box()
+    assert row and line and line["y"] - (row["y"] + row["height"]) >= 4, "the line touches its field row"
     # Seven characters, eight UTF-16 units: counted as the server counts them.
     _type(gallery, "six ch\U0001f511", "six ch\U0001f511")
     gallery.click(_SAVE)

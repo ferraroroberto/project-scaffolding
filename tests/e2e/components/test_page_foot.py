@@ -83,6 +83,12 @@ _TEXT_SIZES = ("small", "default", "large")
 _FLUSH_CONTROL_CSS = (
     ".app { display: block } #lastCard { border: 0; margin: 0 } .page-foot { margin-top: 0 }"
 )
+# A control drawn under 44px grows its own target below itself; 28px is the
+# smallest box the fleet draws (the icon-button).
+_SMALL_CONTROL_CSS = _FLUSH_CONTROL_CSS + (
+    " #last { height: 28px; position: relative }"
+    " #last::after { content: ''; position: absolute; inset: -8px 0 }"
+)
 
 
 def _open_card_end(page: Page, static_server: str, textsize: str, readout_class: str) -> None:
@@ -380,6 +386,10 @@ def test_restart_readout_hit_area(
                     with c.case(f"clears_control_above[{engine}-{textsize}-flush]"):
                         check_hit_area_clears_the_control_above(
                             page, static_server, textsize, _FLUSH_CONTROL_CSS
+                        )
+                    with c.case(f"clears_control_above[{engine}-{textsize}-small]"):
+                        check_hit_area_clears_the_control_above(
+                            page, static_server, textsize, _SMALL_CONTROL_CSS
                         )
                 with c.case(f"plain_readout_keeps_margin[{engine}]"):
                     check_plain_readout_keeps_the_footer_margin(page, static_server)
