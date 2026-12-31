@@ -482,6 +482,7 @@ def test_real_surfaces_route_representative_paths() -> None:
         "surface", _COMPONENTS_TARGETS)
     assert route("app/webapp/static/_vendored/surfaces/settings-group/settings-group.css") == ("surface", _COMPONENTS_TARGETS)
     assert route("app/webapp/static/_vendored/controls/chip/chip.css") == ("surface", _COMPONENTS_TARGETS)
+    assert route("app/webapp/static/_vendored/controls/reference-link/reference-link.css") == ("surface", _COMPONENTS_TARGETS)
     assert route("app/webapp/static/_vendored/controls/note-field/note-field.js") == ("surface", _COMPONENTS_TARGETS)
     # The Set password sheet runs its own harness, not the whole gallery.
     assert route("app/webapp/static/_vendored/access/security-settings/x.js")[1] == "tests/e2e/components/test_security_settings.py"

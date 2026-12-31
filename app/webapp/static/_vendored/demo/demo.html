@@ -7,14 +7,11 @@
 <title>_vendored — fleet component gallery</title>
 <!--
   Component gallery + render harness.
-
   Human use: open this page (over HTTP — the ESM imports don't run from
   file://) to eyeball every vendored component in light + dark.
   Machine use: tests/e2e/test_vendored_components.py drives this page and
   asserts each component's key computed styles in both themes.
-
-  The design tokens are SAMPLE values in demo-tokens.css, linked first:
-  defining tokens is the app's job, and this page plays the app.
+  The design tokens are SAMPLE values in demo-tokens.css, linked first: the app's job.
 -->
 <link rel="stylesheet" href="demo-tokens.css">
 <link rel="stylesheet" href="demo-chrome.css">
@@ -31,6 +28,7 @@
 <link rel="stylesheet" href="../controls/range-tab/range-tab.css">
 <link rel="stylesheet" href="../controls/segmented/segmented.css">
 <link rel="stylesheet" href="../controls/chip/chip.css">
+<link rel="stylesheet" href="../controls/reference-link/reference-link.css">
 <link rel="stylesheet" href="../shell/page-foot/page-foot.css">
 <link rel="stylesheet" href="../shell/home-head/home-head.css">
 <link rel="stylesheet" href="../controls/select-native/select-native.css">
@@ -305,6 +303,7 @@
     </div>
   </div>
 
+  <div id="demoReferenceLink"></div>
   <h2>home-head</h2>
   <div class="card home-head" id="demoHomeHead">
     <span class="home-title">
@@ -776,6 +775,7 @@
 
 <script type="module" src="demo-note-field.js"></script>
 <script type="module" src="demo-scrollbar.js"></script>
+<script type="module" src="demo-reference-link.js"></script>
 <script type="module" src="demo-settings.js"></script>
 <script type="module" src="demo-busy.js"></script>
 <script type="module">
