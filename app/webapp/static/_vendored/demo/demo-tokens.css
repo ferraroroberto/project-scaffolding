@@ -39,6 +39,7 @@
   --accent-border-soft: color-mix(in srgb, var(--accent) 24%, transparent);
   --accent-border-strong: color-mix(in srgb, var(--accent) 28%, transparent);
   --neutral-soft: color-mix(in srgb, var(--muted) 16%, transparent);
+  --radius-sm: 8px;
   --radius-md: 12px;
   --radius: 16px;
   --radius-pill: 9999px;

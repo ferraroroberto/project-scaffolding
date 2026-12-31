@@ -123,18 +123,18 @@ The design-review rule `INV-03` (button) lists every `<button>` that no vendored
 | --- | --- |
 | A whole-row tap target with a title and at most one context line (a session row, a type row, a file in a list, a filtered-out run with its reason) | [`action-row`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/action-row) |
 | A single choice of 2–5 peers drawn as pills or toggles (`All`, `Needs checking`, `Checked`; a list's sort or grouping pair) | [`segmented`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/segmented) |
+| An inline reference link: a name, id or title that is itself the tap target, inside a list, a table cell or running text, and opens what it names (a script or definition id, a model name, a file name, a task title) | [`reference-link`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/reference-link) |
 | A native choice of 6+ options | [`select-native`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/select-native) |
 | A toggle chip: a pill with `aria-pressed` that joins or leaves a filter or a day set, count or label inside (store pills, weekday pills, a zone strip, search facets) | [`chip`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/chip) |
 
 A row that carries a trailing chevron keeps it as it is: the chevron is not part of this mapping.
 
-**Bucket 3: no component covers it.** A shape that recurs in two or more apps gets a scaffold component (the toggle chip did, and is now `chip` in bucket 2); a shape that lives in one app stays app-owned. An app and its `-lite` edition count as one app.
+**Bucket 3: no component covers it.** A shape that recurs in two or more apps gets a scaffold component (the toggle chip and the inline reference link did, and are now `chip` and `reference-link` in bucket 2); a shape that lives in one app stays app-owned. An app and its `-lite` edition count as one app.
 
 | Shape | Decision |
 | --- | --- |
 | A stat tile that is a button (a summary tile that navigates, a metric tile that selects a trend) | Two apps but two jobs (navigate vs select): app-owned. A third app with the same job reopens this. |
 | A data row that carries more than a title and one context line: a share bar, a snippet, a selected state, a signal reading or several cells (a folder tree node, a search result `role="option"`, a history take, a run record, a message with its sender and time, a definition with its badges, an edited file with its counts, a network device's name, a picker or answer option, a property's key and value) | Several apps, each with its own row content and job: app-owned |
-| An inline reference link: a name, id or title that is itself the tap target, inside a list, a table cell or running text, and opens what it names (a script or definition id, a model name, a file chip, a task title) | Several apps, one job: gets a scaffold component. Until that ships it keeps its local class and `INV-03` keeps reporting it |
 | A push-to-record control (a hero record toggle, a row's push-to-talk) | Two apps but two jobs: app-owned. A third app with either job reopens this. |
 | A readout that opens a sheet (a CPU reading, a usage meter), a combobox trigger with per-option notes and its options, a floating "jump to latest" pill, a date quick-pick tile, an on-screen key pad | One app each: app-owned |
 | A removable filter pill (a chip with its ×), a status chip that is a row's trailing link, a breadcrumb trail that opens a move picker | One app each: app-owned |

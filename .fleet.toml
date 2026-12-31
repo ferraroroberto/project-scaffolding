@@ -414,6 +414,7 @@ prefixes = [
     "app/webapp/static/_vendored/shell/page-foot/",
     "app/webapp/static/_vendored/controls/range-tab/",
     "app/webapp/static/_vendored/controls/rec-wave/",
+    "app/webapp/static/_vendored/controls/reference-link/",
     "app/webapp/static/_vendored/controls/row-menu/",
     "app/webapp/static/_vendored/shell/scrollbar/",
     "app/webapp/static/_vendored/controls/segmented/",
@@ -436,6 +437,7 @@ paths          = [
     "tests/e2e/components/test_page_foot.py",
     "tests/e2e/_mic_notice_checks.py",
     "tests/e2e/components/_note_field_checks.py",
+    "tests/e2e/components/_reference_link_checks.py",
     "tests/e2e/_settings_group_checks.py",
     "tests/e2e/test_vendored_base.py",
     "tests/e2e/test_vendored_components.py",
@@ -793,6 +795,7 @@ exclude = [
   "app/webapp/static/_vendored/surfaces/modal/modal.html",
   "app/webapp/static/_vendored/controls/note-field/note-field.html",
   "app/webapp/static/_vendored/controls/range-tab/range-tab.html",
+  "app/webapp/static/_vendored/controls/reference-link/reference-link.html",
   "app/webapp/static/_vendored/controls/row-menu/row-menu.html",
   "app/webapp/static/_vendored/controls/row-menu/row-menu.js",
   "app/webapp/static/_vendored/controls/segmented/segmented.html",
@@ -1164,6 +1167,8 @@ range-tab       = { src = "app/webapp/static/_vendored/controls/range-tab" }
 segmented       = { src = "app/webapp/static/_vendored/controls/segmented" }
 # The toggle pill that joins or leaves a filter or a day set (aria-pressed, optional count).
 chip            = { src = "app/webapp/static/_vendored/controls/chip" }
+# A name, id or title that is itself the tap target and opens what it names.
+reference-link  = { src = "app/webapp/static/_vendored/controls/reference-link" }
 home-head       = { src = "app/webapp/static/_vendored/shell/home-head" }
 page-foot       = { src = "app/webapp/static/_vendored/shell/page-foot" }
 action-row      = { src = "app/webapp/static/_vendored/controls/action-row" }
