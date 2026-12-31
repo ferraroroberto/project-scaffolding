@@ -1,4 +1,6 @@
 // The reference link in its three places: running text, one per row, and a truncating name.
+import { icon } from '../shell/icons/icons.js';
+
 const LONG_NAME = 'a-very-long-model-name-that-cannot-fit-the-cell';
 
 function el(tag, attrs, ...children) {
@@ -27,7 +29,6 @@ const prose = el(
 const truncated = el(
   'button',
   { type: 'button', class: 'reference-link', id: 'demoRefTruncate', title: LONG_NAME },
-  el('span', { 'aria-hidden': 'true' }, '●'),
   el('span', { class: 'reference-link-text reference-link-text--truncate' }, LONG_NAME),
 );
 
@@ -38,6 +39,8 @@ const list = el(
   row(el('a', { class: 'reference-link', href: '#demoRefProse' }, 'Issue 12')),
   row(truncated, ' max-width: 14rem;'),
 );
+
+truncated.insertAdjacentHTML('afterbegin', icon('file-text'));
 
 document.getElementById('demoReferenceLink').replaceWith(
   el('h2', {}, 'reference-link (a name that opens what it names: in running text, in rows, truncating)'),
