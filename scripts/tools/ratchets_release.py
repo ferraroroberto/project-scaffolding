@@ -24,10 +24,11 @@ with its pinned packages, so its pass would say nothing about the candidate.
 The label comes from the results alone: any failure makes the release a major, which waits for the
 owner; any unknown result holds the release for the owner too, never a pass; when every other gate passes the
 label is the kind the changelog states (`## <version> (<kind>)`, else `## Unreleased (<kind>)`), and a
-major still waits for the owner. The release record (a Markdown file, also the tag's message) holds the
-per-repo result and time and, for a clean candidate, the commit and the SHA-256 of each built file, which is
-what a bump on any host checks a wheel against. `--tag` creates the annotated tag only when the release is
-ready and the candidate tree is clean.
+major still waits for the owner. The release record (a Markdown file, also the tag's message) is public text:
+counts of the adopter results, never a repo's name, and, for a clean candidate, the commit and the SHA-256 of
+each built file, which is what a bump on any host checks a wheel against. The per-repo result and time name
+private repos, so they stay on this machine: printed, and written beside the record as `<record>.adopters.md`.
+`--tag` creates the annotated tag only when the release is ready and the candidate tree is clean.
 
 `--publish` hands a tagged release to its channels (`release_publish.py`): alone it gates nothing and publishes the
 tag that exists; with `--tag` it runs only once the tag was made.
@@ -51,6 +52,7 @@ import tempfile
 import threading
 import time
 import tomllib
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -65,6 +67,7 @@ from src.fleet_root import FleetRootError, fleet_root  # noqa: E402 -- needs the
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
 
 PRE_EXISTING = "pre-existing red"
+EXCLUDED = "not run: excluded by the operator"
 #: Keeps the gate slots full without a queue so long that a waiting gate gives up on its slot.
 DEFAULT_JOBS = 4
 #: fleet-config's runner: it queues a gate for a slot and ends one that passes its ceiling with exit 124.
@@ -75,7 +78,7 @@ NOT_STARTED_EXIT = 127
 SLOT_WAIT_S = 3600
 _UNRELEASED = re.compile(r"^## Unreleased \((major|minor|patch)\)\s*$", re.MULTILINE)
 _PROJECT_VERSION = re.compile(r'^version\s*=\s*"(\d+\.\d+\.\d+)"', re.MULTILINE)
-# A gate detail goes into the release record and the tag, which are public text: only these shapes are kept.
+# The per-repo table's detail column carries only these shapes: never a local path.
 _PUBLIC_DETAIL = re.compile(r"^(exit -?\d+|the gate passed its \d+ s timeout|the repo has no \.venv to run the gate in)$")
 _PRINT_LOCK = threading.Lock()
 
@@ -139,17 +142,20 @@ def stated_kind(changelog: str, ver: str) -> tuple[str, str] | None:
 
 
 def decide(results: list[Result], stated: str | None) -> Verdict:
-    """The label and whether the tag may be made, from the gate results alone and the changelog's kind."""
+    """The label and whether the tag may be made, from the gate results alone and the changelog's kind.
+
+    The reason goes into the tag message, so it counts repos and names none.
+    """
     failed = [r.repo for r in results if r.state == "fail"]
     red = [r.repo for r in results if r.state == PRE_EXISTING]
     unknown = [r.repo for r in results if r.state not in ("pass", "fail", PRE_EXISTING)]
-    aside = f"; {len(red)} already red on their own base, not counted ({', '.join(red)})" if red else ""
+    aside = f"; {len(red)} already red on their own base, not counted" if red else ""
     if failed:
-        return Verdict("major", False, f"{len(failed)} adopter gate(s) failed ({', '.join(failed)}): a release "
+        return Verdict("major", False, f"{len(failed)} adopter gate(s) failed: a release "
                        f"that breaks an adopter is a major and waits for the owner{aside}", 1)
     if unknown:
-        return Verdict("unknown", False, f"{len(unknown)} adopter result(s) could not be established "
-                       f"({', '.join(unknown)}): the release waits for the owner{aside}", 3)
+        return Verdict("unknown", False, f"{len(unknown)} adopter result(s) could not be established"
+                       f": the release waits for the owner{aside}", 3)
     if not any(r.state == "pass" for r in results):
         return Verdict("unknown", False, f"no adopter gate passed, so nothing vouches for the candidate{aside}", 3)
     if stated is None:
@@ -265,18 +271,25 @@ def duration(seconds: float) -> str:
 
 def record_text(ver: str, commit: str, clean: bool, stated: tuple[str, str] | None, results: list[Result],
                 verdict: Verdict, package: bot.Package = bot.RATCHETS) -> str:
-    """The release record: candidate, changelog kind, per-repo table and verdict. Public text: no paths."""
-    rows = "\n".join(f"| {r.repo} | {r.state} | {duration(r.seconds)} | {r.detail} |" for r in results)
+    """The release record: candidate, changelog kind, adopter counts and verdict. Public text: no paths, no repos."""
     said = f"{stated[0]} (`{stated[1]}`)" if stated else "no kind (no entry for this version and no Unreleased entry)"
     tree = "clean" if clean else "with uncommitted changes, so it cannot be tagged"
     tag = "may be created" if verdict.ready else "held for the owner"
+    skipped = sum(r.detail == EXCLUDED for r in results)
+    states = Counter(r.state for r in results if r.detail != EXCLUDED)
     return (f"# {package.name} {ver} release record\n\n"
             f"- Candidate: commit {commit[:12]}, tree {tree}\n"
             f"- Changelog states: {said}\n"
+            f"- Adopters gated: {states.total()} (passed {states['pass']}, failed {states['fail']}, "
+            f"already red {states[PRE_EXISTING]}, unconfirmed {states['unknown']}); skipped: {skipped}\n"
             f"- Label: **{verdict.label}**\n"
-            f"- Tag `{package.tag_prefix}{ver}`: {tag}: {verdict.reason}\n\n"
-            "| Repo | Gate | Time | Detail |\n|---|---|---|---|\n"
-            f"{rows}\n")
+            f"- Tag `{package.tag_prefix}{ver}`: {tag}: {verdict.reason}\n")
+
+
+def adopters_table(results: list[Result]) -> str:
+    """One row per adopter. It names private repos, so it is for this machine only and never for the tag."""
+    rows = "\n".join(f"| {r.repo} | {r.state} | {duration(r.seconds)} | {r.detail} |" for r in results)
+    return f"| Repo | Gate | Time | Detail |\n|---|---|---|---|\n{rows}\n"
 
 
 def run_adopters(candidate: Path, adopters: list[str], root: Path, excluded: set[str],
@@ -293,7 +306,7 @@ def run_adopters(candidate: Path, adopters: list[str], root: Path, excluded: set
 
         def check(repo: str) -> Result:
             if repo in excluded:
-                return Result(repo, "unknown", 0.0, "not run: excluded by the operator")
+                return Result(repo, "unknown", 0.0, EXCLUDED)
             try:
                 return check_adopter(repo, root / repo, overlay, pins, work, package)
             except Exception as exc:  # noqa: BLE001 -- one repo must never lose the results of the others
@@ -380,8 +393,11 @@ def main(argv: list[str] | None = None) -> int:
             files_error = str(exc)
     record.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: the folder of the record the operator names
     record.write_text(text, encoding="utf-8", newline="\n")  # runtime-write-exempt: the release record the operator names
-    print(text, flush=True)
+    table, listing = adopters_table(results), record.with_name(f"{record.stem}.adopters.md")
+    listing.write_text(table, encoding="utf-8", newline="\n")  # runtime-write-exempt: beside the record the operator names
+    print(text, table, sep="\n", flush=True)
     print(f"RECORD={record}", flush=True)
+    print(f"ADOPTERS_TABLE={listing} (local: it names repos)", flush=True)
     exit_code = verdict.exit
     if files_error:
         print(f"FILES=error {files_error}", flush=True)
