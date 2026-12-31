@@ -125,6 +125,9 @@ _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and i
 _mutants = _load_sibling("test_value_mutants" if Path(__file__).with_name("test_value_mutants.py").is_file()
                          else "test_value/test_value_mutants")
 DEFAULT_BASELINE = ".ratchets/test-value.json"
+# The probe runs inside the coverage it records, so its flush lines are never a unit's. The weekly map lacks them
+# (the burst loads the probe from outside its clone), which would make each one look uniquely covered.
+PROBE_FILE = "spawn_probe/sitecustomize.py"
 EXEMPT_RE = re.compile(r"test-value-exempt:\s*\S")
 HEADER_END_RE = re.compile(r"(?:import|from|def|class|async\s+def)\s")
 
@@ -341,7 +344,9 @@ def line_key(rel: str, text: str) -> str:
 
 
 def covered_lines(rows: list[Row], tracked: set[str], cfg: Config) -> dict[str, dict[tuple[str, int], str]]:
-    """Per unit, the covered lines of tracked source files outside the unit roots, each with its map key."""
+    """Per unit, the covered lines of tracked source files outside the unit roots, each with its map key.
+
+    The spawn probe's own lines are left out, wherever the repo keeps its folder."""
     roots = tuple(r.rstrip("/") + "/" for r in cfg.unit_roots)
     out: dict[str, dict[tuple[str, int], str]] = defaultdict(dict)
     for row in rows:
@@ -350,7 +355,8 @@ def covered_lines(rows: list[Row], tracked: set[str], cfg: Config) -> dict[str, 
             if not (isinstance(entry, list) and len(entry) == 3):
                 continue
             rel, lineno, text = entry
-            if rel in tracked and isinstance(lineno, int) and not str(rel).startswith(roots):
+            if (rel in tracked and isinstance(lineno, int) and not str(rel).startswith(roots)
+                    and not f"/{rel}".endswith(f"/{PROBE_FILE}")):
                 out[str(unit)][(str(rel), lineno)] = line_key(str(rel), str(text))
     return out
 
