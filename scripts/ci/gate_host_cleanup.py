@@ -42,13 +42,12 @@ from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path lines ab
 ENV_CACHES = ("mac-premerge-cache", "remote-gate-cache")
 KEEP_BROWSERS = 2
 TEMP_AGE_S = 86400
-# Folder names the fleet's test suites, Playwright and pip give their temp folders. A name outside
-# this list is somebody else's and stays.
+# What the fleet's test suites, Playwright and pip call their temp folders: a purpose only a test has, then
+# the random tail `mkdtemp` adds. A name outside this list is somebody else's and stays.
 TEMP_NAMES = re.compile(
-    r"^(al-hook-stub|al-jobs-(novenv|stub)|taskos-e2e|vt-(synthetic|e2e-data)|llh-lite-e2e-data|workbench-test-data"
-    r"|ha_(usage|logs)|home-automation-data|grocery-(google|usage)|wr-usage|[a-z-]+-password"
-    r"|playwright-artifacts|playwright_chromiumdev_profile|pip-(unpack|metadata|install|build-tracker|ephem-wheel-cache)"
-    r")[-_.][A-Za-z0-9_]+$"
+    r"^([a-z][a-z0-9_-]*-(password|usage|synthetic|e2e-data|test-data|hook-stub|jobs-stub|jobs-novenv)-[a-z0-9_]{8}"
+    r"|playwright-artifacts-\w+|playwright_chromiumdev_profile-\w+"
+    r"|pip-(unpack|metadata|install|build-tracker|ephem-wheel-cache)-[a-z0-9_]{8})$"
 )
 SIMCTL_CAP_S = 300
 DU_CAP_S = 120
@@ -206,6 +205,7 @@ def remove(item: Item) -> str:
         try:
             simctl(*item.command)
         except Unconfirmed as exc:
+            # security-exempt: a line on this command's own terminal, no server answers with it
             return str(exc)
         return ""
     shutil.rmtree(str(item.path), ignore_errors=True)

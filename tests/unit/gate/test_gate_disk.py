@@ -48,6 +48,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     folder(temp / "playwright-artifacts-cD4xYz")
     folder(temp / "com.apple.tccd", days_old=9)
     folder(temp / "my-scratch-work", days_old=9)
+    folder(temp / "app-a-password-0a1b2c3d", days_old=2)
+    folder(temp / "app-a-password-notes", days_old=9)
     monkeypatch.setattr(cleanup.Path, "home", classmethod(lambda cls: root))
     monkeypatch.setattr(cleanup.tempfile, "gettempdir", lambda: str(temp))
     monkeypatch.setattr(cleanup.sys, "platform", "linux")
@@ -55,7 +57,7 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-REMOVED = ["half", "old", "pip", "playwright-artifacts-aB3xYz", "webkit-998"]
+REMOVED = ["app-a-password-0a1b2c3d", "half", "old", "pip", "playwright-artifacts-aB3xYz", "webkit-998"]
 
 
 def everything(home: Path) -> set[Path]:
@@ -69,7 +71,7 @@ def test_the_report_names_each_item_and_deletes_nothing(home: Path, capsys: pyte
     lines = [line for line in out.splitlines() if line.startswith("REMOVE")]
     assert sorted(Path(line.split("GB")[1].split("  (")[0].strip()).name for line in lines) == REMOVED
     assert all(line.endswith(")") and " GB " in line for line in lines), "a size and a reason on every line"
-    assert "CLEANUP=report items=5" in out
+    assert "CLEANUP=report items=6" in out
     assert everything(home) == before
 
 
@@ -78,7 +80,7 @@ def test_apply_removes_the_list_and_nothing_else(home: Path, capsys: pytest.Capt
     assert cleanup.main(["--apply"]) == 0
     assert sorted(p.name for p in before - everything(home)) == REMOVED
     out = capsys.readouterr().out
-    assert "CLEANUP=applied removed=5 failed=0" in out and "LOCK=released" in out
+    assert "CLEANUP=applied removed=6 failed=0" in out and "LOCK=released" in out
 
 
 def test_apply_refuses_while_the_lock_is_held_or_a_job_runs(
