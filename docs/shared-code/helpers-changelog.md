@@ -2,7 +2,7 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
-## Unreleased (minor)
+## 1.6.0 (minor)
 
 - **The package carries the web components** (the nav, the restart sheet and the rest), and the new module `fleet_helpers.web_components` with `StampedStaticFiles(components=...)` serves them at the URLs an app's copies had ([web components](helpers-package.md#web-components)). Nothing to edit on upgrade; an app moves by wiring the mount and deleting its copies.
 - `tray.bat --restart` installs changed requirements before it stops anything, through `ps_script`. A failed install refuses the restart and the old build keeps serving. `restart_check` waits up to 480 s for the bat, so an install fits.

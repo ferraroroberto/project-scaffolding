@@ -36,7 +36,7 @@ py -3 -m venv .venv
 
 ```
 fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v5.0.0/fleet_ratchets-5.0.0-py3-none-any.whl
-fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.5.0/fleet_helpers-1.5.0-py3-none-any.whl
+fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.6.0/fleet_helpers-1.6.0-py3-none-any.whl
 pytest>=8.0.0
 ruff>=0.10.0
 ```
@@ -64,7 +64,7 @@ AGENTS.md                            one line pointing at CLAUDE.md
 
 Both `security` test folders are required, even with nothing in them but the README.
 
-`src/__init__.py` is a docstring line followed by the whole of [`helpers_shim.py`](../../scripts/helpers_package/helpers_shim.py), which makes `from src.no_window import NO_WINDOW` find the package. Download it from the tag you pinned (`https://raw.githubusercontent.com/ferraroroberto/project-scaffolding/helpers-v1.5.0/scripts/helpers_package/helpers_shim.py`).
+`src/__init__.py` is a docstring line followed by the whole of [`helpers_shim.py`](../../scripts/helpers_package/helpers_shim.py), which makes `from src.no_window import NO_WINDOW` find the package. Download it from the tag you pinned (`https://raw.githubusercontent.com/ferraroroberto/project-scaffolding/helpers-v1.6.0/scripts/helpers_package/helpers_shim.py`).
 
 The module:
 
@@ -251,7 +251,7 @@ A repo that hosts on GitLab sets `forge = "gitlab"` with its GitLab remote. The 
 A machine with no route to github.com installs the same wheels from a folder:
 
 ```
-.venv/Scripts/python.exe -m pip install --no-index --find-links <folder> fleet-ratchets==5.0.0 fleet-helpers==1.5.0
+.venv/Scripts/python.exe -m pip install --no-index --find-links <folder> fleet-ratchets==5.0.0 fleet-helpers==1.6.0
 ```
 
 `pytest` and `ruff` have to come from that folder too. A repo whose every machine is offline commits the wheels and pins them by relative path, which the bot also moves ([the update bot](../ratchets/general/ratchets-package.md#update-bot)).
