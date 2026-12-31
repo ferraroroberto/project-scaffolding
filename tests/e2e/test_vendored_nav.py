@@ -709,8 +709,10 @@ def _check_pill_inactive_label_clears_aa_on_the_composited_bar_in_both_themes(
     """
     for theme in ("light", "dark"):
         _set_theme(nav_mobile, theme)
-        # `.tab` transitions colour (0.2s); read the label only once it settles.
-        nav_mobile.wait_for_function("() => document.getAnimations().length === 0")
+        # `.tab` transitions colour (0.2s); read the label only once it settles. The
+        # bar's own subtree: the gallery behind it has a mark that never stops turning.
+        nav_mobile.wait_for_function(
+            "() => document.querySelector('.tabs').getAnimations({ subtree: true }).length === 0")
         canvas = _style(nav_mobile, "body", "backgroundColor")
         label = _style(nav_mobile, ".tab:not(.active) .tab-label", "color")
         bar = _style(nav_mobile, ".tabs", "backgroundColor")
