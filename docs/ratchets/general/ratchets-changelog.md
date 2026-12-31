@@ -2,7 +2,7 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (major)
+## 7.0.0 (major)
 
 - **`setup.bat`, `*.example.*` and `*.sample.*` are root files every shape allows** ([root files](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#root-files)). A repo that declares one of them in `extra_root_files` fails with a redundant exception. **Migration:** delete the entry from `extra_root_files` in the change that moves the pin, then run the structure ratchet with `--update-baseline`.
 - The structure ratchet gains the `desktop-tray` shape: a tray app that draws its own windows from one package in `src/`. **Migration:** none.
