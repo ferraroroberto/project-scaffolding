@@ -21,10 +21,14 @@ function row(id, title, meta, state, className = '') {
   li.id = id;
   li.innerHTML = `
     <button type="button" class="action-row-main" data-track="demo.row-parts.open">
-      <span class="action-row-title">${title}</span><span class="action-row-meta">${meta}</span>
+      <span class="action-row-title"></span><span class="action-row-meta"></span>
     </button>
-    <button type="button" class="icon-button action-row-kebab" data-track="demo.row-parts.kebab" aria-label="More actions for ${title}"
-            aria-haspopup="menu" aria-expanded="false">${icon('ellipsis-vertical')}</button>`;
+    <button type="button" class="icon-button action-row-kebab" data-track="demo.row-parts.kebab"
+            aria-haspopup="menu" aria-expanded="false"></button>`;
+  li.querySelector('.action-row-title').textContent = title;
+  li.querySelector('.action-row-meta').textContent = meta;
+  li.querySelector('.action-row-kebab').innerHTML = icon('ellipsis-vertical');
+  li.querySelector('.action-row-kebab').setAttribute('aria-label', `More actions for ${title}`);
   const mark = statusMark(state);
   if (mark) li.querySelector('.action-row-kebab').before(mark);
   li.querySelector('.action-row-main').addEventListener('click', () => log.push(`${id}:open`));
