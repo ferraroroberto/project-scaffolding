@@ -497,6 +497,10 @@ def _requirement_lines(text: str) -> list[str]:
 
 
 def _wheel_version(url: str) -> Optional[str]:
+    """The version a pinned URL names: in its wheel's file name, or in the release tag of a ``git+`` pin."""
+    tag = re.search(r"^git\+.*@[a-z][a-z-]*-v(\d+\.\d+\.\d+)(?:#|$)", url)
+    if tag:
+        return tag[1]
     utils = _wheel_names()
     try:
         return str(utils.parse_wheel_filename(url.split("#", 1)[0].rsplit("/", 1)[-1])[1])
@@ -528,7 +532,7 @@ def change_label(line: str) -> str:
 
 
 def _url_matches(dist: metadata.Distribution, url: str) -> bool:
-    """A pinned wheel matches on its version; any other URL only when pip installed from it."""
+    """A pinned wheel or release tag matches on its version; any other URL only when pip installed from it."""
     version = _wheel_version(url)
     if version is not None:
         return dist.version == version
@@ -577,7 +581,7 @@ def packages_to_install(text: str) -> list[str]:
 def helpers_behind_pin(root: Path) -> Optional[str]:
     """How the installed ``fleet-helpers`` falls short of the pin in ``root``'s requirements; None when it does not.
 
-    A newer install is not behind. A pin that names no wheel version cannot be compared, and the log says so.
+    A newer install is not behind. A pin that names no version cannot be compared, and the log says so.
     """
     pin = _helpers_pin(root)
     if pin is None:
@@ -587,9 +591,10 @@ def helpers_behind_pin(root: Path) -> Optional[str]:
         installed = metadata.version(req.name)
     except metadata.PackageNotFoundError:
         return f"{req.name} is pinned and not installed"
-    wanted = _wheel_version(req.url) if req.url is not None else None
+    exact = re.fullmatch(r"==([\d.]+)", str(req.specifier))
+    wanted = _wheel_version(req.url) if req.url is not None else exact[1] if exact else None
     if wanted is None:
-        logger.warning("⚠️ the %s pin names no wheel version, so whether %s is new enough is unknown", req.name, installed)
+        logger.warning("⚠️ the %s pin names no version, so whether %s is new enough is unknown", req.name, installed)
         return None
     parse = _wheel_names().Version
     return f"{req.name} {installed} is installed and {wanted} is pinned" if parse(installed) < parse(wanted) else None

@@ -120,6 +120,17 @@ def test_a_package_older_than_the_pin_refuses_to_start_and_names_the_fix(
         assert "python -m pip install -r requirements.txt" in done.stderr
 
 
+@pytest.mark.parametrize("pin", ["fleet-helpers=={}", "fleet-helpers @ git+https://git.example.invalid/g/p.git@helpers-v{}"
+                                 "#subdirectory=config/helpers_package"], ids=["index", "git"])
+def test_a_pin_with_no_wheel_name_is_compared_too(app: Path, site: Path, pin: str) -> None:
+    (app / "requirements.txt").write_text(pin.format("9.10.0") + "\n", encoding="utf-8")
+    done = _run(app, site, WALK)
+    assert done.returncode != 0 and done.stderr.count("9.10.0 is pinned") == 2, done.stderr  # the shim, then the package
+    (app / "requirements.txt").write_text(pin.format(VERSION) + "\n", encoding="utf-8")
+    assert "is pinned" not in _run(app, site, "import src.no_window; from src import self_update as s, build_info as b; "
+                                   "assert s.packages_to_install((b.repo_root() / 'requirements.txt').read_text()) == []").stderr
+
+
 def test_server_code_reads_one_component_file_and_a_missing_one_is_named(app: Path, site: Path) -> None:
     code = "import src; from fleet_helpers.web_components import component_file as f; print('<symbol' in f({!r}).read_text('utf-8'))"
     assert _run(app, site, code.format("shell/icons/icons-sprite.html")).stdout.strip() == "True"

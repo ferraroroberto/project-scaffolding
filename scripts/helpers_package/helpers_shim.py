@@ -27,7 +27,7 @@ if importlib.util.find_spec("fleet_helpers") is not None:
     __path__.append(fleet_helpers.MODULES)
     # Code that needs a newer package may import a module this one lacks, whose own error cannot say why.
     # Said, not raised: the install that puts it right (`python -m src.self_update`) starts through here too.
-    _want = re.search(r"^fleet-helpers\b.*/fleet_helpers-(\d+)\.(\d+)\.(\d+)-", "\n".join(_lines), re.MULTILINE)
+    _want = re.search(r"^fleet-helpers\b.*?(?:/fleet_helpers-|@helpers-v|==\s*)(\d+)\.(\d+)\.(\d+)", "\n".join(_lines), re.MULTILINE)
     try:
         _have = importlib.metadata.version("fleet-helpers")
     except importlib.metadata.PackageNotFoundError:
