@@ -1,8 +1,8 @@
 """Checks for the inline reference link.
 
 Each check takes a freshly loaded `demo.html` gallery; `test_vendored_components.py`
-runs them as cases. They pin the contract: accent underlined text with no fill or
-border at AA in both themes, a 44px hit area that leaves the line box as it was,
+runs them as cases. They pin the contract: accent text with no fill, border or
+resting underline at AA in both themes, a 44px hit area that leaves the line box as it was,
 a visible focus ring and a name that truncates without clipping the hit area.
 """
 
@@ -27,20 +27,24 @@ _ROWS = "#demoRefList .reference-link"
 _CLEAR = "rgba(0, 0, 0, 0)"
 
 
-def check_reference_link_is_underlined_accent_text_in_both_themes(gallery: Page) -> None:
-    """reference-link: no fill, no border, underlined accent text at AA on the card, light and dark."""
-    for theme, accent, card in (
-        ("light", "rgb(9, 105, 218)", "rgb(255, 255, 255)"),
-        ("dark", "rgb(47, 129, 247)", "rgb(22, 27, 34)"),
+def check_reference_link_is_plain_accent_text_in_both_themes(gallery: Page) -> None:
+    """reference-link: no fill, no border, accent text at AA on the card and on a filled row, underlined on hover only, both themes."""
+    for theme, accent, card, fill in (
+        ("light", "rgb(5, 80, 174)", "rgb(255, 255, 255)", "rgb(246, 248, 250)"),
+        ("dark", "rgb(88, 166, 255)", "rgb(22, 27, 34)", "rgb(33, 38, 45)"),
     ):
         if theme == "dark":
             _set_theme(gallery, "dark")
         assert _style(gallery, _LINK, "color") == accent
         assert _style(gallery, _LINK, "backgroundColor") == _CLEAR
         assert _style(gallery, _LINK, "borderTopWidth") == "0px"
+        gallery.mouse.move(0, 0)
+        assert _style(gallery, _LINK, "textDecorationLine") == "none"
+        gallery.locator(_LINK).hover()
         assert _style(gallery, _LINK, "textDecorationLine") == "underline"
-        ratio = _contrast(accent, card, card)
-        assert ratio >= _AA, f"{theme} link {ratio:.2f}:1"
+        for ground in (card, fill):
+            ratio = _contrast(accent, ground, ground)
+            assert ratio >= _AA, f"{theme} link {ratio:.2f}:1 on {ground}"
 
 
 def check_reference_link_reaches_44px_without_growing_the_line(gallery: Page) -> None:
@@ -82,7 +86,7 @@ def check_reference_link_focus_ring_and_truncation(gallery: Page) -> None:
 def run_reference_link_cases(c: Cases, new_gallery: Callable[[], AbstractContextManager[Page]]) -> None:
     """Run every reference-link check as its own case, each on a freshly loaded gallery."""
     for check in (
-        check_reference_link_is_underlined_accent_text_in_both_themes,
+        check_reference_link_is_plain_accent_text_in_both_themes,
         check_reference_link_reaches_44px_without_growing_the_line,
         check_reference_link_focus_ring_and_truncation,
     ):

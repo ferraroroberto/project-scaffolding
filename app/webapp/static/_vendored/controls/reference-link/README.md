@@ -8,7 +8,7 @@ It is not an action. A control that *does* something takes a tier from [`button`
 
 | File | Role |
 | --- | --- |
-| `reference-link.css` | Visual contract: accent underlined text, the 44px hit area, the focus ring, the truncating name. References design tokens only. |
+| `reference-link.css` | Visual contract: accent text, the 44px hit area, the focus ring, the truncating name. References design tokens only. |
 | `reference-link.html` | Markup skeleton to copy and adapt. |
 
 ## How to vendor
@@ -35,6 +35,8 @@ It is not an action. A control that *does* something takes a tier from [`button`
 - A name with no spaces breaks anywhere rather than widen the page. A wrapped name is one block inside its sentence, since a button does not split across lines.
 - A target that is not available is plain text, not a dimmed link.
 
+- No pill, fill, border, padding or resting underline: the accent text and the leading glyph say it is a link, and hover or keyboard focus underlines it. In a row of fields, put the links in [`row-control`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/row-control)'s `.row-control-links`, where they end on the values' edge.
+
 ## Targets and spacing
 
 The `::before` area is `--row-sm` (44px) tall and at least 44px wide, centred on the link, and takes no space: the line is as tall as it would be without the link. Two things follow.
@@ -46,7 +48,8 @@ The `::before` area is `--row-sm` (44px) tall and at least 44px wide, centred on
 
 | Token | Light value | Used for |
 | --- | --- | --- |
-| `--accent` | `#0969da` | text, underline and focus ring |
+| `--accent-text` | `#0550ae` | text and its hover underline; `--accent` falls under 4.5:1 on a filled row in dark |
+| `--accent` | `#0969da` | focus ring |
 | `--row-sm` | `44px` | hit area |
 | `--radius-sm` | `8px` | focus ring corners |
 | `--space-xs` | `4px` | glyph ↔ text gap |

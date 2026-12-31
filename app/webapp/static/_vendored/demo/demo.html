@@ -6,11 +6,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>_vendored — fleet component gallery</title>
 <!--
-  Component gallery + render harness.
-  Human use: open this page (over HTTP — the ESM imports don't run from
-  file://) to eyeball every vendored component in light + dark.
-  Machine use: tests/e2e/test_vendored_components.py drives this page and
-  asserts each component's key computed styles in both themes.
+  Component gallery: open it over HTTP (ESM imports don't run from file://).
+  tests/e2e/test_vendored_components.py asserts its computed styles, both themes.
   The design tokens are SAMPLE values in demo-tokens.css, linked first: the app's job.
 -->
 <link rel="stylesheet" href="demo-tokens.css">
@@ -34,6 +31,7 @@
 <link rel="stylesheet" href="../controls/select-native/select-native.css">
 <link rel="stylesheet" href="../controls/note-field/note-field.css">
 <link rel="stylesheet" href="../surfaces/settings-group/settings-group.css">
+<link rel="stylesheet" href="../controls/row-control/row-control.css">
 <link rel="stylesheet" href="../controls/action-row/action-row.css">
 <link rel="stylesheet" href="../controls/day-row/day-row.css">
 <link rel="stylesheet" href="../controls/day-marks/day-marks.css">
@@ -356,7 +354,7 @@
         <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
       </button>
     </header>
-    <div class="settings-page-body" id="demoSettings">
+    <div class="settings-page-body" id="demoSettings" data-row-surface="settings">
       <h3 class="settings-group-label" id="demoSettingsHead">Dictation</h3>
       <section class="card settings-group" id="demoSettingsGroup" aria-labelledby="demoSettingsHead">
         <button type="button" class="settings-row" id="demoSettingsLink" aria-haspopup="dialog">
@@ -371,7 +369,7 @@
           <span class="settings-row-value" id="demoSettingsLongValue" title="D:\archive\mail\2026\a-folder-name-long-enough-to-ellipsize">D:\archive\mail\2026\a-folder-name-long-enough-to-ellipsize</span>
           <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
         </button>
-        <label class="settings-row" id="demoSettingsPick">
+        <label class="settings-row row-control" id="demoSettingsPick">
           <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-mic"></use></svg>
           <span class="settings-row-label">Microphone</span>
           <select class="settings-row-select" id="demoSettingsSelect">
@@ -400,13 +398,14 @@
             <span class="knob"></span><span class="toggle-label">OFF</span>
           </button>
         </label>
-        <label class="settings-row" id="demoSettingsNumberRow">
+        <label class="settings-row row-control" id="demoSettingsNumberRow">
           <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-timer"></use></svg>
           <span class="settings-row-label">Silence length</span>
           <span class="settings-row-number">
-            <input class="settings-row-input" id="demoSettingsNumber" type="number" inputmode="numeric" min="1" max="60" value="3">
+            <input class="settings-row-input" id="demoSettingsNumber" type="text" inputmode="numeric" pattern="[0-9]*" data-min="1" data-max="60" value="3" aria-describedby="demoNumberError">
             <span class="settings-row-unit">s</span>
           </span>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-pencil"></use></svg><span class="row-control-error" id="demoNumberError" role="alert" hidden></span>
         </label>
         <button type="button" class="settings-row" id="demoSettingsTone" aria-haspopup="dialog">
           <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-bell"></use></svg>
@@ -418,13 +417,14 @@
       <p class="settings-footnote" id="demoSettingsFootnote">Changes save as you make them.</p>
       <h3 class="settings-group-label" id="demoSettingsHead2">Sound</h3>
       <section class="card settings-group" id="demoSettingsGroup2" aria-labelledby="demoSettingsHead2">
-        <label class="settings-row" id="demoSettingsBoostRow">
+        <label class="settings-row row-control" id="demoSettingsBoostRow">
           <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-volume-2"></use></svg>
           <span class="settings-row-label">Boost amount</span>
           <span class="settings-row-number">
-            <input class="settings-row-input" id="demoSettingsNumber2" type="number" inputmode="numeric" value="12">
+            <input class="settings-row-input" id="demoSettingsNumber2" type="text" inputmode="decimal" data-min="0" data-max="24" value="12" aria-describedby="demoNumber2Error">
             <span class="settings-row-unit">dB</span>
           </span>
+          <svg class="icon settings-row-chevron" aria-hidden="true"><use href="#i-pencil"></use></svg><span class="row-control-error" id="demoNumber2Error" role="alert" hidden></span>
         </label>
         <label class="settings-row" id="demoSettingsPlainRow">
           <span class="settings-row-label">Play a chime</span>

@@ -112,7 +112,7 @@ initRestartSheet();   // or initRestartSheet({ fetchJson: jsonApi }) when reads 
 
 Each time the sheet opens it re-reads `GET /api/restart` and takes the targets' labels and warnings from that answer, with the confirm button held until the read lands, so the warning shown is the one true at that moment and an adopter needs no re-read of its own. A failed re-read keeps the list the page loaded with. Targets that appear or disappear after page load are not picked up until the next load.
 
-The sheet needs the `modal`, `button`, `icon-button` and (with a picker) `select-native` stylesheets. Add `app.restart-sheet` to the app's UX surface map.
+The sheet needs the `modal`, `button`, `icon-button` and (with a picker) `settings-group` and `row-control` stylesheets; without the last two its picker is an unstyled native select. Add `app.restart-sheet` to the app's UX surface map.
 
 ### Check for an update
 

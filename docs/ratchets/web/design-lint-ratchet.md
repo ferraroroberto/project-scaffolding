@@ -122,6 +122,28 @@ Then run `--update-baseline --allow-additions` once: the baseline takes what exi
 | `js-color-literal` | No hex, `rgb()`, `hsl()` or `oklch()` literal in an app-authored script string or an inline `style` attribute; a bare hex counts only where it is used as a colour, so an element id, an issue number and a URL fragment pass. A marker above a declaration covers the whole object. One finding per file, like `palette-role` |
 | `padded-counter` | No CSS `decimal-leading-zero`, and no markup or JavaScript text that is only `01` to `09`; clock and date parts and chart labels are left out. One finding per file, like `palette-role` |
 
+### `row-box`
+
+The ratchet reads this opt-in contract itself (`scripts/ratchets/web/design_lint_rows.py`) and judges it like the lint's own, in a web app and in publisher mode. A field in a row is the borderless [`row-control`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/row-control), so it fails:
+
+| Where | What fails |
+|---|---|
+| HTML, or markup in a JavaScript string | A `<select>` or an `<input>` that holds a value, inside a `settings-row`, `action-row` or modal `row` that is not a `row-control` |
+| The same | One in a `row-control` without a row-control field class, or with `type="number"` |
+| The same | A number row with no pencil on a `data-row-surface="settings"`, or with one on an `edit` surface, and any other surface name |
+| CSS | A border, fill, shadow or outline on `.settings-row-select`, `.settings-row-input` or `.row-control-input`, or an outline on a focused row |
+
+```html
+<!-- bad -->
+<div class="row"><span>Mode</span><select class="select-native">…</select></div>
+
+<!-- fixed -->
+<label class="settings-row row-control"><span class="settings-row-label">Mode</span>
+  <select class="settings-row-select">…</select>…chevron-down…</label>
+```
+
+Search fields, checkboxes, sliders and `<textarea>` are left out. One finding per file names each field. A `row-box-exempt: <reason>` comment covers its line, the line below or, above a selector, the whole CSS rule.
+
 ### `vendored`
 
 `design_lint vendored` names every vendored UI file that differs from the scaffold's current copy, and reports each as `behind`, `edited`, `deleted` or `unconfirmed` in its `copy_state` key, read from the scaffold's and the app's git history. The lint is the only place that decides; the stage reads the answer, so `/design-sync` and the gate cannot disagree. A `fleet-config` whose lint has no `copy_state` is not confirmed. Differing is not a hit by itself:
@@ -153,6 +175,7 @@ The contracts that are not opt-in read no line marker.
 
 ## What is not checked
 
+- `row-box` does not see a row built with `createElement`, a field whose class is assembled at run time, or a box drawn by an app class the field also carries.
 - `design_lint` cuts long site lists. In a row held to its words, a new item that sorts after a full list is not seen; fewer than the cap, every item is.
 - A non-canonical `data-state` value is counted once however many elements use it, and only in an app that uses the lifecycle vocabulary at all.
 - The `tokens`, `adoption` and `siblings` lenses, and the rendered leg: `/design-sync` and `/design-review` keep them.
@@ -198,5 +221,7 @@ enabled = true
 Run `python scripts/design_lint_ratchet.py --init`, review the baseline, commit it, and add the stage to the gate after the ux surface ratchet. `scripts/tools/adopt_ratchets.py --ratchets design_lint` does these steps. A CI runner without `fleet-config` cannot run it; the local gate is where it holds.
 
 ## Tests
+
+`tests/unit/ratchets/web/test_design_lint_rows.py`: the `row-box` contract on markup, CSS and its marker, and a seeded boxed select failing the stage only where it is switched on.
 
 `tests/unit/ratchets/web/test_design_lint_ratchet.py`: the comparison of contract rows, the not-confirmed paths, the opt-in contracts, publisher mode (a shadow, a tint and a radius seeded into a component each fail the publisher and not an app's contracts), and, on a machine with the real `design_lint`, every vendored verdict against the lint's own answer and a seeded non-canonical state value and a seeded vendored edit each failing.

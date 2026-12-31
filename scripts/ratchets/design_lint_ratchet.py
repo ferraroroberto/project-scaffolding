@@ -19,6 +19,9 @@ runs two of its lenses in the gate, so a change is blocked where it is made:
 `accepted-exception` (a stale `[[design.accepted]]` entry) are printed, never
 counted. Every file git tracks or does not ignore is linted, staged or not.
 
+`row-box`, a field drawn with a box inside a list, settings or sheet row, is read here
+(`web/design_lint_rows.py`) and judged like an opt-in contract of the lint.
+
 A contract the lint reports as `OPT-IN` (`palette-role`) counts only where
 `switch_on` names it; elsewhere it is printed as "not enabled here". A name in
 `switch_on` that the lint does not report is not confirmed.
@@ -56,7 +59,8 @@ CONFIRMED (`fleet-config`, the scaffold, the lint, the spec or git could not
 answer) -- the gate fails on it. Modes: `check`, `--init`, `--update-baseline`
 (shrink only), `--update-baseline --allow-additions` (shows in review).
 
-Vendor-verbatim (manifest key `design_lint_ratchet`, siblings `ratchet_baseline` and `design_lint_streamlit`), stdlib-only.
+Vendor-verbatim (manifest key `design_lint_ratchet`, siblings `ratchet_baseline`, `design_lint_rows` and
+`design_lint_streamlit`), stdlib-only.
 Mechanism and limits: docs/ratchets/web/design-lint-ratchet.md in project-scaffolding.
 """
 
@@ -94,11 +98,13 @@ def _load_sibling(name: str) -> ModuleType:
         return module
     except (ImportError, OSError, SyntaxError):
         print(f"design lint ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor it with its "
-              "siblings (manifest keys design_lint_ratchet, ratchet_baseline and design_lint_streamlit)")
+              "siblings (manifest keys design_lint_ratchet, ratchet_baseline, design_lint_rows and "
+              "design_lint_streamlit)")
         sys.exit(3)
 
 
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
+_rows = _load_sibling("web/design_lint_rows")  # the row-box contract
 _streamlit = _load_sibling("web/design_lint_streamlit")  # the Streamlit profile
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
@@ -501,6 +507,16 @@ def _published_rows(tools: Tools, root: Path, folder: str, env: dict[str, str]) 
     return rows
 
 
+def _with_row_box(rows: Any, root: Path, files: list[str]) -> Any:
+    """`rows` of the lint plus the `row-box` rows for `files`; an unusable lint answer is left for its reader."""
+    if not isinstance(rows, list) or not rows:
+        return rows
+    try:
+        return rows + _rows.contract_rows(root, files)
+    except _rows.Unreadable as exc:
+        raise NotConfirmed(str(exc)) from exc
+
+
 def scan_published(tools: Tools, root: Path, folder: str, data: dict[str, Any]) -> tuple[list[Finding], list[str]]:
     """(findings, notes) of the contracts on the components this repo authors."""
     with working_tree_index(root) as env:
@@ -508,15 +524,20 @@ def scan_published(tools: Tools, root: Path, folder: str, data: dict[str, Any]) 
         files = [p for p in listed if p.lower().endswith(UI_SUFFIXES)]
         _baseline.ScanGuard(root, "design_lint_ratchet").targets(
             [folder], files, lambda path, name: path.startswith(f"{name}/")).check(files)
-        return contract_findings(_published_rows(tools, root, folder, env), switched_on(data))
+        rows = _with_row_box(_published_rows(tools, root, folder, env), root,
+                             [p for p in files if not p.startswith(f"{folder}/demo/")])
+        return contract_findings(rows, switched_on(data))
 
 
 def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[list[Finding], list[str]]:
     with working_tree_index(root) as env:
         listed = _git(root, "ls-files", "-z", extra_env=env).decode("utf-8", "replace").split("\0")
-        _baseline.ScanGuard(root, "design_lint_ratchet").check([p for p in listed if p.lower().endswith(UI_SUFFIXES)])
+        files = [p for p in listed if p.lower().endswith(UI_SUFFIXES)]
+        _baseline.ScanGuard(root, "design_lint_ratchet").check(files)
         with with_packaged_components(root, listed, env) as (tree, tree_env):
             rows = lint(tools, tree, "contracts", surface, tree_env)
+        if surface == "web-app":
+            rows = _with_row_box(rows, root, [p for p in files if "/_vendored/" not in f"/{p}"])
         contracts, contract_notes = contract_findings(rows, switched_on(data))
         copies, copy_notes = vendored_findings(tools, root, surface, declared_forks(data), env)
     return contracts + copies, contract_notes + copy_notes

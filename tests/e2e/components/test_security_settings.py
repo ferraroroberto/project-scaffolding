@@ -1,8 +1,8 @@
 """Render and behaviour harness for the vendored `security-settings` Set password sheet.
 
 The real `security-settings.js` and `.css` run on the `demo.html` gallery, which
-carries the tokens, the icons sprite and the settings-group, modal, button and
-select-native recipes the sheet builds on. Each check binds its own Password row
+carries the tokens, the icons sprite and the settings-group, row-control, modal
+and button recipes the sheet builds on. Each check binds its own Password row
 with the default fetchers, and the app's route is a Playwright route the test
 answers, so each server reply is driven exactly. The passwords are fixtures.
 """
@@ -135,7 +135,7 @@ def _check_the_minimum_is_shown_and_a_shorter_entry_is_refused_before_any_reques
     expect(minimum).to_have_text("At least 8 characters.")
     assert gallery.get_attribute(_NEW, "minlength") == "8"
     assert gallery.get_attribute(_NEW, "aria-describedby") == minimum.get_attribute("id")
-    row, line = gallery.locator(f"{_DIALOG} .row").first.bounding_box(), minimum.bounding_box()
+    row, line = gallery.locator(f"{_DIALOG} .settings-row").last.bounding_box(), minimum.bounding_box()
     assert row and line and line["y"] - (row["y"] + row["height"]) >= 4, "the line touches its field row"
     # Seven characters, eight UTF-16 units: counted as the server counts them.
     _type(gallery, "six ch\U0001f511", "six ch\U0001f511")

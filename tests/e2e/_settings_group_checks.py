@@ -126,7 +126,7 @@ def check_select_native_boundary_renders_in_webkit(playwright: Playwright, base_
 # A select row in a detail sheet (narrower than the page): the value is the longest that
 # WebKit drew past the select's own box once the flex row shrank it.
 _SHEET_SELECT_ROW = (
-    '<label class="settings-row" id="probeSelectRow">'
+    '<label class="settings-row row-control" id="probeSelectRow">'
     '<svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-folder"></use></svg>'
     '<span class="settings-row-label">Download limit</span>'
     '<select class="settings-row-select"><option>No limit (recommended)</option></select>'
@@ -279,7 +279,7 @@ def check_settings_group_rows_and_value(gallery: Page) -> None:
         "#demoSettingsLink .settings-row-chevron",
         "#demoSettingsPick .settings-row-chevron",
         "#demoSettingsSwitch",
-        "#demoSettingsNumberRow .settings-row-unit",
+        "#demoSettingsNumberRow .settings-row-chevron",
         "#demoSettingsSwitch2",
     ):
         assert _box(gallery, sel)[2] == 354, sel
@@ -303,14 +303,14 @@ def check_settings_group_rows_and_value(gallery: Page) -> None:
 
 
 def check_settings_group_select_is_the_muted_value(gallery: Page) -> None:
-    """settings-group: a select in a row is drawn as the value (borderless, muted, full-height target)."""
+    """settings-group: a select in a row is drawn as the value (borderless, muted) and covers the whole row."""
     _open_page(gallery)
     sel = "#demoSettingsSelect"
     assert _style(gallery, sel, "borderTopWidth") == "0px"
     assert _style(gallery, sel, "backgroundColor") == "rgba(0, 0, 0, 0)"
     assert _style(gallery, sel, "color") == "rgb(101, 109, 118)"
     assert _style(gallery, sel, "fontSize") == "14px"
-    assert _style(gallery, sel, "height") == "44px"
+    assert _box(gallery, sel) == _box(gallery, "#demoSettingsPick")
     assert _style(gallery, sel, "appearance") == "none"
 
 
@@ -327,20 +327,29 @@ def check_settings_group_switch_row_toggles_from_the_row(gallery: Page) -> None:
 
 
 def check_settings_group_number_fields_are_one_shape(gallery: Page) -> None:
-    """settings-group: every number field is 80px, 16px text (no iOS zoom), right-aligned figures."""
+    """settings-group: every number is unboxed, 16px text (no iOS zoom), muted right-aligned figures, one pencil after it."""
+    width = _style(gallery, "#demoSettingsNumber", "width")
     for sel in ("#demoSettingsNumber", "#demoSettingsNumber2"):
-        assert _style(gallery, sel, "width") == "80px", sel
+        assert _style(gallery, sel, "width") == width, sel
         assert _style(gallery, sel, "fontSize") == "16px", sel
         assert _style(gallery, sel, "textAlign") == "right", sel
         assert _style(gallery, sel, "fontVariantNumeric") == "tabular-nums", sel
-        # --control-border is drawn as an inset ring, not a border (the border is the transparent band).
-        assert _style(gallery, sel, "boxShadow") == "rgb(129, 139, 152) 0px 0px 0px 1px inset", sel
+        assert _style(gallery, sel, "color") == "rgb(101, 109, 118)", sel
+        assert _style(gallery, sel, "boxShadow") == "none", sel
+        assert _style(gallery, sel, "borderTopWidth") == "0px", sel
+    for row in ("#demoSettingsNumberRow", "#demoSettingsBoostRow"):
+        assert gallery.locator(f"{row} use[href='#i-pencil']").count() == 1, row
     assert _style(gallery, "#demoSettingsNumberRow .settings-row-unit", "color") == "rgb(101, 109, 118)"
 
 
 def check_settings_group_number_field_meets_the_hit_floor(gallery: Page) -> None:
-    """settings-group: the number field's box is 44px at a fine and a coarse pointer, its visible control 36px."""
-    _assert_hit_floor_at_both_pointers(gallery, ("#demoSettingsNumber", "#demoSettingsNumber2"), _open_page)
+    """settings-group: a number row is 44px or taller and a click on its label focuses the number."""
+    _open_page(gallery)
+    for row, field in (("#demoSettingsNumberRow", "#demoSettingsNumber"), ("#demoSettingsBoostRow", "#demoSettingsNumber2")):
+        _, top, _, bottom = _box(gallery, row)
+        assert bottom - top >= 44, (row, bottom - top)
+        gallery.locator(f"{row} .settings-row-label").click()
+        expect(gallery.locator(field)).to_be_focused()
 
 
 def check_settings_group_sheet_fits_both_phone_heights(gallery: Page) -> None:
@@ -402,19 +411,8 @@ _ONE_ROW_GROUP = (
 )
 
 
-def _separator_fills(page: Page, selector: str) -> tuple[str, str, str]:
-    """The ::before separator fill of a row, of the row after it and of the row after that ("" = no row)."""
-    r = page.evaluate(
-        "(s) => { let e = document.querySelector(s); const out = [];"
-        " for (let i = 0; i < 3; i++) { out.push(e ? getComputedStyle(e, '::before').backgroundColor : ''); e = e && e.nextElementSibling; }"
-        " return out; }",
-        selector,
-    )
-    return r[0], r[1], r[2]
-
-
 def check_settings_group_edge_rows_follow_the_card_corners(gallery: Page) -> None:
-    """settings-group: a focused first, last or only row takes the card's 20px corners on its outer edge, so its ring is not cut; middle rows stay square. A focused row's ring is also never crossed by a separator, its own or the next row's."""
+    """settings-group: a first, last or only row takes the card's 20px corners on its outer edge, middle rows stay square, and a focused row fills whole and draws no ring."""
     square, round_ = "0px", "20px"
     for theme in ("light", "dark"):
         for viewport in (_PHONE, {"width": 1440, "height": 900}):
@@ -430,24 +428,14 @@ def check_settings_group_edge_rows_follow_the_card_corners(gallery: Page) -> Non
             assert _corner_radii(gallery, "#demoSettingsLong") == (square,) * 4, where
             assert _corner_radii(gallery, "#demoSettingsTone") == (square, square, round_, round_), where
             assert _corner_radii(gallery, "#probeSingleRow") == (round_,) * 4, where
-            # The ring the row draws is the one a keyboard user sees, on the edge rows too.
-            clear = "rgba(0, 0, 0, 0)"
+            fill = "rgb(246, 248, 250)" if theme == "light" else "rgb(33, 38, 45)"
             for sel in ("#demoSettingsLink", "#demoSettingsLong", "#demoSettingsTone", "#probeSingleRow"):
-                gallery.evaluate("() => document.activeElement.blur()")
-                resting = _separator_fills(gallery, sel)
                 gallery.locator(sel).focus()
                 gallery.keyboard.press("Shift+Tab")
                 gallery.keyboard.press("Tab")
                 assert gallery.evaluate("(s) => document.querySelector(s).matches(':focus-visible')", sel), (sel, where)
-                assert _style(gallery, sel, "outlineStyle") == "solid", (sel, where)
-                assert _style(gallery, sel, "outlineOffset") == "-2px", (sel, where)
-                # The 1px separator paints over the ring's 2px band, so the row's own and the next row's are hidden while it shows.
-                own, nxt, after = _separator_fills(gallery, sel)
-                assert own in ("", clear) and nxt in ("", clear), (sel, where, own, nxt)
-                # Every separator not touching the ring is unchanged from its unfocused look.
-                assert after == resting[2], (sel, where, after, resting[2])
-                if sel == "#demoSettingsLong":
-                    assert resting[0] != clear and resting[1] != clear, (sel, where, resting)
+                assert _style(gallery, sel, "outlineStyle") == "none", (sel, where)
+                assert _style(gallery, sel, "backgroundColor") == fill, (sel, where)
             gallery.locator("#demoSettingsClose").click()
 
 
@@ -466,7 +454,7 @@ def check_settings_group_hidden_edge_row_hands_the_corners_on(gallery: Page) -> 
 
 
 def check_settings_group_dark(gallery: Page) -> None:
-    """settings-group: the dark theme re-skins label, value, separator, canvas and field from the tokens."""
+    """settings-group: the dark theme re-skins label, value, separator, canvas and number from the tokens."""
     _set_theme(gallery, "dark")
     _open_page(gallery)
     assert _style(gallery, "#demoSettingsValue", "color") == "rgb(125, 133, 144)"
@@ -477,7 +465,7 @@ def check_settings_group_dark(gallery: Page) -> None:
     # The canvas sits a step under the cards: the app canvas in dark.
     assert _style(gallery, "#demoSettingsPage", "backgroundColor") == "rgb(13, 17, 23)"
     assert _style(gallery, ".settings-page-head", "backgroundColor") == "rgb(13, 17, 23)"
-    assert _style(gallery, "#demoSettingsNumber", "backgroundColor") == "rgb(33, 38, 45)"
+    assert _style(gallery, "#demoSettingsNumber", "color") == "rgb(125, 133, 144)"
     assert _style(gallery, "#demoSettingsToneValue", "color") == "rgb(227, 179, 65)"
 
 

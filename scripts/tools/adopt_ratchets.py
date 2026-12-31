@@ -105,7 +105,7 @@ RATCHETS: tuple[Ratchet, ...] = (
     Ratchet("ux_surface", ("usage_track_scan", "ux_surface_map", "web/ux_surface_code", "web/ux_surface_captures",
                            "web/ux_surface_git", "ratchet_baseline"),
             "a web UI (HTML/JS) to scan and its docs/ux-surfaces.yaml; the page generated from it is git-ignored"),
-    Ratchet("design_lint", ("web/design_lint_streamlit", "ratchet_baseline"),
+    Ratchet("design_lint", ("web/design_lint_rows", "web/design_lint_streamlit", "ratchet_baseline"),
             "a Streamlit app: its folders in `streamlit`; a web app: a fleet machine (fleet-config's design_lint and the "
             "design spec) and a `## UX surface` that applies",
             '# streamlit = ["app"]  # a Streamlit app\'s folders: docs/ratchets/web/design-lint-ratchet.md\n'),
