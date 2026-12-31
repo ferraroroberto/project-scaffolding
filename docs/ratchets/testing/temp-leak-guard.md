@@ -39,7 +39,7 @@ An unknown key, a `mode` other than the two above, or an `allow` that is not a l
 |---|---|
 | 0 | the command passed and left nothing, or `mode = "report"` listed what it left, or the table is absent or `enabled = false` |
 | 1 | the command passed but left folders, and `mode = "enforce"` |
-| 2 | bad configuration, or no command after `--` |
+| 2 | bad configuration, no command after `--`, or the command names no program (`test command not found: <token>`) |
 | 3 | **not confirmed**: the per-run folder could not be made (the command did not run) or could not be listed, so its leaks are unknown. The Gate fails on it |
 | other | the command's own failing exit code, passed through; its leftovers are still listed |
 

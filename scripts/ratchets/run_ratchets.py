@@ -29,7 +29,7 @@ Exit codes (a state is never folded into a pass):
 
   0  every enabled stage passed
   1  a stage found a new hit or scanned no files (EMPTY SCAN), or the test command failed
-  2  a configuration error, or no ratchet is enabled at all
+  2  a configuration error (a test command that names no program is one), or no ratchet is enabled at all
   3  NOT CONFIRMED: a stage could not establish its result (its own exit 3, a
      script missing beside this one, a stage that could not start or timed out)
 
@@ -47,6 +47,7 @@ import importlib
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -95,15 +96,20 @@ def enabled_stages(root: Path) -> list[str]:
             and data[f"{s}_ratchet"].get("enabled") is True]
 
 
-def run_step(label: str, cmd: list[str], root: Path, timeout: float, states: dict[int, str] = STATE) -> int:
-    """Run one step with its output streaming through; an unstartable or hung step is exit 3."""
+def run_step(label: str, cmd: list[str], root: Path, timeout: float, states: dict[int, str] = STATE,
+             test_command: str | None = None) -> int:
+    """Run one step with its output streaming through; an unstartable or hung step is exit 3.
+
+    `test_command` is the program the test step was asked for: there being no such program is exit 2.
+    """
     print(f"\n>> {label}", flush=True)
     try:
         code = subprocess.run(cmd, cwd=root, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW,
                               timeout=timeout, check=False).returncode
     except OSError as exc:
-        print(f"{label}: could not start: {exc}")
-        code = EXIT_NOT_CONFIRMED
+        missing = test_command is not None and isinstance(exc, FileNotFoundError)
+        print(f"test command not found: {test_command}" if missing else f"{label}: could not start: {exc}")
+        code = EXIT_CONFIG if missing else EXIT_NOT_CONFIRMED
     except subprocess.TimeoutExpired:
         print(f"{label}: still running after {timeout:.0f}s -- stopped")
         code = EXIT_NOT_CONFIRMED
@@ -140,6 +146,24 @@ def guarded_tests(root: Path, tests: list[str]) -> list[str] | None:
         print("\n>> tests\ntests: scripts/temp_leak_guard.py is missing though [temp_leak_guard] is enabled")
         return None
     return [sys.executable, str(script), "--root", str(root), "--", *tests]
+
+
+def run_tests(root: Path, tests: list[str], command: list[str], timeout: float) -> int:
+    """The test step, labelled and named by the command as it was asked for."""
+    return run_step("tests: " + " ".join(tests), command, root, timeout, test_command=tests[0])
+
+
+def resolve_program(root: Path, token: str) -> str | None:
+    """The program to spawn for a test command's first token; None when it is a relative path to no file.
+
+    A relative path is read from `root` and spawned absolute: Windows cannot start `.venv/Scripts/python.exe`
+    as written. A bare name and an absolute path are left to the system's own lookup.
+    """
+    path = Path(token)
+    if path.is_absolute() or path.name == token:
+        return token
+    target = root / path
+    return shutil.which(target) or (str(target) if target.exists() else None)
 
 
 def run_docs_group(root: Path) -> int:
@@ -244,10 +268,14 @@ def run(root: Path, tests: list[str] | None, tests_timeout: float) -> int:
     results: list[tuple[str, int]] = [(s, docs_stage(root) if s == "docs" else stage(root, s))
                                       for s in grouped(stages)]
     probe = "runtime_write" in stages
-    command = guarded_tests(root, tests) if tests else None
+    program = resolve_program(root, tests[0]) if tests else None
+    command = guarded_tests(root, [program, *tests[1:]]) if tests and program else None
     if not tests:
         if probe:
             print("\n[OFF] runtime write probe -- no --tests command given, so the test run was not checked")
+    elif program is None:
+        print(f"\n>> tests\ntest command not found: {tests[0]}\n[CONFIG ERROR] tests")
+        results.append(("tests", EXIT_CONFIG))
     elif command is None:
         print("[NOT CONFIRMED] tests")
         results.append(("tests", EXIT_NOT_CONFIRMED))
@@ -256,12 +284,12 @@ def run(root: Path, tests: list[str] | None, tests_timeout: float) -> int:
         os.close(fd)
         try:
             results.append(("runtime write snapshot", stage(root, "runtime_write", "--snapshot", snap)))
-            results.append(("tests", run_step("tests: " + " ".join(tests), command, root, tests_timeout)))
+            results.append(("tests", run_tests(root, tests, command, tests_timeout)))
             results.append(("runtime write probe", stage(root, "runtime_write", "--probe", snap)))
         finally:
             Path(snap).unlink(missing_ok=True)
     else:
-        results.append(("tests", run_step("tests: " + " ".join(tests), command, root, tests_timeout)))
+        results.append(("tests", run_tests(root, tests, command, tests_timeout)))
     print("\nsummary:")
     for name, code in results:
         states = STATE if name == "tests" else STAGE_STATE

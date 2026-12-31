@@ -17,7 +17,7 @@ Exit codes (a state is never folded into a pass):
 
   0  the command passed and left nothing, or `mode = "report"` (the default) listed what it left
   1  the command passed but left folders, and `mode = "enforce"`
-  2  a configuration error, or no command given
+  2  a configuration error, no command given, or the command names no program
   3  NOT CONFIRMED: the per-run folder could not be made or listed, so leaks are unknown
   any other code is the command's own failing exit code, passed through; leftovers are still listed
 
@@ -178,6 +178,15 @@ def _report(run_root: Path, leftovers: list[str], cfg: Config, code: int) -> int
     return code or EXIT_FAIL
 
 
+def _start_failure(command: list[str], exc: OSError) -> int:
+    """Say why `command` did not start: no such program is a configuration error, anything else not confirmed."""
+    if isinstance(exc, FileNotFoundError):
+        print(f"test command not found: {command[0]}")
+        return EXIT_CONFIG
+    print(f"temp leak guard: could not start {command[0]}: {exc}")
+    return EXIT_NOT_CONFIRMED
+
+
 def run_guarded(command: list[str], cfg: Config) -> int:
     """Run `command` in a private temp root and judge what it left; see the module docstring for the codes."""
     try:
@@ -191,8 +200,7 @@ def run_guarded(command: list[str], cfg: Config) -> int:
         try:
             code = _spawn(command, env)
         except OSError as exc:
-            print(f"temp leak guard: could not start {command[0]}: {exc}")
-            return EXIT_NOT_CONFIRMED
+            return _start_failure(command, exc)
         try:
             leftovers = leftover_dirs(run_root, cfg.allow)
         except OSError as exc:
@@ -222,8 +230,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _spawn(command, None)
         except OSError as exc:
-            print(f"temp leak guard: could not start {command[0]}: {exc}")
-            return EXIT_NOT_CONFIRMED
+            return _start_failure(command, exc)
     return run_guarded(command, cfg)
 
 

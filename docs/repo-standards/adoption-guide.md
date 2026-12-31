@@ -158,8 +158,6 @@ Once per enabled ratchet (`--init` writes `.ratchets/<name>.json` and never over
 .venv/Scripts/python.exe -m fleet_ratchets.run_ratchets --tests ./.venv/Scripts/python.exe -m pytest -q
 ```
 
-The leading `./` on the test command matters: on Windows a relative path with forward slashes and no `./` cannot start, and the run ends `NOT CONFIRMED`.
-
 Green ends `run ratchets: PASS`. Everything after `--tests` is the test command; without it the runtime write probe prints OFF. Then commit everything, `.ratchets/` included, and put that one command wherever the repo's checks run (a pre-push hook, a `scripts/verify-before-ship.ps1`, CI). Git on Windows may warn that `LF will be replaced by CRLF`; that is harmless.
 
 Lines that are expected on a new repo and are not failures: pip-audit saying it has no advisory lookup for the two fleet packages, `osv-scanner` and `npm-audit` not listed, and `contract test NOT FILLED`. The last one can be ignored on a repo without network code, even though its output asks for the file. With network code, copy `test_security_contract.py.template` from the installed package into `tests/api/security/`, rename it to `.py` and fill its `FILL:` lines ([security-ratchet.md](../ratchets/safety/security-ratchet.md), "Contract tests"). The package folder is what `.venv/Scripts/python.exe -c "import fleet_ratchets; print(fleet_ratchets.__path__[0])"` prints.
