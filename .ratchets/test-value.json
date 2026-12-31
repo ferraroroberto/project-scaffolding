@@ -194,6 +194,7 @@
     "tests/unit/site/test_site_tokens_only.py": 0,
     "tests/unit/styles/test_color_scheme_source.py": 0,
     "tests/unit/styles/test_data_state_vocabulary.py": 0,
+    "tests/unit/styles/test_design_tokens.py": 0,
     "tests/unit/styles/test_glyph_references.py": 0,
     "tests/unit/styles/test_nav_standalone_head.py": 0,
     "tests/unit/styles/test_nav_top_glass.py": 0,

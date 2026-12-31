@@ -2,6 +2,13 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
+## Unreleased (minor)
+
+- **The web components gain `tokens`**, the shared design tokens in light and dark: every common colour, size, state, motion and layer value. On upgrade, link `shell/tokens/tokens.css` (and `tokens-p3.css` for wide-gamut screens) before every other stylesheet; the app's own values still win until it deletes them.
+- **Hover is one grey**, `--state-hover`, in `action-row`, `row-control` and `settings-group`: a little darker than before in light, unchanged in dark. Without `tokens.css` they keep `--card-2`.
+- **An open row (`is-open`) takes the accent tint**, the same as a selected one. An app that tests for the grey fill on an open row needs its test changed.
+- **Buttons take their padding and height from tokens.** Heights are unchanged; the sides are 12px on ghost and surface buttons (10px before) and 16px on tint (13px before) and primary (the browser's before). A tight row of buttons may need to wrap.
+
 ## 1.7.0 (minor)
 
 - **`self_update` and the shim read every shape of the `fleet-helpers` pin**: a `git+<url>@helpers-v<version>` line and `fleet-helpers==<version>`, beside the wheel URL. A git pin no longer reads as unmet after each restart. An adopter gets the shim's part by pasting `helpers_shim.py` again; nothing else to edit on upgrade.

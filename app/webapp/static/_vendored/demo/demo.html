@@ -8,9 +8,9 @@
 <!--
   Component gallery: open it over HTTP (ESM imports don't run from file://).
   tests/e2e/test_vendored_components.py asserts its computed styles, both themes.
-  The design tokens are SAMPLE values in demo-tokens.css, linked first: the app's job.
+  The tokens are the shared tokens.css, linked first; no tokens-p3.css, as the harness asserts sRGB.
 -->
-<link rel="stylesheet" href="demo-tokens.css">
+<link rel="stylesheet" href="../shell/tokens/tokens.css">
 <link rel="stylesheet" href="demo-chrome.css">
 <!-- base.css loads FIRST: element-level rules every component builds on. -->
 <link rel="stylesheet" href="../shell/base/base.css">
@@ -674,7 +674,7 @@
   </div>
 
   <h2>toast (neutral; only an error tints)</h2>
-  <div class="card" style="display: flex; gap: var(--space-sm);">
+  <div class="card" style="display: flex; flex-wrap: wrap; gap: var(--space-sm);">
     <button type="button" class="button-tint" id="demoToastShow">Show toast</button>
     <button type="button" class="button-tint" id="demoToastError">Show error</button>
     <button type="button" class="button-tint" id="demoToastIcon">Show with icon</button>

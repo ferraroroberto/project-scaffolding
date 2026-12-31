@@ -60,7 +60,7 @@ def check_flush_footer_hit_area_adds_no_page_scroll(page: Page, static_server: s
 _CARD_END_PAGE = """<!doctype html>
 <html data-textsize="{textsize}"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/shell/tokens/tokens.css">
 <link rel="stylesheet" href="{base}/shell/text-size/text-size.css">
 <link rel="stylesheet" href="{base}/surfaces/card/card.css">
 <link rel="stylesheet" href="{base}/shell/page-foot/page-foot.css">
@@ -134,7 +134,7 @@ def check_plain_readout_keeps_the_footer_margin(page: Page, static_server: str) 
 _PROMPT_PAGE = """<!doctype html>
 <html data-theme="{theme}"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/shell/tokens/tokens.css">
 <link rel="stylesheet" href="{base}/shell/base/base.css">
 <link rel="stylesheet" href="{base}/controls/button/button.css">
 <link rel="stylesheet" href="{base}/controls/icon-button/icon-button.css">
@@ -262,7 +262,7 @@ def check_sheet_keeps_each_package_pair_on_one_line(page: Page, selector: str, c
 _STEPS_PAGE = """<!doctype html>
 <html data-theme="light"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="{base}/demo/demo-tokens.css">
+<link rel="stylesheet" href="{base}/shell/tokens/tokens.css">
 <link rel="stylesheet" href="{base}/shell/base/base.css">
 <link rel="stylesheet" href="{base}/surfaces/modal/modal.css">
 <link rel="stylesheet" href="{base}/shell/page-foot/restart-sheet.css">

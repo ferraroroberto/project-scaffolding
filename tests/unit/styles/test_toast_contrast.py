@@ -1,8 +1,8 @@
 """The toast's error text clears WCAG AA (4.5:1) in both themes, on any page ground.
 
 Computes the contrast of ``.toast.error``'s ``color`` against its ``background``
-straight from ``toast.css``, with token values taken from the component gallery
-(``demo-tokens.css``, which transcribes the design spec's light and dark palettes).
+straight from ``toast.css``, with token values taken from the shared
+``tokens.css``, light and dark.
 A translucent fill is composited over every page ground an app can put behind
 the toast, so a regression to a see-through fill fails here, not on a device.
 """
@@ -16,7 +16,7 @@ import pytest
 
 _VENDORED = Path(__file__).resolve().parents[3] / "app" / "webapp" / "static" / "_vendored"
 _TOAST_CSS = _VENDORED / "surfaces" / "toast" / "toast.css"
-_DEMO = _VENDORED / "demo" / "demo-tokens.css"
+_TOKENS_CSS = _VENDORED / "shell" / "tokens" / "tokens.css"
 
 _MIN_RATIO = 4.5
 _NAMED = {"black": "#000000", "white": "#ffffff", "transparent": "rgba(0,0,0,0)"}
@@ -32,9 +32,9 @@ def _block(text: str, selector: str) -> dict[str, str]:
 
 
 def _tokens() -> dict[str, dict[str, str]]:
-    demo = _DEMO.read_text(encoding="utf-8")
-    light = _block(demo, ":root")
-    dark = {**light, **_block(demo, '[data-theme="dark"]')}
+    css = _TOKENS_CSS.read_text(encoding="utf-8")
+    light = _block(css, ":root")
+    dark = {**light, **_block(css, '[data-theme="dark"]')}
     return {"light": light, "dark": dark}
 
 
