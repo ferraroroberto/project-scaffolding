@@ -29,6 +29,10 @@ the next one still runs. Every repo gets a `BUMP=` line as it ends and a line of
 repo was tried: 0 nothing to do, or a pull request left as the rules say, a held one included; 1 a step failed;
 2 bad configuration; 3 a result could not be established (merge or close not confirmed, a call that timed out).
 
+After the bumps it judges every base branch a recent bump landed on (`post_merge.py`): a base newly red exits 1, a
+check newly not established exits 3, and the closing line names each bump. A release recorded there as having broken
+a repo is not bumped to again (`BUMP=held`).
+
 Standard library only. Reference: docs/ratchets/general/ratchets-package.md ("Update bot") in project-scaffolding.
 """
 
@@ -37,6 +41,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import http.client
+import importlib
 import json
 import os
 import re
@@ -49,6 +54,7 @@ import tomllib
 import urllib.request
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import ModuleType
 
 SOURCE = "https://github.com/ferraroroberto/project-scaffolding"
 #: A full ratchet run on the largest pilot takes minutes; past half an hour the gate is reported unknown.
@@ -137,12 +143,13 @@ class Config:
 
 @dataclass(frozen=True)
 class Outcome:
-    state: str  # disabled | none | exists | opened | pushed | merged | failed | unknown | error
+    state: str  # disabled | none | held | exists | opened | pushed | merged | failed | unknown | error
     exit: int
     detail: str
     old: str = ""  # the version the repo pins, and the one the bump moves it to
     new: str = ""
-    held: str = ""  # the gate result (fail | unknown) that left the bump for a person
+    held: str = ""  # the gate result (fail | unknown), or `broke-main`, that left the bump for a person
+    tree: str = ""  # the git tree a merged bump's gate passed on
 
 
 @dataclass(frozen=True)
@@ -414,12 +421,13 @@ def gate_call(cfg: Config, root: Path, overlay: Path) -> tuple[list[str], dict[s
     """The configured gate's command and environment against the overlay package; None when the repo has no `.venv`.
 
     The caller's own `PYTHONPATH` is left out: a folder it names could shadow the repo's modules and fail its gate.
+    The security scan reads the whole tree: a new rule bites in files a bump does not touch.
     """
     python = venv_python(root)
     if not python.is_file():
         return None
     return ([part.replace("{python}", str(python)) for part in cfg.gate],
-            {**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(overlay),
+            {**os.environ, "PYTHONUTF8": "1", "PYTHONPATH": str(overlay), "FLEET_SECURITY_SCAN": "full",
              "PATH": os.pathsep.join((str(python.parent), os.environ.get("PATH", "")))})
 
 
@@ -545,6 +553,7 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
         run(["git", "add", cfg.requirements], tree, step="stage pin")
         run(["git", "commit", "-q", "-m", f"chore: bump {package.name} to {new}", "-m",
              f"A {kind} release; its changelog entry gives the reason."], tree, step="commit pin")
+        judged = run(["git", "rev-parse", "HEAD^{tree}"], tree, step="read tree").strip()
 
         overlay = work / "overlay" / "site-packages"
         try:
@@ -564,7 +573,7 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
         if not decision[0]:
             return Outcome("opened", 0, f"{summary} merged=no reason={decision[1]} url={url}", held=held)
         if forge_merge(cfg, root, branch):
-            return Outcome("merged", 0, f"{summary} merged=yes url={url}")
+            return Outcome("merged", 0, f"{summary} merged=yes url={url}", tree=judged)
         return Outcome("opened", 3, f"{summary} merged=unknown reason=the forge did not report it merged url={url}")
     finally:
         for cleanup in (["git", "worktree", "remove", "--force", str(tree)], ["git", "branch", "-D", branch]):
@@ -585,8 +594,9 @@ def remove_tree(path: Path) -> None:
         print(f"  cleanup| could not remove the scratch folder: {exc}", flush=True)
 
 
-def check_repo(root: Path, source: str | None, package: Package = RATCHETS) -> Outcome:
-    """One repo end to end: config, pin, newest release, then a bump when one is due."""
+def check_repo(root: Path, source: str | None, package: Package = RATCHETS,
+               broke: frozenset[str] = frozenset()) -> Outcome:
+    """One repo end to end: config, pin, newest release, then a bump when one is due and is not in `broke`."""
     try:
         cfg = load_config(root, source, package)
     except (ValueError, OSError) as exc:  # a TOML or an encoding error is a ValueError
@@ -605,7 +615,7 @@ def check_repo(root: Path, source: str | None, package: Package = RATCHETS) -> O
     except StepError as exc:
         return _stopped(exc)
     said, stale_exit = close_stale(cfg, root, old)
-    outcome = _bump_if_due(root, cfg, head, old)
+    outcome = _bump_if_due(root, cfg, head, old, broke)
     return replace(outcome, detail=outcome.detail + said, exit=max(outcome.exit, stale_exit, key=EXIT_RANK.__getitem__),
                    old=old)
 
@@ -614,13 +624,16 @@ def _stopped(exc: StepError) -> Outcome:
     return Outcome("unknown", 3, str(exc)) if isinstance(exc, StepTimeout) else Outcome("failed", 1, str(exc))
 
 
-def _bump_if_due(root: Path, cfg: Config, head: str, old: str) -> Outcome:
+def _bump_if_due(root: Path, cfg: Config, head: str, old: str, broke: frozenset[str]) -> Outcome:
     """Move the pin from `old` to the newest release when there is one the bot has not handled."""
     package, newest = cfg.package, ""
     try:
         newest = (released(cfg.source, package) or [old])[-1]
         if version(newest) <= version(old):
             return Outcome("none", 0, f"pinned={old} newest={newest}", new=old)
+        if newest in broke:
+            return Outcome("held", 0, f"version={newest} broke {cfg.base} after an earlier merge and was reverted",
+                           new=newest, held="broke-main")
         branch = f"{package.branch_prefix}{newest}"
         if run(["git", "ls-remote", "--heads", cfg.remote, branch], root, step="look for bump branch").strip():
             return Outcome("exists", 0, f"version={newest} branch={branch} is already on {cfg.remote}", new=newest)
@@ -647,10 +660,10 @@ def warn_retired(root: Path) -> None:
         print(f"WARN repo={root.name} auto_merge in {', '.join(named)} is retired and ignored: remove it", flush=True)
 
 
-def check_alone(root: Path, source: str | None, package: Package) -> Outcome:
+def check_alone(root: Path, source: str | None, package: Package, broke: frozenset[str] = frozenset()) -> Outcome:
     """`check_repo`, with anything it raises turned into this repo's outcome so the next repo still runs."""
     try:
-        return check_repo(root, source, package)
+        return check_repo(root, source, package, broke)
     except Exception as exc:  # noqa: BLE001 -- one repo must never stop the run
         return Outcome("failed", 1, f"{type(exc).__name__}: {exc}")
 
@@ -666,6 +679,11 @@ def report(rows: list[tuple[str, str, Outcome]]) -> str:
     return "\n".join(lines)
 
 
+def post_merge() -> ModuleType:
+    """The check that runs after the bumps. It imports this module, so it is loaded on use."""
+    return importlib.import_module(".post_merge", __package__) if __package__ else importlib.import_module("post_merge")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", action="append", type=Path, help="a repo to check (repeatable); default the working folder")
@@ -674,19 +692,26 @@ def main(argv: list[str] | None = None) -> int:
     # A scheduled job's pipe is cp1252 on Windows, and one gate line it cannot encode would end the whole run.
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # TextIOWrapper
+    after = post_merge()
+    options = after.Options(after.default_state_root())
     worst, rows = 0, []
-    for given in args.repo or [Path.cwd()]:
-        root = given.resolve()
+    roots = list(dict.fromkeys(given.resolve() for given in args.repo or [Path.cwd()]))
+    gated: dict[Path, dict[str, str]] = {}
+    for root in roots:
         warn_retired(root)
         for package in PACKAGES:
-            outcome = check_alone(root, args.source, package)
+            broke = after.broken_releases(options.state_root, root, package.name)
+            outcome = check_alone(root, args.source, package, broke)
             if package is not RATCHETS and outcome.state == "disabled":
                 continue  # a repo that never adopted the package has nothing to report
             print(f"BUMP={outcome.state} repo={root.name} package={package.name} {outcome.detail}", flush=True)
             rows.append((root.name, package.name, outcome))
+            if outcome.tree:
+                gated.setdefault(root, {})[outcome.tree] = package.name
             worst = max(worst, outcome.exit, key=EXIT_RANK.__getitem__)
     print(report(rows), flush=True)
-    return worst
+    checked: int = after.run_all(roots, options, gated, args.source)
+    return max(worst, checked, key=EXIT_RANK.__getitem__)
 
 
 if __name__ == "__main__":
