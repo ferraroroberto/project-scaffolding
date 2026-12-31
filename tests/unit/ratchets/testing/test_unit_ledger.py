@@ -130,6 +130,14 @@ def test_run_wrapper_records_each_pytest_module(project: Path, tmp_path: Path) -
     assert units["tests/test_a.py"]["wtree"] == ul.tree_hash(project) and units["tests/test_a.py"]["wtree"]
 
 
+def test_the_command_output_reaches_a_piped_wrapper(project: Path, tmp_path: Path) -> None:
+    child = "import sys; print('CHILD-OUT'); print('CHILD-ERR', file=sys.stderr)"
+    done = subprocess.run([sys.executable, str(SCRIPTS / "unit_ledger.py"), "run", "--ledger",
+                           str(tmp_path / "ledger.jsonl"), "--repo", str(project), "--", sys.executable, "-c", child],
+                          capture_output=True, text=True, timeout=300, check=False, creationflags=NO_WINDOW)
+    assert "CHILD-OUT" in done.stdout and "CHILD-ERR" in done.stderr, done.stdout + done.stderr
+
+
 def test_only_env_runs_only_the_named_modules(project: Path, tmp_path: Path,
                                               monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ul.ONLY_ENV, "tests/test_a.py")
