@@ -215,6 +215,7 @@
     "tests/unit/widgets/test_data_structure_view.py": 1,
     "tests/unit/widgets/test_google_connection_row.py": 1,
     "tests/unit/widgets/test_recorder.py": 1,
+    "tests/unit/widgets/test_row_swipe.py": 1,
     "tests/unit/widgets/test_toast_action.py": 1
   },
   "flake_count": 0,
