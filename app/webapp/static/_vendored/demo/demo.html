@@ -7,14 +7,11 @@
 <title>_vendored — fleet component gallery</title>
 <!--
   Component gallery + render harness.
-
   Human use: open this page (over HTTP — the ESM imports don't run from
   file://) to eyeball every vendored component in light + dark.
   Machine use: tests/e2e/test_vendored_components.py drives this page and
   asserts each component's key computed styles in both themes.
-
-  The design tokens are SAMPLE values in demo-tokens.css, linked first:
-  defining tokens is the app's job, and this page plays the app.
+  The design tokens are SAMPLE values in demo-tokens.css, linked first: the app's job.
 -->
 <link rel="stylesheet" href="demo-tokens.css">
 <link rel="stylesheet" href="demo-chrome.css">
@@ -306,16 +303,7 @@
     </div>
   </div>
 
-  <h2>reference-link (a name that opens what it names: in running text, in rows, truncating)</h2>
-  <div class="card" style="display: flex; flex-direction: column;">
-    <p id="demoRefProse" style="margin: 0;">This report is grounded on <button type="button" class="reference-link">Net revenue</button> and refreshes nightly.</p>
-    <ul id="demoRefList" style="list-style: none; margin: 0; padding: 0;">
-      <li style="display: flex; align-items: center; min-height: var(--row-sm);"><button type="button" class="reference-link">monthly_close.py</button></li>
-      <li style="display: flex; align-items: center; min-height: var(--row-sm);"><a class="reference-link" href="#demoRefProse">Issue 12</a></li>
-      <li style="display: flex; align-items: center; min-height: var(--row-sm); max-width: 14rem;"><button type="button" class="reference-link" id="demoRefTruncate" title="a-very-long-model-name-that-cannot-fit-the-cell"><span aria-hidden="true">●</span><span class="reference-link-text reference-link-text--truncate">a-very-long-model-name-that-cannot-fit-the-cell</span></button></li>
-    </ul>
-  </div>
-
+  <div id="demoReferenceLink"></div>
   <h2>home-head</h2>
   <div class="card home-head" id="demoHomeHead">
     <span class="home-title">
@@ -787,6 +775,7 @@
 
 <script type="module" src="demo-note-field.js"></script>
 <script type="module" src="demo-scrollbar.js"></script>
+<script type="module" src="demo-reference-link.js"></script>
 <script type="module" src="demo-settings.js"></script>
 <script type="module" src="demo-busy.js"></script>
 <script type="module">
