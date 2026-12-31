@@ -200,6 +200,13 @@ def test_an_issue_that_cannot_be_filed_still_fails_the_job_and_is_tried_again(
     assert fleet.issues[1]["title"] == TITLE
 
 
+def test_an_unreadable_record_bumps_nothing_and_is_unknown(fleet: Fleet, capsys: pytest.CaptureFixture[str]) -> None:
+    path = post_merge.ledger_path(fleet.state, fleet.repo)
+    write(path.parent, path.name, "{", track=False)
+    assert fleet.bot_run() == 3
+    assert "BUMP=unknown" in capsys.readouterr().out and fleet.requests == []
+
+
 def test_an_import_the_new_release_dropped_fails_and_one_that_never_worked_does_not(tmp_path: Path) -> None:
     tree = tmp_path / "tree"
     _repo(tree)

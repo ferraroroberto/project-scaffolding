@@ -139,15 +139,14 @@ def ledger_path(state_root: Path, root: Path) -> Path:
 
 
 def read_ledger(path: Path) -> dict[str, Any]:
-    """The repo's ledger; empty when there is none or it cannot be read, so its bump is checked again."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
+    """The repo's ledger, empty when nothing was recorded yet. One that cannot be read raises OSError or ValueError:
+    read as empty, it would drop a held release."""
+    if not path.exists():
         return {}
-    except (OSError, ValueError) as exc:
-        print(f"  post-merge| the ledger {path.name} cannot be read, so its bumps are checked again: {exc}", flush=True)
-        return {}
-    return data if isinstance(data, dict) else {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"the post-merge ledger {path.name} is not a table")
+    return data
 
 
 def _record(ledger: Mapping[str, Any], package: str) -> Record | None:

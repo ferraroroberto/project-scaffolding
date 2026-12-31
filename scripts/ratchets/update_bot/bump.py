@@ -700,8 +700,11 @@ def main(argv: list[str] | None = None) -> int:
     for root in roots:
         warn_retired(root)
         for package in PACKAGES:
-            broke = after.broken_releases(options.state_root, root, package.name)
-            outcome = check_alone(root, args.source, package, broke)
+            try:
+                broke = after.broken_releases(options.state_root, root, package.name)
+                outcome = check_alone(root, args.source, package, broke)
+            except (OSError, ValueError) as exc:
+                outcome = Outcome("unknown", 3, f"which releases broke this repo cannot be read: {exc}")
             if package is not RATCHETS and outcome.state == "disabled":
                 continue  # a repo that never adopted the package has nothing to report
             print(f"BUMP={outcome.state} repo={root.name} package={package.name} {outcome.detail}", flush=True)
