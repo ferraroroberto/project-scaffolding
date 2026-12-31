@@ -42,6 +42,12 @@
         "title": "ADR: Each shared rule is explained once, in a doc that ships with its script"
     },
     {
+        "number": 1503,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: an app may keep its records in the fleet's data service"
+    },
+    {
         "number": 1501,
         "state": "CLOSED",
         "stateReason": "COMPLETED",

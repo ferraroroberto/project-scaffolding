@@ -395,6 +395,21 @@ Enforcement: the [conventions ratchet](ratchets/code/conventions-ratchet.md)'s [
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/637
 
+### An app that shares records may keep them in the data service
+
+- Status: Accepted
+- Decided: 2026-12-29
+
+Context: a private data service holds shared records behind an HTTP API, and a second database would keep some twice.
+
+Decision: an app that shares records with other apps may store its records as tables it declares in the data service instead of a database of its own, reaching them only through the service's API. It keeps its own sign-in, rules and screens. An app that shares nothing keeps its own SQLite file, which stays the default.
+
+Consequences: the app depends on the service: it shows stale data as stale, refuses to save, and loses nothing waiting to be stored. A table change goes through the service, so the service must not break an app on update.
+
+Enforcement: review. Such an app has no `get_db()` and opens no database, so it passes the [conventions ratchet](ratchets/code/conventions-ratchet.md#must-use) `sqlite3.connect` entry as it is.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1503
+
 ### Outbound HTTP goes through pooled sessions
 
 - Status: Accepted
