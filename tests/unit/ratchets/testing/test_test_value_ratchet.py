@@ -47,7 +47,8 @@ flake_clear_runs = 2
 """
 # Stands in for the gate's unit runner: reports covered lines for the units FLEET_GATE_ONLY names.
 FAKE_RUNNER = """import json, os
-lines = {"_new_unit_check": [["src/app.py", 2, "return 2"]], "_dull_unit_check": [["src/app.py", 1, "return 1"]]}
+lines = {"_new_unit_check": [["src/app.py", 2, "return 2"]], "_dull_unit_check": [["src/app.py", 1, "return 1"],
+                              ["scripts/spawn_probe/sitecustomize.py", 1, "_hits.clear()"]]}
 with open(os.environ["FLEET_GATE_COVERAGE_REPORT"], "a", encoding="utf-8") as fh:
     for unit in os.environ["FLEET_GATE_ONLY"].split(","):
         fh.write(json.dumps({"unit": unit, "lines": lines.get(unit, [])}) + "\\n")
@@ -90,6 +91,7 @@ def repo(tmp_path: Path) -> Path:
     write(root, "fake_runner.py", FAKE_RUNNER)
     write(root, "src/app.py", "def a():\n    return 1\n    return 2\n")
     write(root, "tests/t.py", "def _old_unit_check():\n    pass\n")
+    write(root, "scripts/spawn_probe/sitecustomize.py", "_hits.clear()\n")  # an adopter tracks the probe
     git(root, "commit", "-q", "-m", "base")
     git(root, "checkout", "-q", "-b", "feature")
     write(root, "tests/t.py",
@@ -227,7 +229,7 @@ def test_new_test_value(repo: Path, tmp_path: Path) -> None:
     assert code == 0 and "_new_unit_check: covers 1 line(s) no other unit covers" in out
     write_jsonl(units, [{"unit": "_dull_unit_check"}, {"unit": "tests/test_late_marker.py"}])
     code, out = run(repo, *ntv)
-    assert code == 1 and "_dull_unit_check: NEW unit with no red-before-fix record" in out
+    assert code == 1 and "_dull_unit_check: NEW unit with no red-before-fix record" in out, "the probe's lines are no value"
     assert "tests/test_late_marker.py: NEW unit" in out, "a marker below the file's header does not count"
     code, out = run(repo, "--rules", "new-test-value", "--ledger", str(ledger), "--tree", "this-tree")
     assert code == 3 and "no live unit report" in out

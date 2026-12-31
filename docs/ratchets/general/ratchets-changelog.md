@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (patch)
+
+- The test value ratchet no longer counts the spawn probe's own lines as coverage. With the probe tracked in the tree, every new test module passed `new-test-value`, an `assert True` one included. **Migration:** none; a repo that added the probe folder to `[test_value_ratchet] unit_roots` as a workaround can drop it. A new module with no other evidence now fails.
+
 ## 7.0.0 (major)
 
 - **`setup.bat`, `*.example.*` and `*.sample.*` are root files every shape allows** ([root files](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/repo-standards/repo-layout.md#root-files)). A repo that declares one of them in `extra_root_files` fails with a redundant exception. **Migration:** delete the entry from `extra_root_files` in the change that moves the pin, then run the structure ratchet with `--update-baseline`.
