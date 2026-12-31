@@ -367,7 +367,7 @@ def open_revert(root: Path, cfg: Any, bump: Bump, head: str, work: Path) -> str:
     subject = _bot.run(["git", "log", "-1", "--format=%s", bump.commit], root, step="read bump commit")
     if not subject.startswith(f"chore: bump {bump.package.name} to {bump.new}"):
         return "none opened: the pin moved together with other changes"
-    if cfg.forge == "none":
+    if _bot.forge_of(cfg, root).kind == "none":
         return "none opened: the repo has no forge"
     if _bot.run(["git", "ls-remote", "--heads", cfg.remote, branch], root, step="look for revert branch").strip():
         return f"`{branch}` is already on the remote"
@@ -415,7 +415,8 @@ def alert(root: Path, cfg: Any, bump: Bump, verdict: Verdict, head: str, work: P
             print(f"  revert| {exc}", flush=True)
             revert = "none opened: the step failed, see the job's log"
     try:
-        where = _sweep.file_issue(root, cfg.remote, issue_body(cfg, bump, verdict, head, revert), bump.title, label=RED_LABEL)
+        where = _sweep.file_issue(root, cfg.remote, issue_body(cfg, bump, verdict, head, revert), bump.title, label=RED_LABEL,
+                                  forge=cfg.forge)
     except (ValueError, KeyError, TypeError, _bot.StepError) as exc:
         return f"issue=NOT FILED ({exc}) revert={revert}", False
     return f"issue={where} revert={revert}", True
@@ -423,13 +424,11 @@ def alert(root: Path, cfg: Any, bump: Bump, verdict: Verdict, head: str, work: P
 
 def close_issue(root: Path, cfg: Any, title: str, note: str) -> str:
     """Close the open issue of that title; what to say about it."""
-    _host, slug = _bot.remote_slug(_bot.run(["git", "remote", "get-url", cfg.remote], root, step="read remote").strip())
-    found = json.loads(_bot.run(["gh", "issue", "list", "--repo", slug, "--state", "open", "--label", RED_LABEL,
-                                 "--limit", "200", "--json", "number,title"], root, step="gh issue list"))
-    numbers = [str(row["number"]) for row in found if row["title"] == title]
+    project = _bot.forge_of(cfg, root).need()
+    numbers = [issue.number for issue in project.open_issues(title, RED_LABEL)]
     for number in numbers:
-        _bot.run(["gh", "issue", "close", number, "--repo", slug, "--comment", note], root, step="gh issue close")
-    return f"closed #{', #'.join(numbers)}" if numbers else "no open issue to close"
+        project.close_issue(number, note)
+    return f"closed #{', #'.join(map(str, numbers))}" if numbers else "no open issue to close"
 
 
 def settle(root: Path, cfg: Any, was: Record | None, now: Record | None, pin: str | None) -> tuple[str, bool]:
@@ -510,7 +509,9 @@ def check_repo(root: Path, options: Options, gated: Mapping[str, str], source: s
             row = _unchanged(root, cfg, was, pin)
         else:
             tree = _bot.run(["git", "rev-parse", f"{head}^{{tree}}"], root, step="read tree").strip()
-            row, now = _check(root, cfg, bump, head, pins, gated.get(tree) == name, was, options, broke)
+            sourced = [(_bot.with_source(c, root, heads[c.remote, c.base]), ver) for c, ver in pins]
+            cfg = next(c for c, _ver in sourced if c.package is cfg.package)
+            row, now = _check(root, cfg, bump, head, sourced, gated.get(tree) == name, was, options, broke)
         if options.file:
             said, closed = settle(root, cfg, was, now, pin)
             row = replace(row, detail=row.detail + said)

@@ -7,6 +7,7 @@ gates import, which proves the gate ran against the candidate, and each gate is 
 
 from __future__ import annotations
 
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -14,11 +15,12 @@ from pathlib import Path
 import pytest
 
 from scripts.ratchets.update_bot import bump as bot
+from scripts.ratchets.update_bot import release_files
 from scripts.tools import ratchets_release as rel
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, init_repo, write
 
-PIN = "fleet-ratchets @ https://example.invalid/ratchets-v1.0.0/fleet_ratchets-1.0.0-py3-none-any.whl\n"
+PIN = "fleet-ratchets @ https://example.invalid/o/r/releases/download/ratchets-v1.0.0/fleet_ratchets-1.0.0-py3-none-any.whl\n"
 PASS_GATE = '["{python}", "-c", "import candidate_marker"]'
 FAIL_GATE = '["{python}", "-c", "import candidate_marker, sys; sys.exit(1)"]'
 # Red against the candidate only: the release the repo pins has no `candidate_only` module.
@@ -124,6 +126,14 @@ def release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Path]:
         if src == cand:
             (overlay / "candidate_only.py").write_text("", encoding="utf-8")
 
+    def build(source: Path, folder: str, dest: Path, *, sdist: bool = False) -> list[Path]:
+        dest.mkdir()
+        files = [dest / "x.whl", dest / "x.tar.gz"]
+        for path in files:
+            path.write_bytes(path.name.encode())
+        return files
+
+    monkeypatch.setattr(release_files, "build", build)
     monkeypatch.setattr(bot, "install_release", install)
     monkeypatch.setattr(bot, "fetch_release", lambda source, ver, dest, package: None)
     monkeypatch.setattr(rel, "SLOT_RUNNER", tmp_path / "no-runner")  # the machine's gate queue is not under test
@@ -148,9 +158,38 @@ def test_a_clean_candidate_with_every_gate_green_is_ready_and_tagged(release: di
     assert "| good | pass |" in record and "| bad | pass |" in record and "Label: **minor**" in record
     assert _tags(release["cand"]) == ["ratchets-v1.1.0"]
     assert "| good | pass |" in _git_out(release["cand"], "tag", "-l", "-n99", "ratchets-v1.1.0")
+    recorded = release_files.tag_record(release["cand"], "ratchets-v1.1.0")
+    assert recorded["commit"] == _git_out(release["cand"], "rev-parse", "HEAD").strip()
+    assert (recorded["wheel_sha256"], recorded["sdist_sha256"]) == tuple(
+        hashlib.sha256(name).hexdigest() for name in (b"x.whl", b"x.tar.gz"))
     for name in ("good", "bad"):  # the detached worktree is gone and the adopter's own checkout untouched
         assert len(_git_out(release["fleet"] / name, "worktree", "list").splitlines()) == 1
         assert _git_out(release["fleet"] / name, "status", "--porcelain") == ""
+
+
+def test_a_release_whose_files_do_not_build_is_not_tagged(release: dict, monkeypatch: pytest.MonkeyPatch,
+                                                          capsys: pytest.CaptureFixture[str]) -> None:
+    def broken(*args: object, **kwargs: object) -> list[Path]:
+        raise bot.StepError("build release: exit 1")
+
+    monkeypatch.setattr(release_files, "build", broken)
+    assert _main(release, "--tag", "--publish") == 1
+    out = capsys.readouterr().out
+    assert "TAG=held" in out and "PUBLISH=held" in out and _tags(release["cand"]) == []
+
+
+def test_publish_alone_gates_nothing_and_uses_the_tag_that_exists(release: dict, tmp_path: Path,
+                                                                 capsys: pytest.CaptureFixture[str]) -> None:
+    house = tmp_path / "house"
+    write(release["cand"], ".fleet.toml", "[release]\nremotes = []\n")
+    git(release["cand"], "commit", "-q", "-m", "publish to a folder")
+    assert _main(release, "--publish", "--folder", str(house)) == 2  # no tag yet
+    assert _main(release, "--tag") == 0
+    capsys.readouterr()
+    assert _main(release, "--publish", "--folder", str(house)) == 0
+    out = capsys.readouterr().out
+    assert "PUBLISH=published channel=folder 1" in out and "ADOPTERS=" not in out
+    assert sorted(p.name for p in house.iterdir()) == ["x.tar.gz", "x.whl"]
 
 
 def _set_gate(repo: Path, gate: str) -> None:
@@ -206,9 +245,11 @@ def test_adopters_are_the_repos_that_pin_the_package(release: dict) -> None:
     for name in ("no-pin", "pin-only", "unreadable"):
         _init(fleet / name)
     (fleet / "pin-only" / "requirements-dev.txt").write_text(PIN, encoding="utf-8")
+    _init(fleet / "index-pin")
+    (fleet / "index-pin" / "requirements.txt").write_text("fleet-ratchets==1.0.0\n", encoding="utf-8")
     (fleet / "unreadable" / ".fleet.toml").write_text("[ratchets_update\n", encoding="utf-8")
     git(fleet / "good", "worktree", "add", "-q", "--detach", str(fleet / "good-wt-1"))
-    assert rel.find_adopters(fleet, bot.RATCHETS) == ["bad", "good", "pin-only", "unreadable"]
+    assert rel.find_adopters(fleet, bot.RATCHETS) == ["bad", "good", "index-pin", "pin-only", "unreadable"]
     with pytest.raises(ValueError):
         rel.find_adopters(fleet / "no-pin", bot.RATCHETS)
 

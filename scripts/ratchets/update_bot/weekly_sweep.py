@@ -17,7 +17,8 @@ The test value check needs a recorded run: it reads the newest fresh-clone gate 
 
 A repo with a red or unconfirmed check gets one open issue titled `ISSUE_TITLE`, assigned to the person
 running the job; while it is open a later sweep adds a comment to it. The issue names checks, states and
-the commit, never a finding: the repo may be public, and the output is in the local log.
+the commit, never a finding: the repo may be public, and the output is in the local log. Issues go through `gh` or
+`glab`, as the remote's host asks; on any other host the line says `unfiled` and names the log.
 
 `--daily` is the same sweep for the security ratchet alone: its per-change run reads only what a change touches,
 so this run reads every file, asks every advisory database and fails on any new finding (`FLEET_SECURITY_SCAN=daily`).
@@ -197,32 +198,17 @@ def issue_body(results: dict[str, str], commit: str, log_name: str, today: str, 
 
 
 def file_issue(root: Path, remote: str, body: str, title: str = ISSUE_TITLE, told: str = "",
-               label: str = ISSUE_LABEL) -> str:
+               label: str = ISSUE_LABEL, forge: str = "") -> str:
     """Open the repo's sweep issue, or comment on the open one; `StepError` when the forge did not do it. An open
     issue that already holds `told`, in its body or a comment, gets no comment."""
-    url = _bot.run(["git", "remote", "get-url", remote], root, step="read remote").strip()
-    host, slug = _bot.remote_slug(url)
-    if "github" not in host:
-        raise _bot.StepError(f"issues are filed on GitHub only, and this remote is on {host}")
-    found = json.loads(_bot.run(["gh", "issue", "list", "--repo", slug, "--state", "open", "--limit", "200",
-                                 "--json", "number,title,body,comments"], root, step="gh issue list"))
-    issue = next((i for i in found if i["title"] == title), None)
-    if issue:
-        number = str(issue["number"])
-        said = [str(issue.get("body", "")), *(str(c.get("body", "")) for c in issue.get("comments") or [])]
-        if told and told in said[-1].replace("\r\n", "\n"):
-            return f"already open as #{number}"
-        _bot.run(["gh", "issue", "comment", number, "--repo", slug, "--body", body], root, step="gh issue comment")
-        return f"commented on #{number}"
-    create = ["gh", "issue", "create", "--repo", slug, "--title", title, "--body", body,
-              "--assignee", "@me", "--label", label]
-    try:
-        return _bot.run(create, root, step="gh issue create").strip()
-    except _bot.StepTimeout:
-        raise  # the issue may exist: a second create could file it twice
-    except _bot.StepError:
-        _bot.run(["gh", "label", "create", label, "--repo", slug], root, step="gh label create", ok=(0, 1))
-        return _bot.run(create, root, step="gh issue create").strip()
+    project = _bot._forge.connect(root, remote, forge, _bot.run).need()
+    issue = next(iter(project.open_issues(title)), None)
+    if issue is None:
+        return str(project.create_issue(title, body, label))
+    if told and told in (issue.body, *issue.comments)[-1].replace("\r\n", "\n"):
+        return f"already open as #{issue.number}"
+    project.comment_issue(issue.number, body)
+    return f"commented on #{issue.number}"
 
 
 def base_branch(root: Path, table: dict[str, Any]) -> tuple[str, str]:
@@ -277,10 +263,11 @@ def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool, daily: bool =
         return "unfiled", f"{said} (--no-issue)"
     try:
         body = issue_body(results, commit, log_path.name, today, daily)
-        where = (file_issue(root, remote, body, DAILY_ISSUE_TITLE, told=issue_rows(results)) if daily
-                 else file_issue(root, remote, body))
+        forge = str(own.get("ratchets_update", {}).get("forge", ""))
+        where = (file_issue(root, remote, body, DAILY_ISSUE_TITLE, told=issue_rows(results), forge=forge) if daily
+                 else file_issue(root, remote, body, forge=forge))
     except (ValueError, _bot.StepError) as exc:
-        return "unfiled", f"{said}; {exc}"
+        return "unfiled", f"{said}; {exc}; log {log_path}"
     return "filed", f"{said}; {where}"
 
 

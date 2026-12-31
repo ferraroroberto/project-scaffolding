@@ -11,12 +11,16 @@ import io
 import json
 import subprocess
 import sys
+import tomllib
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 
 from scripts.ratchets.update_bot import bump as bot
+from scripts.ratchets.update_bot import forge as forges
+from scripts.ratchets.update_bot import release_files
 from src.no_window import NO_WINDOW
 from tests._git_repo import git, init_repo, write
 
@@ -89,6 +93,13 @@ def test_the_changelog_link_anchors_the_entry_on_github() -> None:
     assert link == "https://github.com/o/r/blob/ratchets-v1.1.0/docs/ratchets/general/ratchets-changelog.md#110-minor"
 
 
+@pytest.mark.parametrize("source", ["https://user:secret@gitlab.example/g/p.git", "git@gitlab.example:g/p.git",
+                                    "ssh://git@gitlab.example:2222/g/p"])
+def test_the_changelog_link_reads_on_gitlab_and_never_carries_a_credential(source: str) -> None:
+    link = bot.changelog_link(source, "1.1.0", "minor")
+    assert link == "https://gitlab.example/g/p/-/blob/ratchets-v1.1.0/docs/ratchets/general/ratchets-changelog.md#110-minor"
+
+
 def test_a_local_release_source_is_never_named_in_the_public_body() -> None:
     link = bot.changelog_link("C:/Users/you/sandbox", "1.0.1", "patch")
     assert "sandbox" not in link and "a local release source" in link
@@ -113,16 +124,27 @@ def test_defaults_are_read_and_bad_values_are_rejected(tmp_path: Path) -> None:
             bot.load_config(tmp_path, None)
     (tmp_path / ".fleet.toml").write_text("[ratchets_update]\nenabled = true\n", encoding="utf-8")
     cfg = bot.load_config(tmp_path, None)
-    assert (cfg.forge, cfg.gate, cfg.source) == ("github", bot.RATCHETS.default_gate, bot.SOURCE)
+    assert (cfg.forge, cfg.gate, cfg.source) == ("", bot.RATCHETS.default_gate, "")  # both are derived, never assumed
 
 
-@pytest.mark.parametrize(("url", "slug"), [
-    ("https://github.com/o/r.git", ("github.com", "o/r")),
-    ("https://gitlab.com/group/sub/proj.git", ("gitlab.com", "group/sub/proj")),
-    ("git@gitlab.example:group/proj.git", ("gitlab.example", "group/proj")),
+@pytest.mark.parametrize(("line", "url"), [
+    ("fleet-ratchets @ git+https://gitlab.example/g/sub/p.git@ratchets-v1.0.0", "https://gitlab.example/g/sub/p.git"),
+    ("fleet-helpers @ git+ssh://git@git.example/g/p@helpers-v1.0.0#subdirectory=config/helpers_package", "ssh://git@git.example/g/p"),
+    ("fleet-ratchets @ https://github.com/o/r/releases/download/ratchets-v1.0.0/x.whl", "https://github.com/o/r"),
+    ("fleet-ratchets @ https://gitlab.example/g/p/-/releases/ratchets-v1.0.0/downloads/x.whl", "https://gitlab.example/g/p"),
+    ("fleet-ratchets @ file:./wheels/x.whl", ""),
+    ("fleet-ratchets==1.0.0", ""),
 ])
-def test_the_forge_project_is_read_from_the_remote(url: str, slug: tuple[str, str]) -> None:
-    assert bot.remote_slug(url) == slug
+def test_a_pin_names_the_repository_it_installs_from(line: str, url: str) -> None:
+    assert bot.pin_url(line) == url
+
+
+def test_every_pin_shape_is_read_and_moved() -> None:
+    for line in ("fleet-ratchets @ git+https://gitlab.example/g/p.git@ratchets-v{}\n", "fleet-ratchets=={}\n",
+                 "fleet_ratchets == {} ; python_version > '3'\n", "fleet-ratchets @ file:./w/fleet_ratchets-{}-py3-none-any.whl\n"):
+        assert bot.pinned(line.format("1.0.0")) == "1.0.0"
+        assert bot.repin("a==1.0.0\n" + line.format("1.0.0"), "1.0.0", "1.1.0") == "a==1.0.0\n" + line.format("1.1.0")
+    assert not bot.is_pinned("fleet-ratchets>=1.0.0\nfleet-ratchets==1.0.*\n")
 
 
 # ---------------------------------------------------------------- end to end
@@ -154,6 +176,8 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     calls: dict[str, list[object]] = {"open": [], "merge": [], "close": []}
     monkeypatch.setattr(bot, "install_release", lambda src_dir, overlay, package: overlay.mkdir(parents=True))
     monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
+    monkeypatch.setenv("FLEET_HOME", str(tmp_path / "no-machine-config"))
+    monkeypatch.setattr(bot, "forge_of", lambda cfg, root: forges.Forge("github", root, "origin"))
     monkeypatch.setattr(bot, "forge_open", lambda cfg, root, branch, title, body: calls["open"].append(body) or "url")
     monkeypatch.setattr(bot, "forge_merge", lambda cfg, root, branch: calls["merge"].append(branch) or True)
     monkeypatch.setattr(bot, "open_bumps", lambda cfg, root: [])
@@ -395,10 +419,78 @@ def test_a_non_ascii_gate_line_does_not_stop_the_run_on_a_cp1252_stdout(tmp_path
     assert f"gate| {chr(0x274C)} red" in out
     assert "repo=second" in out
 
-# ---------------------------------------------------------------- committed wheel
+
+# ---------------------------------------------------------------- where releases come from
+
+GITLAB = "https://gitlab.example.invalid/group/scaffold.git"
+
+
+def _serve(monkeypatch: pytest.MonkeyPatch, url: str, folder: Path) -> None:
+    """Make git answer for `url` from a local repo, as if that host were reachable."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.{folder.as_posix()}.insteadOf")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", url)
+
+
+def test_with_no_source_key_the_bump_comes_from_the_pins_own_url(
+    fleet: dict, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _serve(monkeypatch, GITLAB, fleet["src"])
+    write(fleet["repo"], "requirements.txt", f"fleet-ratchets @ git+{GITLAB}@ratchets-v1.0.0\n")
+    _commit(fleet["repo"], "pin by git")
+    git(fleet["repo"], "push", "-q", "origin", "main")
+    assert bot.main(["--repo", str(fleet["repo"])]) == 0
+    assert "BUMP=merged" in capsys.readouterr().out
+    moved = _git_out(fleet["remote"], "show", "ratchets-bump/v2.0.0:requirements.txt")
+    assert moved == f"fleet-ratchets @ git+{GITLAB}@ratchets-v2.0.0\n"
+
+
+def test_a_source_with_no_release_tag_is_unknown_and_never_up_to_date(
+    fleet: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    untagged = tmp_path / "untagged.git"
+    init_repo(untagged, bare=True)
+    git(fleet["src"], "push", "-q", str(untagged), "main")
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(untagged)]) == 3
+    out = capsys.readouterr().out
+    assert "BUMP=unknown" in out and "ratchets-v*" in out
+
+
+def test_the_source_order_is_table_then_pin_then_machine_then_an_error(
+    fleet: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo, wheel = fleet["repo"], "fleet-ratchets @ file:./w/fleet_ratchets-1.0.0-py3-none-any.whl\n"
+    source = lambda: bot.with_source(bot.load_config(repo, None), repo).source  # noqa: E731
+    assert source() == "https://github.com/o/r"  # the release URL in the pin line
+    write(repo, "requirements.txt", wheel)
+    write(repo, "requirements-dev.txt", f"fleet-helpers @ git+{GITLAB}@helpers-v1.0.0\n")
+    _commit(repo, "commit the wheel")
+    assert source() == GITLAB  # both packages are released from one repository
+    git(repo, "rm", "-q", "requirements-dev.txt")
+    _commit(repo, "one package")
+    (tmp_path / "home").mkdir()
+    (tmp_path / "home" / "fleet.toml").write_text('scaffold_source = "/clones/scaffold"\n', encoding="utf-8")
+    monkeypatch.setenv("FLEET_HOME", str(tmp_path / "home"))
+    assert source() == "/clones/scaffold"
+    write(repo, ".fleet.toml", '[ratchets_update]\nenabled = true\nsource = "/named"\n')
+    assert source() == "/named"
+    monkeypatch.setenv("FLEET_HOME", str(tmp_path / "gone"))
+    write(repo, ".fleet.toml", "[ratchets_update]\nenabled = true\n")
+    git(repo, "push", "-q", "origin", "main")
+    assert bot.main(["--repo", str(repo)]) == 2
+    assert "no package source configured" in capsys.readouterr().out
+
+
+def test_a_bundle_file_serves_as_the_source(fleet: dict, tmp_path: Path) -> None:
+    bundle = tmp_path / "scaffold.bundle"
+    git(fleet["src"], "bundle", "create", "-q", str(bundle), "--all")
+    assert bot.released(str(bundle)) == ["1.0.0", "1.0.1", "1.1.0", "2.0.0"]
+    assert bot.fetch_release(str(bundle), "1.1.0", tmp_path / "out") == ("minor", "Adds the update bot.")
+
+
+# ---------------------------------------------------------------- wheels held to the tag's digest
 
 OLD_WHEEL, NEW_WHEEL = b"old wheel bytes\x00", b"new wheel bytes\x00"
-GITHUB = "https://github.com/o/r"
 
 
 def _sha(data: bytes) -> str:
@@ -409,9 +501,17 @@ def _wheel(version: str) -> str:
     return f"assets/wheels/fleet_ratchets-{version}-py3-none-any.whl"
 
 
+def _release(src: Path, digest: str) -> None:
+    """Tag 2.1.0 on the source with a record, as the release step does; no record when `digest` is empty."""
+    write(src, "docs/ratchets/general/ratchets-changelog.md", "## 2.1.0 (minor)\n\nMore.\n\n" + CHANGELOG)
+    _commit(src, "release 2.1.0")
+    record = f"commit={_git_out(src, 'rev-parse', 'HEAD').strip()}\nwheel_sha256={digest}" if digest else "by hand"
+    git(src, "tag", "-a", "ratchets-v2.1.0", "-m", record)
+
+
 @pytest.fixture
 def committed(fleet: dict, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
-    """The fleet repo pinning a committed 1.0.0 wheel, with a GitHub release publishing the 1.1.0 asset."""
+    """The fleet repo pinning a committed 1.0.0 wheel; the build of any tag gives `NEW_WHEEL`."""
     repo = fleet["repo"]
     (repo / "assets/wheels").mkdir(parents=True)
     (repo / _wheel("1.0.0")).write_bytes(OLD_WHEEL)
@@ -421,48 +521,77 @@ def committed(fleet: dict, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]
     _commit(repo, "vendor the wheel")
     git(repo, "push", "-q", "origin", "main")
 
-    served: dict[str, object] = {"digest": f"sha256:{_sha(NEW_WHEEL)}"}
+    def build(source: Path, folder: str, dest: Path, *, sdist: bool = False) -> list[Path]:
+        dest.mkdir()
+        (dest / "built.whl").write_bytes(NEW_WHEEL)
+        return [dest / "built.whl"]
 
-    def get(url: str, step: str) -> bytes:
-        if not url.startswith("https://api.github.com/"):
-            assert url == f"{GITHUB}/releases/download/ratchets-v1.1.0/{Path(_wheel('1.1.0')).name}"
-            return NEW_WHEEL
-        assert url.endswith("/repos/o/r/releases/tags/ratchets-v1.1.0")
-        asset = {"name": Path(_wheel("1.1.0")).name, **served}
-        return json.dumps({"assets": [asset]}).encode()
-
-    monkeypatch.setattr(bot, "http_get", get)
-    monkeypatch.setattr(bot, "released", lambda source, package: ["1.1.0"])
-    monkeypatch.setattr(bot, "fetch_release", lambda source, ver, dest, package: ("minor", "Adds the update bot."))
-    return {**fleet, "served": served}
+    monkeypatch.setattr(release_files, "build", build)
+    return fleet
 
 
 def test_a_committed_wheel_is_replaced_in_the_one_bump_commit(committed: dict) -> None:
-    assert bot.main(["--repo", str(committed["repo"]), "--source", GITHUB]) == 0
-    remote, branch = committed["remote"], "ratchets-bump/v1.1.0"
-    assert bot.pinned(_git_out(remote, "show", f"{branch}:requirements.txt")) == "1.1.0"
+    _release(committed["src"], _sha(NEW_WHEEL))
+    assert bot.main(["--repo", str(committed["repo"]), "--source", str(committed["src"])]) == 0
+    remote, branch = committed["remote"], "ratchets-bump/v2.1.0"
+    assert bot.pinned(_git_out(remote, "show", f"{branch}:requirements.txt")) == "2.1.0"
     changed = _git_out(remote, "diff", "--name-status", "--no-renames", "main", branch).split()
-    assert changed == ["D", _wheel("1.0.0"), "A", _wheel("1.1.0"), "M", "requirements.txt", "M", "test_wheel.py"]
+    assert changed == ["D", _wheel("1.0.0"), "A", _wheel("2.1.0"), "M", "requirements.txt", "M", "test_wheel.py"]
     assert _git_out(remote, "rev-list", "--count", f"main..{branch}").strip() == "1"
-    assert _git_out(remote, "show", f"{branch}:{_wheel('1.1.0')}") == NEW_WHEEL.decode()
+    assert _git_out(remote, "show", f"{branch}:{_wheel('2.1.0')}") == NEW_WHEEL.decode()
     assert _sha(NEW_WHEEL) in _git_out(remote, "show", f"{branch}:test_wheel.py")
 
 
-@pytest.mark.parametrize("digest", [f"sha256:{'0' * 64}", None])
-def test_an_unverified_wheel_opens_nothing_and_fails_the_step(
-    committed: dict, capsys: pytest.CaptureFixture[str], digest: str | None
+@pytest.mark.parametrize(("digest", "state", "code"), [("0" * 64, "failed", 1), ("", "unknown", 3)],
+                         ids=["other bytes", "no digest in the tag"])
+def test_an_unverified_wheel_opens_nothing_and_is_never_a_pass(
+    committed: dict, capsys: pytest.CaptureFixture[str], digest: str, state: str, code: int
 ) -> None:
-    committed["served"]["digest"] = digest
-    assert bot.main(["--repo", str(committed["repo"]), "--source", GITHUB]) == 1
-    assert "BUMP=failed" in capsys.readouterr().out
+    _release(committed["src"], digest)
+    assert bot.main(["--repo", str(committed["repo"]), "--source", str(committed["src"])]) == code
+    assert f"BUMP={state}" in capsys.readouterr().out
     assert committed["calls"]["open"] == []
     assert _branches(committed["remote"]) == ["main"]
 
 
-def test_a_wheel_that_cannot_be_fetched_fails_the_step(committed: dict, monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(url: str, step: str) -> bytes:
-        raise bot.StepError(f"{step}: unreachable")
+def _wheelhouse(folder: Path, monkeypatch: pytest.MonkeyPatch) -> str:
+    """A folder pip resolves `fleet-ratchets==2.1.0` from, as a machine's pip configuration would; the wheel's digest."""
+    folder.mkdir()
+    path = folder / "fleet_ratchets-2.1.0-py3-none-any.whl"
+    info = "fleet_ratchets-2.1.0.dist-info"
+    with zipfile.ZipFile(path, "w") as wheel:
+        wheel.writestr(f"{info}/METADATA", "Metadata-Version: 2.1\nName: fleet-ratchets\nVersion: 2.1.0\n")
+        wheel.writestr(f"{info}/WHEEL", "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+        wheel.writestr(f"{info}/RECORD", "")
+    monkeypatch.setenv("PIP_NO_INDEX", "1")
+    monkeypatch.setenv("PIP_FIND_LINKS", str(folder))
+    return _sha(path.read_bytes())
 
-    monkeypatch.setattr(bot, "http_get", refuse)
-    assert bot.main(["--repo", str(committed["repo"]), "--source", GITHUB]) == 1
-    assert _branches(committed["remote"]) == ["main"]
+
+@pytest.mark.parametrize("recorded", ["", f'wheel_sha256 = "{"a" * 64}"\n'], ids=["first digest", "digest moved"])
+def test_an_index_pin_moves_with_the_digest_of_the_wheel_the_index_serves(
+    fleet: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recorded: str
+) -> None:
+    digest, repo = _wheelhouse(tmp_path / "house", monkeypatch), fleet["repo"]
+    _release(fleet["src"], digest)
+    write(repo, ".fleet.toml", f"[ratchets_update]  # the bot\n{recorded}enabled = true\ngate = ['{{python}}', '-c', 'pass']\n")
+    write(repo, "requirements.txt", "fleet-ratchets==1.0.0\n")
+    _commit(repo, "pin by version")
+    git(repo, "push", "-q", "origin", "main")
+    assert bot.main(["--repo", str(repo), "--source", str(fleet["src"])]) == 0
+    branch = "ratchets-bump/v2.1.0"
+    assert _git_out(fleet["remote"], "show", f"{branch}:requirements.txt") == "fleet-ratchets==2.1.0\n"
+    table = tomllib.loads(_git_out(fleet["remote"], "show", f"{branch}:.fleet.toml"))["ratchets_update"]
+    assert (table["wheel_sha256"], table["enabled"]) == (digest, True)
+
+
+def test_an_index_serving_other_bytes_fails_the_bump(
+    fleet: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _wheelhouse(tmp_path / "house", monkeypatch)
+    _release(fleet["src"], "0" * 64)
+    write(fleet["repo"], "requirements.txt", "fleet-ratchets==1.0.0\n")
+    _commit(fleet["repo"], "pin by version")
+    git(fleet["repo"], "push", "-q", "origin", "main")
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 1
+    assert "BUMP=failed" in capsys.readouterr().out and _branches(fleet["remote"]) == ["main"]

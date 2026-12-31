@@ -149,7 +149,7 @@ EXIT_PASS, EXIT_NEW, EXIT_CONFIG, EXIT_NOT_CONFIRMED = 0, 1, 2, 3
 # Vendor-verbatim module: derives the flag locally (the shared `src/no_window.py`
 # would not resolve in a consumer tree), the documented exception.
 _NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
-_KEYS = {"enabled", "baseline", "tools", "semgrep_configs", "ruff_rules", "requirements", "severity", "exclude", "base_ref",
+_KEYS = {"enabled", "baseline", "tools", "semgrep_configs", "ruff_rules", "requirements", "index_url", "severity", "exclude", "base_ref",
          "require_contract", "require_controls", "fail_on_listed", "not_applicable", _baseline.MAY_BE_EMPTY}
 _RULE_CODE = re.compile(r"S[0-9]{3}\Z")
 
@@ -171,6 +171,7 @@ class Config:
     required_controls: tuple[str, ...] = ()  # the contract controls whose gap fails the stage
     fail_on_listed: bool = False
     not_applicable: dict[str, str] = field(default_factory=dict)  # category -> why this repo does not have it
+    index_url: str = ""  # the package index pip-audit resolves against; empty: this machine's pip configuration
 
 
 @dataclass(frozen=True)
@@ -192,6 +193,7 @@ class Scan:
     not_run: dict[str, str] = field(default_factory=dict)  # tool -> why
     unread: dict[str, list[str]] = field(default_factory=dict)  # tool -> what it could not parse or finish
     skipped: dict[str, list[str]] = field(default_factory=dict)  # tool -> packages it could not look up
+    first_party: list[str] = field(default_factory=list)  # the fleet's own packages the dependency audit left out
     versions: dict[str, str] = field(default_factory=dict)
     exempted: int = 0
     deferred: list[str] = field(default_factory=list)  # tools a run scoped to the change did not start
@@ -238,6 +240,9 @@ def parse_config(toml_text: str, has_package_json: bool = False) -> Config | Non
     base_ref = table.get("base_ref", "origin/main")
     if not isinstance(base_ref, str) or not base_ref:
         raise ConfigError("[security_ratchet] base_ref must be a non-empty string")
+    index_url = table.get("index_url", "")
+    if not isinstance(index_url, str) or (index_url and not re.fullmatch(r"https?://[^\s@]+", index_url)):
+        raise ConfigError("[security_ratchet] index_url must be an http(s) URL without a credential in it")
     not_applicable = table.get("not_applicable", {})
     if not isinstance(not_applicable, dict) or not all(
             k in _report.CATEGORIES and isinstance(v, str) and v.strip() for k, v in not_applicable.items()):
@@ -245,7 +250,7 @@ def parse_config(toml_text: str, has_package_json: bool = False) -> Config | Non
                           f"(categories: {', '.join(_report.CATEGORIES)})")
     return Config(baseline, tools, _str_list(table, "semgrep_configs", DEFAULT_SEMGREP_CONFIGS), rules,
                   _str_list(table, "requirements", ()) if "requirements" in table else None, dict(severity), _str_list(table, "exclude", ()), base_ref,
-                  _contract.required_controls(flags["require_contract"], table.get("require_controls", []), ConfigError), flags["fail_on_listed"], not_applicable)
+                  _contract.required_controls(flags["require_contract"], table.get("require_controls", []), ConfigError), flags["fail_on_listed"], not_applicable, index_url)
 
 
 def vendored_globs(toml_text: str) -> tuple[str, ...]:
@@ -357,6 +362,7 @@ class _Collector:
     exempted: int = 0
     unread: set[str] = field(default_factory=set)
     skipped: set[str] = field(default_factory=set)
+    first_party: list[str] = field(default_factory=list)
 
     def not_read(self, path: str, *, secrets: bool = False) -> None:
         """A file the tool could not parse or finish: its findings are unknown, unless the file is out of scope.
@@ -630,11 +636,18 @@ def run_pip_audit(root: Path, cfg: Config, col: _Collector) -> None:
     # A requirements file gives every machine the same answer; the environment holds the scanners' own packages.
     files = cfg.requirements if cfg.requirements is not None else (
         ("requirements.txt",) if (root / "requirements.txt").is_file() else ())
-    # With no requirements file, audit this interpreter's packages by path: a pip-audit installed
-    # as its own tool would otherwise audit the tool's environment instead of the repo's.
-    target = [arg for r in files for arg in ("-r", r)] if files else [
-        arg for site in site_packages() for arg in ("--path", site)]
-    proc = _run([*cmd, *target, "-f", "json", "--progress-spinner", "off"], root, "pip-audit")
+    with tempfile.TemporaryDirectory(prefix="security-ratchet-") as tmp:
+        try:
+            audited, col.first_party = _touched.without_first_party(root, files, Path(tmp))
+        except (OSError, ValueError) as exc:
+            raise NotRun(f"a requirements file could not be read ({type(exc).__name__})") from exc
+        # With no requirements file, audit this interpreter's packages by path: a pip-audit installed
+        # as its own tool would otherwise audit the tool's environment instead of the repo's.
+        target = [arg for r in audited for arg in ("-r", r)] if files else [
+            arg for site in site_packages() for arg in ("--path", site)]
+        if files and cfg.index_url:
+            target += ["--index-url", cfg.index_url]
+        proc = _run([*cmd, *target, "-f", "json", "--progress-spinner", "off"], root, "pip-audit")
     manifest = files[0] if files else "(environment)"
     parse_pip_audit(_json(proc, "pip-audit"), col, manifest)
 
@@ -701,6 +714,7 @@ def collect(root: Path, cfg: Config, scope: set[str] | None = None) -> Scan:
             scan.versions[tool] = tool_version(tool, root)
         if col.unread:
             scan.unread[tool] = sorted(col.unread)
+        scan.first_party += col.first_party
         if col.skipped:
             scan.skipped[tool] = sorted(col.skipped)
     return scan

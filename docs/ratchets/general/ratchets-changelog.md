@@ -2,8 +2,15 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (minor)
+## 7.1.0 (minor)
 
+- **The package installs, bumps and publishes from a project-scaffolding clone on any git host** ([channels](ratchets-package.md#channel)). The bot takes its source from the `source` key, the pin line or this machine's `scaffold_source`, and the forge from the remote's host; it assumes neither. **Migration:** none for a repo with a pin that names a repository. A repo whose only pins are a committed wheel or `==`, with no `source`, is `BUMP=error` until `source`, or the machine's `scaffold_source`, is set.
+- A source with no release tag is `BUMP=unknown` (exit 3); it read as up to date before. **Migration:** push the release tags to the clone.
+- **The release tag records the SHA-256 of the wheel and the sdist**, and a rebuild of the tag gives the same bytes on any machine. A committed wheel is checked against that record instead of GitHub's, so it bumps from any host. **Migration:** none; a tag from before this release records none and reads unknown.
+- `ratchets_release.py --publish` pushes the tag and uploads the files to GitHub, GitLab or a folder, each confirmed by reading size and digest back.
+- **A `fleet-ratchets==<version>` pin is understood**, with its digest kept as `wheel_sha256` in the update table.
+- The weekly sweep and the post-merge check file, comment on and close issues on GitLab too. On a host with no forge the sweep says `unfiled` and names the log. A repo that copies `bump.py` also takes `forge.py` and `release_files.py`.
+- The security ratchet leaves the two fleet packages out of pip-audit and names them, gains `index_url`, and prints `semgrep_configs = []` as a declared reduced scope. **Migration:** none.
 - **The design lint ratchet gains `row-box`**, an opt-in contract it reads itself: a picker or a typed field drawn with a box inside a list, settings or sheet row, a row control boxed or ringed again in CSS, and a number row whose pencil does not match its surface ([the rule](../web/design-lint-ratchet.md#row-box)). **Migration:** none until a repo adds `row-box` to `switch_on`; its findings are printed as `not enabled here`. A repo that copies the scripts also takes `web/design_lint_rows.py`.
 - **The update bot judges the base branch after a bump lands on it** ([post-merge-check.md](post-merge-check.md)): it resolves the requirements, imports what the repo imports from the package, and runs the gate. A red base gets a `ci-red-main` issue that names the bump and, when the bump is the cause, an open pull request that reverts it; the run exits 1. A release that broke a repo is `BUMP=held` there. **Migration:** none; the first run checks the bumps of the last three days.
 - The update bot's gate sets `FLEET_SECURITY_SCAN=full`, so a new security rule with a hit in an untouched file holds the bump instead of merging it. **Migration:** none.

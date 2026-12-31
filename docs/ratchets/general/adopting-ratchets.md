@@ -236,7 +236,7 @@ The row carries the three rules' counts split Python / JavaScript, the duplicate
 
 ## As a pinned package
 
-The same ratchets ship as the versioned `fleet-ratchets` package: one requirements line pins a release, the gate calls `python -m fleet_ratchets.run_ratchets`, and an update is a one-line version change instead of a re-vendor. Every ratchet keeps its `.fleet.toml` table, baseline and exit codes. The pin line, the release channel (it installs from GitLab or offline too), the versioning rule and warn-first for new rules: [ratchets-package.md](ratchets-package.md); what each release changed: [ratchets-changelog.md](ratchets-changelog.md).
+The same ratchets ship as the versioned `fleet-ratchets` package: one requirements line pins a release, the gate calls `python -m fleet_ratchets.run_ratchets`, and an update is a one-line version change instead of a re-vendor. Every ratchet keeps its `.fleet.toml` table, baseline and exit codes. The pin line, the release channels (a clone on any git host, a package index, or a file), the versioning rule and warn-first for new rules: [ratchets-package.md](ratchets-package.md); what each release changed: [ratchets-changelog.md](ratchets-changelog.md).
 
 ## Updating later
 

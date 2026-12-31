@@ -4,11 +4,13 @@ The shared `src/` helpers of project-scaffolding (build identity, restart and Pu
 
 ## Adopt it
 
-1. Pin the release wheel, one line in the repo's `requirements.txt`, and install it:
+1. Pin a release, one line in the repo's `requirements.txt`, and install it. `<scaffold clone URL>` is any project-scaffolding clone the repo can reach with git:
 
 ```
-fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.6.0/fleet_helpers-1.6.0-py3-none-any.whl
+fleet-helpers @ git+<scaffold clone URL>@helpers-v1.7.0#subdirectory=config/helpers_package
 ```
+
+   The [other two channels](../ratchets/general/ratchets-package.md#pin-it) work as for the ratchets: `fleet-helpers==1.7.0` from a package index, or the wheel's file, such as the GitHub release asset `https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.7.0/fleet_helpers-1.7.0-py3-none-any.whl`.
 
 2. Paste [`scripts/helpers_package/helpers_shim.py`](../../scripts/helpers_package/helpers_shim.py) at the top of the repo's `src/__init__.py`, after the docstring and before any import (create the file if there is none).
 3. Delete the vendored copies and their `[vendored]` lines. Imports stay as they are: `from src.no_window import NO_WINDOW`, `python -m src.restart_check`.
@@ -67,7 +69,7 @@ Then delete the app's `_vendored/<group>/<component>/` folders and their `[vendo
 
 ## Channel, versioning and release
 
-As for the ratchets ([ratchets-package.md](../ratchets/general/ratchets-package.md)): a git tag, here `helpers-v<version>`, with the wheel attached to its GitHub release before the bot runs. The manifest is `config/helpers_package/pyproject.toml`, which holds the version; from the tag it installs as `fleet-helpers @ git+https://github.com/ferraroroberto/project-scaffolding@helpers-v1.6.0#subdirectory=config/helpers_package`.
+As for the ratchets ([ratchets-package.md](../ratchets/general/ratchets-package.md#channel)): a git tag, here `helpers-v<version>`, whose message records the wheel's SHA-256, on any host the clone lives on. The manifest is `config/helpers_package/pyproject.toml`, which holds the version. There is no sdist: the manifest reads the modules from outside its own folder. `scripts/tools/ratchets_release.py --package helpers --publish` hands the tag and the wheel to every channel.
 
 ### Versioning
 

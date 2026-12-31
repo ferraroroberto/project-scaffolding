@@ -3,13 +3,15 @@
 # Lint and type settings stay in the root pyproject.toml; the modules are read from ../../src at build time.
 
 [build-system]
-requires = ["hatchling>=1.25"]
+# Exact: the wheel names its builder, and a rebuild of a tag must give the digest the tag records. 1.27.0 still runs on
+# the oldest Python the helpers support.
+requires = ["hatchling==1.27.0"]
 build-backend = "hatchling.build"
 
 [project]
 name = "fleet-helpers"
 # Bumped only by a release: a changelog entry in docs/shared-code/helpers-changelog.md names its kind and why.
-version = "1.6.0"
+version = "1.7.0"
 description = "Shared src/ helpers and web components for fleet apps: build identity, restart, sign-in, usage log and more."
 requires-python = ">=3.9"
 license = "MIT"

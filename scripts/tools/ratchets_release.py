@@ -25,14 +25,18 @@ The label comes from the results alone: any failure makes the release a major, w
 owner; any unknown result holds the release for the owner too, never a pass; when every other gate passes the
 label is the kind the changelog states (`## <version> (<kind>)`, else `## Unreleased (<kind>)`), and a
 major still waits for the owner. The release record (a Markdown file, also the tag's message) holds the
-per-repo result and time. `--tag` creates the annotated tag only when the release is ready and the
-candidate tree is clean; pushing the tag and attaching the wheel stay the maintainer's.
+per-repo result and time and, for a clean candidate, the commit and the SHA-256 of each built file, which is
+what a bump on any host checks a wheel against. `--tag` creates the annotated tag only when the release is
+ready and the candidate tree is clean.
 
-Prints one `RELEASE=<ready|hold> label=<kind|unknown>` line. Exit: 0 every gate passed; 1 a gate failed
-or a step did; 2 bad configuration; 3 a result could not be established.
+`--publish` hands a tagged release to its channels (`release_publish.py`): alone it gates nothing and publishes the
+tag that exists; with `--tag` it runs only once the tag was made.
+
+Prints one `RELEASE=<ready|hold> label=<kind|unknown>` line, and one `PUBLISH=` line per channel. Exit: 0 every gate
+passed; 1 a gate failed or a step did; 2 bad configuration; 3 a result could not be established.
 
 Run from a project-scaffolding checkout: `python scripts/tools/ratchets_release.py [--candidate <checkout>]
-[--fleet-root <folder>] [--exclude <repo>] [--jobs <n>] [--record <file>] [--tag]`. Reference: docs/ratchets/general/ratchets-package.md
+[--fleet-root <folder>] [--exclude <repo>] [--jobs <n>] [--record <file>] [--tag] [--publish]`. Reference: docs/ratchets/general/ratchets-package.md
 ("Release step").
 """
 
@@ -55,6 +59,8 @@ SCAFFOLD_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(SCAFFOLD_ROOT))  # a script's own dir is sys.path[0], not the repo root
 
 from scripts.ratchets.update_bot import bump as bot  # noqa: E402 -- needs the sys.path line above
+from scripts.ratchets.update_bot import release_files  # noqa: E402 -- needs the sys.path line above
+from scripts.tools import release_publish  # noqa: E402 -- needs the sys.path line above
 from src.fleet_root import FleetRootError, fleet_root  # noqa: E402 -- needs the sys.path line above
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path line above
 
@@ -192,7 +198,7 @@ class PinnedReleases:
         with self._lock:
             if ver not in self._done:
                 base = Path(tempfile.mkdtemp(prefix=f"pinned-{ver}-", dir=self._work))
-                bot.fetch_release(cfg.source, ver, base / "source", self._package)
+                bot.fetch_release(bot.with_source(cfg, tree).source, ver, base / "source", self._package)
                 bot.install_release(base / "source", base / "site-packages", self._package)
                 self._done[ver] = base / "site-packages"
             return self._done[ver]
@@ -299,8 +305,19 @@ def run_adopters(candidate: Path, adopters: list[str], root: Path, excluded: set
         bot.remove_tree(work)
 
 
+def built_lines(candidate: Path, commit: str, package: bot.Package) -> str:
+    """The record's closing lines: the commit and the digests of the files built from it."""
+    work = Path(tempfile.mkdtemp(prefix=f"{package.slug}-files-"))
+    try:
+        bot.checkout(str(candidate), "HEAD", work / "source")
+        files = release_files.build(work / "source", package.folder, work / "dist", sdist=package.sdist)
+        return release_files.record_lines(files, commit)
+    finally:
+        bot.remove_tree(work)
+
+
 def tag(candidate: Path, ver: str, record: Path, package: bot.Package = bot.RATCHETS) -> None:
-    """The annotated release tag, its message the record; local only, the maintainer pushes it."""
+    """The annotated release tag, its message the record; local until `--publish` pushes it."""
     bot.run(["git", "tag", "-a", f"{package.tag_prefix}{ver}", "-F", str(record)], candidate, step="create tag")
 
 
@@ -316,6 +333,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jobs", type=int, default=DEFAULT_JOBS, help=f"gates in flight at once (default: {DEFAULT_JOBS})")
     ap.add_argument("--record", type=Path, help="where to write the release record (default: a temporary file)")
     ap.add_argument("--tag", action="store_true", help="create the annotated release tag when the release is ready")
+    ap.add_argument("--publish", action="store_true", help="push the tag and upload the release files to every channel")
+    ap.add_argument("--remote", action="append", metavar="NAME",
+                    help="a git remote to publish to (repeatable); default: `[release] remotes` in .fleet.toml, else origin")
+    ap.add_argument("--folder", action="append", type=Path, default=[], help="a wheelhouse folder to publish to (repeatable)")
+    ap.add_argument("--dry-run", action="store_true", help="with --publish: build and verify the files, write to no channel")
     args = ap.parse_args(argv)
     # An adopter's release worktree touches no file, so a run scoped to the change would read nothing of the candidate's rules.
     os.environ["FLEET_SECURITY_SCAN"] = "full"
@@ -325,6 +347,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.jobs < 1:
             raise ValueError("--jobs must be at least 1")
         ver = candidate_version(candidate, package)
+        remotes = args.remote or release_publish.configured_remotes(candidate)
+
+        def publish() -> int:
+            return release_publish.publish(candidate, package, ver, remotes, args.folder, dry_run=args.dry_run)
+
+        if args.publish and not args.tag:
+            return publish()
         root = (args.fleet_root or fleet_root()).resolve()
         adopters = find_adopters(root, package)
         log = candidate / package.changelog
@@ -343,26 +372,42 @@ def main(argv: list[str] | None = None) -> int:
     results = run_adopters(candidate, adopters, root, set(args.exclude), package, args.jobs)
     verdict = decide(results, stated[0] if stated else None)
     record = args.record or Path(tempfile.gettempdir()) / f"{package.slug}-release-{ver}.md"
-    text = record_text(ver, commit, clean, stated, results, verdict, package)
+    text, files_error = record_text(ver, commit, clean, stated, results, verdict, package), ""
+    if clean:
+        try:
+            text += "\n" + built_lines(candidate, commit, package)
+        except (bot.StepError, OSError, ValueError, KeyError) as exc:
+            files_error = str(exc)
     record.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: the folder of the record the operator names
     record.write_text(text, encoding="utf-8", newline="\n")  # runtime-write-exempt: the release record the operator names
     print(text, flush=True)
     print(f"RECORD={record}", flush=True)
     exit_code = verdict.exit
+    if files_error:
+        print(f"FILES=error {files_error}", flush=True)
+        exit_code = exit_code or 1
+    tagged = False
     if args.tag:
         if not verdict.ready:
             print("TAG=held the release is not ready", flush=True)
         elif not clean:
             print("TAG=held the candidate tree has uncommitted changes", flush=True)
             exit_code = 1
+        elif files_error:
+            print("TAG=held the release files did not build, so the tag would record no digest", flush=True)
         else:
             try:
                 tag(candidate, ver, record, package)
-                print(f"TAG=created {package.tag_prefix}{ver} (local; push it and attach the wheel)", flush=True)
+                tagged = True
+                print(f"TAG=created {package.tag_prefix}{ver} (local until --publish)", flush=True)
             except bot.StepError as exc:
                 print(f"TAG=error {exc}", flush=True)
                 exit_code = 1
     print(f"RELEASE={'ready' if verdict.ready else 'hold'} label={verdict.label} version={ver}", flush=True)
+    if args.publish and not tagged:
+        print("PUBLISH=held no tag was made", flush=True)
+    elif args.publish:
+        exit_code = max(exit_code, publish(), key=bot.EXIT_RANK.__getitem__)
     return exit_code
 
 

@@ -35,8 +35,8 @@ py -3 -m venv .venv
 `requirements.txt`:
 
 ```
-fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v5.0.0/fleet_ratchets-5.0.0-py3-none-any.whl
-fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.6.0/fleet_helpers-1.6.0-py3-none-any.whl
+fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v7.1.0/fleet_ratchets-7.1.0-py3-none-any.whl
+fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.7.0/fleet_helpers-1.7.0-py3-none-any.whl
 pytest>=8.0.0
 ruff>=0.10.0
 ```
@@ -242,14 +242,14 @@ So the gate has to be good enough to trust: what it does not test, an update can
 
 Before a release is tagged, the gates of the adopting repos on the maintainer's machine run against it, and one that fails holds the release. A repo with no checkout there is covered only by its own bump gate.
 
-A repo that hosts on GitLab sets `forge = "gitlab"` with its GitLab remote. The wheels still download from github.com unless it takes an offline install.
+A repo on GitLab needs nothing extra when the host has `gitlab` in its name or `glab` is logged in to it. It pins from the project-scaffolding clone on its own host, `fleet-ratchets @ git+<scaffold clone URL>@ratchets-v<version>`, and that clone must carry the release tags ([channels](../ratchets/general/ratchets-package.md#channel)).
 
 ## Offline installs
 
-A machine with no route to github.com installs the same wheels from a folder:
+A machine with no route to the release host installs the same wheels from a folder:
 
 ```
-.venv/Scripts/python.exe -m pip install --no-index --find-links <folder> fleet-ratchets==5.0.0 fleet-helpers==1.6.0
+.venv/Scripts/python.exe -m pip install --no-index --find-links <folder> fleet-ratchets==7.1.0 fleet-helpers==1.7.0
 ```
 
 `pytest` and `ruff` have to come from that folder too. A repo whose every machine is offline commits the wheels and pins them by relative path, which the bot also moves ([the update bot](../ratchets/general/ratchets-package.md#update-bot)).
