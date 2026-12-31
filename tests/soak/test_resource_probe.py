@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -57,6 +58,44 @@ def test_missing_process_is_unavailable_not_zero() -> None:
     child.wait(timeout=10)
     with pytest.raises(SampleUnavailable):
         sample_process(child.pid)
+
+
+def test_a_process_older_than_its_claimed_parent_is_not_a_descendant() -> None:
+    # 900 and 901 belonged to a dead parent whose pid 500 the app now holds.
+    parent_of = {500: 1, 501: 500, 900: 500, 901: 900}
+    created = {500: 100, 501: 110, 900: 50, 901: 60}
+    assert resource_probe._descendants(500, parent_of, created) == [500, 501]
+
+
+@pytest.mark.windows_only
+@pytest.mark.skipif(sys.platform != "win32", reason="fakes the Windows process table and OpenProcess")
+@pytest.mark.parametrize(("child_created", "counted"), [(50, False), (110, True)], ids=["stranger", "real-child"])
+def test_windows_sampler_and_a_child_it_may_not_open(
+    monkeypatch: pytest.MonkeyPatch, child_created: int, counted: bool
+) -> None:
+    import ctypes
+
+    app, child = 500, 900
+    real = resource_probe._kernel32()
+
+    class DeniesChild:
+        def __getattr__(self, name: str) -> object:
+            return getattr(real, name)
+
+        def OpenProcess(self, access: int, inherit: bool, pid: int) -> int | None:
+            if pid == child:
+                ctypes.set_last_error(5)
+                return None
+            return real.OpenProcess(access, inherit, os.getpid())
+
+    monkeypatch.setattr(resource_probe, "_kernel32", DeniesChild)
+    monkeypatch.setattr(resource_probe, "_process_table", lambda: {app: (1, 3, 100), child: (app, 9, child_created)})
+    if counted:
+        with pytest.raises(SampleUnavailable, match="cannot open process 900"):
+            sample_process(app)
+    else:
+        sample = sample_process(app)
+        assert (sample.threads, sample.processes) == (3, 1)
 
 
 def test_linux_sampler_reads_a_proc_tree(tmp_path: Path) -> None:

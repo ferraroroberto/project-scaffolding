@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
+## Unreleased (patch)
+
+- `resource_probe` on Windows counts a process as a child only when it was created after its claimed parent. Windows keeps a dead parent's pid on its orphans and reuses it, so an unrelated process could make a sample unavailable (`cannot open process N (error 5)`) or inflate its counts. Nothing to edit on upgrade.
+
 ## 1.6.0 (minor)
 
 - **The package carries the web components** (the nav, the restart sheet and the rest), and the new module `fleet_helpers.web_components` with `StampedStaticFiles(components=...)` serves them at the URLs an app's copies had ([web components](helpers-package.md#web-components)). Nothing to edit on upgrade; an app moves by wiring the mount and deleting its copies.
