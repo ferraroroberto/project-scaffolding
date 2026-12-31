@@ -23,6 +23,7 @@ import pytest
 
 from scripts.ratchets import clean_tree_ratchet as ct
 from src.no_window import NO_WINDOW
+from src.remote_bind import create_self_signed
 from tests._git_repo import git, write
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -216,6 +217,31 @@ def test_a_server_that_dies_or_never_answers_is_not_confirmed(
     write(repo, ".fleet.toml", SERVER.replace("timeout_s = 20", "timeout_s = 1"))
     write(repo, "server.py", server + "\n")
     assert run_mode(repo, init=True) == ct.EXIT_NOT_CONFIRMED
+    assert says in capsys.readouterr().out
+
+
+# The same server behind TLS, on the pair the test leaves in the ignored data/ folder.
+TLS_SERVER_PY = SERVER_PY.replace(
+    'http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()',
+    """import ssl
+server = http.server.HTTPServer(("127.0.0.1", port), H)
+ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+ctx.load_cert_chain("data/cert.pem", "data/key.pem")
+server.socket = ctx.wrap_socket(server.socket, server_side=True)
+server.serve_forever()""")
+
+
+@pytest.mark.parametrize(("status", "timeout_s", "code", "says"), [
+    (200, 20, ct.EXIT_PASS, "server ready at /healthz (https)"),
+    (503, 3, ct.EXIT_NOT_CONFIRMED, "did not answer 200 within 3s"),
+])
+def test_a_server_smoke_on_a_self_signed_https_port_is_probed(
+    repo: Path, status: int, timeout_s: int, code: int, says: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    create_self_signed(repo / "data", ["127.0.0.1"])
+    write(repo, ".fleet.toml", SERVER.replace("timeout_s = 20", f"timeout_s = {timeout_s}"))
+    write(repo, "server.py", TLS_SERVER_PY.replace("200 if", f"{status} if"))
+    assert run_mode(repo, init=True) == code
     assert says in capsys.readouterr().out
 
 

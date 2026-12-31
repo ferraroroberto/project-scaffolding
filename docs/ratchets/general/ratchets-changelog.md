@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (patch)
+
+- **The clean tree ratchet confirms a server smoke that serves HTTPS.** It polled `http://` only, so an app that bound TLS (remote access on, an app password set) ended `NOT CONFIRMED` although it had started. **Migration:** none.
+
 ## 7.1.0 (minor)
 
 - **The package installs, bumps and publishes from a project-scaffolding clone on any git host** ([channels](ratchets-package.md#channel)). The bot takes its source from the `source` key, the pin line or this machine's `scaffold_source`, and the forge from the remote's host; it assumes neither. **Migration:** none for a repo with a pin that names a repository. A repo whose only pins are a committed wheel or `==`, with no `source`, is `BUMP=error` until `source`, or the machine's `scaffold_source`, is set.
