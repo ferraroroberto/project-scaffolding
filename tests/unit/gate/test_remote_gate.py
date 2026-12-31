@@ -195,7 +195,7 @@ def test_a_nearly_full_host_builds_no_new_environment(
 
 
 # ------------------------------------------------------------------ what was not run
-def _plugin_run(tmp_path: Path, *options: str) -> list[dict[str, str]]:
+def _plugin_run(tmp_path: Path, *options: str, marks: str = "not windows_only") -> list[dict[str, str]]:
     (tmp_path / "pytest.ini").write_text("[pytest]\nmarkers =\n    windows_only: x\n", encoding="utf-8")
     (tmp_path / "test_it.py").write_text(
         "import subprocess, sys, pytest\n"
@@ -211,7 +211,7 @@ def _plugin_run(tmp_path: Path, *options: str) -> list[dict[str, str]]:
     env = {k: v for k, v in os.environ.items() if k != skips_plugin.OWNER_ENV and not k.startswith("PYTEST")}
     env |= {rh.SKIPS_ENV: str(out), "PYTHONPATH": str(REPO_ROOT / "scripts" / "ci")}
     done = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "remote_gate_skips", "-m", "not windows_only", *options, "."],
+        [sys.executable, "-m", "pytest", "-q", "-p", "remote_gate_skips", "-m", marks, *options, "."],
         cwd=tmp_path, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW,
         timeout=120, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
@@ -220,12 +220,26 @@ def _plugin_run(tmp_path: Path, *options: str) -> list[dict[str, str]]:
 
 @pytest.mark.parametrize("options", [(), ("-n", "2")])
 def test_the_reporter_lists_skipped_and_left_out_tests_once(tmp_path: Path, options: tuple[str, ...]) -> None:
-    rows = sorted((r["kind"], r["id"], r["reason"]) for r in _plugin_run(tmp_path, *options))
+    rows = sorted((r["kind"], r["id"], r["reason"]) for r in _plugin_run(tmp_path, *options) if r["kind"] != "ran")
     assert rows == [
         ("deselected", "test_it.py::test_tray", "windows_only"),
         ("session", "", ""),
         ("skipped", "test_it.py::test_skips", "no display"),
     ]
+
+
+def test_a_test_that_one_pass_ran_is_not_listed_as_left_out_by_another(tmp_path: Path) -> None:
+    _plugin_run(tmp_path, marks="windows_only")  # the serial pass, here the marked test alone
+    _plugin_run(tmp_path, "-n", "2")  # the workers, everything but it
+    run = rh.Gate({"repo": "app-a", "stamp": "s1"}, tmp_path, tmp_path)
+    assert [(r["kind"], r["id"]) for r in run.skips() or []] == [("skipped", "test_it.py::test_skips")]
+
+
+def test_a_test_left_out_of_every_pass_is_still_listed(tmp_path: Path) -> None:
+    for _ in range(2):
+        _plugin_run(tmp_path)
+    run = rh.Gate({"repo": "app-a", "stamp": "s1"}, tmp_path, tmp_path)
+    assert ("deselected", "test_it.py::test_tray") in [(r["kind"], r["id"]) for r in run.skips() or []]
 
 
 def _answer(tree: str = "t" * 40, **kw: object) -> str:

@@ -79,7 +79,7 @@ REMOTE_GATE_SKIP=<stage|skipped|deselected> <what> <why>
 REMOTE_GATE=<pass|fail|unknown> reason=<code> host=<alias> tree=<hash> skipped=<n|unknown> seconds=<n> [detail=...]
 ```
 
-Exit code 0 is pass, 1 fail, 3 unknown. There is one `REMOTE_GATE_SKIP` line for everything the host did not run: a `stage` the table lists in `not_run`, a test that `skipped` itself, and a test `deselected` by an option such as `-m "not windows_only"`. `skipped=unknown` means no pytest run reported, so the list of tests cannot be vouched for. Folders passed to `--ignore` are not tests pytest saw: name them in `not_run`.
+Exit code 0 is pass, 1 fail, 3 unknown. There is one `REMOTE_GATE_SKIP` line for everything the host did not run: a `stage` the table lists in `not_run`, a test that `skipped` itself, and a test `deselected` by an option such as `-m "not windows_only"`. A gate may run pytest in several passes: a test any pass ran is not listed. `skipped=unknown` means no pytest run reported, so the list of tests cannot be vouched for. Folders passed to `--ignore` are not tests pytest saw: name them in `not_run`.
 
 | `reason` | Verdict | Meaning |
 |---|---|---|

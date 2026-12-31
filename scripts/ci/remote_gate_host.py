@@ -394,16 +394,18 @@ class Gate:
             return f"(the log could not be read: {exc.__class__.__name__})"
 
     def skips(self) -> list[dict[str, str]] | None:
-        """The tests pytest skipped or left out; None when no pytest run reported."""
+        """The tests no pytest pass ran, skipped or left out; None when no pytest run reported."""
         try:
             rows = [json.loads(line) for line in self.skips_file.read_text(encoding="utf-8").splitlines()]
         except (OSError, ValueError):
             return None
         kept: dict[tuple[str, str], dict[str, str]] = {}
+        ran = {row["id"] for row in rows if row["kind"] == "ran"}
         for row in rows:
-            if row["kind"] != "session":
+            if row["kind"] not in ("session", "ran") and row["id"] not in ran:
                 kept[row["kind"], row["id"]] = {**row, "reason": self.scrub(row["reason"])}
-        return list(kept.values())
+        # A test one pass skipped and another left out is listed once, with why it was skipped.
+        return [row for (kind, node), row in kept.items() if kind != "deselected" or ("skipped", node) not in kept]
 
 
 def serve(request: dict[str, Any], stream: BinaryIO, work: Path, home: Path) -> dict[str, Any]:
