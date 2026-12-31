@@ -1118,6 +1118,12 @@ shots_dir = "tests/e2e/shots"
 capture   = ["-m", "pytest", "tests/e2e/test_shot_capture.py::test_gallery_shots", "-q", "-p", "no:cacheprovider"]
 
 # ---------------------------------------------------------------------------
+# The git remotes `scripts/tools/ratchets_release.py --publish` hands a release to. A clone with a second host names
+# its remote with `--remote <name>`; nothing about one machine belongs here.
+[release]
+remotes = ["origin"]
+
+# ---------------------------------------------------------------------------
 # [components] -- the canonical catalog of this scaffold's vendor-verbatim
 # components. ONLY project-scaffolding carries this table; an adopter
 # repo records what it copied in its own `[vendored]` table instead.
