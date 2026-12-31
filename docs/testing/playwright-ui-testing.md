@@ -1029,7 +1029,9 @@ what the browser actually laid out:
 - `effective_rect(locator)` / `effective_rects(locator)` — visual
   bounding box plus the `::before`/`::after` negative-inset hit-area
   expansion (the `.hit-target` pattern the vendored `switch`,
-  `range-tab`, and `modal` components use). Zero matches raise —
+  `range-tab`, and `modal` components use). The insets count from the
+  padding box, so each side grows by the negative inset less that side's
+  border width. Zero matches raise —
   a selector typo must fail loud, never read as conformance.
   The in-page measurement behind them is the public
   `EFFECTIVE_RECT_JS` (`_EFFECTIVE_RECT_JS` stays as an alias).

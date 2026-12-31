@@ -67,7 +67,7 @@ from tests.e2e.components._toast_checks import (
     check_toast_contract,
     run_toast_centring_cases,
 )
-from tests.e2e.conftest import STATIC_DIR
+from tests.e2e.conftest import HIT_EDGES_JS, STATIC_DIR
 
 _RANGE_ROWS = ("#demoRange2", "#demoRangeTabs", "#demoRange5")
 _TRANSPARENT = "rgba(0, 0, 0, 0)"
@@ -238,18 +238,6 @@ def _check_icon_tile_contract(gallery: Page) -> None:
     assert _style(gallery, "#demoTileBlue .icon", "width") == "24px"
 
 
-# Does the element own the first and last pixel rows of its 44px target, and a
-# point just outside its left and right edges? Whole pixels: Chromium rounds a
-# half-pixel hit test into the neighbouring target.
-_HIT_EDGES_JS = """el => {
-  el.scrollIntoView({ block: 'center' });
-  const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
-  const out = (44 - b.height) / 2;
-  return [[x, b.top - out], [x, b.bottom + out - 1], [b.left - 1, y], [b.right + 1, y]]
-    .map(([px, py]) => document.elementFromPoint(px, py) === el);
-}"""
-
-
 def _check_button_contract(gallery: Page) -> None:
     """button: four tiers + shared disabled recipe + outlined danger (fleet-config#296, #1403)."""
     # primary: solid accent fill, accent-fg text, spec's 48px min-height.
@@ -271,11 +259,10 @@ def _check_button_contract(gallery: Page) -> None:
     assert _style(gallery, "#demoButtonSurface", "backgroundColor") == "rgb(246, 248, 250)"
     assert _style(gallery, "#demoButtonSurface", "height") == "36px"
     assert _style(gallery, "#demoButtonSurface", "color") == "rgb(101, 109, 118)"
-    # ghost + surface: a 44px hit area around the 36px box, none of it sideways.
-    # Read from hit testing: `_geometry` adds an inset to the border box, but the
-    # browser places the pseudo-element inside the border.
+    # ghost + surface: a 44px hit area around the 36px box, none of it sideways,
+    # read from the browser's own hit testing.
     for selector in ("#demoButtonGhost", "#demoButtonSurface"):
-        assert gallery.eval_on_selector(selector, _HIT_EDGES_JS) == [True, True, False, False], selector
+        assert gallery.eval_on_selector(selector, HIT_EDGES_JS) == [True, True, False, False], selector
     # disabled: the one shared card-off/line/muted recipe, not opacity.
     assert _style(gallery, "#demoButtonDisabled", "backgroundColor") == "rgb(246, 248, 250)"
     assert _style(gallery, "#demoButtonDisabled", "borderColor") == "rgb(209, 217, 224)"
@@ -516,6 +503,7 @@ def _check_range_tab_contract(gallery: Page, static_server: str, browser: Browse
     assert _style(gallery, "#demoRangeDay", "color") == "rgb(5, 80, 174)"  # accent-text
     assert _style(gallery, "#demoRangeDisabled", "opacity") == "0.45"
     # clicking a resting pill flips .active onto it (caller-owned toggle).
+    assert gallery.eval_on_selector("#demoRangeWeek", HIT_EDGES_JS) == [True, True, False, False]
     gallery.click("#demoRangeWeek")
     expect(gallery.locator("#demoRangeWeek")).to_have_class(re.compile(r"\bactive\b"))
     expect(gallery.locator("#demoRangeDay")).not_to_have_class(re.compile(r"\bactive\b"))

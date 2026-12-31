@@ -19,7 +19,7 @@ from tests.e2e._color_assertions import contrast as _contrast
 from tests.e2e._color_assertions import set_theme as _set_theme
 from tests.e2e._color_assertions import style as _style
 from tests.e2e._geometry import assert_min_target, assert_no_horizontal_overflow, assert_no_overlap
-from tests.e2e.conftest import load_gallery
+from tests.e2e.conftest import HIT_EDGES_JS, load_gallery
 
 _PHONE = {"width": 390, "height": 844}
 _AA = 4.5
@@ -69,6 +69,7 @@ def check_chip_is_a_pill_that_several_can_press(gallery: Page) -> None:
     assert _style(gallery, _RESTING, "borderTopLeftRadius") == "9999px"
     assert _style(gallery, _RESTING, "whiteSpace") == "nowrap"
     assert float(_style(gallery, "#demoChipScroll .chip", "width").removesuffix("px")) >= 44
+    assert gallery.eval_on_selector(_RESTING, HIT_EDGES_JS) == [True, True, False, False]
     expect(gallery.locator(_PRESSED)).to_have_count(2)
     gallery.evaluate("() => document.querySelector('#demoChipNorth').setAttribute('aria-pressed', 'true')")
     expect(gallery.locator(_PRESSED)).to_have_count(3)

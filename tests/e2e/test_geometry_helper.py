@@ -89,6 +89,15 @@ def _check_pseudo_ring_expands_34px_visual_to_44px_effective(
     assert target.effective.height == pytest.approx(44)
 
 
+def _check_inset_counts_from_inside_the_border(
+    geometry_server: str, page: Page
+) -> None:
+    _load(page, geometry_server, "violating.html")
+    target = effective_rect(page.locator("#shortRing"))
+    assert target.effective.width == pytest.approx(42)
+    assert target.effective.height == pytest.approx(42)
+
+
 def _check_switch_track_expands_26px_to_44px_vertically(
     geometry_server: str, page: Page
 ) -> None:
@@ -267,6 +276,8 @@ def test_geometry_checks_on_the_twins(new_page: Callable[..., AbstractContextMan
     with cases() as c:
         with c.case("pseudo_ring_expands_34px_visual_to_44px_effective"), new_page() as page:
             _check_pseudo_ring_expands_34px_visual_to_44px_effective(geometry_server=geometry_server, page=page)
+        with c.case("inset_counts_from_inside_the_border"), new_page() as page:
+            _check_inset_counts_from_inside_the_border(geometry_server=geometry_server, page=page)
         with c.case("switch_track_expands_26px_to_44px_vertically"), new_page() as page:
             _check_switch_track_expands_26px_to_44px_vertically(geometry_server=geometry_server, page=page)
         with c.case("element_without_hit_pseudo_keeps_visual_rect"), new_page() as page:
