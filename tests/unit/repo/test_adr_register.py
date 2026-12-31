@@ -171,7 +171,7 @@ def snapshot_lag(snapshot: list[dict[str, Any]], live: list[dict[str, Any]]) -> 
 
 
 def _live_issues() -> list[dict[str, Any]]:
-    command = ["gh", "issue", "list", "--repo", "ferraroroberto/project-scaffolding", "--label", "adr",
+    command = ["gh", "issue", "list", "--label", "adr",
                "--state", "all", "--limit", "500", "--json", "number,title,state,stateReason,body"]
     try:
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=60,
