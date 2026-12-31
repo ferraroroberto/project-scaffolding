@@ -1,5 +1,11 @@
 [
     {
+        "number": 1582,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: every app reaches Google through one shared package and one OAuth client"
+    },
+    {
         "number": 1581,
         "state": "CLOSED",
         "stateReason": "COMPLETED",

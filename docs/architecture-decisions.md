@@ -230,6 +230,21 @@ Enforcement: review; a static scan cannot know which models a hub serves.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1581
 
+### Every app reaches Google through one shared package and one OAuth client
+
+- Status: Accepted
+- Decided: 2026-12-30
+
+Context: consent code and a cloud project per app would multiply setup, scope choices and unsafe delete paths.
+
+Decision: every app reaches Gmail and Calendar through the one [shared package](shared-code/google-oauth.md). The fleet uses one OAuth client, kept outside every repo; each app holds its own token with the narrowest scopes it needs, and tokens are never copied between apps.
+
+Consequences: one app's access can be revoked without stopping another's. A new scope or operation is added to the shared package.
+
+Enforcement: the shared package and its tests; no static rule forbids a direct Google client, so that part is review.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1582
+
 ### Every repo declares its map card in `.fleet.toml`
 
 - Status: Accepted
