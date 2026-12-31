@@ -190,11 +190,17 @@ label.settings-row :focus-visible { outline: none; }
    --muted cannot also read it. action-row.css declares the same value. */
 :root,
 [data-theme] { --row-muted-hover: var(--state-hover-muted, color-mix(in srgb, var(--ink) 12%, var(--muted))); }
-:is(button, label).settings-row:is(:hover, :active, :focus-visible, :has(:focus-visible)) { --muted: var(--row-muted-hover); }
+:is(button, label).settings-row:is(:active, :focus-visible, :has(:focus-visible)) { --muted: var(--row-muted-hover); }
+@media (hover: hover) and (pointer: fine) {
+  :is(button, label).settings-row:hover { --muted: var(--row-muted-hover); }
+}
 /* The row whose sheet is up beside it on a wide screen; muted text on the tint
  * falls under AA, so its glyphs and plain value take accent-text. */
 .settings-row[aria-current="true"],
-:is(button, label).settings-row[aria-current="true"]:is(:hover, :active, :focus-visible) { background: var(--accent-soft); }
+:is(button, label).settings-row[aria-current="true"]:is(:active, :focus-visible) { background: var(--accent-soft); }
+@media (hover: hover) and (pointer: fine) {
+  :is(button, label).settings-row[aria-current="true"]:not(:disabled):hover { background: var(--accent-soft); }
+}
 .settings-row[aria-current="true"] :is(.settings-row-value:not([data-tone]), .settings-row-icon, .settings-row-chevron) {
   color: var(--accent-text);
 }

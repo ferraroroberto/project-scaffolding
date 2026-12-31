@@ -196,6 +196,7 @@
     "tests/unit/styles/test_data_state_vocabulary.py": 0,
     "tests/unit/styles/test_design_tokens.py": 0,
     "tests/unit/styles/test_glyph_references.py": 0,
+    "tests/unit/styles/test_hover_needs_a_mouse.py": 0,
     "tests/unit/styles/test_nav_standalone_head.py": 0,
     "tests/unit/styles/test_nav_top_glass.py": 0,
     "tests/unit/styles/test_shadow_tint.py": 0,
