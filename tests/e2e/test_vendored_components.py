@@ -255,10 +255,10 @@ def _check_button_contract(gallery: Page) -> None:
     assert _style(gallery, "#demoButtonGhost", "backgroundColor") == "rgba(0, 0, 0, 0)"
     assert _style(gallery, "#demoButtonGhost", "color") == "rgb(101, 109, 118)"
     assert _style(gallery, "#demoButtonGhost", "borderColor") == "rgb(209, 217, 224)"
-    # surface: card-off fill at the control height, muted text.
+    # surface: card-off fill at the control height, fg text (muted is the disabled look).
     assert _style(gallery, "#demoButtonSurface", "backgroundColor") == "rgb(246, 248, 250)"
     assert _style(gallery, "#demoButtonSurface", "height") == "36px"
-    assert _style(gallery, "#demoButtonSurface", "color") == "rgb(101, 109, 118)"
+    assert _style(gallery, "#demoButtonSurface", "color") == "rgb(31, 35, 40)"
     # ghost + surface: a 44px hit area around the 36px box, none of it sideways,
     # read from the browser's own hit testing.
     for selector in ("#demoButtonGhost", "#demoButtonSurface"):
@@ -649,28 +649,40 @@ def _check_dark_control_fill_is_not_true_black(gallery: Page) -> None:
 
 
 def _check_dark_labelled_surfaces_follow_the_control_fill(gallery: Page) -> None:
-    """button-surface and the resting range-tab take the control fill and `fg` in dark (#358).
+    """button-surface and the resting range-tab take the control fill (#358).
 
     Regression for the labelled black well: both filled with `--card-off`, true
-    black (#010409) on a #161b22 card, with a `--muted` label at 4.08:1 on the
-    control fill. They follow `--input-bg` and the label is `--ink` (`fg`,
-    12.88:1). Light is unchanged, and the selected range-tab keeps its accent
-    tint rather than the control fill.
+    black (#010409) on a #161b22 card. They follow `--input-bg`; the dark label
+    is `--ink`, and the selected range-tab keeps its accent tint rather than the
+    control fill. The surface button's label is `--ink` in light too: a muted
+    one is indistinguishable from the disabled recipe (#1507).
     """
     resting = ("#demoButtonSurface", "#demoRangeWeek", "#demoRangeMonth")
     for selector in resting:
         assert _style(gallery, selector, "backgroundColor") == "rgb(246, 248, 250)", selector
-        assert _style(gallery, selector, "color") == "rgb(101, 109, 118)", selector
+        label = "rgb(31, 35, 40)" if selector == "#demoButtonSurface" else "rgb(101, 109, 118)"
+        assert _style(gallery, selector, "color") == label, selector
+    _assert_surface_enabled_differs_from_disabled(gallery, muted="rgb(101, 109, 118)")
     _set_theme(gallery, "dark")
     for selector in resting:
         _wait_bg(gallery, selector, _DARK_CONTROL_FILL)
         assert _style(gallery, selector, "color") == "rgb(230, 237, 243)", selector
-    # The shared disabled recipe still wins over the dark label on a disabled tier.
-    gallery.eval_on_selector("#demoButtonSurface", "el => { el.disabled = true; }")
-    assert _style(gallery, "#demoButtonSurface", "color") == "rgb(125, 133, 144)"
+    _assert_surface_enabled_differs_from_disabled(gallery, muted="rgb(125, 133, 144)")
     # The selected pill is unchanged: accent tint and accent-text, not the control fill.
     assert _style(gallery, "#demoRangeDay", "color") == "rgb(88, 166, 255)"
     assert _style(gallery, "#demoRangeDay", "backgroundColor") != _DARK_CONTROL_FILL
+
+
+def _assert_surface_enabled_differs_from_disabled(gallery: Page, muted: str) -> None:
+    """The enabled label clears AA and the disabled recipe still wins over it (#1507)."""
+    button = "#demoButtonSurface"
+    enabled = _style(gallery, button, "color")
+    fill = _style(gallery, button, "backgroundColor")
+    assert enabled != muted
+    assert _contrast(enabled, fill, fill) >= _AA
+    gallery.eval_on_selector(button, "el => { el.disabled = true; }")
+    assert _style(gallery, button, "color") == muted
+    gallery.eval_on_selector(button, "el => { el.disabled = false; }")
 
 
 def _check_dark_theme_values(gallery: Page) -> None:
