@@ -114,6 +114,7 @@
   margin: 0;
   padding: 0;
   border: 0;
+  font: inherit;
   opacity: 0;
   pointer-events: none;
 }
