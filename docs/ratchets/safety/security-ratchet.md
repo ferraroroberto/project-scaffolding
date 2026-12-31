@@ -27,6 +27,7 @@ Each tool runs only when it is listed in `tools`. A listed tool that is not inst
 - **semgrep** on a full run scans `.` (on a change, [the touched files](#what-a-run-reads)) with the files `.gitignore` and Semgrep's own default ignore list leave. That list skips `tests/`; a test file that holds a session or CSRF field is named to it, because saved pages are mostly kept there, and only `live-looking-fixture-token` counts in it. The registry packs are fetched on each run, so the scan needs network. One registry rule, `python.boto3.security.hardcoded-token.hardcoded-token`, is left out because it does not finish on ordinary files; `cloud-credential-literal` reads the same calls. A file over 2 MB that a rule would read is `NOT READ`.
 - **semgrep, scripts inside a page.** Semgrep does not look into a script written in a Python string or in an HTML file, so the ratchet takes each `<script>` body out and gives it to the rules in `security_rules/` in a second scan. A finding, an unread script and an exemption all carry the name and line of the file that holds it. In an f-string a plain name stands in for each value; so it does for a `{{ value }}` in an HTML template. A script with a `src`, JSON, an import map and a template are left out. Not seen: a script put together from several strings, and the registry's rules on any of them. In a string written on one line, the line is the string's.
 - **pip-audit** audits `requirements.txt` when it exists, else the running environment. A requirements file gives every machine the same answer; the environment would also hold the scanners' own packages, and differ from one machine to the next. `requirements = [...]` names other files, `requirements = []` audits the environment.
+- **pip-audit** never gets the fleet's own two packages, `fleet-ratchets` and `fleet-helpers`, whichever way they are pinned: they are standard library only and bring no dependency, and one pin on a host the machine cannot reach would leave every other line unaudited. The stage prints them as `first-party, not audited`.
 - **pip-audit** cannot look up a package that is not on the package index (one installed from a repository URL). The stage names each one and does not fail on it.
 - **gitleaks** scans a temporary copy of the files `git ls-files --cached --others --exclude-standard` lists, so an ignored `.env` that holds real secrets by design is never read. A text file over 2 MB is `NOT READ`, one under `tests/` included; a picture or another binary file of that size is skipped. A listed file that cannot be copied is `NOT RUN`. It scans the working tree; [`--history`](#modes) reads the commits.
 - **`.streamlit/config.toml`** files, at any depth, and **launchers** (`.py`, `.sh`, `.command`, `.bat`, `.cmd`, `.ps1` and their `.template` copies), for the flags that switch a protection off, are read by the ratchet itself on every run, whatever `tools` lists: no scanner reads them and nothing needs installing. The report calls the reader `streamlit-config`. A config file that is not valid TOML, or whose value only Streamlit can resolve (`env:NAME`, a switch that is not `true` or `false`), is `NOT READ` and exits 3.
@@ -365,6 +366,13 @@ The run says `CHANGED FILES` and names what it did not start, which is not a pas
 
 **The daily scan** covers the rest: an advisory published overnight, a registry or rule update, a finding in a file nobody touches. `update_bot/weekly_sweep.py --daily`, run by a scheduled job, scans each repo's base branch in a detached worktree with `FLEET_SECURITY_SCAN=daily`, which reads everything and fails on every new finding, listed ones included. A repo with a red or unconfirmed scan gets one open issue, `Daily security scan is red`, assigned to the person running the job; a later run comments only when the state differs. A repo that no daily job covers sets `FLEET_SECURITY_SCAN=full` in its gate, or it has no full scan.
 
+## Restricted networks
+
+A scanner that cannot reach what it reads is `NOT RUN` and the stage exits 3. On a machine with limited routes:
+
+- **pip-audit** resolves the requirements against `index_url`, an index the machine can reach; empty, it uses the machine's own pip configuration. It still asks the public advisory database, and with no route to that the result is not confirmed.
+- **Semgrep** downloads the packs named in `semgrep_configs`. `semgrep_configs = []` declares that only the rules in `security_rules/` run. The stage then prints `reduced scope declared` on every run, so a pass is not read as the full scan.
+
 ## What blocks
 
 A finding not in the baseline:
@@ -447,6 +455,7 @@ server = make_server("0.0.0.0", port, app)
    semgrep_configs = ["p/python", "r/html.security.audit.missing-integrity.missing-integrity"]   # the default
    # ruff_rules    = ["S104", "S108", "S301", "S302", "S323", "S403", "S501"]   # the default
    # requirements  = ["requirements.txt"]   # the default when it exists; [] audits the environment
+   # index_url     = "https://<host>/simple"   # the index pip-audit resolves against; no credential in it
    # severity      = { S104 = "high" }
    # exclude       = ["legacy/**"]
    # base_ref      = "origin/main"           # the default

@@ -2,8 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
-## Unreleased (minor)
+## 1.7.0 (minor)
 
+- **`self_update` and the shim read every shape of the `fleet-helpers` pin**: a `git+<url>@helpers-v<version>` line and `fleet-helpers==<version>`, beside the wheel URL. A git pin no longer reads as unmet after each restart. An adopter gets the shim's part by pasting `helpers_shim.py` again; nothing else to edit on upgrade.
+- The release tag records the wheel's SHA-256, and the wheel builds to the same bytes on any machine ([channels](../ratchets/general/ratchets-package.md#channel)).
 - **The web components gain `row-control`**, the borderless field for a list, settings, drawer or sheet row, with `number-row.js` and `date-row.js`. A Settings row now fills on hover, press and keyboard focus and draws no ring, and a `reference-link` is underlined on hover only. The Set password sheet and the restart sheet's picker use the new rows. On upgrade, link `controls/row-control/row-control.css` after `settings-group.css`; until then those two sheets work and look plainer.
 - `resource_probe` on Windows counts a process as a child only when it was created after its claimed parent. Windows keeps a dead parent's pid on its orphans and reuses it, so an unrelated process could make a sample unavailable (`cannot open process N (error 5)`) or inflate its counts. Nothing to edit on upgrade.
 

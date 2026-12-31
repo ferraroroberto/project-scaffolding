@@ -7,6 +7,7 @@
 Each machine keeps its answer once, in the harness-neutral folder `~/.fleet`, written only by the config repo's own installer:
 
 - `fleet.toml` — `version = 1`, `config_kind` (`fleet-config` or `fleet-config-lite`), `config_home`, `fleet_root`, `written_by`, `written_at`;
+- the same file may hold two keys the shared packages read and `fleet_paths` ignores: `scaffold_source`, the project-scaffolding clone (a URL or a folder) this machine takes releases from, and `gitlab_hosts`, a list of hosts that run GitLab under another name ([the update bot](../ratchets/general/ratchets-package.md#update-bot)). They are written by hand, and an installer that rewrites the file drops them, so check them after a re-install;
 - `config/`, `venv/`, `root/` — junctions to the config repo, its `.venv` and the fleet root, for text an agent runs in a shell (`~/.fleet/venv/Scripts/python.exe`, `~/.fleet/root/<repo>`).
 
 Only one installer writes the folder on a machine: `fleet-config`'s `install.ps1` on a full machine, the lite config repo's `install.ps1` on a lite machine (`fleet-config-lite`, or a clone under another name). The lite launcher's Copilot installer only reads it and warns when its own location disagrees.
