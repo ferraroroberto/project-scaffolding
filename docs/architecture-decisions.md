@@ -170,6 +170,21 @@ Enforcement: prose in the design spec; no ratchet, since the rule needs a render
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1577
 
+### A field inside a row has no box
+
+- Status: Accepted
+- Decided: 2026-12-29
+
+Context: fields inside list rows were drawn as rounded boxes between the row's own hairlines, and screens mixed boxed and borderless ones.
+
+Decision: a picker, number, text or date field in a list, settings group, drawer or sheet row is the shared [`row-control`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/row-control): label left, muted value right, the whole row the target. Hover, press and keyboard focus fill the row and draw no ring. A link in a row is accent text at the values' edge. Composer and search fields keep their capsule.
+
+Consequences: a container names its surface (`settings`, `edit` or `read`), which decides whether a number row ends in a pencil.
+
+Enforcement: the `row-box` contract of the [design lint ratchet](ratchets/web/design-lint-ratchet.md#row-box), switched on per repo.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1640
+
 ### LLM access goes through the local LLM hub
 
 - Status: Accepted

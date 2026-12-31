@@ -23,6 +23,7 @@ function element(tag) {
     type: '',
     classList: { add(c) { el.classes.push(c); } },
     setAttribute(k, v) { this.attributes[k] = String(v); },
+    insertAdjacentHTML() {},
     append(...kids) {
       this.children.push(...kids);
       if (this.tagName === 'SELECT' && !this.value && kids.length) this.value = kids[0].value;
@@ -67,6 +68,10 @@ const outcomes = {
   ok_but_same_process_at_timeout: outcome(before, before, { id: 'r1', state: 'ok' }, 'r1', T, T),
   no_before_ok: outcome(null, fresh, { id: 'r1', state: 'ok' }, 'r1', 5000, T),
 };
+
+function descendants(el) {
+  return (el.children || []).flatMap((c) => [c, ...descendants(c)]);
+}
 
 // One scripted run: `versions` and `records` are served in order (the last
 // repeats); `post` is the POST answer; returns what the page showed.
@@ -129,7 +134,7 @@ async function scenario({ targets, post, versions, records, taps = 1, getFails =
     surface: dialog.dataset.surface,
     readoutAttrs: readout.attributes,
     readoutClasses: readout.classes,
-    tracks: card.children.flatMap((c) => [c, ...c.children]).map((c) => c.dataset.track).filter(Boolean),
+    tracks: descendants(card).map((c) => c.dataset.track).filter(Boolean),
     labels,
     lockedWhileReading,
     notes,

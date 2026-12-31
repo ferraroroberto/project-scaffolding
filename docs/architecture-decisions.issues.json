@@ -1,5 +1,11 @@
 [
     {
+        "number": 1640,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: a field inside a row has no box"
+    },
+    {
         "number": 1582,
         "state": "OPEN",
         "stateReason": "",

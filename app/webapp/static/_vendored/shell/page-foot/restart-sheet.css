@@ -37,6 +37,9 @@
   margin-top: max(var(--space-md, 16px), calc(var(--hit-min, 44px) + 2px - 1.1em + var(--space-sm, 8px)));
 }
 
+/* What to restart, in the row control's own outline. */
+.restart-sheet-target { margin-bottom: var(--space-sm, 8px); }
+
 .restart-sheet-note {
   margin: var(--space-sm, 8px) 0;
   color: var(--ink);

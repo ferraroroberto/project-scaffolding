@@ -2,8 +2,9 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
-## Unreleased (patch)
+## Unreleased (minor)
 
+- **The web components gain `row-control`**, the borderless field for a list, settings, drawer or sheet row, with `number-row.js` and `date-row.js`. A Settings row now fills on hover, press and keyboard focus and draws no ring, and a `reference-link` is underlined on hover only. The Set password sheet and the restart sheet's picker use the new rows. On upgrade, link `controls/row-control/row-control.css` after `settings-group.css`; until then those two sheets work and look plainer.
 - `resource_probe` on Windows counts a process as a child only when it was created after its claimed parent. Windows keeps a dead parent's pid on its orphans and reuses it, so an unrelated process could make a sample unavailable (`cannot open process N (error 5)`) or inflate its counts. Nothing to edit on upgrade.
 
 ## 1.6.0 (minor)

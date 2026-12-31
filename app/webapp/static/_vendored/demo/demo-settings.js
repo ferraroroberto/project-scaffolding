@@ -7,6 +7,7 @@ import './demo-google.js';
 import './demo-auto-update.js';
 import './demo-security.js';
 import './demo-structure.js';
+import './demo-row-control.js';
 
 const page = document.getElementById('demoSettingsPage');
 const sheet = document.getElementById('demoSettingsSheet');
