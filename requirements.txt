@@ -45,7 +45,8 @@ pytest-xdist>=3.6.0
 
 # Lint + type gate (scripts/verify-before-ship.ps1) — the same strictness every
 # consumer enforces on vendor-verbatim primitives. Config lives in pyproject.toml.
-ruff>=0.10.0
+# Below 0.18: a new minor can add UP rules, so raise the cap together with any fixes.
+ruff>=0.10.0,<0.18
 mypy>=1.10.0
 
 # Security ratchet (scripts/ratchets/security_ratchet.py): semgrep and pip-audit
