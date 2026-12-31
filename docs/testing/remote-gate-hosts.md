@@ -153,6 +153,7 @@ Both environment caches (`~/remote-gate-cache` and the pre-merge check's `~/mac-
 
 `scripts/ci/gate_host_cleanup.py` frees what builds up elsewhere. Run it from the PC, on a disposable clone:
 
+<!-- bare-command-exempt: runs on the gate host, under its own interpreter -->
 ```sh
 ssh <host> 'd=$(mktemp -d) && git clone -q --depth 1 https://github.com/<owner>/project-scaffolding "$d" && python3 "$d/scripts/ci/gate_host_cleanup.py"; rm -rf "$d"'
 ```

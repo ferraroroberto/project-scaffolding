@@ -150,6 +150,7 @@ def simctl(*args: str) -> str:
 
 def unused_runtimes(listing: str) -> list[Item]:
     """Simulator runtimes with no recorded use, where another ready runtime of the platform has one."""
+    # state-literal-exempt: simctl's own word in its JSON answer
     runtimes = [r for r in json.loads(listing).values() if r.get("state") == "Ready"]
     used = {r["platformIdentifier"] for r in runtimes if r.get("lastUsedAt")}
     return [
