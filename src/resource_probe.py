@@ -47,17 +47,25 @@ def format_sample(sample: ResourceSample) -> str:
     return f"threads={sample.threads} handles={sample.handles} rss={sample.rss_bytes / 1048576:.1f}MB"
 
 
-def _descendants(root: int, parent_of: dict[int, int]) -> list[int]:
-    """``root`` plus every process below it, given a pid -> parent-pid map."""
+def _descendants(root: int, parent_of: dict[int, int], created: dict[int, int] | None = None) -> list[int]:
+    """``root`` plus every process below it, given a pid -> parent-pid map.
+
+    ``created`` (pid -> creation time) is for a platform that keeps a dead
+    parent's pid on its orphans and then reuses it (Windows): a process older
+    than its claimed parent is a stranger, not a child. Linux re-parents
+    orphans, so its map needs none.
+    """
     children: dict[int, list[int]] = {}
     for pid, ppid in parent_of.items():
         children.setdefault(ppid, []).append(pid)
     found, queue = [root], [root]
     while queue:
-        for child in children.get(queue.pop(), []):
-            if child not in found:
-                found.append(child)
-                queue.append(child)
+        parent = queue.pop()
+        for child in children.get(parent, []):
+            if child in found or (created is not None and created[child] < created[parent]):
+                continue
+            found.append(child)
+            queue.append(child)
     return found
 
 
@@ -92,22 +100,26 @@ if sys.platform == "win32":
     import ctypes
     from ctypes import wintypes
 
-    _TH32CS_SNAPPROCESS = 0x2
+    _SYSTEM_PROCESS_INFORMATION_CLASS = 5
+    _STATUS_INFO_LENGTH_MISMATCH = 0xC0000004  # the table outgrew the buffer
     _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
     _ERROR_INVALID_PARAMETER = 87  # OpenProcess on a pid that has just exited
 
     class _ProcessEntry(ctypes.Structure):
+        # The leading fields of SYSTEM_PROCESS_INFORMATION; the rest is never read.
         _fields_ = [
-            ("dwSize", wintypes.DWORD),
-            ("cntUsage", wintypes.DWORD),
-            ("th32ProcessID", wintypes.DWORD),
-            ("th32DefaultHeapID", ctypes.c_size_t),
-            ("th32ModuleID", wintypes.DWORD),
-            ("cntThreads", wintypes.DWORD),
-            ("th32ParentProcessID", wintypes.DWORD),
-            ("pcPriClassBase", wintypes.LONG),
-            ("dwFlags", wintypes.DWORD),
-            ("szExeFile", wintypes.WCHAR * 260),
+            ("NextEntryOffset", wintypes.ULONG),
+            ("NumberOfThreads", wintypes.ULONG),
+            ("Reserved1", ctypes.c_longlong * 3),
+            ("CreateTime", ctypes.c_longlong),
+            ("UserTime", ctypes.c_longlong),
+            ("KernelTime", ctypes.c_longlong),
+            ("ImageNameLength", wintypes.USHORT),
+            ("ImageNameMaximumLength", wintypes.USHORT),
+            ("ImageNameBuffer", ctypes.c_void_p),
+            ("BasePriority", wintypes.LONG),
+            ("UniqueProcessId", ctypes.c_void_p),
+            ("InheritedFromUniqueProcessId", ctypes.c_void_p),
         ]
 
     class _MemoryCounters(ctypes.Structure):
@@ -127,10 +139,6 @@ if sys.platform == "win32":
     def _kernel32() -> ctypes.WinDLL:
         # Declared per call: argtypes/restype stop 64-bit handles being truncated.
         k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-        k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessEntry)]
-        k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_ProcessEntry)]
         k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
         k32.OpenProcess.restype = wintypes.HANDLE
         k32.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
@@ -138,29 +146,46 @@ if sys.platform == "win32":
         k32.CloseHandle.argtypes = [wintypes.HANDLE]
         return k32
 
-    def _process_table(k32: ctypes.WinDLL) -> dict[int, tuple[int, int]]:
-        """pid -> (parent pid, thread count) for every running process."""
-        snap = k32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
-        if snap is None or snap == wintypes.HANDLE(-1).value:
-            raise SampleUnavailable(f"process snapshot failed (error {ctypes.get_last_error()})")
-        table: dict[int, tuple[int, int]] = {}
-        try:
-            entry = _ProcessEntry()
-            entry.dwSize = ctypes.sizeof(_ProcessEntry)
-            more = k32.Process32FirstW(snap, ctypes.byref(entry))
-            while more:
-                table[entry.th32ProcessID] = (entry.th32ParentProcessID, entry.cntThreads)
-                more = k32.Process32NextW(snap, ctypes.byref(entry))
-        finally:
-            k32.CloseHandle(snap)
-        return table
+    def _process_table() -> dict[int, tuple[int, int, int]]:
+        """pid -> (parent pid, thread count, creation time) for every running process.
+
+        ``NtQuerySystemInformation`` rather than a Toolhelp snapshot: it gives
+        the creation time of a process this user may not open.
+        """
+        query = ctypes.WinDLL("ntdll").NtQuerySystemInformation
+        query.argtypes = [ctypes.c_int, ctypes.c_void_p, wintypes.ULONG, ctypes.POINTER(wintypes.ULONG)]
+        query.restype = wintypes.ULONG
+        size, needed = 1 << 19, wintypes.ULONG()
+        for _ in range(8):
+            buffer = ctypes.create_string_buffer(size)
+            status = query(_SYSTEM_PROCESS_INFORMATION_CLASS, buffer, size, ctypes.byref(needed))
+            if status != _STATUS_INFO_LENGTH_MISMATCH:
+                break
+            size = max(size, needed.value) * 2
+        if status:
+            raise SampleUnavailable(f"process snapshot failed (status 0x{status:08x})")
+        table: dict[int, tuple[int, int, int]] = {}
+        offset = 0
+        while True:
+            entry = _ProcessEntry.from_buffer(buffer, offset)
+            table[entry.UniqueProcessId or 0] = (
+                entry.InheritedFromUniqueProcessId or 0,
+                entry.NumberOfThreads,
+                entry.CreateTime,
+            )
+            if not entry.NextEntryOffset:
+                return table
+            offset += entry.NextEntryOffset
 
     def _sample_windows(pid: int, include_children: bool) -> ResourceSample:
         k32 = _kernel32()
-        table = _process_table(k32)
+        table = _process_table()
         if pid not in table:
             raise SampleUnavailable(f"process {pid} is not running")
-        pids = _descendants(pid, {p: parent for p, (parent, _) in table.items()}) if include_children else [pid]
+        pids = [pid]
+        if include_children:
+            parent_of = {p: parent for p, (parent, _, _) in table.items()}
+            pids = _descendants(pid, parent_of, {p: created for p, (_, _, created) in table.items()})
         threads = handles = rss = 0
         for one in pids:
             proc = k32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, one)
