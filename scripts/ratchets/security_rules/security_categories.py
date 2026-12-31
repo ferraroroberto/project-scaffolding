@@ -19,6 +19,7 @@ class ScanResult(Protocol):
     not_run: dict[str, str]
     unread: dict[str, list[str]]
     skipped: dict[str, list[str]]
+    first_party: list[str]
     versions: dict[str, str]
     deferred: list[str]
 
@@ -29,6 +30,8 @@ class Settings(Protocol):
     def tools(self) -> tuple[str, ...]: ...
     @property
     def ruff_rules(self) -> tuple[str, ...]: ...
+    @property
+    def semgrep_configs(self) -> tuple[str, ...]: ...
     @property
     def not_applicable(self) -> dict[str, str]: ...
 
@@ -182,6 +185,10 @@ def scan_lines(scan: ScanResult, cfg: Settings, off: list[str], rules: Path,
         out.append("  Fix or split the file, or name it alone in `exclude` when the scanner cannot read it.")
     for tool, names in scan.skipped.items():
         out.append(f"security ratchet: {tool}: no advisory lookup for {', '.join(names)} (not on the package index)")
+    if scan.first_party:
+        out.append(f"security ratchet: pip-audit: first-party, not audited: {', '.join(scan.first_party)} (standard library only, no dependencies)")
+    if "semgrep" in cfg.tools and not cfg.semgrep_configs:
+        out.append("security ratchet: semgrep: reduced scope declared (semgrep_configs = []): custom rules only, no registry rule ran")
     if off:
         out.append(f"security ratchet: not listed in tools, not checked: {', '.join(off)}")
     try:

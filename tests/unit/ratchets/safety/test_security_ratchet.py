@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -423,6 +424,45 @@ def test_pip_audit_reads_a_requirements_file_else_this_interpreters_packages(
     paths = [calls[0][i + 1] for i, arg in enumerate(calls[0]) if arg == "--path"]
     assert paths and paths[0] == sr.sysconfig.get_paths()["purelib"] and "-r" not in calls[0]
     assert calls[1][1:3] == ["-r", "requirements.txt"] and "--path" not in calls[1]
+
+
+def test_the_audit_leaves_the_fleets_own_pins_out_and_says_so(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """A pin on a host the machine cannot reach must not leave the other requirements unaudited."""
+    seen: list[str] = []
+
+    def fake_run(cmd: list[str], cwd: Path, tool: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        if "-r" in cmd:
+            path = Path(cmd[cmd.index("-r") + 1])
+            seen.append(path.read_text(encoding="utf-8"))
+            seen.append(Path(shlex.split(seen[0].splitlines()[0])[1]).read_text(encoding="utf-8"))
+            assert cmd[cmd.index("--index-url") + 1] == "https://index.example.invalid/simple"
+            if any("git.example.invalid" in text for text in seen):
+                return subprocess.CompletedProcess(cmd, 1, "", "could not resolve host")
+        return subprocess.CompletedProcess(cmd, 0, '{"dependencies": []}', "")
+
+    monkeypatch.setattr(sr, "_module_or_exe", lambda module, exe: ["pip-audit"])
+    monkeypatch.setattr(sr, "_run", fake_run)
+    monkeypatch.setattr(sr, "listed_files", lambda root: ["requirements.txt"])
+    (tmp_path / "base.txt").write_text("fleet_helpers==1.6.0 \\\n  --hash=sha256:00\nflask\n", encoding="utf-8")
+    (tmp_path / "requirements.txt").write_text(
+        "-r base.txt\nfleet-ratchets @ git+https://git.example.invalid/g/p@ratchets-v7.0.0\nrequests==2.0\n", encoding="utf-8")
+    (tmp_path / ".fleet.toml").write_text(
+        '[security_ratchet]\nenabled = true\ntools = ["pip-audit"]\nindex_url = "https://index.example.invalid/simple"\n',
+        encoding="utf-8")
+    assert sr.run(tmp_path, init=True, update=False, allow_additions=False) == sr.EXIT_PASS
+    assert "pip-audit: first-party, not audited: fleet-helpers, fleet-ratchets" in capsys.readouterr().out
+    assert seen[0].splitlines()[1:] == ["requests==2.0"] and seen[1] == "flask\n"
+    with pytest.raises(sr.ConfigError):
+        sr.parse_config('[security_ratchet]\nenabled = true\nindex_url = "https://me:token@index.example.invalid"\n')
+
+
+def test_custom_rules_only_is_printed_as_a_declared_reduced_scope() -> None:
+    def lines(configs: tuple[str, ...]) -> str:
+        cfg = sr.Config(tools=("semgrep",), semgrep_configs=configs)
+        return "\n".join(sr._report.scan_lines(sr.Scan(), cfg, [], sr.RULES_DIR, {}))
+
+    assert "reduced scope declared" in lines(()) and "reduced scope" not in lines(("p/python",))
 
 
 # ----------------------------------------------------------- contract test

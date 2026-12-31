@@ -2,7 +2,8 @@
 
 A per-change run is scoped to the change: Semgrep reads the touched files, and a dependency audit runs only
 when a dependency file is among them. Every other reader, the secret scan included, reads the whole tree.
-A full run reads everything: see `mode`.
+A full run reads everything: see `mode`. The audit never gets the fleet's own two packages: see
+`without_first_party`.
 
 Vendor-verbatim, part of the folder component `security_rules`; loaded by `security_ratchet.py`.
 """
@@ -10,6 +11,7 @@ Vendor-verbatim, part of the folder component `security_rules`; loaded by `secur
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from collections.abc import Callable, Iterable, Sequence
 from fnmatch import fnmatchcase
@@ -107,3 +109,49 @@ def classify(  # noqa: UP047 -- a bracketed type parameter needs Python 3.12, an
         else:
             listed.append(f)
     return blocking, listed, unjudged
+
+
+# ---- what the dependency audit reads
+
+_FIRST_PARTY = re.compile(r"\s*(fleet[-_](?:ratchets|helpers))\s*(?:@|==)", re.IGNORECASE)
+_INCLUDE = re.compile(r"(\s*(?:-r|-c|--requirement|--constraint)(?:\s+|=|(?=\S)))([^\s#]+)")
+
+
+class _Copier:
+    """Copies requirements files and the ones they include into a folder, first-party pins left out."""
+
+    def __init__(self, work: Path) -> None:
+        self.work, self.left_out = work, set[str]()
+        self._done: dict[Path, Path] = {}
+
+    def copy(self, path: Path) -> Path:
+        path = path.resolve()
+        if path in self._done:
+            return self._done[path]
+        out = self._done[path] = self.work / f"{len(self._done)}-{path.name}"
+        kept, dropping = [], False
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            pin = None if dropping else _FIRST_PARTY.match(line)
+            if pin:
+                self.left_out.add(pin[1].lower().replace("_", "-"))
+            if pin or dropping:
+                dropping = line.rstrip().endswith("\\")  # the pin's options may go on below it
+                continue
+            include = _INCLUDE.match(line)
+            if include and "://" not in include[2]:
+                line = f'{include[1]}"{self.copy(path.parent / include[2]).as_posix()}"'
+            kept.append(line)
+        out.write_text("\n".join(kept) + "\n", encoding="utf-8")  # runtime-write-exempt: a copy in the caller's temporary folder
+        return out
+
+
+def without_first_party(root: Path, files: Sequence[str], work: Path) -> tuple[list[str], list[str]]:
+    """(the files to audit, the first-party packages left out): the files themselves when they pin neither package.
+
+    `fleet-ratchets` and `fleet-helpers` use the standard library only, bring no dependency and are on no public index,
+    so an audit learns nothing from them; but it resolves every line it is given, and one pin it cannot reach (another
+    git host, a private index, a wheel in the repo) would leave the whole file unaudited.
+    """
+    copier = _Copier(work)
+    copies = [str(copier.copy(root / name)) for name in files]
+    return (copies, sorted(copier.left_out)) if copier.left_out else (list(files), [])
