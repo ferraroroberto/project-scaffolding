@@ -41,6 +41,7 @@
     "tests/unit/core/test_telegram_notify.py": 0,
     "tests/unit/gate/test_ci_template.py": 0,
     "tests/unit/gate/test_classify_e2e.py": 0,
+    "tests/unit/gate/test_gate_disk.py": 0,
     "tests/unit/gate/test_gate_e2e_timing.py": 9,
     "tests/unit/gate/test_gate_result.py": 6,
     "tests/unit/gate/test_remote_gate.py": 632,
