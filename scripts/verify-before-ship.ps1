@@ -14,7 +14,7 @@
 
     Stages:
       1. byte-compile  — every .py under app/ src/ tests/ parses
-      2. ruff          — lint the whole repo (ruff defaults + pyupgrade)
+      2. ruff          — lint the whole repo (rules named in pyproject.toml)
       3. static ratchet — scripts/ratchets/static_ratchet.py: fails only on a duplicate
                          block (jscpd, Python + JS), unused import/variable
                          (ruff F401/F841), curated bug/security pattern
