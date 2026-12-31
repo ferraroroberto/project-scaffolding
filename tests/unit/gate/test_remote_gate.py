@@ -165,15 +165,33 @@ def test_a_busy_host_answers_before_reading_the_tree(repo: Path, host: Host) -> 
     assert rh.mac_lock.read_owner(host.home / ".mac-ci-lock")[0] == "nightly-1", "someone else's lock stays"
 
 
-def test_a_cached_venv_is_reused_until_a_pin_changes(
+def test_a_cached_venv_is_reused_until_a_pin_changes_and_then_replaced(
     repo: Path, host: Host, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pins = ["ruff==1.0"]
     monkeypatch.setattr(rg, "local_pins", lambda repo: pins)
-    for expected, pin in ((1, "ruff==1.0"), (1, "ruff==1.0"), (2, "ruff==2.0")):
+    seen = []
+    for pin in ("ruff==1.0", "ruff==1.0", "ruff==2.0"):
         pins[:] = [pin]
         assert gate(repo, host).word == "pass"
-        assert len(list((host.home / "remote-gate-cache" / "app-a").iterdir())) == expected
+        (only,) = (host.home / "remote-gate-cache" / "app-a").iterdir()
+        seen.append(only.name)
+    assert seen[0] == seen[1] != seen[2]
+
+
+def test_a_nearly_full_host_builds_no_new_environment(
+    repo: Path, host: Host, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    levels = iter([("low", "10% free"), ("full", "2% free, run gate_host_cleanup.py"), ("unknown", "no answer")])
+    monkeypatch.setattr(rh.gate_disk, "state", lambda path: next(levels))
+    pins = ["ruff==1.0"]
+    monkeypatch.setattr(rg, "local_pins", lambda repo: pins)
+    assert gate(repo, host).word == "pass", "low is a warning only"
+    assert gate(repo, host).word == "pass", "a cached environment needs no room"
+    for pin, reason in (("ruff==2.0", "disk-full"), ("ruff==3.0", "disk-unknown")):
+        pins[:] = [pin]
+        verdict = gate(repo, host)
+        assert (verdict.word, verdict.reason) == ("unknown", reason)
 
 
 # ------------------------------------------------------------------ what was not run

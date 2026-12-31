@@ -17,8 +17,8 @@
 # Holds the shared Mac lock (scripts/ci/mac_lock.py) for the whole run. A busy Mac
 # (a nightly job, or the lock held) is waited for up to the lock wait, then is
 # unknown: the merge is never blocked by it. The checkout is
-# disposable; the venv is cached per repo and requirements hash, pruned after
-# 14 days. Junit files and traces stay in ~/mac-premerge-results on the Mac.
+# disposable; the venv is cached per repo and requirements hash: a new one
+# replaces the repo's older ones, and one unused for 14 days is pruned. Junit files and traces stay in ~/mac-premerge-results on the Mac.
 # macOS ships bash 3.2: no arrays under `set -u` when empty, no mapfile.
 set -uo pipefail
 
@@ -199,6 +199,7 @@ if ! (cd "$WORK/scaffold" && anon_git init -q && anon_git fetch -q --depth 1 --n
 fi
 
 MAC_LOCK="$WORK/scaffold/scripts/ci/mac_lock.py"
+GATE_DISK="$WORK/scaffold/scripts/ci/gate_disk.py"
 take_mac
 
 if [ "$BUNDLE" = bundle ]; then
@@ -235,8 +236,12 @@ find "$HOME/mac-premerge-results" -mindepth 2 -maxdepth 2 -type d -mtime +14 -ex
 if [ ! -f "$VENV/ready" ]; then
   # A venv without `ready` is a half-built one from a killed run: rebuild it.
   rm -rf "$VENV"
+  disk=$("$TOOLS" "$GATE_DISK" guard --path "$CACHE_ROOT") || finish unknown "reason=no new environment: ${disk:-the disk guard did not run}" 3
+  echo "$disk" >&2
   build_venv || finish unknown "reason=$REASON" 3
   touch "$VENV/ready"
+  # Only now: a build that failed leaves the older environment usable.
+  "$TOOLS" "$GATE_DISK" keep-only --env "$VENV" >&2 || true
 fi
 touch "$VENV"
 if ! capped "$INSTALL_CAP" "$VENV/bin/python" -m playwright install webkit >&2; then
