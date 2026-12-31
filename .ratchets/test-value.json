@@ -112,6 +112,7 @@
     "tests/unit/ratchets/conventions/test_conventions_state_monkeypatch.py": 0,
     "tests/unit/ratchets/conventions/test_conventions_static_mount.py": 18,
     "tests/unit/ratchets/general/test_adopt_ratchets.py": 72,
+    "tests/unit/ratchets/general/test_post_merge.py": 553,
     "tests/unit/ratchets/general/test_ratchet_baseline_dir.py": 6,
     "tests/unit/ratchets/general/test_ratchet_catalog.py": 0,
     "tests/unit/ratchets/general/test_ratchet_console_encoding.py": 10,

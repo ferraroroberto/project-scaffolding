@@ -149,6 +149,8 @@ def fleet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     git(repo, "remote", "add", "origin", str(remote))
     git(repo, "push", "-q", "origin", "main")
 
+    monkeypatch.setenv("FLEET_DATA_ROOT", str(tmp_path / "state"))
+    monkeypatch.setattr(bot.post_merge(), "run_all", lambda *args: 0)  # judged in test_post_merge.py
     calls: dict[str, list[object]] = {"open": [], "merge": [], "close": []}
     monkeypatch.setattr(bot, "install_release", lambda src_dir, overlay, package: overlay.mkdir(parents=True))
     monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
@@ -374,7 +376,7 @@ def test_a_non_ascii_gate_line_does_not_stop_the_run_on_a_cp1252_stdout(tmp_path
                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
     gate = ("{python}", "-c", "print(chr(0x274C) + ' red')")
 
-    def check(root: Path, source: str | None, package: bot.Package) -> bot.Outcome:
+    def check(root: Path, source: str | None, package: bot.Package, broke: frozenset[str]) -> bot.Outcome:
         state, detail = bot.run_gate(_cfg(gate=gate), root, root, root)
         return bot.Outcome(state, 0, detail)
 
@@ -382,6 +384,8 @@ def test_a_non_ascii_gate_line_does_not_stop_the_run_on_a_cp1252_stdout(tmp_path
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))  # a pipe under a launcher job
     monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
     monkeypatch.setattr(bot, "check_repo", check)
+    monkeypatch.setattr(bot.post_merge(), "run_all", lambda *args: 0)
+    monkeypatch.setenv("FLEET_DATA_ROOT", str(tmp_path / "state"))
     repos = [tmp_path / "first", tmp_path / "second"]
     for repo in repos:
         repo.mkdir()

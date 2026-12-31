@@ -196,7 +196,8 @@ def issue_body(results: dict[str, str], commit: str, log_name: str, today: str, 
             "NOT CONFIRMED means the check could not run, which is not a pass.\n")
 
 
-def file_issue(root: Path, remote: str, body: str, title: str = ISSUE_TITLE, told: str = "") -> str:
+def file_issue(root: Path, remote: str, body: str, title: str = ISSUE_TITLE, told: str = "",
+               label: str = ISSUE_LABEL) -> str:
     """Open the repo's sweep issue, or comment on the open one; `StepError` when the forge did not do it. An open
     issue that already holds `told`, in its body or a comment, gets no comment."""
     url = _bot.run(["git", "remote", "get-url", remote], root, step="read remote").strip()
@@ -214,13 +215,13 @@ def file_issue(root: Path, remote: str, body: str, title: str = ISSUE_TITLE, tol
         _bot.run(["gh", "issue", "comment", number, "--repo", slug, "--body", body], root, step="gh issue comment")
         return f"commented on #{number}"
     create = ["gh", "issue", "create", "--repo", slug, "--title", title, "--body", body,
-              "--assignee", "@me", "--label", ISSUE_LABEL]
+              "--assignee", "@me", "--label", label]
     try:
         return _bot.run(create, root, step="gh issue create").strip()
     except _bot.StepTimeout:
         raise  # the issue may exist: a second create could file it twice
     except _bot.StepError:
-        _bot.run(["gh", "label", "create", ISSUE_LABEL, "--repo", slug], root, step="gh label create", ok=(0, 1))
+        _bot.run(["gh", "label", "create", label, "--repo", slug], root, step="gh label create", ok=(0, 1))
         return _bot.run(create, root, step="gh issue create").strip()
 
 

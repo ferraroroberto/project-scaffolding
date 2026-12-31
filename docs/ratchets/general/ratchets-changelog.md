@@ -2,8 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
 
+- **The update bot judges the base branch after a bump lands on it** ([post-merge-check.md](post-merge-check.md)): it resolves the requirements, imports what the repo imports from the package, and runs the gate. A red base gets a `ci-red-main` issue that names the bump and, when the bump is the cause, an open pull request that reverts it; the run exits 1. A release that broke a repo is `BUMP=held` there. **Migration:** none; the first run checks the bumps of the last three days.
+- The update bot's gate sets `FLEET_SECURITY_SCAN=full`, so a new security rule with a hit in an untouched file holds the bump instead of merging it. **Migration:** none.
 - `run_ratchets --tests` starts a relative test command on Windows with or without `./` (`.venv/Scripts/python.exe`), read from the repo root. A test command that names no program prints `test command not found: <token>` and is a configuration error (exit 2) instead of `NOT CONFIRMED` (exit 3), in the runner and in the temp leak guard. **Migration:** none.
 - The test value ratchet no longer counts the spawn probe's own lines as coverage. With the probe tracked in the tree, every new test module passed `new-test-value`, an `assert True` one included. **Migration:** none; a repo that added the probe folder to `[test_value_ratchet] unit_roots` as a workaround can drop it. A new module with no other evidence now fails.
 

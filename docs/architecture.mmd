@@ -183,7 +183,8 @@ released as tag ratchets-v<version> (docs/ratchets/general/ratchets-package.md);
 update_bot/: weekly_sweep.py judges the weekly-tier checks (--daily: the full security scan) and files
 an issue per red repo; bump.py opens the bump pull request in a pinning repo,
 merges any passing bump (merge_decision, the rule every pin mover calls),
-closes the ones the pin has reached;
+closes the ones the pin has reached, then runs post_merge.py: a base red after a bump
+gets a ci-red-main issue naming it, a revert request and a hold;
 scripts/tools/ratchets_release.py: before the tag, every
 adopter's gate runs against the candidate (fail = major, unknown = hold)"]
     RATCHET["static_ratchet.py (vendor-verbatim, #410)\nfails only on NEW duplicates (jscpd) / unused code\n(ruff F401,F841) / bug + security patterns (ruff B,S) vs .ratchets/static.json\nopt-in via .fleet.toml [static_ratchet]; exit 3 = not confirmed"]
