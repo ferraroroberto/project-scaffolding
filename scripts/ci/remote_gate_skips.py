@@ -1,9 +1,11 @@
-"""Pytest plugin the remote gate adds to its cached venv: writes down every test that did not run.
+"""Pytest plugin the remote gate adds to its cached venv: writes down which tests ran and which did not.
 
 Inert unless ``REMOTE_GATE_SKIPS_FILE`` names a file. ``remote_gate_host.py`` sets
 it and copies this module into the venv. One JSON object per line: a skipped test
-or module, a test left out by ``-m`` or ``-k``, and one ``session`` row per run, so
-"nothing was skipped" differs from "no pytest run reported". Python 3.9 compatible.
+or module, a test left out by ``-m`` or ``-k``, a test that ran (a gate may split a
+suite over passes, each leaving out what another runs) and one ``session`` row per
+run, so "nothing was skipped" differs from "no pytest run reported". Python 3.9
+compatible.
 """
 
 from __future__ import annotations
@@ -36,10 +38,14 @@ class SkipLog:
 
     def _report(self, report: Any) -> None:
         # Under xdist the controller receives every worker's reports.
-        if report.skipped and not self.worker and not hasattr(report, "wasxfail"):
+        if self.worker:
+            return
+        if report.skipped and not hasattr(report, "wasxfail"):
             where = report.longrepr
             reason = where[2] if isinstance(where, tuple) else str(where)
             self.write("skipped", report.nodeid, reason.replace("Skipped: ", "", 1))
+        elif getattr(report, "when", None) == "call":
+            self.write("ran", report.nodeid)
 
     pytest_runtest_logreport = _report
     pytest_collectreport = _report
