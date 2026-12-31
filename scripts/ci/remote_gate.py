@@ -60,7 +60,7 @@ MAC_ALIAS = "mac"
 # What the host half imports, streamed on every run so the host never holds an old copy.
 HOST_FILES = (
     "scripts/ci/remote_gate_host.py", "scripts/ci/remote_gate_skips.py", "scripts/ci/mac_lock.py",
-    "src/no_window.py", "src/safe_files/runtime_files.py",
+    "scripts/ci/gate_disk.py", "src/no_window.py", "src/safe_files/runtime_files.py",
 )
 # Read on the host by its login shell, so it holds no single quote. The code comes first and the bundle
 # stays unread on stdin until the host half has taken the lock.

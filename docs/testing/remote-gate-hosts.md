@@ -90,6 +90,7 @@ Exit code 0 is pass, 1 fail, 3 unknown. There is one `REMOTE_GATE_SKIP` line for
 | `unreachable`, `ssh-failed` | unknown | SSH did not connect (15 seconds), or the connection was lost |
 | `timeout` | unknown | the commands ran past `timeout_s`, or the run past the time a host may be held |
 | `tree-mismatch`, `tree-changed` | unknown | the host had another tree, or the gate changed the files it was testing |
+| `disk-full`, `disk-unknown` | unknown | the host is below the free-space floor for a new environment, or its free space could not be read ([Disk space](#disk-space)) |
 | `no-python`, `install-failed`, `command-not-started` | unknown | the host lacks something; `detail` says what |
 | `not-adopted`, `bad-table` | unknown | no `[ci.remote_gate]` table, or one that cannot be used; nothing was sent |
 | `no-host`, `bad-host`, `bad-repo` | unknown | the alias is not registered here, or a name has characters that are not allowed |
@@ -131,10 +132,37 @@ pytest is worth running with `-o faulthandler_timeout=120 -o faulthandler_exit_o
 | Path | What | Removed |
 |---|---|---|
 | `~/.mac-ci-lock` | the one lock, shared with the Mac nightly and the [pre-merge check](mac-runner.md#pre-merge-check) | after each run |
-| `~/remote-gate-cache/<repo>/` | cached venvs | 14 days after they were built |
+| `~/remote-gate-cache/<repo>/` | the repo's newest cached venv | when a newer one is built, or 14 days after it was built |
 | `~/remote-gate-results/<repo>/<time>/gate.log` | the full log | after 14 days |
 | a `remote-gate.*` folder in the temp folder | the checkout and everything the gate writes | after each run |
 
 A run holds the lock for at most 38 minutes, below the 40 after which the nightly treats a lock as abandoned. A host serves one gate at a time.
 
 If a machine loses power in the middle of a run, the lock stays behind and the host answers `busy` with the lock's owner and age. The next run takes over a lock older than 100 minutes. To free it sooner, check that no gate is running and delete the folder.
+
+## Disk space
+
+Both environment caches (`~/remote-gate-cache` and the pre-merge check's `~/mac-premerge-cache`) keep one environment per repo: when a new one is finished, the repo's older ones are deleted. Two branches with different requirements therefore rebuild in turn, which costs an install and no disk. Copies that share files through `uv` would avoid that rebuild, but would add a tool to every host and change how each repo's requirements resolve.
+
+`scripts/ci/gate_disk.py` looks at the free space before an environment is built. The levels are the ones the local LLM hub's health check already warns at for the same machine (`disk_free_percent`), so the hub is where a filling disk shows first:
+
+| Free | Result |
+|---|---|
+| under 15% | `DISK=low` in the pre-merge log and the cleanup report; the hub shows its warning |
+| under 5% | no new environment is built: the verdict is unknown, with the free space and the cleanup script's name. A cached environment is still used |
+
+`scripts/ci/gate_host_cleanup.py` frees what builds up elsewhere. Run it from the PC, on a disposable clone:
+
+```sh
+ssh <host> 'd=$(mktemp -d) && git clone -q --depth 1 https://github.com/<owner>/project-scaffolding "$d" && python3 "$d/scripts/ci/gate_host_cleanup.py"; rm -rf "$d"'
+```
+
+That only reports: each path with its size and why it is rebuildable. Read the list, then run it again with `--apply` after the script's name. It then takes the lock, refuses while a job runs, lists again and removes that list. It selects only:
+
+- environments other than the newest finished one of each repo, in both caches;
+- Playwright browsers beyond the newest two revisions of each;
+- the pip download cache;
+- temp folders of the fleet's test suites, Playwright and pip, untouched for a day;
+- on a Mac, the data of simulators that are shut down, and a simulator runtime with no recorded use when another runtime of that platform has one.
+
+A simulator with apps installed on it is listed as `KEEP`, since those were put there by hand; `xcrun simctl erase <id>` clears it once nobody needs them. The last line is `CLEANUP=report|applied|partial|refused`, exit 0, 0, 1 and 3.

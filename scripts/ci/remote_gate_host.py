@@ -34,6 +34,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE))
 
+import gate_disk  # noqa: E402 -- needs the sys.path lines above
 import mac_lock  # noqa: E402 -- needs the sys.path lines above
 
 from src.no_window import NO_WINDOW  # noqa: E402 -- needs the sys.path lines above
@@ -281,6 +282,9 @@ class Gate:
         venv_python = str(self.venv / BIN / "python")
         env = {**os.environ, "PATH": host_path(self.home), "PIP_DISABLE_PIP_VERSION_CHECK": "1"}
         if not (self.venv / "ready").is_file():
+            word, detail = gate_disk.state(cache)
+            if word in ("full", "unknown"):
+                raise unknown("disk-full" if word == "full" else "disk-unknown", detail)
             # A venv without `ready` is half-built, from a run that was cut short.
             shutil.rmtree(self.venv, ignore_errors=True)
             wanted = [arg for name in self.req["requirements"] for arg in ("-r", name)]
@@ -290,6 +294,8 @@ class Gate:
             for step in steps:
                 self.install(step, env)
             runtime_files.save_text(self.venv / "ready", full + "\n")
+            # Only now: a build that failed leaves the older environment usable.
+            gate_disk.keep_only(self.venv)
         for browser in self.req["browsers"]:
             self.install([venv_python, "-m", "playwright", "install", browser], env)
         self.add_skip_reporter(venv_python)
