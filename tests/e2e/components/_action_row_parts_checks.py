@@ -105,7 +105,7 @@ def check_row_hover_lifts_the_whole_row_and_keeps_text_readable(gallery: Page) -
             _assert_fill(gallery, row, lift, card, theme)
         # The sliding surface is opaque, so the lift has to reach it too.
         gallery.hover("#demoPartRunning")
-        surface = _style(gallery, "#demoPartRunning .action-row-swipe-surface", "backgroundImage")
+        surface = _style(gallery, "#demoPartRunning .action-row-swipe-surface", "boxShadow")
         assert lift in surface, (theme, surface)
         for row in ("#demoPartUnknown", "#demoTableSelected"):
             gallery.hover(row)

@@ -426,8 +426,10 @@
   display: flex;
   align-items: center;
   padding: 0 4px;
-  /* The row's state fill over an opaque card, so a pane never shows through. */
-  background: linear-gradient(var(--row-fill, transparent) 0 0), var(--card);
+  /* An opaque card, so a pane never shows through; the row's state fill, which
+   * may be translucent, is laid over it as an inset shadow. */
+  background: var(--card);
+  box-shadow: inset 0 0 0 100vmax var(--row-fill, transparent);
   touch-action: pan-y;
   transition: transform 0.2s ease-out;
 }
