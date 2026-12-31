@@ -20,7 +20,8 @@ each run: `{python}` (this interpreter), `{port}` (a free loopback port picked
 for the run) and `{data_dir}` (a fresh temporary folder, also exported under
 `data_dir_env` when that is set), so the smoke never shares a port or state
 with a live instance. With `ready_path` the smoke is a server: it is started,
-`GET http://127.0.0.1:{port}<ready_path>` is polled until it answers 200, the
+`GET 127.0.0.1:{port}<ready_path>` is polled over HTTP and HTTPS (certificate
+not verified) until it answers 200, the
 server runs `settle_s` more seconds. Without `ready_path` the smoke runs to
 completion and must exit 0. Either way every process it started is then
 stopped, one whose parent already exited included, and the scratch folder is
@@ -55,6 +56,7 @@ import argparse
 import ctypes
 import functools
 import hashlib
+import http.client
 import importlib
 import importlib.util
 import json
@@ -62,6 +64,7 @@ import os
 import shutil
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -332,13 +335,28 @@ def expand(argv: tuple[str, ...], port: int, data_dir: str) -> list[str]:
     return out
 
 
-def _ready(url: str) -> bool:
-    try:
-        # security-exempt: the loopback URL of the disposable instance this stage started
-        with urllib.request.urlopen(url, timeout=2) as resp:  # noqa: S310 -- loopback URL this stage built
-            return int(resp.status) == 200
-    except (urllib.error.URLError, OSError, ValueError):
-        return False
+def _ready_scheme(port: int, path: str) -> str | None:
+    """The scheme that answers 200 at `path` on the smoke's loopback port, else None.
+
+    An app decides at start whether it serves TLS, often with a self-signed certificate.
+    """
+    insecure = ssl.create_default_context()
+    insecure.check_hostname = False
+    # security-exempt: loopback only, the disposable instance this stage started
+    insecure.verify_mode = ssl.CERT_NONE
+    # The empty ProxyHandler keeps HTTP(S)_PROXY away from loopback; a proxy cannot reach it.
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=insecure))
+    for scheme in ("http", "https"):
+        try:
+            # security-exempt: the loopback URL of the disposable instance this stage started
+            with opener.open(f"{scheme}://127.0.0.1:{port}{path}", timeout=2) as resp:  # noqa: S310
+                if int(resp.status) == 200:
+                    return scheme
+        # A TLS port answers plain HTTP with bytes that are no status line (HTTPException).
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
+            continue
+    return None
 
 
 # A Windows job keeps its members when their parent exits, which a walk down parent
@@ -472,15 +490,18 @@ def _tail(log_path: Path) -> str:
     return "\n".join("    " + line for line in lines[-LOG_TAIL_LINES:]) or "    (the smoke printed nothing)"
 
 
-def _wait_ready(proc: subprocess.Popen[bytes], url: str, timeout_s: float) -> None:
+def _wait_ready(proc: subprocess.Popen[bytes], port: int, path: str, timeout_s: float) -> str:
+    """Poll until the smoke answers 200; the scheme it answered on."""
+    url = f"http(s)://127.0.0.1:{port}{path}"
     deadline = time.monotonic() + timeout_s
-    while not _ready(url):
+    while (scheme := _ready_scheme(port, path)) is None:
         code = proc.poll()
         if code is not None:
             raise NotConfirmed(f"the smoke exited {code} before {url} answered 200")
         if time.monotonic() > deadline:
             raise NotConfirmed(f"{url} did not answer 200 within {timeout_s:g}s")
         time.sleep(READY_INTERVAL_S)
+    return scheme
 
 
 def run_smoke(root: Path, cfg: Config) -> str:
@@ -506,12 +527,11 @@ def run_smoke(root: Path, cfg: Config) -> str:
             proc, stop = _start_smoke(argv, root, env, log)
             try:
                 if cfg.ready_path is not None:
-                    url = f"http://127.0.0.1:{port}{cfg.ready_path}"
-                    _wait_ready(proc, url, cfg.timeout_s)
+                    scheme = _wait_ready(proc, port, cfg.ready_path, cfg.timeout_s)
                     time.sleep(cfg.settle_s)
                     if proc.poll() is not None:
                         raise NotConfirmed(f"the smoke exited {proc.returncode} after it was ready")
-                    summary = f"server ready at {cfg.ready_path} in {time.monotonic() - started:.1f}s, then stopped"
+                    summary = f"server ready at {cfg.ready_path} ({scheme}) in {time.monotonic() - started:.1f}s, then stopped"
                 else:
                     try:
                         code = proc.wait(timeout=cfg.timeout_s)
