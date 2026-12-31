@@ -334,12 +334,14 @@ button.settings-row:focus-visible {
   font-size: var(--font-body-sm);
   color: var(--muted);
 }
-/* A note under a group, on the canvas at the content edge; it wraps, unlike a row. */
+/* A note under a group, on the canvas at the content edge; it wraps, unlike a
+   row. On the page it takes the group label's ink, which clears AA on the sunk
+   canvas; off the page that variable is unset and the note stays --muted. */
 .settings-footnote {
   margin: var(--space-sm) var(--settings-pad, 16px) 0;
   font-size: var(--font-body-sm);
   line-height: 1.4;
-  color: var(--muted);
+  color: var(--settings-label, var(--muted));
 }
 
 /* ------------------------------------------------------------ detail sheet */

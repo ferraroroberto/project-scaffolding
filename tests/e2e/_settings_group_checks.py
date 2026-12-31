@@ -237,11 +237,11 @@ def check_settings_group_label_sits_above_its_card(gallery: Page) -> None:
 
 
 def check_settings_group_label_clears_aa_on_the_canvas(gallery: Page) -> None:
-    """settings-group: the label measures at least 4.5:1 on the settings canvas, light and dark."""
+    """settings-group: the label and the footnote measure at least 4.5:1 on the canvas, light and dark."""
     _open_page(gallery)
     for theme in ("light", "dark"):
         _set_theme(gallery, theme)
-        for head in ("#demoSettingsHead", "#demoSettingsHead2"):
+        for head in ("#demoSettingsHead", "#demoSettingsHead2", "#demoSettingsFootnote"):
             ratio = _contrast(
                 _style(gallery, head, "color"),
                 _style(gallery, "#demoSettingsPage", "backgroundColor"),
