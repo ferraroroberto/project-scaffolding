@@ -153,7 +153,10 @@
 
 /* The muted text drops to 4.5:1 or under on the fill, so it steps toward the
    ink while the row is filled. */
-.row-control:is(:hover, :active, :focus-within) { --muted: var(--row-muted-hover); }
+.row-control:is(:active, :focus-within) { --muted: var(--row-muted-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .row-control:hover { --muted: var(--row-muted-hover); }
+}
 
 /* ------------------------------------------------------ dense edit surface */
 

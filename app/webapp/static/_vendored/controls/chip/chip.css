@@ -66,8 +66,10 @@
   position: absolute;
   inset: min(0px, calc((var(--control-h) - var(--row-sm)) / 2 - 1px)) 0;
 }
-.chip:not(:disabled):not([aria-pressed="true"]):hover {
-  background: color-mix(in srgb, var(--muted) 10%, var(--card));
+@media (hover: hover) and (pointer: fine) {
+  .chip:not(:disabled):not([aria-pressed="true"]):hover {
+    background: var(--state-hover, color-mix(in srgb, var(--muted) 10%, var(--card)));
+  }
 }
 .chip:active:not(:disabled) { transform: scale(0.96); }
 

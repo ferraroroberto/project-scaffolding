@@ -21,8 +21,8 @@ from tests.e2e.conftest import load_gallery
 
 _AA = 4.5
 _THEMES = {
-    "light": {"card": "rgb(255, 255, 255)", "lift": "rgb(234, 238, 242)"},
-    "dark": {"card": "rgb(22, 27, 34)", "lift": "rgb(33, 38, 45)"},
+    "light": {"card": "rgb(255, 255, 255)", "lift": "rgb(234, 238, 242)", "press": "rgb(223, 228, 234)"},
+    "dark": {"card": "rgb(22, 27, 34)", "lift": "rgb(33, 38, 45)", "press": "rgb(42, 48, 56)"},
 }
 _CLEAR = "rgba(0, 0, 0, 0)"
 _PHONE = {"width": 390, "height": 844}
@@ -116,16 +116,52 @@ def check_row_hover_lifts_the_whole_row_and_keeps_text_readable(gallery: Page) -
 
 
 def check_row_fill_follows_the_card_corner(gallery: Page) -> None:
-    """The last row is clipped by its card and no taller than its neighbours; its ring is inside."""
+    """The last row is clipped by its card and no taller than its neighbours."""
     assert _style(gallery, "#demoRowParts", "overflow") == "hidden"
     assert _style(gallery, "#demoActionList", "overflow") == "visible"
     heights = gallery.eval_on_selector_all(
         "#demoRowParts .action-row", "rows => rows.map((r) => r.clientHeight)")
     assert len(set(heights[1:])) == 1, heights
-    gallery.focus("#demoPartRunning .action-row-main")
-    gallery.keyboard.press("Tab")
-    gallery.keyboard.press("Shift+Tab")
-    assert _style(gallery, "#demoPartRunning .action-row-main", "outlineOffset") == "-2px"
+
+
+def _key_focus(page: Page, control: str) -> None:
+    """Focus `control` as a keyboard does, so `:focus-visible` matches."""
+    page.keyboard.press("Shift")
+    page.focus(control)
+    assert page.eval_on_selector(control, "el => el.matches(':focus-visible')"), control
+
+
+def check_focus_and_press_fill_the_row_with_no_ring(gallery: Page) -> None:
+    """row-hover: keyboard focus is the hover fill and a press one step past it, never a ring."""
+    for theme, want in _THEMES.items():
+        _set_theme(gallery, theme)
+        lift, card = want["lift"], want["card"]
+        # A selected row takes the focus fill too: with no ring, its tint would hide the focus.
+        for row in ("#demoPartRunning", "#demoPartUnknown"):
+            gallery.mouse.move(0, 0)
+            main = f"{row} .action-row-main"
+            _key_focus(gallery, main)
+            _assert_fill(gallery, row, lift, card, theme)
+            assert _style(gallery, main, "outlineStyle") == "none", (theme, row)
+            assert _style(gallery, main, "backgroundColor") == _CLEAR, (theme, row)
+            gallery.hover(main)
+            gallery.mouse.down()
+            _assert_fill(gallery, row, want["press"], card, theme)
+            gallery.mouse.up()
+        # A row of another list: its main control fills the row, its other control does not.
+        gallery.mouse.move(0, 0)
+        _key_focus(gallery, "#demoPlainRow .row-main")
+        _assert_fill(gallery, "#demoPlainRow", lift, card, theme)
+        _key_focus(gallery, "#demoPlainRow .icon-button")
+        assert _style(gallery, "#demoPlainRow", "backgroundColor") == _CLEAR, theme
+        gallery.hover("#demoPlainRow .icon-button")
+        gallery.mouse.down()
+        assert _style(gallery, "#demoPlainRow", "backgroundColor") == lift, theme
+        gallery.mouse.up()
+        # Without row-hover the text column alone fills, and still draws no ring.
+        _key_focus(gallery, "#demoPartPlain .action-row-main")
+        assert _style(gallery, "#demoPartPlain .action-row-main", "backgroundColor") == lift, theme
+        assert _style(gallery, "#demoPartPlain .action-row-main", "outlineStyle") == "none", theme
 
 
 def check_swipe_rests_open_commits_and_holds_a_polled_list(gallery: Page) -> None:
@@ -191,8 +227,12 @@ def check_a_touch_screen_shows_no_hover(page: Page, static_server: str) -> None:
     """row-hover: a tap on a touch screen leaves no lift behind; the open row keeps its tint."""
     load_gallery(page, static_server)
     page.locator("#demoPartPlain").scroll_into_view_if_needed()
-    page.tap("#demoTableRow")
-    assert _style(page, "#demoTableRow", "backgroundColor") == _CLEAR
+    for row in ("#demoTableRow", "#demoPlainRow .row-main"):
+        page.tap(row)
+        # The press fill outlives the tap by a moment; what must not stay is the hover.
+        page.wait_for_function("sel => !document.querySelector(sel).matches(':active')", arg=row)
+        assert _style(page, row, "backgroundColor") == _CLEAR, row
+    assert _style(page, "#demoPlainRow", "backgroundColor") == _CLEAR
     open_fill = _style(page, "#demoPartStopping", "backgroundColor")
     assert open_fill not in (_CLEAR, _THEMES["light"]["lift"])
 
@@ -205,6 +245,7 @@ def run_action_row_parts_cases(c: Cases, new_gallery: Callable[[], AbstractConte
         check_status_mark_names_and_draws_each_state,
         check_row_hover_lifts_the_whole_row_and_keeps_text_readable,
         check_row_fill_follows_the_card_corner,
+        check_focus_and_press_fill_the_row_with_no_ring,
         check_swipe_rests_open_commits_and_holds_a_polled_list,
         check_swipe_pane_text_holds_aa,
     ):

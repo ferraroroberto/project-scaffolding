@@ -1,17 +1,23 @@
-// The action-row's opt-in parts: status marks, swipe actions and the whole-row hover, on a list and a table.
+// The action-row's opt-in parts: status marks, swipe actions and the whole-row states, on two lists and a table.
 import { icon } from '../shell/icons/icons.js';
 import { statusMark } from '../controls/action-row/status-mark.js';
 import { attachSwipe, swipeInProgress } from '../controls/action-row/swipe.js';
 
 const HOST = `
-  <h2>action-row opt-in parts (status mark, swipe on touch, whole-row hover; open and selected rows)</h2>
+  <h2>action-row opt-in parts (status mark, swipe on touch; whole-row states: hover, press or tab to a row, open and selected at rest)</h2>
   <div class="card action-list" id="demoRowParts"><ul class="action-rows"></ul></div>
   <div class="card action-list" style="margin-top: var(--gap);">
     <table id="demoRowTable" style="width: 100%; border-collapse: collapse;"><tbody>
       <tr class="row-hover" id="demoTableRow"><td style="padding: 12px 14px;">Table row</td><td><span class="action-row-meta">12 rows</span></td></tr>
       <tr class="row-hover is-selected" id="demoTableSelected"><td style="padding: 12px 14px;">Selected</td><td><span class="action-row-meta">3 rows</span></td></tr>
     </tbody></table>
-  </div>`;
+  </div>
+  <ul class="card" style="margin-top: var(--gap); padding: 0; list-style: none; overflow: hidden;">
+    <li class="row-hover" id="demoPlainRow" style="display: flex; align-items: center; padding: 0 14px;">
+      <button type="button" class="row-main" data-track="demo.row-parts.plain" style="flex: 1; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left;">Another list's row <span class="action-row-meta">not an action-row</span></button>
+      <button type="button" class="icon-button" data-track="demo.row-parts.plain-more" aria-label="More">${icon('ellipsis-vertical')}</button>
+    </li>
+  </ul>`;
 
 const log = [];
 

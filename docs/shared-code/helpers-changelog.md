@@ -7,6 +7,8 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 - **The web components gain `tokens`**, the shared design tokens in light and dark: every common colour, size, state, motion and layer value. On upgrade, link `shell/tokens/tokens.css` (and `tokens-p3.css` for wide-gamut screens) before every other stylesheet; the app's own values still win until it deletes them.
 - **Hover is one grey**, `--state-hover`, in `action-row`, `row-control` and `settings-group`: a little darker than before in light, unchanged in dark. Without `tokens.css` they keep `--card-2`.
 - **An open row (`is-open`) takes the accent tint**, the same as a selected one. An app that tests for the grey fill on an open row needs its test changed.
+- **A row shows keyboard focus and a press as a fill, with no ring**, in `action-row` and in the data structure sheet's table list. `row-hover` covers all four states, on a row of any list: outside an action-row, mark the row's opening control `row-main`.
+- **Every hover in a shared component needs a mouse** (`(hover: hover) and (pointer: fine)`), so a tap leaves none behind. A chip hovers in `--state-hover`.
 - **Buttons take their padding and height from tokens.** Heights are unchanged; the sides are 12px on ghost and surface buttons (10px before) and 16px on tint (13px before) and primary (the browser's before). A tight row of buttons may need to wrap.
 
 ## 1.7.0 (minor)
