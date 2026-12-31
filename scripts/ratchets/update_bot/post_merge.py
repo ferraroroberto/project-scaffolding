@@ -158,11 +158,14 @@ def _record(ledger: Mapping[str, Any], package: str) -> Record | None:
 
 
 def write_ledger(path: Path, ledger: dict[str, Any]) -> None:
-    # runtime-write-exempt: the fleet's runtime state folder, never a code folder
-    path.parent.mkdir(parents=True, exist_ok=True)
+    # The path is the job's state root and a checkout's folder name, both named on the command line; no page reaches it.
     fresh = path.with_suffix(".tmp")
-    fresh.write_text(json.dumps(ledger, indent=1), encoding="utf-8")  # runtime-write-exempt: as above
-    os.replace(fresh, path)  # runtime-write-exempt: as above
+    # runtime-write-exempt: the fleet's runtime state folder, never a code folder
+    path.parent.mkdir(parents=True, exist_ok=True)  # security-exempt: the state root is the operator's own argument
+    # runtime-write-exempt: as above
+    fresh.write_text(json.dumps(ledger, indent=1), encoding="utf-8")  # security-exempt: as above, the operator's folder
+    # runtime-write-exempt: as above
+    os.replace(fresh, path)  # security-exempt: as above, the operator's folder
 
 
 def broken_releases(state_root: Path, root: Path, package: str) -> frozenset[str]:
