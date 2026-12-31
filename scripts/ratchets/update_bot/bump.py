@@ -6,7 +6,7 @@ exercise a helper). A repo with no `[helpers_update]` table is not checked for t
 
 Run from a repo that pins the package (or name it with `--repo`, repeatable). For each repo it reads the
 `[ratchets_update]` table of `.fleet.toml`, finds the pin line in the requirements file and lists the
-release tags of the source over plain git (`git ls-remote`, so any host works and no forge account is
+release tags of the source (`with_source` says which) over plain git (`git ls-remote`, so any host works and no forge account is
 needed to read). When a newer `ratchets-v<X.Y.Z>` exists it:
 
 1. checks out the tagged source into a temporary folder and reads that release's changelog entry;
@@ -14,15 +14,16 @@ needed to read). When a newer `ratchets-v<X.Y.Z>` exists it:
 3. installs the tagged package into a temporary `site-packages` folder put first on `PYTHONPATH`, so the
    repo's own `.venv` runs the gate against the new release without being changed;
 4. runs the gate (exit 0 pass, 3 or a timeout unknown, anything else fail), pushes the branch and opens
-   the pull request (GitHub through `gh`, GitLab through `glab`, `none` pushes the branch only);
+   the pull request (GitHub through `gh`, GitLab through `glab`, any other host gets the branch only);
 5. merges it when `merge_decision` says so: the gate passed and the changelog has its entry, whatever the
    kind of release. A merge counts only once the forge
    reports it merged.
 
 A bump branch already on the remote means a pull request is open or was handled: the bot reports it
 and does nothing more, so a daily job never opens a second one. A repo that commits the release wheel and pins
-it as `file:<path>` gets the new release asset in that folder, checked against its published digest, in the same
-commit as the pin; the old wheel is deleted. A bump pull request the repo's pin has
+it as `file:<path>` gets the new release wheel in that folder, built from the tag and checked against the digest the
+tag records, in the same commit as the pin; the old wheel is deleted. For a pin of the form `<package>==<X.Y.Z>` the
+wheel the machine's package index serves is checked against that digest, which `.fleet.toml` then records. A bump pull request the repo's pin has
 already reached is closed. Each repo runs on its own: whatever goes wrong in one is that repo's outcome and
 the next one still runs. Every repo gets a `BUMP=` line as it ends and a line of the closing report, and a
 `HELD=` line names each bump whose gate did not pass. The exit says whether the bot itself worked, after every
@@ -40,9 +41,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import http.client
 import importlib
-import json
 import os
 import re
 import shutil
@@ -51,34 +50,38 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-import urllib.request
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
+from typing import TYPE_CHECKING
 
-SOURCE = "https://github.com/ferraroroberto/project-scaffolding"
+if TYPE_CHECKING or __package__:
+    from . import forge as _forge
+    from . import release_files as _files
+    from .forge import CALL_TIMEOUT_S, FORGES, Unconfirmed, remote_slug
+    from .forge import NO_WINDOW as _NO_WINDOW
+    from .forge import StepError as StepError  # other tools take these three from here
+    from .forge import StepTimeout as StepTimeout
+    from .forge import run as run
+else:
+    import forge as _forge
+    import release_files as _files
+    from forge import CALL_TIMEOUT_S, FORGES, Unconfirmed, remote_slug
+    from forge import NO_WINDOW as _NO_WINDOW
+    from forge import StepError as StepError
+    from forge import StepTimeout as StepTimeout
+    from forge import run as run
+
+
 #: A full ratchet run on the largest pilot takes minutes; past half an hour the gate is reported unknown.
 DEFAULT_GATE_TIMEOUT_S = 1800
-#: Network git and forge calls; a hung one is reported as a failed step, never waited on forever.
-CALL_TIMEOUT_S = 300
 #: Gate output lines echoed to the bot's own log (never to the pull request: it is public text).
 GATE_TAIL_LINES = 40
 KINDS = ("patch", "minor", "major")
-FORGES = ("github", "gitlab", "none")
 EXIT_RANK = {0: 0, 3: 1, 1: 2, 2: 3}
 
-# no-window-exempt: ships in the fleet-ratchets wheel, which cannot import this repo's src/
-_NO_WINDOW = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
 _VERSION = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 _HEADING = re.compile(r"^## (\d+\.\d+\.\d+) \((major|minor|patch)\)\s*$", re.MULTILINE)
-
-
-class StepError(RuntimeError):
-    """A git, pip or forge step failed; the message names the step and its exit."""
-
-
-class StepTimeout(StepError):
-    """A step did not answer in time, so whether it took effect is unknown."""
 
 
 @dataclass(frozen=True)
@@ -88,6 +91,7 @@ class Package:
     folder: str  # where its pyproject.toml sits in the source repo
     default_gate: tuple[str, ...]  # empty: the repo must name one
     changelog_path: str  # in the release repo, read at the new tag
+    sdist: bool = True  # the helpers' manifest reads outside its folder, so an sdist of it would hold no code
 
     @property
     def tag_prefix(self) -> str:
@@ -115,6 +119,12 @@ class Package:
         return re.compile(rf"^\s*{name}\s*@\s*\S*{re.escape(self.tag_prefix)}(\d+\.\d+\.\d+)", re.MULTILINE)
 
     @property
+    def index_pin(self) -> re.Pattern[str]:
+        """An exact version resolved from whatever package index the machine configures."""
+        name = self.name.replace("-", "[-_]")
+        return re.compile(rf"^\s*{name}\s*==\s*(\d+\.\d+\.\d+)(?=\s*(?:[;#\\]|$))", re.MULTILINE)
+
+    @property
     def wheel_pin(self) -> re.Pattern[str]:
         """A wheel committed in the repo, pinned by a relative `file:` path: (path, version)."""
         name = self.name.replace("-", "[-_]")
@@ -124,21 +134,23 @@ class Package:
 
 RATCHETS = Package("fleet-ratchets", "ratchets", ".", ("{python}", "-m", "fleet_ratchets.run_ratchets"),
                    "docs/ratchets/general/ratchets-changelog.md")
-HELPERS = Package("fleet-helpers", "helpers", "config/helpers_package", (), "docs/shared-code/helpers-changelog.md")
+HELPERS = Package("fleet-helpers", "helpers", "config/helpers_package", (), "docs/shared-code/helpers-changelog.md",
+                  sdist=False)
 PACKAGES = (RATCHETS, HELPERS)
 
 
 @dataclass(frozen=True)
 class Config:
     enabled: bool
-    forge: str
+    forge: str  # empty: derived from the remote's host
     remote: str
     base: str
     requirements: str
     gate: tuple[str, ...]
     gate_timeout: int
-    source: str
+    source: str  # empty until `with_source` resolves it
     package: Package = RATCHETS
+    wheel_sha256: str = ""  # the digest an index pin records
 
 
 @dataclass(frozen=True)
@@ -180,8 +192,8 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
     """The repo's update table for the package; ValueError on a bad value. A missing table is disabled."""
     path = root / ".fleet.toml"
     table = tomllib.loads(path.read_text(encoding="utf-8")).get(package.table, {}) if path.is_file() else {}
-    forge = table.get("forge", "github")
-    if forge not in FORGES:
+    forge = table.get("forge", "")
+    if "forge" in table and forge not in FORGES:
         raise ValueError(f"[{package.table}] forge must be one of {', '.join(FORGES)}")
     gate = table.get("gate", list(package.default_gate))
     if not gate and not table.get("enabled", False):
@@ -190,6 +202,9 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
         raise ValueError(f"[{package.table}] gate must be a non-empty list of strings")
     if not isinstance(table.get("enabled", False), bool):
         raise ValueError(f"[{package.table}] enabled must be true or false")
+    digest = table.get("wheel_sha256", "")
+    if digest and not (isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
+        raise ValueError(f"[{package.table}] wheel_sha256 must be 64 lowercase hex characters")
     return Config(
         enabled=table.get("enabled", False),
         forge=forge,
@@ -198,18 +213,55 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
         requirements=str(table.get("requirements", "requirements.txt")),
         gate=tuple(gate),
         gate_timeout=int(table.get("gate_timeout", DEFAULT_GATE_TIMEOUT_S)),
-        source=source or str(table.get("source", SOURCE)),
+        source=source or str(table.get("source", "")),
         package=package,
+        wheel_sha256=digest,
     )
 
 
+def pin_url(line: str) -> str:
+    """The repository a pin line installs from: its `git+` URL, or the project a release file URL belongs to."""
+    m = re.search(r"@\s*(\S+)", line.partition(" #")[0])
+    if not m:
+        return ""
+    target = m[1]
+    if target.startswith("git+"):
+        url = target.removeprefix("git+").partition("#")[0]
+        head, at, ref = url.rpartition("@")
+        return head if at and "/" not in ref else url
+    m = re.match(r"(https?://\S+?)(?:/-/|/releases/download/)", target)
+    return m[1] if m else ""
+
+
+def with_source(cfg: Config, root: Path, head: str = "HEAD") -> Config:
+    """`cfg` with its release source: the table's (or `--source`), else the one a pin line at `head` names, else this
+    machine's `scaffold_source`. ValueError when none says: no host is ever assumed.
+
+    Both packages are released from one repository, so the other package's pin answers for a committed wheel.
+    """
+    if cfg.source:
+        return cfg
+    listed = run(["git", "grep", "-h", "-E", "^[[:space:]]*fleet[-_](ratchets|helpers)[[:space:]]*@", head, "--", cfg.requirements,
+                  ":(glob)requirements*.txt"], root, step="read pin lines", ok=(0, 1)).splitlines()
+    own = re.compile(rf"\s*{cfg.package.name.replace('-', '[-_]')}\b")
+    urls = [pin_url(line) for line in sorted(listed, key=lambda line: not own.match(line))]
+    source = next(filter(None, urls), "") or _forge.machine_config().get("scaffold_source", "")
+    if not isinstance(source, str) or not source:
+        raise ValueError(f"no package source configured: set `source` in [{cfg.package.table}], pin by "
+                         "`git+<url>@<tag>`, or set `scaffold_source` in this machine's ~/.fleet/fleet.toml")
+    return replace(cfg, source=source)
+
+
+def forge_of(cfg: Config, root: Path) -> _forge.Forge:
+    return _forge.connect(root, cfg.remote, cfg.forge, run)
+
+
 def _pin_match(requirements: str, package: Package) -> tuple[re.Match[str], int] | None:
-    """The package's pin line and the group holding its version: a release URL, else a committed wheel."""
-    m = package.pin.search(requirements)
-    if m:
-        return m, 1
-    m = package.wheel_pin.search(requirements)
-    return (m, 2) if m else None
+    """The package's pin line and the group holding its version: a release URL, an index pin, else a committed wheel."""
+    for pattern, group in ((package.pin, 1), (package.index_pin, 1), (package.wheel_pin, 2)):
+        if m := pattern.search(requirements):
+            return m, group
+    return None
 
 
 def is_pinned(requirements: str, package: Package = RATCHETS) -> bool:
@@ -220,15 +272,20 @@ def pinned(requirements: str, package: Package = RATCHETS) -> str:
     """The version the requirements text pins; ValueError when the package has no pin line."""
     found = _pin_match(requirements, package)
     if not found:
-        raise ValueError(f"no `{package.name} @ ...{package.tag_prefix}<version>...` or "
+        raise ValueError(f"no `{package.name} @ ...{package.tag_prefix}<version>...`, `{package.name}==<version>` or "
                          f"`{package.name} @ file:<path>/{package.module}-<version>-...whl` pin line")
     return found[0][found[1]]
 
 
 def committed_wheel(requirements: str, package: Package = RATCHETS) -> str | None:
-    """The repo path of the wheel the pin names, or None when the pin is a release URL."""
+    """The repo path of the wheel the pin names, or None for any other pin."""
     found = _pin_match(requirements, package)
     return found[0][1] if found and found[0].re == package.wheel_pin else None
+
+
+def is_index_pin(requirements: str, package: Package = RATCHETS) -> bool:
+    found = _pin_match(requirements, package)
+    return found is not None and found[0].re == package.index_pin
 
 
 def repin(requirements: str, old: str, new: str, package: Package = RATCHETS) -> str:
@@ -237,6 +294,8 @@ def repin(requirements: str, old: str, new: str, package: Package = RATCHETS) ->
     if not found:
         raise ValueError("no pin line to move")
     m, group = found
+    if m.re == package.index_pin:
+        return requirements[:m.start(group)] + new + requirements[m.end(group):]
     start = requirements.rfind("\n", 0, m.start(group)) + 1
     end = requirements.find("\n", m.end(group))
     end = len(requirements) if end == -1 else end
@@ -257,15 +316,20 @@ def changelog_entry(text: str, ver: str) -> tuple[str, str] | None:
 
 
 def changelog_link(source: str, ver: str, kind: str, package: Package = RATCHETS) -> str:
-    """Where a reviewer reads the entry: a GitHub anchor when the source is on GitHub, else the file at the tag.
+    """Where a reviewer reads the entry: its anchor on GitHub or GitLab, else the file at the tag.
 
     A source that is not a URL is a folder on this machine, and a pull request is public text: it is never named.
+    Nor is a credential a URL carries.
     """
     tag = f"{package.tag_prefix}{ver}"
-    if source.startswith("https://github.com/"):
-        anchor = re.sub(r"[^a-z0-9 -]", "", f"{ver} ({kind})".lower()).replace(" ", "-")
-        return f"{source.removesuffix('.git')}/blob/{tag}/{package.changelog}#{anchor}"
-    where = source if re.match(r"^https?://", source) else "a local release source"
+    where = "a local release source"
+    if re.match(r"^(https?://|ssh://|[^/\\@]+@[^/\\:]+:)", source):
+        host, slug = remote_slug(source)
+        scheme = "http" if source.startswith("http://") else "https"
+        where, forge = f"{scheme}://{host}/{slug}", _forge.kind_of(host)
+        if forge != "none":
+            anchor = re.sub(r"[^a-z0-9 -]", "", f"{ver} ({kind})".lower()).replace(" ", "-")
+            return f"{where}/{'-/' if forge == 'gitlab' else ''}blob/{tag}/{package.changelog}#{anchor}"
     return f"{package.changelog} at tag {tag} of {where}"
 
 
@@ -282,22 +346,6 @@ def merge_decision(gate: str, has_entry: bool) -> tuple[bool, str]:
     return True, "the gate passed"
 
 
-def run(cmd: list[str], cwd: Path | None = None, *, timeout: int = CALL_TIMEOUT_S,
-        env: dict[str, str] | None = None, step: str = "", ok: tuple[int, ...] = (0,)) -> str:
-    """Run a command; its stdout, or StepError naming the step, the exit and the last error line."""
-    try:
-        res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             timeout=timeout, env=env, stdin=subprocess.DEVNULL, creationflags=_NO_WINDOW, check=False)
-    except subprocess.TimeoutExpired as exc:
-        raise StepTimeout(f"{step or cmd[0]}: no answer in {timeout} s") from exc
-    except OSError as exc:
-        raise StepError(f"{step or cmd[0]}: {type(exc).__name__}: {exc}") from exc
-    if res.returncode not in ok:
-        last = (res.stderr.strip() or res.stdout.strip()).splitlines()[-1:] or [""]
-        raise StepError(f"{step or cmd[0]}: exit {res.returncode}: {last[0]}")
-    return res.stdout
-
-
 def released(source: str, package: Package = RATCHETS) -> list[str]:
     """Every `<tag prefix>X.Y.Z` release version on the source, oldest first; other tags are ignored."""
     out = run(["git", "ls-remote", "--tags", "--refs", source, f"refs/tags/{package.tag_prefix}*"], step="list release tags")
@@ -310,73 +358,26 @@ def released(source: str, package: Package = RATCHETS) -> list[str]:
     return sorted(set(found), key=version)
 
 
-def remote_slug(url: str) -> tuple[str, str]:
-    """(host, owner/name) of a forge remote URL, https or scp-style."""
-    m = re.match(r"^(?:https?://(?:[^@/]+@)?([^/]+)/|(?:ssh://)?[^@]+@([^:/]+)[:/])(.+?)(?:\.git)?/?$", url)
-    if not m:
-        raise StepError(f"cannot read a forge project from the remote URL {url!r}")
-    return m[1] or m[2], m[3]
-
-
 def forge_open(cfg: Config, root: Path, branch: str, title: str, body: str) -> str:
     """Open the pull (merge) request; its URL."""
-    host, slug = remote_slug(run(["git", "remote", "get-url", cfg.remote], root, step="read remote").strip())
-    if cfg.forge == "github":
-        return run(["gh", "pr", "create", "--repo", slug, "--head", branch, "--base", cfg.base,
-                    "--title", title, "--body", body], root, step="gh pr create").strip()
-    env = {**os.environ, "GITLAB_HOST": host}
-    out = run(["glab", "mr", "create", "-R", slug, "--source-branch", branch, "--target-branch", cfg.base,
-               "--title", title, "--description", body, "--yes", "--no-editor"], root, env=env, step="glab mr create")
-    urls = re.findall(r"https?://\S+", out)
-    return urls[-1] if urls else out.strip()
+    return forge_of(cfg, root).open_request(branch, cfg.base, title, body)
 
 
 def forge_merge(cfg: Config, root: Path, branch: str) -> bool:
     """Squash-merge the request; True only once the forge reports it merged."""
-    host, slug = remote_slug(run(["git", "remote", "get-url", cfg.remote], root, step="read remote").strip())
-    if cfg.forge == "github":
-        run(["gh", "pr", "merge", branch, "--repo", slug, "--squash", "--delete-branch"], root, step="gh pr merge")
-        state = run(["gh", "pr", "view", branch, "--repo", slug, "--json", "state", "-q", ".state"], root, step="gh pr view")
-        return state.strip() == "MERGED"
-    env = {**os.environ, "GITLAB_HOST": host}
-    run(["glab", "mr", "merge", branch, "-R", slug, "--squash", "--remove-source-branch", "--yes"], root, env=env,
-        step="glab mr merge")
-    view = run(["glab", "mr", "view", branch, "-R", slug, "--output", "json"], root, env=env, step="glab mr view")
-    return re.search(r'"state"\s*:\s*"merged"', view) is not None
+    return forge_of(cfg, root).merge_request(branch)
 
 
 def open_bumps(cfg: Config, root: Path) -> list[StalePr]:
     """The open bump requests from the bot's own branches of this repo, aimed at its base; none without a forge."""
-    if cfg.forge == "none":
-        return []
-    host, slug = remote_slug(run(["git", "remote", "get-url", cfg.remote], root, step="read remote").strip())
-    prefix = cfg.package.branch_prefix
-    if cfg.forge == "github":
-        rows = json.loads(run(["gh", "pr", "list", "--repo", slug, "--state", "open", "--base", cfg.base, "--limit", "200",
-                               "--json", "number,headRefName,isCrossRepository"], root, step="gh pr list"))
-        found = [(row["number"], row["headRefName"]) for row in rows if not row["isCrossRepository"]]
-    else:
-        env = {**os.environ, "GITLAB_HOST": host}
-        rows = json.loads(run(["glab", "mr", "list", "-R", slug, "--target-branch", cfg.base, "--per-page", "100",
-                               "--output", "json"], root, env=env, step="glab mr list"))
-        found = [(row["iid"], row["source_branch"]) for row in rows if row["source_project_id"] == row["target_project_id"]]
-    return [StalePr(number, branch) for number, branch in found
+    forge, prefix = forge_of(cfg, root), cfg.package.branch_prefix
+    return [StalePr(number, branch) for number, branch in (forge.open_requests(cfg.base) if forge.kind != "none" else [])
             if branch.startswith(prefix) and _VERSION.fullmatch(branch.removeprefix(prefix))]
 
 
 def forge_close(cfg: Config, root: Path, stale: StalePr, pin: str) -> bool:
     """Close the request with a note and drop its branch; True only once the forge reports it closed."""
-    host, slug = remote_slug(run(["git", "remote", "get-url", cfg.remote], root, step="read remote").strip())
-    number, note = str(stale.number), f"Superseded: {cfg.base} already pins {pin}."
-    if cfg.forge == "github":
-        run(["gh", "pr", "close", number, "--repo", slug, "--comment", note], root, step="gh pr close")
-        view = run(["gh", "pr", "view", number, "--repo", slug, "--json", "state"], root, step="gh pr view")
-    else:
-        env = {**os.environ, "GITLAB_HOST": host}
-        run(["glab", "mr", "note", number, "-R", slug, "--message", note], root, env=env, step="glab mr note")
-        run(["glab", "mr", "close", number, "-R", slug], root, env=env, step="glab mr close")
-        view = run(["glab", "mr", "view", number, "-R", slug, "--output", "json"], root, env=env, step="glab mr view")
-    if json.loads(view)["state"].lower() != "closed":
+    if not forge_of(cfg, root).close_request(stale.number, f"Superseded: {cfg.base} already pins {pin}."):
         return False
     try:
         run(["git", "push", "-q", cfg.remote, "--delete", stale.branch], root, step="delete stale branch")
@@ -462,73 +463,98 @@ def body_text(cfg: Config, old: str, new: str, kind: str, entry: tuple[str, str]
             f"**Merge:** {merge}: {decision[1]}.\n\nOpened by the {cfg.package.name} update bot.")
 
 
+def checkout(source: str, ref: str, dest: Path) -> None:
+    """Check one ref of `source` out into the new folder `dest`, with the line endings of the commit.
+
+    `source` is anything git fetches from: a URL, a clone or a bundle file. A build from the files is compared with a
+    recorded digest, so this machine's `core.autocrlf` must not change them.
+    """
+    run(["git", "init", "-q", str(dest)], step="init source")
+    run(["git", "config", "core.autocrlf", "false"], dest, step="init source")
+    shallow = [] if Path(source).is_file() else ["--depth", "1"]  # git never answers a shallow fetch from a bundle
+    run(["git", "fetch", "-q", *shallow, source, ref], dest, step="fetch release tag")
+    run(["git", "checkout", "-q", "FETCH_HEAD"], dest, step="check out release tag")
+
+
 def fetch_release(source: str, ver: str, dest: Path, package: Package = RATCHETS) -> tuple[str, str] | None:
     """Check the tagged source out into `dest` (a new folder); its changelog entry, None when it has none."""
-    tag = f"{package.tag_prefix}{ver}"
-    run(["git", "init", "-q", str(dest)], step="init source")
-    run(["git", "fetch", "-q", "--depth", "1", source, f"refs/tags/{tag}:refs/tags/{tag}"], dest,
-        step="fetch release tag")
-    run(["git", "checkout", "-q", tag], dest, step="check out release tag")
+    tag = f"refs/tags/{package.tag_prefix}{ver}"
+    checkout(source, f"{tag}:{tag}", dest)
     log = dest / package.changelog
     return changelog_entry(log.read_text(encoding="utf-8"), ver) if log.is_file() else None
 
 
-def http_get(url: str, step: str) -> bytes:
-    """The body of a GitHub URL, read with no forge account; StepError naming the step when it cannot be had."""
-    if not url.startswith(("https://api.github.com/", "https://github.com/")):
-        raise StepError(f"{step}: not a GitHub URL")
-    request = urllib.request.Request(url, headers={"User-Agent": "fleet-update-bot"})
-    try:
-        # security-exempt: the host is one of the two GitHub constants checked above, never a stored or caller URL
-        with urllib.request.urlopen(request, timeout=CALL_TIMEOUT_S) as response:  # noqa: S310
-            return response.read()
-    except (OSError, http.client.HTTPException) as exc:
-        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
-            raise StepTimeout(f"{step}: no answer in {CALL_TIMEOUT_S} s") from exc
-        raise StepError(f"{step}: {type(exc).__name__}: {exc}") from exc
+def recorded_wheel(src: Path, tag: str) -> str:
+    """The wheel's SHA-256 as the tag in the fetched source records it; Unconfirmed when it records none."""
+    digest = _files.tag_record(src, tag).get("wheel_sha256", "")
+    if not digest:
+        raise Unconfirmed(f"verify release wheel: {tag} records no wheel SHA-256, so no wheel can be checked against it")
+    return digest
 
 
-def release_wheel(source: str, tag: str, name: str) -> bytes:
-    """The release's `name` asset, only when its bytes match the SHA-256 the release publishes for it."""
-    m = re.fullmatch(r"https://github\.com/([^/]+/[^/]+?)(?:\.git)?/?", source)
-    if not m:
-        raise StepError("read release asset: only a GitHub source publishes a digest to check a wheel against")
-    meta = http_get(f"https://api.github.com/repos/{m[1]}/releases/tags/{tag}", "read release")
-    try:
-        asset = next((a for a in json.loads(meta)["assets"] if a["name"] == name), None)
-        if asset is None:
-            raise StepError(f"read release asset: release {tag} has no {name}")
-        digest = str(asset.get("digest") or "")
-    except (ValueError, KeyError, TypeError) as exc:
-        raise StepError(f"read release: unexpected answer ({type(exc).__name__})") from exc
-    if not digest.startswith("sha256:"):
-        raise StepError(f"verify release asset: release {tag} publishes no SHA-256 for {name}")
-    data = http_get(f"https://github.com/{m[1]}/releases/download/{tag}/{name}", "download release asset")
-    if hashlib.sha256(data).hexdigest() != digest.removeprefix("sha256:"):
-        raise StepError(f"verify release asset: {name} does not match its published SHA-256")
+def release_wheel(src: Path, tag: str, package: Package, work: Path) -> bytes:
+    """The release's wheel, built from the fetched source; only when its bytes have the digest the tag records."""
+    digest = recorded_wheel(src, tag)
+    data = _files.build(src, package.folder, work / "dist")[0].read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise StepError(f"verify release wheel: a build of {tag} does not match the SHA-256 the tag records")
     return data
 
 
-def move_wheel(tree: Path, source: str, tag: str, old: str, new: str) -> None:
-    """Stage the release wheel at `new` in place of the committed one at `old`.
-
-    A tracked file that pins the old wheel's SHA-256 (a test, a `.sha256` file) gets the new one.
-    """
-    old_path, new_path = tree / old, tree / new
-    if not old_path.is_file() or not new_path.resolve().is_relative_to(tree.resolve()):
-        raise StepError(f"replace wheel: the pin's {old} is not a wheel committed in this repo")
-    data = release_wheel(source, tag, new_path.name)
-    stale = hashlib.sha256(old_path.read_bytes()).hexdigest()
-    run(["git", "rm", "-q", "--", old], tree, step="remove old wheel")
-    new_path.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: git rm took the emptied folder of the temp worktree
-    new_path.write_bytes(data)  # runtime-write-exempt: the release asset, in the bot's temp worktree
-    run(["git", "add", "-f", "--", new], tree, step="stage wheel")
+def restamp(tree: Path, stale: str, fresh: str) -> None:
+    """Replace one digest with another in every tracked text file that holds it (a test, a `.sha256` file)."""
     named = run(["git", "grep", "-z", "-l", "-I", "-F", stale], tree, step="find wheel digest", ok=(0, 1))
     for name in filter(None, named.split("\0")):
         path = tree / name
-        moved = path.read_bytes().replace(stale.encode(), hashlib.sha256(data).hexdigest().encode())
-        path.write_bytes(moved)  # runtime-write-exempt: the pinned digest, in the bot's temp worktree
+        path.write_bytes(path.read_bytes().replace(stale.encode(), fresh.encode()))  # runtime-write-exempt: the pinned digest, in the bot's temp worktree
         run(["git", "add", "--", name], tree, step="stage wheel digest")
+
+
+def move_wheel(tree: Path, data: bytes, old: str, new: str) -> None:
+    """Stage the verified release wheel at `new` in place of the committed one at `old`, and its digest wherever pinned."""
+    old_path, new_path = tree / old, tree / new
+    if not old_path.is_file() or not new_path.resolve().is_relative_to(tree.resolve()):
+        raise StepError(f"replace wheel: the pin's {old} is not a wheel committed in this repo")
+    stale = hashlib.sha256(old_path.read_bytes()).hexdigest()
+    run(["git", "rm", "-q", "--", old], tree, step="remove old wheel")
+    new_path.parent.mkdir(parents=True, exist_ok=True)  # runtime-write-exempt: git rm took the emptied folder of the temp worktree
+    new_path.write_bytes(data)  # runtime-write-exempt: the release wheel, in the bot's temp worktree
+    run(["git", "add", "-f", "--", new], tree, step="stage wheel")
+    restamp(tree, stale, hashlib.sha256(data).hexdigest())
+
+
+def move_index_digest(tree: Path, cfg: Config, digest: str, new: str, work: Path) -> None:
+    """Hold the wheel this machine's index serves at `new` to the tag's digest, then record it in `.fleet.toml`."""
+    served = work / "served"
+    run([sys.executable, "-m", "pip", "download", "-q", "--disable-pip-version-check", "--no-deps", "--no-cache-dir",
+         "--only-binary", ":all:", "-d", str(served), f"{cfg.package.name}=={new}"], step="download from the package index")
+    wheels = list(served.glob("*.whl"))
+    if len(wheels) != 1 or _files.sha256(wheels[0]) != digest:
+        raise StepError(f"verify index wheel: the index's {cfg.package.name} {new} does not match the SHA-256 the tag records")
+    if cfg.wheel_sha256:
+        restamp(tree, cfg.wheel_sha256, digest)
+        return
+    path = tree / ".fleet.toml"
+    text, count = re.subn(rf"(?m)^(\[{cfg.package.table}\][^\r\n]*)(\r?\n|$)",
+                          lambda m: f'{m[1]}{m[2] or chr(10)}wheel_sha256 = "{digest}"{m[2] or chr(10)}',
+                          path.read_bytes().decode("utf-8"), count=1)
+    if not count:
+        raise StepError(f"record wheel digest: .fleet.toml has no [{cfg.package.table}] heading to put it under")
+    path.write_bytes(text.encode("utf-8"))  # runtime-write-exempt: the pinned digest, in the bot's temp worktree
+    run(["git", "add", ".fleet.toml"], tree, step="stage wheel digest")
+
+
+def move_pin(tree: Path, cfg: Config, src: Path, old: str, new: str, work: Path) -> None:
+    """Stage the pin at `new`, with the wheel or the digest its shape carries, verified against the release tag."""
+    req, package, tag = tree / cfg.requirements, cfg.package, f"{cfg.package.tag_prefix}{new}"
+    text = req.read_text(encoding="utf-8")
+    moved, wheel = repin(text, old, new, package), committed_wheel(text, package)
+    if wheel:
+        move_wheel(tree, release_wheel(src, tag, package, work), wheel, committed_wheel(moved, package) or wheel)
+    elif is_index_pin(text, package):
+        move_index_digest(tree, cfg, recorded_wheel(src, tag), new, work)
+    req.write_text(moved, encoding="utf-8", newline="\n")  # runtime-write-exempt: the pin, in the bot's temp worktree
+    run(["git", "add", cfg.requirements], tree, step="stage pin")
 
 
 def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> Outcome:
@@ -543,14 +569,7 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
     tree = work / "tree"
     run(["git", "worktree", "add", "-q", "-b", branch, str(tree), head], root, step="add worktree")
     try:
-        req = tree / cfg.requirements
-        text = req.read_text(encoding="utf-8")
-        moved, wheel = repin(text, old, new, package), committed_wheel(text, package)
-        if wheel:
-            new_wheel = committed_wheel(moved, package) or wheel
-            move_wheel(tree, cfg.source, f"{package.tag_prefix}{new}", wheel, new_wheel)
-        req.write_text(moved, encoding="utf-8", newline="\n")  # runtime-write-exempt: the pin, in the bot's temp worktree
-        run(["git", "add", cfg.requirements], tree, step="stage pin")
+        move_pin(tree, cfg, src, old, new, work)
         run(["git", "commit", "-q", "-m", f"chore: bump {package.name} to {new}", "-m",
              f"A {kind} release; its changelog entry gives the reason."], tree, step="commit pin")
         judged = run(["git", "rev-parse", "HEAD^{tree}"], tree, step="read tree").strip()
@@ -566,7 +585,7 @@ def bump(root: Path, cfg: Config, head: str, old: str, new: str, work: Path) -> 
         run(["git", "push", "-q", cfg.remote, f"{branch}:{branch}"], tree, step="push bump branch")
         summary = f"version={new} kind={kind} gate={gate[0]} ({gate[1]})"
         held = "" if gate[0] == "pass" else gate[0]
-        if cfg.forge == "none":
+        if forge_of(cfg, root).kind == "none":
             return Outcome("pushed", 0, f"{summary} merged=no reason=no forge to merge through", held=held)
         url = forge_open(cfg, root, branch, f"chore: bump {package.name} to {new}",
                          body_text(cfg, old, new, kind, entry, gate, decision))
@@ -612,6 +631,10 @@ def check_repo(root: Path, source: str | None, package: Package = RATCHETS,
             old = pinned(text, package)
         except ValueError as exc:
             return Outcome("error", 2, f"{cfg.requirements}: {exc}")
+        try:
+            cfg = with_source(cfg, root, head)
+        except ValueError as exc:
+            return Outcome("error", 2, str(exc))
     except StepError as exc:
         return _stopped(exc)
     said, stale_exit = close_stale(cfg, root, old)
@@ -621,14 +644,18 @@ def check_repo(root: Path, source: str | None, package: Package = RATCHETS,
 
 
 def _stopped(exc: StepError) -> Outcome:
-    return Outcome("unknown", 3, str(exc)) if isinstance(exc, StepTimeout) else Outcome("failed", 1, str(exc))
+    return Outcome("unknown", 3, str(exc)) if isinstance(exc, Unconfirmed) else Outcome("failed", 1, str(exc))
 
 
 def _bump_if_due(root: Path, cfg: Config, head: str, old: str, broke: frozenset[str]) -> Outcome:
     """Move the pin from `old` to the newest release when there is one the bot has not handled."""
     package, newest = cfg.package, ""
     try:
-        newest = (released(cfg.source, package) or [old])[-1]
+        versions = released(cfg.source, package)
+        if not versions:
+            return Outcome("unknown", 3, f"the package source has no `{package.tag_prefix}*` release tag, so the newest "
+                           "release is not known: push the release tags to it")
+        newest = versions[-1]
         if version(newest) <= version(old):
             return Outcome("none", 0, f"pinned={old} newest={newest}", new=old)
         if newest in broke:
@@ -687,7 +714,7 @@ def post_merge() -> ModuleType:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", action="append", type=Path, help="a repo to check (repeatable); default the working folder")
-    ap.add_argument("--source", help=f"where releases are tagged (a URL or a local repo); default {SOURCE}")
+    ap.add_argument("--source", help="where releases are tagged (a URL or a local repo); default: what the repo or this machine configures")
     args = ap.parse_args(argv)
     # A scheduled job's pipe is cp1252 on Windows, and one gate line it cannot encode would end the whole run.
     for stream in (sys.stdout, sys.stderr):
