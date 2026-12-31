@@ -155,7 +155,7 @@ Every ratchet and the runner share one contract; a state is never folded into a 
 | 3 | **not confirmed**: the check could not run (a sibling or tool missing, git unusable, a file it cannot read) | fails |
 | 4 | **`EMPTY_SCAN`**: a scan target matched no files, so nothing was checked; point it at the right folder, or declare it in `may_be_empty` ([how](ratchet-catalog.md#a-scan-that-reads-nothing)) | fails |
 
-The runner adds two states of its own: no enabled ratchet at all is exit 2, and a failing test command is exit 1. A check that is switched off (`duplicates = false`, a probe without `--tests`) prints **OFF**, never "clean".
+The runner adds two states of its own: no enabled ratchet at all is exit 2, a test command that names no program is exit 2 (`test command not found: <token>`), and a failing test command is exit 1. A relative path to the test command is read from the repo root, with or without `./`. A check that is switched off (`duplicates = false`, a probe without `--tests`) prints **OFF**, never "clean".
 
 ## Baselines burn down, never up
 

@@ -217,7 +217,7 @@ def test_a_root_that_cannot_be_listed_is_not_confirmed_not_clean(
 
 def test_a_command_that_cannot_start_is_not_confirmed(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     capfd.readouterr()
-    code = tlg.main(["--root", str(_repo(tmp_path, _enabled())), "--", str(tmp_path / "no-such-program")])
+    code = tlg.main(["--root", str(_repo(tmp_path, _enabled())), "--", str(tmp_path)])  # a folder is not a program
     assert code == tlg.EXIT_NOT_CONFIRMED
     assert "could not start" in capfd.readouterr().out
 
