@@ -230,6 +230,21 @@ Enforcement: review; a static scan cannot know which models a hub serves.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1581
 
+### Every app reaches Google through one shared package and one OAuth client
+
+- Status: Accepted
+- Decided: 2026-12-30
+
+Context: consent code and a cloud project per app would multiply setup, scope choices and unsafe delete paths.
+
+Decision: every app reaches Gmail and Calendar through the one [shared package](shared-code/google-oauth.md). The fleet uses one OAuth client, kept outside every repo; each app holds its own token with the narrowest scopes it needs, and tokens are never copied between apps.
+
+Consequences: one app's access can be revoked without stopping another's. A new scope or operation is added to the shared package.
+
+Enforcement: the shared package and its tests; no static rule forbids a direct Google client, so that part is review.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1582
+
 ### Every repo declares its map card in `.fleet.toml`
 
 - Status: Accepted
@@ -289,6 +304,21 @@ Consequences: each project declares a `## CI expectations` block, from which the
 Enforcement: `/issue-finish`.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/635
+
+### A gate runs whole on any registered host and brings its evidence back
+
+- Status: Accepted
+- Decided: 2026-12-30
+
+Context: a remote path with exceptions took few gates: some passes were thrown away and re-run on the PC, and some gates never left it.
+
+Decision: a gate runs whole on any registered gate host (this PC, the Mac or a remote machine) and its full evidence, including the per-unit ledger rows, comes back bound to the same tree hash. Only a stage that genuinely needs this PC runs here, declared with its reason.
+
+Consequences: where a gate runs is a scheduling choice. A host is data, not code. No report from a host is a failed transport, its own state, never a silent re-run here.
+
+Enforcement: review, until the [ledger return](https://github.com/ferraroroberto/fleet-config/issues/2912) and the [stage contract](https://github.com/ferraroroberto/project-scaffolding/issues/1618) ship.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1569
 
 ### A clean pull plus restart is the whole update
 
@@ -394,6 +424,21 @@ Consequences: stdlib `sqlite3` stays the default: no ORM, async driver or pool. 
 Enforcement: the [conventions ratchet](ratchets/code/conventions-ratchet.md)'s [`must-use`](ratchets/code/conventions-ratchet.md#must-use) entry in the adopting repo.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/637
+
+### An app that shares records may keep them in the data service
+
+- Status: Accepted
+- Decided: 2026-12-29
+
+Context: a private data service holds shared records behind an HTTP API, and a second database would keep some twice.
+
+Decision: an app that shares records with other apps may store its records as tables it declares in the data service instead of a database of its own, reaching them only through the service's API. It keeps its own sign-in, rules and screens. An app that shares nothing keeps its own SQLite file, which stays the default.
+
+Consequences: the app depends on the service: it shows stale data as stale, refuses to save, and loses nothing waiting to be stored. A table change goes through the service, so the service must not break an app on update.
+
+Enforcement: review. Such an app has no `get_db()` and opens no database, so it passes the [conventions ratchet](ratchets/code/conventions-ratchet.md#must-use) `sqlite3.connect` entry as it is.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1503
 
 ### Outbound HTTP goes through pooled sessions
 

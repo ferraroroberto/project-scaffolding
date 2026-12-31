@@ -15,8 +15,9 @@ lists intentional pointers. Placeholders, absolute paths, URLs and other repos' 
 exact rules: docs/ratchets/writing/doc-refs-ratchet.md.
 
 A repo can also list names it has retired (`retired`: a removed `--flag`, a `/skill`, an env var, a config
-key); each occurrence, in prose, code spans and fenced blocks alike, is a hit that prints its `why`, and
-`SKILL.md` files and the Markdown they link to are read for those terms too. Off while the list is empty.
+key); each occurrence, in prose, code spans and fenced blocks alike, is a hit that prints its `why`. Every
+instruction file (`CLAUDE.md`, `AGENTS.md`, `SKILL.md`, in any folder) and the Markdown a `SKILL.md` links
+to are read for those terms too. Off while the list is empty.
 
 Opt-in, per adopter, in its own `.fleet.toml`:
 
@@ -100,6 +101,8 @@ _RETIRED_KEYS = {"term", "why"}
 #: A retired term matches only as a whole name: a longer word or kebab-case name containing it is another name.
 _NAME_CHARS = r"\w-"
 SKILL_FILE = "SKILL.md"
+#: What an agent is told to follow, where a retired rule keeps being obeyed.
+INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", SKILL_FILE)
 RETIRED_PREFIX = "retired:"
 OMITTED_KIND = "tree-missing"
 OMITTED_PREFIX = f"{OMITTED_KIND}:"
@@ -654,12 +657,13 @@ def _read_doc(root: Path, path: str) -> str | None:
     return None if is_generated(text) else text
 
 
-def skill_scope(root: Path, files: list[str], cfg: Config, vendored: tuple[str, ...], tree: Tree,
-                root_py: frozenset[str]) -> set[str]:
-    """Every `SKILL.md` plus the Markdown files each links to, where retired names linger."""
+def instruction_scope(root: Path, files: list[str], cfg: Config, vendored: tuple[str, ...], tree: Tree,
+                      root_py: frozenset[str]) -> set[str]:
+    """Every instruction file plus the Markdown a `SKILL.md` links to, where retired names linger."""
     known = set(files)
-    picked = {p for p in files if PurePosixPath(p).name == SKILL_FILE and _readable_markdown(p, cfg, vendored)}
-    for skill in sorted(picked):
+    picked = {p for p in files
+              if PurePosixPath(p).name in INSTRUCTION_FILES and _readable_markdown(p, cfg, vendored)}
+    for skill in sorted(p for p in picked if PurePosixPath(p).name == SKILL_FILE):
         text = _read_doc(root, skill)
         if text is None:
             continue
@@ -690,7 +694,7 @@ def dangling_tree(root: Path, cfg: Config, vendored: tuple[str, ...], port: int 
     read = [f for f in files if in_scope(f, cfg, vendored)]
     _baseline.ScanGuard(root, "doc_refs_ratchet").declared("include", read, _under).check(read)
     root_py = frozenset(f[:-3] for f in files if "/" not in f and f.endswith(".py"))
-    retired_only = skill_scope(root, files, cfg, vendored, tree, root_py) if cfg.retired else set()
+    retired_only = instruction_scope(root, files, cfg, vendored, tree, root_py) if cfg.retired else set()
     candidates: dict[str, list[Ref]] = {}
     for path in files:
         full = in_scope(path, cfg, vendored)

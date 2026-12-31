@@ -13,6 +13,10 @@ It also holds every entry to the one template (status, decision date, the four
 sections, a word cap) and every replacement to both directions: the new entry's
 `Supersedes` line and the old record's line under "Superseded".
 
+Offline checks cannot see a record the snapshot never got, so one check asks
+GitHub for the `adr` issues and fails on an accepted one the snapshot lacks. When
+`gh` cannot answer it is skipped as NOT CONFIRMED, never passed.
+
 The snapshot is refreshed with the command in the register's "How it works"
 section whenever an `adr` issue is filed, closed or superseded. This module is
 scaffold-only: it is not in the `[components]` catalog, so a re-vendor never
@@ -23,11 +27,14 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
 import pytest
+
+from src.no_window import NO_WINDOW
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 REGISTER = REPO_ROOT / "docs" / "architecture-decisions.md"
@@ -148,6 +155,36 @@ def replacement_drift(text: str, issues: list[dict[str, Any]]) -> list[str]:
     return problems
 
 
+def is_proposed(issue: dict[str, Any]) -> bool:
+    """A proposed record has no entry and is left out of the snapshot."""
+    return re.search(r"(?m)^Status: Proposed", issue.get("body") or "") is not None
+
+
+def snapshot_lag(snapshot: list[dict[str, Any]], live: list[dict[str, Any]]) -> list[str]:
+    """Every decided `adr` issue the snapshot lacks; empty means it is not behind."""
+    known = {int(i["number"]) for i in snapshot}
+    return [
+        f"#{i['number']} ({i.get('title', '')}) is an `adr` issue newer than the snapshot"
+        for i in live
+        if not is_proposed(i) and int(i["number"]) not in known
+    ]
+
+
+def _live_issues() -> list[dict[str, Any]]:
+    command = ["gh", "issue", "list", "--label", "adr",
+               "--state", "all", "--limit", "500", "--json", "number,title,state,stateReason,body"]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=60,
+                              creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        pytest.skip(f"NOT CONFIRMED: gh could not be run ({type(exc).__name__})")
+    if done.returncode != 0:
+        pytest.skip(f"NOT CONFIRMED: gh could not list the `adr` issues (exit {done.returncode})")
+    issues = json.loads(done.stdout)
+    assert issues, "gh listed no `adr` issues"
+    return issues
+
+
 def _load_snapshot() -> list[dict[str, Any]]:
     data = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     assert isinstance(data, list), "snapshot must be the JSON list `gh issue list --json` prints"
@@ -161,6 +198,19 @@ def test_snapshot_is_well_formed() -> None:
     assert len(numbers) == len(set(numbers)), "snapshot repeats an issue number"
     for issue in issues:
         assert {"number", "title", "state", "stateReason"} <= issue.keys(), issue
+
+
+def test_snapshot_is_not_behind_the_adr_issues() -> None:
+    problems = snapshot_lag(_load_snapshot(), _live_issues())
+    assert not problems, "refresh the snapshot (see \"How it works\"):\n- " + "\n- ".join(problems)
+
+
+def test_a_snapshot_behind_the_issues_is_reported() -> None:
+    newer = {**_issue(2), "body": "Status: Accepted\n"}
+    proposed = {**_issue(3), "body": "Status: Proposed\nDecided: not yet\n"}
+    assert snapshot_lag([_issue(1), _issue(2)], [_issue(1), newer, proposed]) == []
+    problems = snapshot_lag([_issue(1)], [_issue(1), newer, proposed])
+    assert len(problems) == 1 and "#2" in problems[0], problems
 
 
 def test_register_matches_adr_issues() -> None:
@@ -186,6 +236,7 @@ _GOOD_ENTRY = "- Status: Accepted\n- Decided: 2026-01-02\n" + "".join(f"\n{s}: t
     ("block", "fragment"),
     [
         (_GOOD_ENTRY.replace("Accepted", "Agreed"), "`- Status:`"),
+        (_GOOD_ENTRY.replace("- Status: Accepted\n", ""), "`- Status:`"),
         (_GOOD_ENTRY.replace("- Decided: 2026-01-02", ""), "`- Decided:"),
         (_GOOD_ENTRY.replace("Consequences: text.", ""), "`Consequences:`"),
         (_GOOD_ENTRY + "word " * MAX_ENTRY_WORDS, "words, at most"),

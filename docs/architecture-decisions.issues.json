@@ -1,5 +1,11 @@
 [
     {
+        "number": 1582,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: every app reaches Google through one shared package and one OAuth client"
+    },
+    {
         "number": 1581,
         "state": "CLOSED",
         "stateReason": "COMPLETED",
@@ -40,6 +46,18 @@
         "state": "CLOSED",
         "stateReason": "COMPLETED",
         "title": "ADR: Each shared rule is explained once, in a doc that ships with its script"
+    },
+    {
+        "number": 1569,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: a gate runs whole on any registered host and brings its evidence back"
+    },
+    {
+        "number": 1503,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: an app may keep its records in the fleet's data service"
     },
     {
         "number": 1501,

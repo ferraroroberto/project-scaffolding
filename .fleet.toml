@@ -630,6 +630,10 @@ repeated_text_exclude = ["docs/agents/CLAUDE.master.md"]
 [doc_refs_ratchet]
 enabled    = true
 trees      = true
+# The wording of rules a decision retired, so no instruction file keeps stating them.
+retired    = [
+    { term = "40 modules", why = "the 40-module limit is retired (record 1352); a folder shows at most 20 entries" },
+]
 allow_refs = [
     "config/chrome_profile_lock.py",
     "config/config.json",

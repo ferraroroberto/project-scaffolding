@@ -206,6 +206,8 @@ async def index(request: Request) -> Response:
 
 ### 4b. One SQLite connection per request via a `Depends` dependency
 
+**SQLite or the data service.** An app keeps its own SQLite file by default. One that shares records with other apps may keep them as tables in the fleet's data service instead, reached only through its API ([register entry](../architecture-decisions.md#an-app-that-shares-records-may-keep-them-in-the-data-service)). Such an app has no `get_db()` and declares nothing for the conventions ratchet: it opens no database, so its `sqlite3.connect` entry has nothing to report.
+
 A FastAPI app backed by SQLite exposes the connection through **one** dependency that opens it, `yield`s it, and closes it in a `finally`. One place owns open/close and the connection setup (pragmas, row factory, timeout); every handler that needs the DB just declares `Depends(get_db)`, and the handle is guaranteed closed even when the handler raises. This replaces the per-handler `connect → use → close` boilerplate that one adopter had copy-pasted across 11 handlers — every copy a potential leak on an early return, all of them needing edits together to change setup.
 
 ```python

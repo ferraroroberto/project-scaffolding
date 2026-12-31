@@ -659,6 +659,19 @@ def test_skill_files_and_the_markdown_they_link_to_are_scanned_with_retired_set(
     assert "scripts/missing.py" not in text  # a skill file is read for retired names only
 
 
+def test_every_instruction_file_is_read_for_retired_terms_wherever_it_sits(tmp_path: Path) -> None:
+    """A retired rule lingers in instruction files, and `include` names only the root CLAUDE.md."""
+    root = retired_repo(tmp_path)
+    for doc in ("AGENTS.md", "app/CLAUDE.md"):
+        write(root, doc, "Pass --old-flag, see `scripts/missing.py`.\n")
+    write(root, "app/notes.md", "Pass --old-flag.\n")
+    assert run_mode(root, init=True) == dr.EXIT_PASS
+    text = baseline_text(root)
+    assert '"AGENTS.md"' in text and '"app/CLAUDE.md"' in text
+    assert "app/notes.md" not in text
+    assert "scripts/missing.py" not in text  # outside `include`, read for retired names only
+
+
 def test_skill_files_are_ignored_while_the_list_is_empty(tmp_path: Path) -> None:
     root = retired_repo(tmp_path, "[doc_refs_ratchet]\nenabled = true\n")
     write(root, ".claude/skills/demo/SKILL.md", "Pass --old-flag, see `scripts/missing.py`.\n")

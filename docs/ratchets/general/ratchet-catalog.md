@@ -607,7 +607,7 @@ A loopback port (`localhost:N`, `127.0.0.1:N`, `0.0.0.0:N`, inline `:N`) that is
 
 #### `retired`
 
-Any occurrence, on word boundaries, in prose, code spans and fences alike, of a term the repository lists as retired: a removed flag, skill, environment variable or config key. The hit prints its `why`. With `retired` set, `SKILL.md` files and the Markdown files they link to are read for retired terms too (and for nothing else). **Default:** opt-in; off while the list is empty.
+Any occurrence, on word boundaries, in prose, code spans and fences alike, of a term the repository lists as retired: a removed flag, skill, environment variable or config key. The hit prints its `why`. With `retired` set, every `CLAUDE.md`, `AGENTS.md` and `SKILL.md`, and the Markdown a `SKILL.md` links to, is read for retired terms wherever it sits. **Default:** opt-in; off while the list is empty.
 
 ```
 # bad:   Pass `--old-flag` to enable it.
