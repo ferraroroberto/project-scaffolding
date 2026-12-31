@@ -305,6 +305,21 @@ Enforcement: `/issue-finish`.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/635
 
+### A gate runs whole on any registered host and brings its evidence back
+
+- Status: Accepted
+- Decided: 2026-12-30
+
+Context: a remote path with exceptions took few gates: some passes were thrown away and re-run on the PC, and some gates never left it.
+
+Decision: a gate runs whole on any registered gate host (this PC, the Mac or a remote machine) and its full evidence, including the per-unit ledger rows, comes back bound to the same tree hash. Only a stage that genuinely needs this PC runs here, declared with its reason.
+
+Consequences: where a gate runs is a scheduling choice. A host is data, not code. No report from a host is a failed transport, its own state, never a silent re-run here.
+
+Enforcement: review, until the [ledger return](https://github.com/ferraroroberto/fleet-config/issues/2912) and the [stage contract](https://github.com/ferraroroberto/project-scaffolding/issues/1618) ship.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1569
+
 ### A clean pull plus restart is the whole update
 
 - Status: Accepted

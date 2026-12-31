@@ -48,6 +48,12 @@
         "title": "ADR: Each shared rule is explained once, in a doc that ships with its script"
     },
     {
+        "number": 1569,
+        "state": "OPEN",
+        "stateReason": "",
+        "title": "ADR: a gate runs whole on any registered host and brings its evidence back"
+    },
+    {
         "number": 1503,
         "state": "OPEN",
         "stateReason": "",
