@@ -193,6 +193,18 @@ def static_server() -> Iterator[str]:
         yield base_url
 
 
+# Does the element own the first and last pixel rows of its 44px target, and a
+# point just outside its left and right edges? Whole pixels: Chromium rounds a
+# half-pixel hit test into the neighbouring target.
+HIT_EDGES_JS = """el => {
+  el.scrollIntoView({ block: 'center' });
+  const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2;
+  const out = (44 - b.height) / 2;
+  return [[x, b.top - out], [x, b.bottom + out - 1], [b.left - 1, y], [b.right + 1, y]]
+    .map(([px, py]) => document.elementFromPoint(px, py) === el);
+}"""
+
+
 def load_gallery(page: Page, base_url: str) -> Page:
     """Load the demo gallery into *page* and wait until its module script is ready."""
     page.goto(f"{base_url}/_vendored/demo/demo.html")

@@ -37,12 +37,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
-/* Extends the tap target to >=44px vertically (36 + 2x4 = 44) without
- * inflating the visual pill — width is left alone since every real instance
+/* Extends the tap target to >=44px vertically without inflating the visual
+ * pill. The inset counts from the padding box, inside the 1px border
+ * (34 + 2x5 = 44) — width is left alone since every real instance
  * is already wider than 44px at five pills or fewer (fleet nav/switch
  * pattern). Expansion is vertical only, so side-by-side pills in the cluster
  * never overlap. */
-.range-tab::before { content: ""; position: absolute; inset: -4px 0; }
+.range-tab::before { content: ""; position: absolute; inset: -5px 0; }
 /* Dark resting label is fg, not fg-muted (4.08:1 on the control fill). Sits
  * before .active so the selected pill keeps its accent text. */
 [data-theme="dark"] .range-tab { color: var(--ink); }

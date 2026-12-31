@@ -66,6 +66,11 @@
   }
   /* Violation 1: no ::before ring on #tinyClose — 34px stays 34px. */
 
+  /* A bordered 36px box with a -4px ring reaches 42px: the ring starts inside
+     the border. */
+  #shortRing { position: relative; width: 36px; height: 36px; }
+  #shortRing::before { content: ""; position: absolute; inset: -4px; }
+
   /* Violation 2: each ring reaches 44px effective, but a 4px gap between
      34px controls means the -5px rings intersect by 6px. */
   .crowded { display: flex; gap: 4px; }
@@ -98,6 +103,7 @@
   <section>
     <h2>Sub-44 effective target</h2>
     <button id="tinyClose" class="icon-btn" aria-label="Close">×</button>
+    <button id="shortRing" class="icon-btn" aria-label="More">⋯</button>
   </section>
 
   <section>

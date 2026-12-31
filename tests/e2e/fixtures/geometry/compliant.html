@@ -54,8 +54,9 @@
   section { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--gap); background: var(--card); }
   h2 { margin: 0 0 8px; font-size: 0.92rem; color: var(--muted); }
 
-  /* Isolated compact control: 34px visual + ::before -5px ring = 44px effective
-     (the canonical `.hit-target` invisible-expansion utility). */
+  /* Isolated compact control: 34px visual + ::before -6px ring = 44px effective
+     (the canonical `.hit-target` invisible-expansion utility; the inset counts
+     from inside the 1px border). */
   .icon-btn {
     position: relative;
     width: 34px;
@@ -65,7 +66,7 @@
     background: var(--card-off);
     color: var(--ink);
   }
-  .icon-btn.hit-target::before { content: ""; position: absolute; inset: -5px; }
+  .icon-btn.hit-target::before { content: ""; position: absolute; inset: -6px; }
 
   /* Plain glyph: draws nothing at rest in either theme. */
   .glyph-btn { border: 0; background: transparent; color: var(--ink); padding: 0; }
