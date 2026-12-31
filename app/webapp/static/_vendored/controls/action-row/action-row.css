@@ -338,8 +338,8 @@
 
 /* ---------- Opt-in: status mark (status-mark.js) ----------
  * One small mark between the text and the kebab. It has no legend, so its
- * words are its accessible name and tooltip. Each state has a shape of its own
- * (a turning ring, a dot, a square, a question mark), so it reads without hue. */
+ * words are its accessible name and tooltip: they, not the colour, are what
+ * tells the two dots (waiting, stopping) apart. */
 .action-row-status {
   flex: none;
   display: inline-grid;
@@ -370,7 +370,7 @@
   content: "";
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: 50%;
   background: var(--deficit);
 }
 /* Drawn as text, not a sprite glyph: a missing glyph would leave the one state

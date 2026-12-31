@@ -132,10 +132,10 @@ if (mark) kebab.before(mark);
 | --- | --- | --- |
 | `running` | a turning ring (still under reduced motion) | Running |
 | `waiting` | an accent dot | Waiting for you |
-| `stopping` | a danger square | Stopping |
+| `stopping` | a danger dot | Stopping |
 | `unknown` | a ringed question mark | Status unknown |
 
-The mark has no legend, so its words are its accessible name and its tooltip, and each state has its own shape so it reads without hue. Any other state returns `null`: nothing to mark. A status that could not be read is `unknown`, never a missing mark.
+The mark has no legend, so its words are its accessible name and its tooltip. The two dots differ only in colour, so the row's meta line should say the state too when it matters. Any other state returns `null`: nothing to mark. A status that could not be read is `unknown`, never a missing mark.
 
 ### Swipe actions
 

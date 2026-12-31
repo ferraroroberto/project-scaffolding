@@ -58,9 +58,9 @@ def _offset(page: Page, row: str) -> str:
     return page.eval_on_selector(f"#{row} .action-row-swipe-surface", "el => el.style.transform")
 
 
-def check_status_mark_names_each_state_and_reads_without_hue(gallery: Page) -> None:
-    """status mark: words as name and tooltip, a shape per state, null for anything else."""
-    shapes = set()
+def check_status_mark_names_and_draws_each_state(gallery: Page) -> None:
+    """status mark: words as name and tooltip, a drawing per state, nothing for any other."""
+    drawn = set()
     for row, state, words in (
         ("demoPartRunning", "running", "Running"),
         ("demoPartWaiting", "waiting", "Waiting for you"),
@@ -72,10 +72,10 @@ def check_status_mark_names_each_state_and_reads_without_hue(gallery: Page) -> N
         expect(mark).to_have_attribute("role", "img")
         expect(mark).to_have_attribute("aria-label", words)
         expect(mark).to_have_attribute("title", words)
-        shapes.add(mark.evaluate(
+        drawn.add(mark.evaluate(
             "el => { const s = getComputedStyle(el, '::before');"
-            " return [s.content, s.width, s.borderRadius, s.borderTopWidth].join('|'); }"))
-    assert len(shapes) == 4, shapes
+            " return [s.content, s.width, s.backgroundColor, s.borderTopWidth].join('|'); }"))
+    assert len(drawn) == 4, drawn
     expect(gallery.locator("#demoPartPlain .action-row-status")).to_have_count(0)
     gallery.emulate_media(reduced_motion="reduce")
     assert gallery.eval_on_selector(
@@ -201,7 +201,7 @@ def run_action_row_parts_cases(c: Cases, new_gallery: Callable[[], AbstractConte
                                static_server: str) -> None:
     """Run every opt-in part check as its own case, each on a freshly loaded gallery."""
     for check in (
-        check_status_mark_names_each_state_and_reads_without_hue,
+        check_status_mark_names_and_draws_each_state,
         check_row_hover_lifts_the_whole_row_and_keeps_text_readable,
         check_row_fill_follows_the_card_corner,
         check_swipe_rests_open_commits_and_holds_a_polled_list,
