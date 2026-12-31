@@ -20,10 +20,10 @@ function row(id, title, meta, state, className = '') {
   li.className = `action-row ${className}`.trim();
   li.id = id;
   li.innerHTML = `
-    <button type="button" class="action-row-main">
+    <button type="button" class="action-row-main" data-track="demo.row-parts.open">
       <span class="action-row-title">${title}</span><span class="action-row-meta">${meta}</span>
     </button>
-    <button type="button" class="icon-button action-row-kebab" aria-label="More actions for ${title}"
+    <button type="button" class="icon-button action-row-kebab" data-track="demo.row-parts.kebab" aria-label="More actions for ${title}"
             aria-haspopup="menu" aria-expanded="false">${icon('ellipsis-vertical')}</button>`;
   const mark = statusMark(state);
   if (mark) li.querySelector('.action-row-kebab').before(mark);
