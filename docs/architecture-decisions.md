@@ -198,7 +198,7 @@ Consequences: this supersedes the point of [A field inside a row has no box](#a-
 
 Enforcement: the `row-pencil` contract of the [design lint ratchet](ratchets/web/design-lint-ratchet.md#row-pencil), switched on per repo with the new component.
 
-Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1673
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1677
 
 ### Interaction states come from one shared token file
 

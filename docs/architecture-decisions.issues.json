@@ -1,5 +1,11 @@
 [
     {
+        "number": 1677,
+        "state": "CLOSED",
+        "stateReason": "COMPLETED",
+        "title": "ADR: a pencil marks a row that opens an editor"
+    },
+    {
         "number": 1650,
         "state": "CLOSED",
         "stateReason": "COMPLETED",
