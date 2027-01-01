@@ -399,6 +399,7 @@ prefixes = [
     "app/webapp/static/_vendored/surfaces/code-listing/",
     "app/webapp/static/_vendored/shell/color-scheme/",
     "app/webapp/static/_vendored/data/data-structure/",
+    "app/webapp/static/_vendored/surfaces/detail-pane/",
     "app/webapp/static/_vendored/controls/day-marks/",
     "app/webapp/static/_vendored/controls/day-row/",
     "app/webapp/static/_vendored/surfaces/disclosure/",
@@ -442,6 +443,7 @@ paths          = [
     "tests/e2e/_mic_notice_checks.py",
     "tests/e2e/components/_note_field_checks.py",
     "tests/e2e/components/_option_list_checks.py",
+    "tests/e2e/components/_detail_pane_checks.py",
     "tests/e2e/components/_reference_link_checks.py",
     "tests/e2e/_settings_group_checks.py",
     "tests/e2e/test_vendored_base.py",
@@ -795,6 +797,8 @@ exclude = [
   "app/webapp/static/_vendored/surfaces/code-listing/code-listing.html",
   "app/webapp/static/_vendored/controls/day-marks/day-marks.html",
   "app/webapp/static/_vendored/controls/day-row/day-row.html",
+  "app/webapp/static/_vendored/surfaces/detail-pane/detail-pane.html",
+  "app/webapp/static/_vendored/surfaces/detail-pane/detail-pane.js",
   "app/webapp/static/_vendored/demo/demo.html",
   "app/webapp/static/_vendored/surfaces/disclosure/disclosure.html",
   "app/webapp/static/_vendored/surfaces/empty-state/empty-state.js",
@@ -1174,6 +1178,8 @@ icons           = { src = "app/webapp/static/_vendored/shell/icons" }
 card            = { src = "app/webapp/static/_vendored/surfaces/card" }
 button          = { src = "app/webapp/static/_vendored/controls/button" }
 modal           = { src = "app/webapp/static/_vendored/surfaces/modal" }
+# A list and the detail of its open row: beside it when wide, a sheet otherwise.
+detail-pane     = { src = "app/webapp/static/_vendored/surfaces/detail-pane", requires = ["card", "modal", "icon-button", "empty-state", "icons"] }
 disclosure      = { src = "app/webapp/static/_vendored/surfaces/disclosure" }
 empty-state     = { src = "app/webapp/static/_vendored/surfaces/empty-state" }
 select-native   = { src = "app/webapp/static/_vendored/controls/select-native" }
