@@ -163,6 +163,8 @@ The ratchet reads this opt-in contract itself too (`scripts/ratchets/web/design_
 .send-btn { padding: 0 var(--button-pad-inline); min-height: var(--button-h); }
 ```
 
+The lint's own `vendored-class-override` lets an app restyle one instance through its own class; this contract takes the padding out of that.
+
 The last two rows are an app's only; the publisher is held to the first. A class that holds buttons (`.button-row`, `.btn-group`) and a pseudo-element are left out. One finding per style sheet names each declaration, and a `button-padding-exempt: <reason>` comment works like the one of `row-box`. Not seen: a `style` attribute, a `<style>` block, `height`, a unit other than px, and a button whose class says neither `btn` nor `button` and stands beside no tier in a class list written out in the markup.
 
 ### `vendored`
