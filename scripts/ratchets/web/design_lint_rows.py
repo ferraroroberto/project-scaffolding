@@ -8,10 +8,14 @@ a row drawn another way, and the CSS for a rule that boxes or rings the row cont
 It also holds a number row to its surface (`data-row-surface`): a pencil ends it on a
 `settings` surface and is absent on an `edit` one.
 
-It answers in the shape of `design_lint contracts`, as an opt-in contract, so
-`[design_lint_ratchet] switch_on = ["row-box"]` decides whether it counts.
+A second contract, `row-pencil`, holds the pencil and the editable group: a text row ends in a pencil
+on a `settings` surface, an edit sheet has no pencil at all, and one group of a sheet never mixes
+rows that take a value with fixed ones.
 
-A comment `row-box-exempt: <reason>` on the line, or ending on the line above, exempts a
+It answers in the shape of `design_lint contracts`, as opt-in contracts, so
+`[design_lint_ratchet] switch_on` decides whether each counts.
+
+A comment `<rule>-exempt: <reason>` on the line, or ending on the line above, exempts a
 field, a declaration or, above a selector, the whole CSS rule.
 
 Vendor-verbatim (manifest key `design_lint_rows`), stdlib-only, no import of the ratchet that loads it.
@@ -27,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 RULE = "row-box"
+PENCIL_RULE = "row-pencil"
 #: An element of one of these classes is a row. `row` is the modal sheet's label and value row.
 ROW_CLASSES = frozenset({"settings-row", "row-control", "action-row", "row"})
 CONTROL = "row-control"
@@ -41,6 +46,12 @@ _VOID = frozenset({"area", "br", "col", "hr", "img", "input", "link", "meta", "s
 _TAG = re.compile(r"<(/?)([a-zA-Z][\w-]*)([^<>]*)>")
 _ATTR = re.compile(r"""([\w-]+)\s*=\s*(?:\\?"([^"\\]*)\\?"|\\?'([^'\\]*)\\?')""")
 _PENCIL = re.compile(r"""#i-pencil\b|\bicon\(\s*['"]pencil['"]""")
+#: A pencil drawn as the row's trailing glyph: the class and the symbol on one element, or the icon call.
+_END_PENCIL = re.compile(
+    r"""<svg\b[^<>]*\bsettings-row-chevron\b[^<>]*>\s*<use\b[^<>]*#i-pencil\b"""
+    r"""|\bicon\(\s*['"]pencil['"]\s*,\s*['"]settings-row-chevron""")
+#: An element of one of these classes is a group of rows.
+GROUP_CLASSES = frozenset({"row-control-group", "settings-group"})
 _RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 _FIELD_SELECTOR = re.compile(r"\.(?:settings-row-select|settings-row-input|row-control-input)(?![\w-])")
 _ROW_FOCUS = re.compile(r"\.(?:settings-row|row-control)(?![\w-])[^,]*:focus")
@@ -54,15 +65,27 @@ class Unreadable(RuntimeError):
     """A file the contract has to judge cannot be read."""
 
 
-@dataclass
-class _Open:
-    """An element whose closing tag has not been met."""
+@dataclass(eq=False)
+class _Element:
+    """One element of the markup: where it opens, and where it closes if it does."""
 
     name: str
-    classes: frozenset[str]
+    attrs: dict[str, str]
     surface: str
+    parent: _Element | None
     start: int
-    number: int | None = None
+    end: int | None = None
+
+    @property
+    def classes(self) -> frozenset[str]:
+        return frozenset(self.attrs.get("class", "").split())
+
+    def closest(self, classes: frozenset[str]) -> _Element | None:
+        """This element or the nearest one around it that has one of `classes`."""
+        element: _Element | None = self
+        while element is not None and not element.classes & classes:
+            element = element.parent
+        return element
 
 
 def _blank(match: re.Match[str]) -> str:
@@ -89,22 +112,48 @@ def _describe(name: str, attrs: dict[str, str]) -> str:
     return name + (f".{classes}" if classes else "")
 
 
-def _field_problem(name: str, attrs: dict[str, str], row: _Open) -> str | None:
+def _elements(text: str) -> list[_Element]:
+    """Every element of the markup in `text`, in the order they open."""
+    found: list[_Element] = []
+    opened: list[_Element] = []
+    for match in _TAG.finditer(text):
+        name = match.group(2).lower()
+        if match.group(1):
+            at = next((i for i in range(len(opened) - 1, -1, -1) if opened[i].name == name), None)
+            if at is not None:
+                for element in opened[at:]:
+                    element.end = match.start()
+                del opened[at:]
+            continue
+        attrs = {k.lower(): a or b for k, a, b in _ATTR.findall(match.group(3))}
+        parent = opened[-1] if opened else None
+        surface = attrs.get("data-row-surface", "") or (parent.surface if parent else "")
+        found.append(_Element(name, attrs, surface, parent, match.start()))
+        if name not in _VOID and not match.group(3).rstrip().endswith("/"):
+            opened.append(found[-1])
+    return found
+
+
+def _line(text: str, pos: int) -> int:
+    return text.count("\n", 0, pos) + 1
+
+
+def _field_problem(element: _Element, row: _Element) -> str | None:
     """What is wrong with one field in `row`, or None."""
-    kind = attrs.get("type", "").lower()
-    if name != "select" and (name != "input" or kind not in VALUE_TYPES):
+    kind = element.attrs.get("type", "").lower()
+    if element.name != "select" and (element.name != "input" or kind not in VALUE_TYPES):
         return None
-    what = _describe(name, attrs)
+    what = _describe(element.name, element.attrs)
     if CONTROL not in row.classes:
         return f"{what} in a row that is not a row-control"
-    if not FIELD_CLASSES & set(attrs.get("class", "").split()):
+    if not FIELD_CLASSES & element.classes:
         return f"{what} in a row-control without a row-control field class"
     if kind == "number":
         return f"{what} is type=number, not text with inputmode"
     return None
 
 
-def _surface_problem(row: _Open, body: str) -> str | None:
+def _surface_problem(row: _Element, body: str) -> str | None:
     """What a finished number row has wrong for the surface it stands on, or None."""
     pencil = _PENCIL.search(body) is not None
     if row.surface == "settings" and not pencil:
@@ -117,39 +166,85 @@ def _surface_problem(row: _Open, body: str) -> str | None:
 def markup_problems(text: str) -> list[tuple[int, str]]:
     """(line, problem) for each field of the markup in `text` that is boxed in its row."""
     found: list[tuple[int, str]] = []
-    opened: list[_Open] = []
-
-    def line(pos: int) -> int:
-        return text.count("\n", 0, pos) + 1
-
-    for match in _TAG.finditer(text):
-        name = match.group(2).lower()
-        if match.group(1):
-            at = next((i for i in range(len(opened) - 1, -1, -1) if opened[i].name == name), None)
-            if at is None:
-                continue
-            for element in opened[at:]:
-                if element.number is not None:
-                    problem = _surface_problem(element, text[element.start:match.start()])
-                    if problem:
-                        found.append((line(element.number), problem))
-            del opened[at:]
-            continue
-        attrs = {k.lower(): a or b for k, a, b in _ATTR.findall(match.group(3))}
-        surface = attrs.get("data-row-surface", "")
+    numbers: list[_Element] = []
+    for element in _elements(text):
+        surface = element.attrs.get("data-row-surface", "")
         if surface and "$" not in surface and surface not in SURFACES:
-            found.append((line(match.start()), f"data-row-surface={surface} is not settings, edit or read"))
-        row = next((e for e in reversed(opened) if e.classes & ROW_CLASSES), None)
-        if row is not None:
-            problem = _field_problem(name, attrs, row)
+            found.append((_line(text, element.start), f"data-row-surface={surface} is not settings, edit or read"))
+        row = element.parent.closest(ROW_CLASSES) if element.parent else None
+        if row is None:
+            continue
+        problem = _field_problem(element, row)
+        if problem:
+            found.append((_line(text, element.start), problem))
+        elif "settings-row-input" in element.classes and row not in numbers:
+            numbers.append(row)
+    for row in numbers:
+        if row.end is not None:
+            problem = _surface_problem(row, text[row.start:row.end])
             if problem:
-                found.append((line(match.start()), problem))
-            elif "settings-row-input" in attrs.get("class", "").split():
-                row.number = match.start()
-        if name not in _VOID and not match.group(3).rstrip().endswith("/"):
-            inherited = opened[-1].surface if opened else ""
-            opened.append(_Open(name, frozenset(attrs.get("class", "").split()), surface or inherited, match.start()))
-    return found
+                found.append((_line(text, row.start), problem))
+    return sorted(found)
+
+
+def _takes_a_value(element: _Element) -> bool:
+    """True for a field a person can change: typed, picked or switched."""
+    if element.attrs.get("role") == "switch":
+        return True
+    if element.name not in {"input", "select", "textarea"}:
+        return False
+    return element.attrs.get("type", "").lower() not in {"hidden", "button", "submit", "reset", "search"}
+
+
+def _pencil_problem(row: _Element, content: list[_Element], body: str) -> str | None:
+    """What a finished row has wrong about its pencil, or None."""
+    pencil = _END_PENCIL.search(body) is not None
+    # A number row's pencil on a sheet is `row-box`'s finding already.
+    if row.surface == "edit" and pencil and not any("settings-row-input" in e.classes for e in content):
+        return "a pencil in an edit sheet"
+    if row.surface != "settings" or pencil or row.classes & {"row-control-add", "row-control-dated"}:
+        return None
+    if any("row-control-input" in e.classes and e.name == "input" for e in content):
+        return "text row on a settings surface without its pencil"
+    return None
+
+
+def _is_fixed(row: _Element, content: list[_Element]) -> bool:
+    """True for a row that only shows a value: nothing on it can be tapped or changed."""
+    return (row.name not in {"label", "button", "a"}
+            and any("settings-row-value" in e.classes for e in content)
+            and not any(e.name in {"button", "a"} for e in content))
+
+
+def pencil_problems(text: str) -> list[tuple[int, str]]:
+    """(line, problem) for each row with the wrong pencil, and each mixed group of an edit sheet."""
+    elements = _elements(text)
+    inside: dict[_Element, list[_Element]] = {}
+    for element in elements:
+        outer = element.parent
+        while outer is not None:
+            inside.setdefault(outer, []).append(element)
+            outer = outer.parent
+    found: list[tuple[int, str]] = []
+    editable: set[_Element] = set()
+    fixed: dict[_Element, _Element] = {}
+    for row in elements:
+        if "settings-row" not in row.classes or row.end is None:
+            continue
+        content = inside.get(row, [])
+        problem = _pencil_problem(row, content, text[row.start:row.end])
+        if problem:
+            found.append((_line(text, row.start), problem))
+        group = row.parent.closest(GROUP_CLASSES) if row.parent else None
+        if group is None or row.surface != "edit":
+            continue
+        if any(_takes_a_value(e) for e in content):
+            editable.add(group)
+        elif _is_fixed(row, content):
+            fixed.setdefault(group, row)
+    found += [(_line(text, row.start), "a fixed value in a group of editable rows")
+              for group, row in fixed.items() if group in editable]
+    return sorted(found)
 
 
 def css_problems(text: str) -> list[tuple[int, int, str]]:
@@ -174,6 +269,11 @@ def css_problems(text: str) -> list[tuple[int, int, str]]:
 def _boxes(code: str, suffix: str) -> list[tuple[int, int, str]]:
     """The `row-box` problems of one file, each with its line and the line of the rule it stands in."""
     return css_problems(code) if suffix == ".css" else [(line, line, what) for line, what in markup_problems(code)]
+
+
+def pencils(code: str, suffix: str) -> list[tuple[int, int, str]]:
+    """The `row-pencil` problems of one file of markup; a style sheet has none."""
+    return [] if suffix == ".css" else [(line, line, what) for line, what in pencil_problems(code)]
 
 
 def read_ui(root: Path, name: str) -> str | None:

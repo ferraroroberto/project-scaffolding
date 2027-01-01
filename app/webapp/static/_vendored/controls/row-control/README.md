@@ -21,7 +21,7 @@ Two fields keep their capsule: a message or comment **composer** and a **search*
    <link rel="stylesheet" href="/static/_vendored/controls/row-control/row-control.css">
    ```
 3. Paste the rows you need, give each field its `data-track` id, and name the container's surface.
-4. Switch on `row-box` in the app's [design lint ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/web/design-lint-ratchet.md), which fails the next boxed field.
+4. Switch on `row-box` and `row-pencil` in the app's [design lint ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/web/design-lint-ratchet.md), which fails the next boxed field, misplaced pencil or mixed group.
 
 ## Markup contract
 
@@ -29,7 +29,7 @@ Two fields keep their capsule: a message or comment **composer** and a **search*
 | --- | --- | --- |
 | Picker | `<label class="settings-row row-control">` | `select.settings-row-select`, then a chevron-down |
 | Number | the same | `.settings-row-number` holding `input.settings-row-input` and `.settings-row-unit`, a pencil on a settings surface, then `.row-control-error` |
-| Text | the same | `input.row-control-input` |
+| Text | the same | `input.row-control-input`, then a pencil on a settings surface |
 | Date | `<div class="settings-row row-control row-control-dated">` | `input.row-control-input`, a calendar `.icon-button`, then `input.row-control-date` |
 | Links | `<div class="settings-row row-control">` | `.row-control-links` holding [`reference-link`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/reference-link)s |
 | Add | `<button>` or `<label>` with `row-control-add` | a plus, then the words, or an `input.row-control-input` |
@@ -47,11 +47,13 @@ The container carries `data-row-surface`:
 
 | Value | For | Rule |
 | --- | --- | --- |
-| `settings` | a Settings page | Every editable row ends in exactly one glyph: chevron-down, a switch or a pencil |
-| `edit` | a drawer or sheet where nearly every row is a field | 44px rows, no pencil; values share one right edge |
+| `settings` | a Settings page | Every editable row ends in exactly one glyph: chevron-down, a switch, a pencil or a date's calendar |
+| `edit` | a drawer or sheet that is an editor | 44px rows, no pencil; values share one right edge |
 | `read` | a screen that is mostly read | One Edit / Done toggle in the header may turn the rows editable |
 
-Read-only facts go in a group of their own labelled **Info**, last. A destructive action stands alone below it.
+**A pencil says that a tap opens an editor.** A row that opens one from a screen that is not itself an editor ends in a pencil, not a chevron. An edit sheet has no pencil, because every value in its editable group is editable.
+
+Read-only facts go in a group of their own below, labelled **Info**: a plain `div.settings-row` with a `.settings-row-value`, grey, with no chevron. One group never mixes editable and fixed values. A destructive action stands alone below it.
 
 ## Required design tokens
 

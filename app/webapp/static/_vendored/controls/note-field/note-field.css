@@ -32,7 +32,7 @@
    * over the overflow once it has sized the field. */
   overflow-y: auto;
   font: inherit;
-  font-size: var(--font-label);
+  font-size: var(--font-body, 1rem);
   line-height: var(--note-line);
   padding: max(0px, calc((var(--control-h) - var(--note-line)) / 2)) 10px;
   border-style: solid;

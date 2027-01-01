@@ -55,11 +55,12 @@ The fleet's **Settings page**: a full page opened from the header gear, never a 
   | Select (a picker in place) | `<label class="settings-row row-control">` | `<select class="settings-row-select">` + `.settings-row-chevron` (`#i-chevron-down`) |
   | Switch | `<label class="settings-row">` | the vendored `.toggle` switch; the label names it and a tap anywhere on the row toggles it |
   | Number | `<label class="settings-row row-control">` | `.settings-row-number` holding `<input class="settings-row-input" type="text" inputmode="numeric">` + `.settings-row-unit`, then `.settings-row-chevron` (`#i-pencil`) and the `.row-control-error` line |
+  | Text | `<label class="settings-row row-control">` | `<input class="row-control-input">`, then `.settings-row-chevron` (`#i-pencil`) |
 
 - **A value that can be cut off carries a `title` with its full text** (a path, a long name), so the ellipsis never hides it for good.
 - **A value is never boxed.** The value is muted text, and a select inside a row is `.settings-row-select` (borderless, muted, right-aligned), never a bordered `.select-native` pill. The [design lint ratchet](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/ratchets/web/design-lint-ratchet.md)'s `row-box` contract fails a boxed one.
 - **A number is borderless too**, at the body size (16px, so iOS never zooms on focus), figures right-aligned in `tabular-nums`, with its unit after it in `.settings-row-unit`, and no prefix sign. A row without `row-control` keeps the boxed 80px field until its app moves over.
-- **Every editable row ends in exactly one glyph**: chevron-down (picker), the switch, or a pencil (number). Read-only facts go in a group of their own labelled **Info**, last on the page; a destructive action stands alone below it.
+- **Every editable row ends in exactly one glyph**: chevron-down (picker), the switch, or a pencil (number or text). Read-only facts go in a group of their own labelled **Info**, last on the page; a destructive action stands alone below it.
 - **Tone:** `data-tone="attention"` or `data-tone="danger"` on `.settings-row-value` for an exception only (a failing check, a setting that needs you). A health check that passes reads as a plain value.
 - **Wide layout:** `aria-current="true"` on the row whose sheet is open beside the list tints it `accent-soft` and moves its value and glyphs to `accent-text`.
 - A row that acts on tap (Delete all…) carries no chevron. A control changed often (Text size, a segmented mode) is placed in a row without a value or chevron.

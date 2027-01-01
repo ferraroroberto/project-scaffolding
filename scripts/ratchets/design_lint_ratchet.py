@@ -20,7 +20,8 @@ runs two of its lenses in the gate, so a change is blocked where it is made:
 counted. Every file git tracks or does not ignore is linted, staged or not.
 
 `row-box`, a field drawn with a box inside a list, settings or sheet row, is read here
-(`web/design_lint_rows.py`) and judged like an opt-in contract of the lint. So is
+(`web/design_lint_rows.py`) and judged like an opt-in contract of the lint. So are `row-pencil`
+(the same file: a row's pencil, and a sheet's group that mixes editable and fixed values),
 `button-padding` (`web/design_lint_buttons.py`): a raw px padding or minimum height on a
 button, and an app's override of a shared button's padding. And so is `hover-state`
 (`web/design_lint_states.py`): a hover colour that is not the state token, a hover a tap
@@ -522,6 +523,7 @@ def _with_own_contracts(rows: Any, root: Path, files: list[str], *, publisher: b
         markup = (_rows.read_ui(root, name) or "" for name in files if name not in styles)
         partners = None if publisher else _buttons.partner_classes(markup)
         return [*rows, *_rows.contract_rows(root, files),
+                *_rows.contract_rows(root, files, _rows.PENCIL_RULE, _rows.pencils),
                 *_rows.contract_rows(root, styles, _buttons.RULE,
                                      lambda text, _suffix: _buttons.css_problems(text, partners)),
                 *_rows.contract_rows(root, styles, _states.RULE, lambda text, _suffix: _states.css_problems(text))]

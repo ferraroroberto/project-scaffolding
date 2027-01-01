@@ -108,6 +108,31 @@ def check_row_control_values_and_links_end_on_one_line(gallery: Page) -> None:
         assert max(ends.values()) - min(ends.values()) <= 1, (width, ends)
 
 
+def check_row_control_facts_are_grey_and_end_with_the_fields(gallery: Page) -> None:
+    """row-control: an edit surface's facts are grey, carry no glyph and end where the fields' values end; no pencil there."""
+    expect(gallery.locator("#demoRowControl use[href$='#i-pencil']")).to_have_count(0)
+    expect(gallery.locator("#demoRowInfo .settings-row-chevron")).to_have_count(0)
+    for theme in ("light", "dark"):
+        _set_theme(gallery, theme)
+        for part in (".settings-row-label", ".settings-row-value"):
+            assert _style(gallery, f"#demoRowFact {part}", "color") == _MUTED[theme], (theme, part)
+        for width in (390, 1440):
+            gallery.set_viewport_size({"width": width, "height": 844})
+            ends = {sel: _right(gallery, sel) for sel in ("#demoRowText input", "#demoRowFact .settings-row-value")}
+            assert max(ends.values()) - min(ends.values()) <= 1, (theme, width, ends)
+            assert_no_horizontal_overflow(gallery)
+
+
+def check_row_control_settings_text_row_ends_like_a_number_row(gallery: Page) -> None:
+    """row-control: on a Settings page a text row's value stands as close to its pencil as a number's unit does."""
+    gallery.locator("#demoSettingsPage").evaluate("el => el.showModal()")
+    for width in (390, 1440):
+        gallery.set_viewport_size({"width": width, "height": 844})
+        ends = {sel: _right(gallery, sel) for sel in (
+            "#demoSettingsTextRow input", "#demoSettingsNumberRow .settings-row-unit")}
+        assert max(ends.values()) - min(ends.values()) <= 1, (width, ends)
+
+
 def check_row_control_number_is_checked_when_left(gallery: Page) -> None:
     """row-control: a refused number stays with its reason under the row and is not saved; Escape restores; a good one saves once."""
     field = gallery.locator("#demoRowNumber input")
@@ -151,6 +176,8 @@ def run_row_control_cases(c: Cases, new_gallery: Callable[[], AbstractContextMan
         check_row_control_fills_the_row_and_draws_no_ring,
         check_row_control_whole_row_is_the_target,
         check_row_control_values_and_links_end_on_one_line,
+        check_row_control_facts_are_grey_and_end_with_the_fields,
+        check_row_control_settings_text_row_ends_like_a_number_row,
         check_row_control_number_is_checked_when_left,
         check_row_control_date_row_opens_the_picker,
     ):
