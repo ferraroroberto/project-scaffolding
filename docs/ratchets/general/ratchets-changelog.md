@@ -2,8 +2,9 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (patch)
+## Unreleased (minor)
 
+- **The design lint ratchet gains `button-padding`**, an opt-in contract it reads itself: a raw px `padding` or `min-height` on a button, and an app's override of a shared button's padding or size token ([the rule](../web/design-lint-ratchet.md#button-padding)). **Migration:** none until a repo adds `button-padding` to `switch_on`; its findings are printed as `not enabled here`. A repo that copies the scripts also takes `web/design_lint_buttons.py`.
 - **The clean tree ratchet confirms a server smoke that serves HTTPS.** It polled `http://` only, so an app that bound TLS (remote access on, an app password set) ended `NOT CONFIRMED` although it had started. **Migration:** none.
 
 ## 7.1.0 (minor)

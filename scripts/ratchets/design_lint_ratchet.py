@@ -20,7 +20,9 @@ runs two of its lenses in the gate, so a change is blocked where it is made:
 counted. Every file git tracks or does not ignore is linted, staged or not.
 
 `row-box`, a field drawn with a box inside a list, settings or sheet row, is read here
-(`web/design_lint_rows.py`) and judged like an opt-in contract of the lint.
+(`web/design_lint_rows.py`) and judged like an opt-in contract of the lint. So is
+`button-padding` (`web/design_lint_buttons.py`): a raw px padding or minimum height on a
+button, and an app's override of a shared button's padding.
 
 A contract the lint reports as `OPT-IN` (`palette-role`) counts only where
 `switch_on` names it; elsewhere it is printed as "not enabled here". A name in
@@ -59,8 +61,8 @@ CONFIRMED (`fleet-config`, the scaffold, the lint, the spec or git could not
 answer) -- the gate fails on it. Modes: `check`, `--init`, `--update-baseline`
 (shrink only), `--update-baseline --allow-additions` (shows in review).
 
-Vendor-verbatim (manifest key `design_lint_ratchet`, siblings `ratchet_baseline`, `design_lint_rows` and
-`design_lint_streamlit`), stdlib-only.
+Vendor-verbatim (manifest key `design_lint_ratchet`, siblings `ratchet_baseline`, `design_lint_rows`,
+`design_lint_buttons` and `design_lint_streamlit`), stdlib-only.
 Mechanism and limits: docs/ratchets/web/design-lint-ratchet.md in project-scaffolding.
 """
 
@@ -98,13 +100,14 @@ def _load_sibling(name: str) -> ModuleType:
         return module
     except (ImportError, OSError, SyntaxError):
         print(f"design lint ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor it with its "
-              "siblings (manifest keys design_lint_ratchet, ratchet_baseline, design_lint_rows and "
-              "design_lint_streamlit)")
+              "siblings (manifest keys design_lint_ratchet, ratchet_baseline, design_lint_rows, "
+              "design_lint_buttons and design_lint_streamlit)")
         sys.exit(3)
 
 
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
 _rows = _load_sibling("web/design_lint_rows")  # the row-box contract
+_buttons = _load_sibling("web/design_lint_buttons")  # the button-padding contract
 _streamlit = _load_sibling("web/design_lint_streamlit")  # the Streamlit profile
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
@@ -507,12 +510,16 @@ def _published_rows(tools: Tools, root: Path, folder: str, env: dict[str, str]) 
     return rows
 
 
-def _with_row_box(rows: Any, root: Path, files: list[str]) -> Any:
-    """`rows` of the lint plus the `row-box` rows for `files`; an unusable lint answer is left for its reader."""
+def _with_own_contracts(rows: Any, root: Path, files: list[str], *, publisher: bool = False) -> Any:
+    """`rows` of the lint plus the rows read here for `files`; an unusable lint answer is left for its reader."""
     if not isinstance(rows, list) or not rows:
         return rows
+    styles = [name for name in files if name.lower().endswith(".css")]
     try:
-        return rows + _rows.contract_rows(root, files)
+        markup = (_rows.read_ui(root, name) or "" for name in files if name not in styles)
+        partners = None if publisher else _buttons.partner_classes(markup)
+        return rows + _rows.contract_rows(root, files) + _rows.contract_rows(
+            root, styles, _buttons.RULE, lambda text, _suffix: _buttons.css_problems(text, partners))
     except _rows.Unreadable as exc:
         raise NotConfirmed(str(exc)) from exc
 
@@ -524,8 +531,8 @@ def scan_published(tools: Tools, root: Path, folder: str, data: dict[str, Any]) 
         files = [p for p in listed if p.lower().endswith(UI_SUFFIXES)]
         _baseline.ScanGuard(root, "design_lint_ratchet").targets(
             [folder], files, lambda path, name: path.startswith(f"{name}/")).check(files)
-        rows = _with_row_box(_published_rows(tools, root, folder, env), root,
-                             [p for p in files if not p.startswith(f"{folder}/demo/")])
+        rows = _with_own_contracts(_published_rows(tools, root, folder, env), root,
+                                   [p for p in files if not p.startswith(f"{folder}/demo/")], publisher=True)
         return contract_findings(rows, switched_on(data))
 
 
@@ -537,7 +544,7 @@ def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[
         with with_packaged_components(root, listed, env) as (tree, tree_env):
             rows = lint(tools, tree, "contracts", surface, tree_env)
         if surface == "web-app":
-            rows = _with_row_box(rows, root, [p for p in files if "/_vendored/" not in f"/{p}"])
+            rows = _with_own_contracts(rows, root, [p for p in files if "/_vendored/" not in f"/{p}"])
         contracts, contract_notes = contract_findings(rows, switched_on(data))
         copies, copy_notes = vendored_findings(tools, root, surface, declared_forks(data), env)
     return contracts + copies, contract_notes + copy_notes

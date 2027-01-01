@@ -21,7 +21,7 @@ Mechanism and limits: docs/ratchets/web/design-lint-ratchet.md in project-scaffo
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -47,7 +47,6 @@ _ROW_FOCUS = re.compile(r"\.(?:settings-row|row-control)(?![\w-])[^,]*:focus")
 _BOX = re.compile(r"(?<![\w-])(border(?:-(?!radius|color|collapse|spacing)[\w-]+)?|box-shadow|background(?:-color)?|outline)"
                   r"\s*:\s*([^;}]+)")
 _NO_BOX = re.compile(r"(?:0(?:px)?|none|transparent|inherit|unset|initial)(?:\s*!important)?", re.I)
-_EXEMPT = re.compile(r"row-box-exempt:[ \t]*([^\s*\-<][^\n]*)?")
 _COMMENTS = {".css": re.compile(r"/\*.*?\*/", re.S), ".html": re.compile(r"<!--.*?-->", re.S)}
 
 
@@ -70,11 +69,11 @@ def _blank(match: re.Match[str]) -> str:
     return re.sub(r"[^\n]", " ", match.group())
 
 
-def _exempt_lines(text: str) -> tuple[set[int], list[int]]:
+def _exempt_lines(text: str, rule: str) -> tuple[set[int], list[int]]:
     """(lines a marker with a reason covers, lines of markers that give none)."""
     covered: set[int] = set()
     bare: list[int] = []
-    for match in _EXEMPT.finditer(text):
+    for match in re.finditer(rf"{rule}-exempt:[ \t]*([^\s*\-<][^\n]*)?", text):
         line = text.count("\n", 0, match.start()) + 1
         if not match.group(1):
             bare.append(line)
@@ -172,34 +171,43 @@ def css_problems(text: str) -> list[tuple[int, int, str]]:
     return found
 
 
-def _file_problems(text: str, suffix: str) -> list[tuple[int, str]]:
-    covered, bare = _exempt_lines(text)
-    comments = _COMMENTS.get(suffix)
-    code = comments.sub(_blank, text) if comments else text
-    if suffix == ".css":
-        found = [(line, what) for line, rule_line, what in css_problems(code)
-                 if line not in covered and rule_line not in covered]
-    else:
-        found = [(line, what) for line, what in markup_problems(code) if line not in covered]
-    return sorted(found + [(line, "a row-box-exempt marker without a reason") for line in bare])
+def _boxes(code: str, suffix: str) -> list[tuple[int, int, str]]:
+    """The `row-box` problems of one file, each with its line and the line of the rule it stands in."""
+    return css_problems(code) if suffix == ".css" else [(line, line, what) for line, what in markup_problems(code)]
 
 
-def contract_rows(root: Path, files: Iterable[str]) -> list[dict[str, Any]]:
-    """The contract's rows for `files` (paths under `root`): one opt-in finding per file, else one pass."""
+def read_ui(root: Path, name: str) -> str | None:
+    """The text of `name`; None when it is tracked but deleted in the working tree."""
+    path = root / name
+    if not path.is_file():
+        return None
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Unreadable(f"cannot read {name}: {exc}") from exc
+
+
+def contract_rows(root: Path, files: Iterable[str], rule: str = RULE,
+                  find: Callable[[str, str], list[tuple[int, int, str]]] = _boxes) -> list[dict[str, Any]]:
+    """The rows of `rule` for `files` (paths under `root`): one opt-in finding per file, else one pass.
+
+    `find` gets a file's text without its comments, and its suffix, and returns (line, line of its
+    rule, problem); a `<rule>-exempt: <reason>` comment on or above either line covers the problem.
+    """
     rows: list[dict[str, Any]] = []
     judged = 0
     for name in sorted(files):
-        path = root / name
-        if not path.is_file():  # tracked but deleted in the working tree: nothing to judge
+        text = read_ui(root, name)
+        if text is None:
             continue
-        try:
-            text = path.read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeDecodeError) as exc:
-            raise Unreadable(f"cannot read {name}: {exc}") from exc
         judged += 1
-        problems = _file_problems(text, path.suffix.lower())
+        suffix = Path(name).suffix.lower()
+        covered, bare = _exempt_lines(text, rule)
+        comments = _COMMENTS.get(suffix)
+        found = find(comments.sub(_blank, text) if comments else text, suffix)
+        problems = sorted([(line, what) for line, rule_line, what in found if not {line, rule_line} & covered]
+                          + [(line, f"a {rule}-exempt marker without a reason") for line in bare])
         if problems:
-            rows.append({"id": RULE, "status": "OPT-IN", "raised_status": "FAIL", "evidence": f"{name}:{problems[0][0]}",
-                         "detail": "; ".join(f"{what} at {path.name}:{line}" for line, what in problems)})
-    return rows or [{"id": RULE, "status": "PASS", "detail": f"{judged} file(s) read, no boxed field in a row",
-                     "evidence": None}]
+            rows.append({"id": rule, "status": "OPT-IN", "raised_status": "FAIL", "evidence": f"{name}:{problems[0][0]}",
+                         "detail": "; ".join(f"{what} at {Path(name).name}:{line}" for line, what in problems)})
+    return rows or [{"id": rule, "status": "PASS", "detail": f"{judged} file(s) read, no finding", "evidence": None}]

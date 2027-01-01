@@ -1,6 +1,8 @@
 {
   "version": 1,
   "entries": [
+    {"key": "contract: button-padding @ app/webapp/static/_vendored/controls/action-row/action-row.css", "items": {"0": 1, "6px": 1, "a": 1, "action-row-swipe-btn": 1, "action-row.css": 1, "at": 1, "button": 1, "on": 2, "padding": 1, "px": 1, "raw": 1, "status FAIL": 1}},
+    {"key": "contract: button-padding @ app/webapp/static/_vendored/shell/home-head/home-head.css", "items": {"0": 1, "3px": 1, "a": 1, "at": 1, "button": 1, "button.head-exception": 1, "home-head": 1, "home-head.css": 1, "on": 2, "padding": 1, "px": 1, "raw": 1, "status": 1, "status FAIL": 1}},
     {"key": "streamlit-color: app/styles/light.css", "items": {"#1f2328": 14, "#57606a": 1, "#6e7781": 1, "#8c959f": 1, "#d0d7de": 5, "#f5f7fa": 7, "#ffffff": 5}}
   ]
 }
