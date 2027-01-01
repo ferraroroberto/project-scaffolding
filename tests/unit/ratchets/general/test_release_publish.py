@@ -89,6 +89,28 @@ def test_an_upload_the_forge_does_not_report_back_is_unknown(repo: Path, fake: F
     assert capsys.readouterr().out.count("PUBLISH=unknown") == 2
 
 
+def test_each_gitlab_upload_sends_the_digest_of_its_file(repo: Path, fake: FakeForge) -> None:
+    release_publish.publish(repo, bot.RATCHETS, "1.1.0", ["lab"], [])
+    recorded = release_files.tag_record(repo, TAG)
+    sent = {}
+    for call in (c for c in fake.read()["calls"] if "POST" in c):
+        form = dict(arg.split("=", 1) for arg in call if "=" in arg)
+        sent[Path(form["content"]).name] = form.get("sha256_digest")
+    assert sent == {WHEEL: recorded["wheel_sha256"], SDIST: recorded["sdist_sha256"]}
+
+
+def test_a_mirror_that_stored_no_digest_is_told_apart_from_one_with_another(
+        repo: Path, fake: FakeForge, capsys: pytest.CaptureFixture[str]) -> None:
+    fake.write(drop_digest=True)
+    assert release_publish.publish(repo, bot.RATCHETS, "1.1.0", ["lab"], []) == 3
+    out = capsys.readouterr().out
+    assert "PUBLISH=unknown" in out and f"gitlab stored no digest for {WHEEL}, {SDIST}" in out
+    fake.write(drop_digest=False, corrupt=True)
+    assert release_publish.publish(repo, bot.RATCHETS, "1.1.0", ["lab"], []) == 3
+    out = capsys.readouterr().out
+    assert "PUBLISH=unknown" in out and "stored no digest" not in out and f"gitlab does not report {WHEEL}, {SDIST}" in out
+
+
 def test_a_remote_holding_another_tag_of_that_name_is_unknown(repo: Path, fake: FakeForge, tmp_path: Path) -> None:
     git(repo, "push", "-q", "origin", f"HEAD:refs/tags/{TAG}")
     assert release_publish.publish(repo, bot.RATCHETS, "1.1.0", ["origin"], []) == 3
