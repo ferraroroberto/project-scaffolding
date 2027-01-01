@@ -411,6 +411,7 @@ prefixes = [
     "app/webapp/static/_vendored/controls/mic-notice/",
     "app/webapp/static/_vendored/surfaces/modal/",
     "app/webapp/static/_vendored/controls/note-field/",
+    "app/webapp/static/_vendored/controls/option-list/",
     "app/webapp/static/_vendored/shell/page-foot/",
     "app/webapp/static/_vendored/controls/range-tab/",
     "app/webapp/static/_vendored/controls/rec-wave/",
@@ -440,6 +441,7 @@ paths          = [
     "tests/e2e/components/test_page_foot.py",
     "tests/e2e/_mic_notice_checks.py",
     "tests/e2e/components/_note_field_checks.py",
+    "tests/e2e/components/_option_list_checks.py",
     "tests/e2e/components/_reference_link_checks.py",
     "tests/e2e/_settings_group_checks.py",
     "tests/e2e/test_vendored_base.py",
@@ -801,6 +803,8 @@ exclude = [
   "app/webapp/static/_vendored/controls/icon-button/icon-button.html",
   "app/webapp/static/_vendored/surfaces/modal/modal.html",
   "app/webapp/static/_vendored/controls/note-field/note-field.html",
+  "app/webapp/static/_vendored/controls/option-list/option-list.html",
+  "app/webapp/static/_vendored/controls/option-list/option-list.js",
   "app/webapp/static/_vendored/controls/range-tab/range-tab.html",
   "app/webapp/static/_vendored/controls/reference-link/reference-link.html",
   "app/webapp/static/_vendored/controls/row-control/row-control.html",
@@ -1208,6 +1212,8 @@ recorder        = { src = "app/webapp/static/_vendored/controls/recorder" }
 # The recorder's input name and silent-mic warning, built on rec-wave.
 mic-notice      = { src = "app/webapp/static/_vendored/controls/mic-notice" }
 row-menu        = { src = "app/webapp/static/_vendored/controls/row-menu" }
+# One choice from a list: the pick list of a picker, sheet or drawer.
+option-list     = { src = "app/webapp/static/_vendored/controls/option-list", requires = ["icons"] }
 icon-button     = { src = "app/webapp/static/_vendored/controls/icon-button" }
 # A fenced block or a diff in its frame; its copy control is an unpainted icon-button.
 code-listing    = { src = "app/webapp/static/_vendored/surfaces/code-listing" }
