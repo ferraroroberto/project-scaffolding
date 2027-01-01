@@ -144,6 +144,28 @@ The ratchet reads this opt-in contract itself (`scripts/ratchets/web/design_lint
 
 Search fields, checkboxes, sliders and `<textarea>` are left out. One finding per file names each field. A `row-box-exempt: <reason>` comment covers its line, the line below or, above a selector, the whole CSS rule.
 
+### `row-pencil`
+
+The same file holds this opt-in contract. A pencil says that a tap opens an editor, and one group of an edit sheet is either editable or fixed. An app switches it on when it takes the `row-control` that states the rule, so no gate turns red before that. In HTML, or markup in a JavaScript string, it fails:
+
+| Where | What fails |
+|---|---|
+| `data-row-surface="settings"` | A text row that does not end in a pencil (a date row and an add row are left out) |
+| `data-row-surface="edit"` | A row that ends in a pencil (a number row's is `row-box`'s finding) |
+| A `row-control-group` or `settings-group` on `edit` | A row that only shows a value (a `settings-row-value`, and no field, button or link) beside a row that takes one |
+
+```html
+<!-- bad: a fixed value among the fields -->
+<div class="row-control-group" data-row-surface="edit">
+  <label class="settings-row row-control">…<input class="row-control-input"></label>
+  <div class="settings-row">…<span class="settings-row-value">2 May</span></div>
+</div>
+
+<!-- fixed: its own group, labelled Info, last -->
+```
+
+A `row-pencil-exempt: <reason>` comment works like the one of `row-box`. Not seen: a group built from parts, a fixed row that holds only a link, and whether a tap on a `read` row opens an editor.
+
 ### `button-padding`
 
 The ratchet reads this opt-in contract itself too (`scripts/ratchets/web/design_lint_buttons.py`). The shared [button](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/button) takes its padding and height from the `--button-*` tokens, so in a style sheet it fails:

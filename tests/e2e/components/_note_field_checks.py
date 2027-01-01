@@ -84,6 +84,11 @@ def check_note_field_is_one_line_with_centred_text_in_both_themes(gallery: Page)
     assert _style(gallery, _EMPTY, "color") == _style(gallery, _ONE, "color")
 
 
+def check_note_field_text_has_the_size_of_a_text_row(gallery: Page) -> None:
+    """note-field: its text is the size of a text row's on the same sheet."""
+    assert _style(gallery, _ONE, "fontSize") == _style(gallery, "#demoRowText input", "fontSize")
+
+
 def check_note_field_grows_with_its_text_and_returns_to_one_line(gallery: Page) -> None:
     """note-field: more lines grow the box, clearing it shrinks back, a short line stays one line."""
     rest = _height(gallery, _EMPTY)
@@ -111,6 +116,7 @@ def run_note_field_cases(c: Cases, new_gallery: Callable[[], AbstractContextMana
     """Run every note-field check as its own case, each on a freshly loaded gallery."""
     for check in (
         check_note_field_is_one_line_with_centred_text_in_both_themes,
+        check_note_field_text_has_the_size_of_a_text_row,
         check_note_field_grows_with_its_text_and_returns_to_one_line,
         check_note_field_scrolls_past_its_cap,
     ):

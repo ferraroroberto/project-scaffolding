@@ -855,7 +855,7 @@ enabled = false
 enabled   = true
 publishes = "app/webapp/static/_vendored"
 streamlit = ["app"]
-switch_on = ["palette-role", "shadow-layer", "decorative-gradient", "tint-mix", "radius-role", "accent-stripe", "padded-counter", "overline-caps", "js-color-literal", "row-box", "button-padding", "hover-state"]
+switch_on = ["palette-role", "shadow-layer", "decorative-gradient", "tint-mix", "radius-role", "accent-stripe", "padded-counter", "overline-caps", "js-color-literal", "row-box", "row-pencil", "button-padding", "hover-state"]
 
 # ---------------------------------------------------------------------------
 # Request budget ratchet. scripts/verify-before-ship.ps1 runs

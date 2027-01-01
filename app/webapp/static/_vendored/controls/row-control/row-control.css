@@ -10,7 +10,7 @@
  *   number: label, `.settings-row-number` (`input.settings-row-input` and its
  *           `.settings-row-unit`), pencil on a settings surface, then the
  *           `.row-control-error` line
- *   text:   label, `input.row-control-input`
+ *   text:   label, `input.row-control-input`, pencil on a settings surface
  *   date:   a text row that also holds the native date input
  *           (`.row-control-date`) and a calendar button: the row opens it
  *   link:   label, then `.row-control-links` holding the link or links
@@ -20,8 +20,9 @@
  * Contract: no box at rest, so the row's hairlines are the only edges. The
  * value is muted and the trailing glyph says what the row does. The whole row
  * is the target: hover and keyboard focus both fill it, with no ring. A container
- * names its kind in `data-row-surface="settings|edit|read"`; only `settings`
- * rows end in a pencil.
+ * names its kind in `data-row-surface="settings|edit|read"`. A pencil says a
+ * tap opens an editor: an edit sheet has none, because its editable group is
+ * all editable, and its read-only facts stand in a grey group of their own.
  */
 
 .row-control { --row-control-glyph: calc(var(--icon-inline) + var(--space-xs)); }
@@ -94,6 +95,8 @@
   text-overflow: ellipsis;
 }
 .row-control > .row-control-input::placeholder { color: var(--muted); opacity: 1; }
+/* The pencil stands as close to a text value as to a number. */
+.row-control > .row-control-input + .settings-row-chevron { margin-left: calc(-1 * var(--space-xs)); }
 .row-control > .row-control-input:focus-visible { outline: none; }
 .row-control > .row-control-input[aria-invalid="true"] { color: var(--danger-text); }
 /* An input with suggestions still opens them on typing; its arrow would push
@@ -165,6 +168,14 @@
 [data-row-surface="edit"] .settings-row { min-height: var(--row-sm); padding-block: 0; }
 [data-row-surface="edit"] :is(.settings-row-value, .settings-row-select, .settings-row-unit) { font-size: var(--font-body); }
 [data-row-surface="edit"] .settings-row-value { max-width: none; }
+/* A fact takes no input, so its label is as grey as its value, and its value
+   ends where the fields' values end. */
+[data-row-surface="edit"] div.settings-row:not(:has(input, select, textarea, button)) > .settings-row-label {
+  color: var(--muted);
+}
+[data-row-surface="edit"] div.settings-row:not(.row-control) > .settings-row-value:last-child {
+  margin-right: calc(var(--icon-inline) + 12px);
+}
 /* A row with no trailing glyph keeps the glyph's place, so every value in the
    group ends on one line. */
 [data-row-surface="edit"] .row-control { --row-control-glyph: calc(var(--icon-inline) + 12px); }

@@ -179,11 +179,26 @@ Context: fields inside list rows were drawn as rounded boxes between the row's o
 
 Decision: a picker, number, text or date field in a list, settings group, drawer or sheet row is the shared [`row-control`](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/row-control): label left, muted value right, the whole row the target. Hover, press and keyboard focus fill the row and draw no ring. A link in a row is accent text at the values' edge. Composer and search fields keep their capsule.
 
-Consequences: a container names its surface (`settings`, `edit` or `read`), which decides whether a number row ends in a pencil.
+Consequences: a container names its surface (`settings`, `edit` or `read`). The pencil part is superseded by [the pencil record](#a-pencil-marks-a-row-that-opens-an-editor).
 
 Enforcement: the `row-box` contract of the [design lint ratchet](ratchets/web/design-lint-ratchet.md#row-box), switched on per repo.
 
 Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1640
+
+### A pencil marks a row that opens an editor
+
+- Status: Accepted
+- Decided: 2027-01-01
+
+Context: nothing showed which values could be typed in, and a sheet could mix values a person can change with ones they cannot.
+
+Decision: a pencil shows where a tap opens an editor. Inside an edit sheet there are no pencils, because every value in its editable group is editable. Read-only facts sit in their own group below it, in secondary text, with no chevron. No group mixes editable and fixed values.
+
+Consequences: this supersedes the point of [A field inside a row has no box](#a-field-inside-a-row-has-no-box) that the surface alone decides the pencil. A text row on a settings page ends in one, as a number row does, and a row that opens an editor from any other screen does too.
+
+Enforcement: the `row-pencil` contract of the [design lint ratchet](ratchets/web/design-lint-ratchet.md#row-pencil), switched on per repo with the new component.
+
+Issue: https://github.com/ferraroroberto/project-scaffolding/issues/1673
 
 ### Interaction states come from one shared token file
 

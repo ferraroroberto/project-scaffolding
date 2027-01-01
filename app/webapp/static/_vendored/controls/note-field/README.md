@@ -46,7 +46,7 @@ Why it exists: a bare `<textarea rows="2">` at rest is a two-line box with the t
 | --- | --- | --- |
 | `--control-h` | `36px` | the visible control height |
 | `--hit-min` (fallback `44px`) | `44px` | the box height (`hit-target.min`) |
-| `--font-label` | `0.875rem` | text size |
+| `--font-body` (fallback `1rem`) | `1rem` | text size, the rows' body text |
 | `--radius-md` | `12px` | corners |
 | `--control-border` | `#818b98` (dark `#6e7681`) | boundary ring (WCAG 1.4.11) |
 | `--input-bg` | `var(--card-off)` | fill |

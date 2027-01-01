@@ -105,3 +105,66 @@ def test_a_new_boxed_select_fails_the_stage_only_where_it_is_switched_on(
     said = capsys.readouterr().out
     assert "select.select-native in a row that is not a row-control" in said
     assert ("not enabled here: row-box" in said) is (code == 0)
+
+
+END_PENCIL = '<svg class="icon settings-row-chevron"><use href="#i-pencil"></use></svg>'
+
+
+def row(surface: str, body: str, tag: str = "label", classes: str = "settings-row row-control") -> str:
+    return f'<div data-row-surface="{surface}"><{tag} class="{classes}">{body}</{tag}></div>'
+
+
+TEXT = '<input class="row-control-input" type="text">'
+NUMBER = '<input class="settings-row-input" type="text" inputmode="numeric">'
+PICK = '<select class="settings-row-select"></select>'
+DATE = '<input class="row-control-input" type="text">'
+SWITCH = '<input type="checkbox" role="switch">'
+FACT = '<div class="settings-row"><span class="settings-row-value">2 May</span></div>'
+
+
+def pencil_found(root: Path, text: str, name: str = "a.html") -> list[str]:
+    (root / name).write_text(text, encoding="utf-8")
+    found = rows.contract_rows(root, [name], rows.PENCIL_RULE, rows.pencils)
+    return [] if found[0]["status"] == "PASS" else found[0]["detail"].split("; ")
+
+
+def group(surface: str, *content: str) -> str:
+    return f'<div class="row-control-group" data-row-surface="{surface}">{"".join(content)}</div>'
+
+
+@pytest.mark.parametrize(("text", "says"), [
+    (row("settings", TEXT), "text row on a settings surface without its pencil"),
+    (row("edit", TEXT + END_PENCIL), "a pencil in an edit sheet"),
+    (row("edit", PICK + END_PENCIL), "a pencil in an edit sheet"),
+    (row("edit", DATE + END_PENCIL, "div", "settings-row row-control row-control-dated"), "a pencil in an edit sheet"),
+    (row("edit", SWITCH + END_PENCIL), "a pencil in an edit sheet"),
+    (row("edit", "${icon('pencil', 'settings-row-chevron')}"), "a pencil in an edit sheet"),
+    (group("edit", f'<label class="settings-row row-control">{TEXT}</label>', FACT),
+     "a fixed value in a group of editable rows"),
+])
+def test_a_wrong_pencil_or_a_mixed_group_is_named(tmp_path: Path, text: str, says: str) -> None:
+    found = pencil_found(tmp_path, text)
+    assert len(found) == 1 and says in found[0], found
+
+
+@pytest.mark.parametrize("text", [
+    row("settings", TEXT + END_PENCIL),
+    row("settings", PICK),
+    row("settings", TEXT, "div", "settings-row row-control row-control-dated"),
+    row("settings", TEXT, "label", "settings-row row-control row-control-add"),
+    row("edit", TEXT),
+    row("edit", NUMBER),
+    row("edit", '<svg class="icon settings-row-icon"><use href="#i-pencil"></use></svg>' + TEXT),
+    row("read", '<span class="settings-row-value">x</span>' + END_PENCIL, "button", "settings-row"),
+    group("edit", FACT),
+    group("settings", f'<label class="settings-row">{SWITCH}</label>', FACT),
+    group("edit", f'<label class="settings-row row-control">{TEXT}</label>') + group("edit", FACT),
+])
+def test_the_rows_the_pencil_rule_allows_pass(tmp_path: Path, text: str) -> None:
+    assert pencil_found(tmp_path, text) == []
+
+
+def test_a_number_row_pencil_on_a_sheet_is_one_rules_finding(tmp_path: Path) -> None:
+    text = row("edit", NUMBER + END_PENCIL)
+    assert pencil_found(tmp_path, text) == []
+    assert problems(tmp_path, "b.html", text) == ["number row on an edit surface with a pencil at b.html:1"]

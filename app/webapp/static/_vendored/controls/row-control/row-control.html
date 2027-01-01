@@ -27,7 +27,8 @@
     <span class="row-control-error" id="everyError" role="alert" hidden></span>
   </label>
 
-  <!-- Text: an empty one shows its placeholder in the value's colour. -->
+  <!-- Text: an empty one shows its placeholder in the value's colour. On a
+       settings surface it ends in a pencil, like a number. -->
   <label class="settings-row row-control">
     <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-code-xml"></use></svg>
     <span class="settings-row-label">Code</span>
@@ -46,15 +47,6 @@
     <input class="row-control-date" type="date" tabindex="-1" aria-hidden="true">
   </div>
 
-  <!-- Links: each ends where the values end. -->
-  <div class="settings-row row-control">
-    <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-link"></use></svg>
-    <span class="settings-row-label">Links</span>
-    <span class="row-control-links">
-      <a class="reference-link" href="#">Planting plan</a>
-    </span>
-  </div>
-
   <!-- Add: a button that opens a picker, or an input typed in place. -->
   <button type="button" class="settings-row row-control row-control-add">
     <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-plus"></use></svg>
@@ -64,4 +56,23 @@
     <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-plus"></use></svg>
     <input class="row-control-input" type="text" placeholder="Add child task" aria-label="Add child task">
   </label>
+</div>
+
+<!-- Info: read-only facts, their own group below the fields. No chevron. -->
+<h3 class="settings-group-label">Info</h3>
+<div class="row-control-group" data-row-surface="edit">
+  <div class="settings-row">
+    <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-clock"></use></svg>
+    <span class="settings-row-label">Created</span>
+    <span class="settings-row-value">2 May</span>
+  </div>
+
+  <!-- Links: each ends where the values end. -->
+  <div class="settings-row row-control">
+    <svg class="icon settings-row-icon" aria-hidden="true"><use href="#i-link"></use></svg>
+    <span class="settings-row-label">Links</span>
+    <span class="row-control-links">
+      <a class="reference-link" href="#">Planting plan</a>
+    </span>
+  </div>
 </div>

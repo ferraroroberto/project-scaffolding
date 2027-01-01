@@ -30,18 +30,24 @@ rows.innerHTML = `
       <input data-track="demo.row.date" type="text" class="row-control-input" placeholder="No date" aria-label="Starts">
       <button data-track="demo.row.date-pick" type="button" class="icon-button" aria-label="Pick a start date">${icon('calendar-days')}</button>
       <input data-track="demo.row.date-native" type="date" class="row-control-date" tabindex="-1" aria-hidden="true"></div>
-    <div class="settings-row row-control" id="demoRowLinks">${icon('link', 'settings-row-icon')}
-      <span class="settings-row-label">Links</span>
-      <span class="row-control-links"><a data-track="demo.row.link-a" class="reference-link" href="#demoRowControl">Planting plan</a>
-        <a data-track="demo.row.link-b" class="reference-link" href="#demoRowControl">Seed list</a></span></div>
     <button data-track="demo.row.add" type="button" class="settings-row row-control row-control-add" id="demoRowAdd">${icon('plus', 'settings-row-icon')}
       <span class="settings-row-label">Add blocker</span></button>
     <label class="settings-row row-control row-control-add" id="demoRowAddInput">${icon('plus', 'settings-row-icon')}
       <input data-track="demo.row.add-input" type="text" class="row-control-input" placeholder="Add child task" aria-label="Add child task"></label>
+  </div>
+  <h3 class="settings-group-label" style="margin: var(--space-md) var(--space-md) var(--space-sm)">Info</h3>
+  <div class="row-control-group" id="demoRowInfo">
+    <div class="settings-row" id="demoRowFact">${icon('clock', 'settings-row-icon')}
+      <span class="settings-row-label">Created</span>
+      <span class="settings-row-value">2 May</span></div>
+    <div class="settings-row row-control" id="demoRowLinks">${icon('link', 'settings-row-icon')}
+      <span class="settings-row-label">Links</span>
+      <span class="row-control-links"><a data-track="demo.row.link-a" class="reference-link" href="#demoRowControl">Planting plan</a>
+        <a data-track="demo.row.link-b" class="reference-link" href="#demoRowControl">Seed list</a></span></div>
   </div>`;
 
 const title = document.createElement('h2');
-title.textContent = 'row-control (picker, text, number, date, links and add rows on an edit surface)';
+title.textContent = 'row-control (picker, text, number, date and add rows on an edit surface, then its Info group)';
 document.getElementById('demoSettingsPage').before(title, rows);
 
 window.__rowSaves = [];
