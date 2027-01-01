@@ -4,6 +4,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 
 ## Unreleased (minor)
 
+- **The web components gain `detail-pane`**, a list and the detail of its open row: side by side at the wide layout, a sheet anywhere else, with one header, close and empty state. Nothing to edit on upgrade; an app that moves to it deletes its own split, pane and close rules.
 - **The web components gain `option-list`**, one choice from a list for a picker, sheet or drawer. `row-menu` rows now hover and take keyboard focus in `--state-hover` with no ring (the accent tint and ring before), and the dark menu surface is `--card`. Nothing to edit on upgrade; an app that tests the old menu colours needs its test changed.
 - **The web components gain `tokens`**, the shared design tokens in light and dark: every common colour, size, state, motion and layer value. On upgrade, link `shell/tokens/tokens.css` (and `tokens-p3.css` for wide-gamut screens) before every other stylesheet; the app's own values still win until it deletes them.
 - **Hover is one grey**, `--state-hover`, in `action-row`, `row-control` and `settings-group`: a little darker than before in light, unchanged in dark. Without `tokens.css` they keep `--card-2`.

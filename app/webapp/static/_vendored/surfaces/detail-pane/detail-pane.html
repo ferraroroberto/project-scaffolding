@@ -1,0 +1,26 @@
+<!-- Fleet detail pane — markup skeleton (copy and adapt). Link detail-pane.css
+     together with card.css, modal.css, icon-button.css, empty-state.css and the
+     list's own component, then call bindDetailPane() on the split. The title
+     and the body are filled on open. -->
+<div class="detail-split" id="exampleSplit">
+  <div class="detail-split-list">
+    <!-- the page header and the list: action-row rows, or any row with `row-hover` -->
+  </div>
+  <aside class="card detail-pane" aria-label="Job details">
+    <div class="empty-state">
+      <svg class="icon empty-state-icon" aria-hidden="true"><use href="#i-file-text"></use></svg>
+      <p class="empty-state-message">Choose a job to see its details</p>
+    </div>
+  </aside>
+  <dialog class="detail-dialog detail-sheet" aria-labelledby="exampleDetailTitle" data-track-view="job-detail">
+    <div class="detail-card">
+      <div class="detail-header">
+        <h2 id="exampleDetailTitle" tabindex="-1" autofocus></h2>
+        <button type="button" class="icon-button detail-close" aria-label="Close" data-track="job-detail-close">
+          <svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+      </div>
+      <div class="detail-body"></div>
+    </div>
+  </dialog>
+</div>

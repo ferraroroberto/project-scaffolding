@@ -37,6 +37,7 @@ A component sits one folder down, in the group that says what it is for, and kee
 | [`card/`](surfaces/card/) | The base elevated content group: `rounded.lg` surface + hairline border + the one-row header (glyph + bold title + muted meta + right-pinned meta). | ✅ |
 | [`disclosure/`](surfaces/disclosure/) | Collapsible `<details>`/summary card: 52px closed header, chevron pinned right, the shared `.card--collapsible` padding-zeroing modifier. | ✅ |
 | [`modal/`](surfaces/modal/) | The editor `<dialog>` shell: title + 34px × close, label/value rows, full-width primary with the shared disabled recipe, on-device-validated iOS anchoring/scroll-lock rules. | ✅ |
+| [`detail-pane/`](surfaces/detail-pane/) | A list and the detail of its open row: side by side at the wide layout (1 : 1.5, each scrolling alone, an `empty-state` while nothing is open), the `modal` sheet anywhere else. One card moves between the two; its header and close stay in view, and the open row is the selected state. `bindDetailPane()`. | ✅ |
 | [`empty-state/`](surfaces/empty-state/) | Canonical zero-items block: feature-size glyph + one-line reason + optional quiet action; `emptyStateEl()` builder. | ✅ |
 | [`switch/`](controls/switch/) | The one boolean control (shadcn Switch shape, accent on-track, never green); `switchEl()`/`setSwitch()` builders. | ✅ |
 | [`icon-tile/`](surfaces/icon-tile/) | The Home-screen rounded-square: one `tile-*` fill + centered feature-size glyph. | ✅ |
