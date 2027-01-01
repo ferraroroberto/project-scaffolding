@@ -98,6 +98,7 @@
 /* Hover only where there is a pointer: on touch a sticky :hover would leave the
  * last-tapped row tinted. */
 @media (hover: hover) and (pointer: fine) {
+  /* hover-state-exempt: the hover grey is the menu's own surface in dark, so it would not show */
   .row-menu-item:hover { background: var(--accent-soft); }
 }
 /* Keyboard focus: the ring sits inside the row, so the menu's padding and

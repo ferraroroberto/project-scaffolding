@@ -22,7 +22,9 @@ counted. Every file git tracks or does not ignore is linted, staged or not.
 `row-box`, a field drawn with a box inside a list, settings or sheet row, is read here
 (`web/design_lint_rows.py`) and judged like an opt-in contract of the lint. So is
 `button-padding` (`web/design_lint_buttons.py`): a raw px padding or minimum height on a
-button, and an app's override of a shared button's padding.
+button, and an app's override of a shared button's padding. And so is `hover-state`
+(`web/design_lint_states.py`): a hover colour that is not the state token, a hover a tap
+leaves stuck, and an open row in the hover colour.
 
 A contract the lint reports as `OPT-IN` (`palette-role`) counts only where
 `switch_on` names it; elsewhere it is printed as "not enabled here". A name in
@@ -62,7 +64,7 @@ answer) -- the gate fails on it. Modes: `check`, `--init`, `--update-baseline`
 (shrink only), `--update-baseline --allow-additions` (shows in review).
 
 Vendor-verbatim (manifest key `design_lint_ratchet`, siblings `ratchet_baseline`, `design_lint_rows`,
-`design_lint_buttons` and `design_lint_streamlit`), stdlib-only.
+`design_lint_buttons`, `design_lint_states` and `design_lint_streamlit`), stdlib-only.
 Mechanism and limits: docs/ratchets/web/design-lint-ratchet.md in project-scaffolding.
 """
 
@@ -101,13 +103,14 @@ def _load_sibling(name: str) -> ModuleType:
     except (ImportError, OSError, SyntaxError):
         print(f"design lint ratchet: NOT CONFIRMED: {name}.py is missing beside this script -- vendor it with its "
               "siblings (manifest keys design_lint_ratchet, ratchet_baseline, design_lint_rows, "
-              "design_lint_buttons and design_lint_streamlit)")
+              "design_lint_buttons, design_lint_states and design_lint_streamlit)")
         sys.exit(3)
 
 
 _baseline = _load_sibling("ratchet_baseline")  # where the baseline lives, and its move into .ratchets/
 _rows = _load_sibling("web/design_lint_rows")  # the row-box contract
 _buttons = _load_sibling("web/design_lint_buttons")  # the button-padding contract
+_states = _load_sibling("web/design_lint_states")  # the hover-state contract
 _streamlit = _load_sibling("web/design_lint_streamlit")  # the Streamlit profile
 
 REPO_ROOT = _baseline.repo_root(Path(__file__))
@@ -518,8 +521,10 @@ def _with_own_contracts(rows: Any, root: Path, files: list[str], *, publisher: b
     try:
         markup = (_rows.read_ui(root, name) or "" for name in files if name not in styles)
         partners = None if publisher else _buttons.partner_classes(markup)
-        return rows + _rows.contract_rows(root, files) + _rows.contract_rows(
-            root, styles, _buttons.RULE, lambda text, _suffix: _buttons.css_problems(text, partners))
+        return [*rows, *_rows.contract_rows(root, files),
+                *_rows.contract_rows(root, styles, _buttons.RULE,
+                                     lambda text, _suffix: _buttons.css_problems(text, partners)),
+                *_rows.contract_rows(root, styles, _states.RULE, lambda text, _suffix: _states.css_problems(text))]
     except _rows.Unreadable as exc:
         raise NotConfirmed(str(exc)) from exc
 

@@ -167,6 +167,30 @@ The lint's own `vendored-class-override` lets an app restyle one instance throug
 
 The last two rows are an app's only; the publisher is held to the first. A class that holds buttons (`.button-row`, `.btn-group`) and a pseudo-element are left out. One finding per style sheet names each declaration, and a `button-padding-exempt: <reason>` comment works like the one of `row-box`. Not seen: a `style` attribute, a `<style>` block, `height`, a unit other than px, and a button whose class says neither `btn` nor `button` and stands beside no tier in a class list written out in the markup.
 
+### `hover-state`
+
+The ratchet reads this opt-in contract itself too (`scripts/ratchets/web/design_lint_states.py`). Hover is the grey `--state-hover` fill and an open row is the selected accent tint, from the shared [tokens](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/shell/tokens). In a style sheet it fails:
+
+| Where | What fails |
+|---|---|
+| A rule with `:hover` | It is not inside `@media (hover: hover) and (pointer: fine)`, so a tap leaves it stuck |
+| A `background`, or a custom property that ends in `fill` or `bg`, in a `:hover` rule | Any value but `--state-hover` or no fill. A selected element may take `--state-selected` or `--accent-soft`, a pressed or focused one `--state-pressed` |
+| An element with `is-open`, `is-selected`, `aria-current` or a true `aria-selected`, `aria-pressed` or `aria-checked` | A `--state-hover` fill, unless the rule is about focus or a press |
+
+```css
+/* bad */
+.row:hover { background: var(--accent-soft); }
+.row.is-open { background: var(--state-hover); }
+
+/* fixed */
+@media (hover: hover) and (pointer: fine) {
+  .row:hover { background: var(--state-hover); }
+}
+.row.is-open { background: var(--state-selected); }
+```
+
+A fallback inside `var()` passes, and so does a custom property the same file sets to a state token. One finding per style sheet names each rule, and a `hover-state-exempt: <reason>` comment works like the one of `row-box`. Not seen: a hover that changes only the text, border or shadow colour, a scrollbar's colour, a `<style>` block, a state set by script, and a list with no hover rule at all, which the rendered `/design-review` measures.
+
 ### `vendored`
 
 `design_lint vendored` names every vendored UI file that differs from the scaffold's current copy, and reports each as `behind`, `edited`, `deleted` or `unconfirmed` in its `copy_state` key, read from the scaffold's and the app's git history. The lint is the only place that decides; the stage reads the answer, so `/design-sync` and the gate cannot disagree. A `fleet-config` whose lint has no `copy_state` is not confirmed. Differing is not a hit by itself:
@@ -244,6 +268,8 @@ enabled = true
 Run `python scripts/design_lint_ratchet.py --init`, review the baseline, commit it, and add the stage to the gate after the ux surface ratchet. `scripts/tools/adopt_ratchets.py --ratchets design_lint` does these steps. A CI runner without `fleet-config` cannot run it; the local gate is where it holds.
 
 ## Tests
+
+`tests/unit/ratchets/web/test_design_lint_states.py`: the `hover-state` contract on media queries, fills, selected elements and its marker, and a seeded accent hover failing the stage only where it is switched on, with an older hit in the baseline.
 
 `tests/unit/ratchets/web/test_design_lint_buttons.py`: the `button-padding` contract on selectors, values, markup and its marker, and a seeded raw px and a seeded override each failing the stage only where it is switched on, with an older hit in the baseline.
 
