@@ -2,7 +2,7 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (minor)
+## 7.2.0 (minor)
 
 - **The design lint ratchet gains `row-pencil`**, an opt-in contract it reads itself: a text row on a settings page without its pencil, a pencil in an edit sheet, and an edit sheet's group that mixes editable and fixed values ([the rule](../web/design-lint-ratchet.md#row-pencil)). **Migration:** none until a repo adds `row-pencil` to `switch_on`, with the new `row-control`; its findings are printed as `not enabled here`.
 - **The design lint ratchet gains `hover-state`**, an opt-in contract it reads itself: a hover fill that is not `--state-hover`, a `:hover` rule outside `@media (hover: hover) and (pointer: fine)`, and an open or selected element in the hover fill ([the rule](../web/design-lint-ratchet.md#hover-state)). **Migration:** none until a repo adds `hover-state` to `switch_on`; its findings are printed as `not enabled here`. A repo that copies the scripts also takes `web/design_lint_states.py`.

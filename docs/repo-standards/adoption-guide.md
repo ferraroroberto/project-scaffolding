@@ -35,8 +35,8 @@ py -3 -m venv .venv
 `requirements.txt`:
 
 ```
-fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v7.1.0/fleet_ratchets-7.1.0-py3-none-any.whl
-fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.7.0/fleet_helpers-1.7.0-py3-none-any.whl
+fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v7.2.0/fleet_ratchets-7.2.0-py3-none-any.whl
+fleet-helpers @ https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.8.0/fleet_helpers-1.8.0-py3-none-any.whl
 pytest>=8.0.0
 ruff>=0.10.0
 ```
@@ -249,7 +249,7 @@ A repo on GitLab needs nothing extra when the host has `gitlab` in its name or `
 A machine with no route to the release host installs the same wheels from a folder:
 
 ```
-.venv/Scripts/python.exe -m pip install --no-index --find-links <folder> fleet-ratchets==7.1.0 fleet-helpers==1.7.0
+.venv/Scripts/python.exe -m pip install --no-index --find-links <folder> fleet-ratchets==7.2.0 fleet-helpers==1.8.0
 ```
 
 `pytest` and `ruff` have to come from that folder too. A repo whose every machine is offline commits the wheels and pins them by relative path, which the bot also moves ([the update bot](../ratchets/general/ratchets-package.md#update-bot)).

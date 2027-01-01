@@ -7,10 +7,10 @@ The shared `src/` helpers of project-scaffolding (build identity, restart and Pu
 1. Pin a release, one line in the repo's `requirements.txt`, and install it. `<scaffold clone URL>` is any project-scaffolding clone the repo can reach with git:
 
 ```
-fleet-helpers @ git+<scaffold clone URL>@helpers-v1.7.0#subdirectory=config/helpers_package
+fleet-helpers @ git+<scaffold clone URL>@helpers-v1.8.0#subdirectory=config/helpers_package
 ```
 
-   The [other two channels](../ratchets/general/ratchets-package.md#pin-it) work as for the ratchets: `fleet-helpers==1.7.0` from a package index, or the wheel's file, such as the GitHub release asset `https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.7.0/fleet_helpers-1.7.0-py3-none-any.whl`.
+   The [other two channels](../ratchets/general/ratchets-package.md#pin-it) work as for the ratchets: `fleet-helpers==1.8.0` from a package index, or the wheel's file, such as the GitHub release asset `https://github.com/ferraroroberto/project-scaffolding/releases/download/helpers-v1.8.0/fleet_helpers-1.8.0-py3-none-any.whl`.
 
 2. Paste [`scripts/helpers_package/helpers_shim.py`](../../scripts/helpers_package/helpers_shim.py) at the top of the repo's `src/__init__.py`, after the docstring and before any import (create the file if there is none).
 3. Delete the vendored copies and their `[vendored]` lines. Imports stay as they are: `from src.no_window import NO_WINDOW`, `python -m src.restart_check`.

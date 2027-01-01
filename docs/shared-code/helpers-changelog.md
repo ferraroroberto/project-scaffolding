@@ -2,7 +2,7 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [helpers-package.md](helpers-package.md#versioning).
 
-## Unreleased (minor)
+## 1.8.0 (minor)
 
 - **A fact row on an edit sheet is grey** (`row-control`), a text row on a Settings page takes a pencil, and `note-field` text has the rows' body size. On upgrade, put read-only facts in their own group below the editable one, add the pencil to text rows on Settings pages, and switch on `row-pencil` in the design lint.
 - **The web components gain `detail-pane`**, a list and the detail of its open row: side by side at the wide layout, a sheet anywhere else, with one header, close and empty state. Nothing to edit on upgrade; an app that moves to it deletes its own split, pane and close rules.
