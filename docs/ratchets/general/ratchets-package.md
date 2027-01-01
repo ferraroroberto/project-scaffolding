@@ -7,7 +7,7 @@ The gate ratchets of project-scaffolding as one versioned package. Each ratchet 
 One line in the repo's requirements file. `<scaffold clone URL>` is any project-scaffolding clone the repo can reach with git, on GitHub, GitLab or another host:
 
 ```
-fleet-ratchets @ git+<scaffold clone URL>@ratchets-v7.1.0
+fleet-ratchets @ git+<scaffold clone URL>@ratchets-v7.2.0
 ```
 
 pip builds the wheel from the tag, so the machine needs `hatchling==1.27.0` from its package index. The credential comes from git's own credential helper, never from the line. The security ratchet flags any pin on a tag, so put `# security-exempt: the scaffold's own release tag` on the line above.
@@ -23,7 +23,7 @@ Three channels carry the same release. The update bot moves all three:
 A GitHub release asset is pinned by its URL:
 
 ```
-fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v7.1.0/fleet_ratchets-7.1.0-py3-none-any.whl
+fleet-ratchets @ https://github.com/ferraroroberto/project-scaffolding/releases/download/ratchets-v7.2.0/fleet_ratchets-7.2.0-py3-none-any.whl
 ```
 
 ## Channel
@@ -54,7 +54,7 @@ To bring a clone on another host up to date, use whichever of the two its machin
 
 A rebuild of the tag gives the recorded bytes on Windows, macOS and Linux. The release build pins its build backend, checks the files out with the commit's line endings, and writes the wheel uncompressed in name order, because the platform and the zlib version otherwise change the bytes.
 
-A machine with no route to any host installs the same wheel from a folder (`pip install --no-index --find-links <folder> fleet-ratchets==7.1.0`).
+A machine with no route to any host installs the same wheel from a folder (`pip install --no-index --find-links <folder> fleet-ratchets==7.2.0`).
 
 ## Call it from the gate
 
