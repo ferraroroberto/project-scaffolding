@@ -145,6 +145,7 @@
     "tests/unit/ratchets/web/test_design_lint_buttons.py": 60,
     "tests/unit/ratchets/web/test_design_lint_ratchet.py": 910,
     "tests/unit/ratchets/web/test_design_lint_rows.py": 24,
+    "tests/unit/ratchets/web/test_design_lint_states.py": 30,
     "tests/unit/ratchets/web/test_design_lint_streamlit.py": 168,
     "tests/unit/ratchets/web/test_request_budget_ratchet.py": 123,
     "tests/unit/ratchets/web/test_usage_track_ratchet.py": 195,

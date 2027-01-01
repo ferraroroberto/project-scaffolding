@@ -847,7 +847,7 @@ enabled = false
 enabled   = true
 publishes = "app/webapp/static/_vendored"
 streamlit = ["app"]
-switch_on = ["palette-role", "shadow-layer", "decorative-gradient", "tint-mix", "radius-role", "accent-stripe", "padded-counter", "overline-caps", "js-color-literal", "row-box", "button-padding"]
+switch_on = ["palette-role", "shadow-layer", "decorative-gradient", "tint-mix", "radius-role", "accent-stripe", "padded-counter", "overline-caps", "js-color-literal", "row-box", "button-padding", "hover-state"]
 
 # ---------------------------------------------------------------------------
 # Request budget ratchet. scripts/verify-before-ship.ps1 runs
@@ -1313,8 +1313,8 @@ usage_track_ratchet_doc = { src = "docs/ratchets/web/usage-track-ratchet.md" }
 # page generator adopters run) and the HTML, the e2e tests and git through the modules in web/.
 ux_surface_ratchet_doc = { src = "docs/ratchets/web/ux-surface-ratchet.md" }
 # design_lint_ratchet loads the row-box contract, web/design_lint_rows.py, the button-padding contract,
-# web/design_lint_buttons.py, and the Streamlit profile, web/design_lint_streamlit.py; `requires` makes
-# /propagate-vendored carry all three.
+# web/design_lint_buttons.py, the hover-state contract, web/design_lint_states.py, and the Streamlit profile,
+# web/design_lint_streamlit.py; `requires` makes /propagate-vendored carry all four.
 design_lint_ratchet_doc = { src = "docs/ratchets/web/design-lint-ratchet.md" }
 request_budget_ratchet_doc = { src = "docs/ratchets/web/request-budget-ratchet.md" }
 # request_budget_ratchet loads this sibling (the JS and Python rule readers); `requires` makes /propagate-vendored carry both.

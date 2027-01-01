@@ -269,8 +269,9 @@ docs/ratchets/testing/test-value-ratchet.md"]
 runs fleet-config's design_lint where the UX surface applies:
 contract findings and in-app edits of vendored UI files may not rise
 vs .ratchets/design-lint.json; a copy only behind never blocks
-loads siblings web/design_lint_rows.py and web/design_lint_buttons.py:
-boxed row fields, raw or overridden button padding;
+loads siblings web/design_lint_rows.py, web/design_lint_buttons.py and
+web/design_lint_states.py: boxed row fields, raw or overridden button
+padding, hover and selected colours off the state tokens;
 web/design_lint_streamlit.py: hard-coded colours and
 fonts of the Streamlit app named in `streamlit`
 opt-in via .fleet.toml [design_lint_ratchet]; exit 3 = not confirmed"]
