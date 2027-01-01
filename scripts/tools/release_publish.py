@@ -78,9 +78,14 @@ def to_remote(repo: Path, remote: str, package: bot.Package, ver: str, files: li
             forge.upload_release(package.name, ver, tag, missing)
         except bot.StepError as exc:
             why = f" ({exc})"
-    left = _unmatched(files, forge.released_files(package.name, ver, tag))
+    found = forge.released_files(package.name, ver, tag)
+    left = _unmatched(files, found)
     if left:
-        return "unknown", f"{forge.kind} does not report {', '.join(p.name for p in left)} with the recorded size and SHA-256{why}"
+        bare = [p.name for p in left if p.name in found and not found[p.name][1]]
+        other = [p.name for p in left if p.name not in bare]
+        faults = [f"{forge.kind} stored no digest for {', '.join(bare)}"] if bare else []
+        faults += [f"{forge.kind} does not report {', '.join(other)} with the recorded size and SHA-256"] if other else []
+        return "unknown", "; ".join(faults) + why
     return "published", f"{forge.kind} reports {len(files)} file(s) with the recorded size and SHA-256"
 
 

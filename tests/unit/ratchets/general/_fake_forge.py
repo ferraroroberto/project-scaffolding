@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 EMPTY: dict[str, Any] = {"calls": [], "issues": [], "files": {"gh": {}, "glab": {}}, "release": False, "corrupt": False, "hosts": [],
-                         "requests": []}
+                         "requests": [], "drop_digest": False}
 
 
 class FakeForge:
@@ -59,9 +59,10 @@ def _digest(state: dict[str, Any], sha: str) -> str:
     return "0" * 64 if state["corrupt"] else sha
 
 
-def _store(state: dict[str, Any], forge: str, path: str) -> None:
+def _store(state: dict[str, Any], forge: str, path: str, sha: str | None = None) -> None:
+    """Keep the file under `sha`, or under the digest of its bytes when the forge works that out itself."""
     data = Path(path).read_bytes()
-    state["files"][forge][Path(path).name] = [len(data), hashlib.sha256(data).hexdigest()]
+    state["files"][forge][Path(path).name] = [len(data), hashlib.sha256(data).hexdigest() if sha is None else sha]
 
 
 def _issue(state: dict[str, Any], number: str) -> dict[str, Any]:
@@ -104,7 +105,9 @@ def _glab_api(state: dict[str, Any], args: list[str]) -> Any:
         notes = _issue(state, path.split("/")[1])["comments"]
         return [{"body": "added the label", "system": True}] + [{"body": n, "system": False} for n in reversed(notes)]
     if path == "packages/pypi":
-        return _store(state, "glab", next(a for a in args if a.startswith("content=@")).removeprefix("content=@"))
+        form = dict(a.split("=", 1) for a in args if "=" in a)
+        sent = "" if state["drop_digest"] else form.get("sha256_digest", "")  # GitLab records what it is sent, or nothing
+        return _store(state, "glab", form["content"].removeprefix("@"), sent)
     if path.startswith("packages?"):
         return [{"id": 5, "name": "fleet-ratchets", "version": "1.1.0"}] if state["files"]["glab"] else []
     return [{"file_name": n, "size": s, "file_sha256": _digest(state, d)} for n, (s, d) in state["files"]["glab"].items()]

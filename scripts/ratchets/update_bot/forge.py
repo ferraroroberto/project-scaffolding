@@ -10,6 +10,7 @@ Standard library only. Reference: docs/ratchets/general/ratchets-package.md in p
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -251,11 +252,13 @@ class Forge:
             self._gh("release", "upload", tag, *map(str, files), "--repo", self.slug)
             return
         for path in files:
+            # GitLab may record only the digest it is sent, and a file without one can never be checked against the tag.
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
             self._api("packages/pypi", "--method", "POST", "--form", f"content=@{path}", "--form", f"name={package}",
-                      "--form", f"version={version}")
+                      "--form", f"version={version}", "--form", f"sha256_digest={digest}")
 
     def released_files(self, package: str, version: str, tag: str) -> dict[str, tuple[int, str]]:
-        """name -> (size, SHA-256) of the release's files as the forge itself reports them."""
+        """name -> (size, SHA-256) of the release's files as the forge itself reports them; the digest is empty when it stored none."""
         if self.need().kind == "github":
             data = json.loads(self._gh("api", f"repos/{self.slug}/releases/tags/{tag}"))
             return {a["name"]: (a["size"], str(a.get("digest") or "").removeprefix("sha256:")) for a in data["assets"]}
