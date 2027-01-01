@@ -144,6 +144,29 @@ The ratchet reads this opt-in contract itself (`scripts/ratchets/web/design_lint
 
 Search fields, checkboxes, sliders and `<textarea>` are left out. One finding per file names each field. A `row-box-exempt: <reason>` comment covers its line, the line below or, above a selector, the whole CSS rule.
 
+### `button-padding`
+
+The ratchet reads this opt-in contract itself too (`scripts/ratchets/web/design_lint_buttons.py`). The shared [button](https://github.com/ferraroroberto/project-scaffolding/tree/main/app/webapp/static/_vendored/controls/button) takes its padding and height from the `--button-*` tokens, so in a style sheet it fails:
+
+| Where | What fails |
+|---|---|
+| A `button` element, or a class with `btn` or `button` in its name | A raw px value in `padding` or `min-height`. `0` and a px fallback inside `var()` pass |
+| `.button-primary`, `.button-tint`, `.button-ghost`, `.button-surface`, or a class the markup puts beside one | Any `padding`, a token included: the tier owns it |
+| Any rule | A `--button-h…` or `--button-pad…` token given another value |
+
+```css
+/* bad */
+.check-list .button-ghost { padding: 6px 10px; }
+.send-btn { padding: 0 12px; min-height: 36px; }
+
+/* fixed: the tier keeps its padding, and an app's own button reads the tokens */
+.send-btn { padding: 0 var(--button-pad-inline); min-height: var(--button-h); }
+```
+
+The lint's own `vendored-class-override` lets an app restyle one instance through its own class; this contract takes the padding out of that.
+
+The last two rows are an app's only; the publisher is held to the first. A class that holds buttons (`.button-row`, `.btn-group`) and a pseudo-element are left out. One finding per style sheet names each declaration, and a `button-padding-exempt: <reason>` comment works like the one of `row-box`. Not seen: a `style` attribute, a `<style>` block, `height`, a unit other than px, and a button whose class says neither `btn` nor `button` and stands beside no tier in a class list written out in the markup.
+
 ### `vendored`
 
 `design_lint vendored` names every vendored UI file that differs from the scaffold's current copy, and reports each as `behind`, `edited`, `deleted` or `unconfirmed` in its `copy_state` key, read from the scaffold's and the app's git history. The lint is the only place that decides; the stage reads the answer, so `/design-sync` and the gate cannot disagree. A `fleet-config` whose lint has no `copy_state` is not confirmed. Differing is not a hit by itself:
@@ -221,6 +244,8 @@ enabled = true
 Run `python scripts/design_lint_ratchet.py --init`, review the baseline, commit it, and add the stage to the gate after the ux surface ratchet. `scripts/tools/adopt_ratchets.py --ratchets design_lint` does these steps. A CI runner without `fleet-config` cannot run it; the local gate is where it holds.
 
 ## Tests
+
+`tests/unit/ratchets/web/test_design_lint_buttons.py`: the `button-padding` contract on selectors, values, markup and its marker, and a seeded raw px and a seeded override each failing the stage only where it is switched on, with an older hit in the baseline.
 
 `tests/unit/ratchets/web/test_design_lint_rows.py`: the `row-box` contract on markup, CSS and its marker, and a seeded boxed select failing the stage only where it is switched on.
 

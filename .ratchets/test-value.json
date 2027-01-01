@@ -142,6 +142,7 @@
     "tests/unit/ratchets/testing/test_unit_ledger.py": 0,
     "tests/unit/ratchets/testing/test_weekly_burst.py": 0,
     "tests/unit/ratchets/testing/test_windows_only_ratchet.py": 72,
+    "tests/unit/ratchets/web/test_design_lint_buttons.py": 60,
     "tests/unit/ratchets/web/test_design_lint_ratchet.py": 910,
     "tests/unit/ratchets/web/test_design_lint_rows.py": 24,
     "tests/unit/ratchets/web/test_design_lint_streamlit.py": 168,
