@@ -117,6 +117,11 @@ def _assert_keyboard_pattern(gallery: Page) -> None:
     # Keyboard: arrows move (a disabled row is reachable) and wrap; Home / End jump.
     gallery.keyboard.press("ArrowDown")
     assert _focused_label(gallery) == "Archive"
+    # Keyboard focus is the hover grey, with no ring.
+    assert gallery.evaluate(
+        "() => { const s = getComputedStyle(document.activeElement);"
+        " return [s.backgroundColor, s.outlineStyle]; }"
+    ) == ["rgb(234, 238, 242)", "none"]
     gallery.keyboard.press("ArrowDown")
     assert _focused_label(gallery) == "Delete"
     gallery.keyboard.press("ArrowDown")
@@ -173,7 +178,7 @@ def _assert_dark_surface(gallery: Page) -> None:
     # Dark: the same menu on the dark surface.
     kebab.click()
     _set_theme(gallery, "dark")
-    assert _style(gallery, _ROW_MENU, "backgroundColor") == "rgb(33, 38, 45)"  # --card-2
+    assert _style(gallery, _ROW_MENU, "backgroundColor") == "rgb(22, 27, 34)"  # --card: --card-2 is the hover grey in dark
     assert _style(gallery, _ROW_MENU, "borderTopColor") == "rgb(48, 54, 61)"
     assert _style(gallery, _ROW_ITEM, "color") == "rgb(230, 237, 243)"
     assert _style(gallery, ".row-menu-danger", "color") == "rgb(255, 123, 114)"

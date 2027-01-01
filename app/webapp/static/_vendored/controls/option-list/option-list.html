@@ -1,0 +1,12 @@
+<!-- Markup skeleton — copy and adapt, then call bindOptionList(list, { onPick }).
+     A list built from data needs no markup: optionListEl(items, { label }).
+     Every control carries your own constant `data-track` id. -->
+<div class="option-list" role="listbox" aria-label="Language">
+  <button type="button" class="option" role="option" aria-selected="true" data-value="en" data-track="pick-language">
+    <span class="option-label">English</span>
+    <span class="option-meta">Default</span>
+  </button>
+  <button type="button" class="option" role="option" aria-selected="false" data-value="it" data-track="pick-language">
+    <span class="option-label">Italiano</span>
+  </button>
+</div>

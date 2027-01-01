@@ -490,6 +490,7 @@ def test_real_surfaces_route_representative_paths() -> None:
     assert route("app/webapp/static/_vendored/controls/note-field/note-field.js") == ("surface", _COMPONENTS_TARGETS)
     # The Set password sheet runs its own harness, not the whole gallery.
     assert route("app/webapp/static/_vendored/access/security-settings/x.js")[1] == "tests/e2e/components/test_security_settings.py"
+    assert route("app/webapp/static/_vendored/controls/option-list/option-list.css") == ("surface", _COMPONENTS_TARGETS)
     # A row-menu-only diff reaches the placement harness (#393).
     assert route("app/webapp/static/_vendored/controls/row-menu/row-menu.js") == (
         "surface", _COMPONENTS_TARGETS)
