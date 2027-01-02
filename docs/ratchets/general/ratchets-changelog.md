@@ -2,11 +2,6 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
-## Unreleased (patch)
-
-- **The design lint ratchet applies an `identical_to` exception in an app that serves components from `fleet-helpers`.** The lint judged the throwaway copy, where no sibling repo and no commit exist, so the finding came back and the gate was red on an unchanged tree. Such an exception is now judged on the real checkout. **Migration:** none.
-- **A page that only mentions a shared component no longer counts as loading it.** The design lint, UX surface and conventions ratchets took any `_vendored/<group>/<component>/` path in an HTML file as a loaded component, so a site whose article links to a component's source ended `NOT CONFIRMED`. Tag attributes, scripts, styles and template statements count; a link, the page's text and a comment do not. **Migration:** none.
-
 ## 7.2.0 (minor)
 
 - **The design lint ratchet gains `row-pencil`**, an opt-in contract it reads itself: a text row on a settings page without its pencil, a pencil in an edit sheet, and an edit sheet's group that mixes editable and fixed values ([the rule](../web/design-lint-ratchet.md#row-pencil)). **Migration:** none until a repo adds `row-pencil` to `switch_on`, with the new `row-control`; its findings are printed as `not enabled here`.
@@ -14,6 +9,8 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 - **The design lint ratchet gains `button-padding`**, an opt-in contract it reads itself: a raw px `padding` or `min-height` on a button, and an app's override of a shared button's padding or size token ([the rule](../web/design-lint-ratchet.md#button-padding)). **Migration:** none until a repo adds `button-padding` to `switch_on`; its findings are printed as `not enabled here`. A repo that copies the scripts also takes `web/design_lint_buttons.py`.
 - **The clean tree ratchet confirms a server smoke that serves HTTPS.** It polled `http://` only, so an app that bound TLS (remote access on, an app password set) ended `NOT CONFIRMED` although it had started. **Migration:** none.
 - **`ratchets_release.py --publish` sends each file's SHA-256 to GitLab**, which otherwise may store none, so nothing could check the registry's files against the tag. A file the forge holds without a digest is named as such. **Migration:** none; for a file already in a registry without a digest, delete it there and publish again.
+- **The design lint ratchet applies an `identical_to` exception in an app that serves components from `fleet-helpers`.** The lint judged the throwaway copy, where no sibling repo and no commit exist, so the finding came back and the gate was red on an unchanged tree. Such an exception is now judged on the real checkout. **Migration:** none.
+- **A page that only mentions a shared component no longer counts as loading it.** The design lint, UX surface and conventions ratchets took any `_vendored/<group>/<component>/` path in an HTML file as a loaded component, so a site whose article links to a component's source ended `NOT CONFIRMED`. Tag attributes, scripts, styles and template statements count; a link, the page's text and a comment do not. **Migration:** none.
 
 ## 7.1.0 (minor)
 
