@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -464,6 +465,44 @@ def test_components_served_from_the_package_are_judged_where_a_copy_would_sit(
     assert fx.run() == dlr.EXIT_PASS
     assert "1 component file(s) of the installed fleet-helpers" in capsys.readouterr().out
     assert not (fx.app / NAV).exists()
+
+
+@needs_real_lint
+@pytest.mark.parametrize("sibling_icon, code", [("same", 0), ("other", 1), (None, 1)],
+                         ids=["identical", "differs", "sibling-missing"])
+def test_a_sibling_exception_is_judged_on_the_checkout_of_an_app_with_packaged_components(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sibling_icon: str | None, code: int
+) -> None:
+    assert REAL is not None
+    install_fake_helpers(monkeypatch, tmp_path / "site", "build_info")
+    write(tmp_path / "site", "fleet_helpers/web/_vendored/shell/nav/nav-tabs.js", "// packaged\n", track=False)
+    if sibling_icon is not None:
+        commit(repo(tmp_path / "upstream"), {"icon.txt": sibling_icon})
+    app = repo(tmp_path / "app")
+    static = "app/webapp/static"
+    commit(app, {
+        ".fleet.toml": FLEET,
+        "CLAUDE.md": f"## UX surface\n- design spec applies: yes\n- paths:\n  - {static}/**\n",
+        "requirements.txt": "fleet-helpers @ https://example.invalid/fleet_helpers-1.6.0-py3-none-any.whl\n",
+        "icon.txt": "same",
+        f"{static}/app.js": "import '/static/_vendored/shell/nav/nav-tabs.js';\n",
+        f"{static}/index.html": '<!doctype html><div role="status" data-state="ready"></div>\n',
+        f"{static}/app.css": '[data-state="loading"] { opacity: 1; }\n[data-state="running"] { opacity: 1; }\n',
+    })
+    raised = next(r for r in dlr.lint(REAL, app, "contracts", "web-app", {}) if r["id"] == "async-lifecycle")
+    entry = {"check": raised["id"], "detail": raised["detail"], "reason": "a copy of upstream's",
+             "identical_to": "../upstream", "paths": ["icon.txt"]}
+    if raised.get("evidence"):
+        entry["target"] = re.sub(r":\d+$", "", raised["evidence"])
+    lines = "".join(f"{key} = {json.dumps(value)}\n" for key, value in entry.items())
+    # Every other finding of this bare page goes in the baseline; only the accepted one is under test.
+    baseline = app / ".ratchets" / "design-lint.json"
+    assert dlr.run(app, init=True, tools=REAL) == 0
+    entries = dlr.read_baseline(baseline)
+    del entries[next(key for key in entries if key.startswith("contract: async-lifecycle"))]
+    baseline.write_text(dlr.render_baseline(entries), encoding="utf-8")
+    write(app, ".fleet.toml", f"{FLEET}[[design.accepted]]\n{lines}")
+    assert dlr.run(app, tools=REAL) == code
 
 
 @needs_real_lint

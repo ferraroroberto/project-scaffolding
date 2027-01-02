@@ -387,6 +387,29 @@ def lint(tools: Tools, root: Path, lens: str, surface: str, env: dict[str, str],
 
 # -------------------------------------------------------------- contracts
 
+def _finding_identity(row: Any) -> tuple[str, str, str]:
+    """A row without what `design_lint` added for its accepted exception."""
+    detail = str(row.get("detail") or "").split(" [accepted exception not applied", 1)[0]
+    return str(row.get("id")), str(row.get("evidence") or ""), detail
+
+
+def _with_checkout_exceptions(rows: Any, tools: Tools, root: Path, surface: str, env: dict[str, str]) -> Any:
+    """The throwaway tree's rows, with each exception it could not apply judged on the real checkout.
+
+    An `identical_to` assertion reads a sibling repo beside the linted folder and the committed blobs
+    of both, and the tree has neither. A finding the checkout does not raise in the same words
+    keeps the tree's row, so it stays raised.
+    """
+    if not isinstance(rows, list) or not any(isinstance(row, dict) and "exception" in row for row in rows):
+        return rows
+    real = lint(tools, root, "contracts", surface, env)
+    if not isinstance(real, list):
+        raise NotConfirmed("design_lint contracts returned no check rows")
+    judged = {_finding_identity(row): row for row in real if isinstance(row, dict)}
+    return [judged.get(_finding_identity(row), row) if isinstance(row, dict) and "exception" in row else row
+            for row in rows]
+
+
 def contract_items(status: str, detail: str) -> Counter[str]:
     """What a lint row claims, as a multiset a fix can only shrink.
 
@@ -550,6 +573,8 @@ def scan(tools: Tools, root: Path, surface: str, data: dict[str, Any]) -> tuple[
         _baseline.ScanGuard(root, "design_lint_ratchet").check(files)
         with with_packaged_components(root, listed, env) as (tree, tree_env):
             rows = lint(tools, tree, "contracts", surface, tree_env)
+            if tree != root:
+                rows = _with_checkout_exceptions(rows, tools, root, surface, env)
         if surface == "web-app":
             rows = _with_own_contracts(rows, root, [p for p in files if "/_vendored/" not in f"/{p}"])
         contracts, contract_notes = contract_findings(rows, switched_on(data))

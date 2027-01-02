@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (patch)
+
+- **The design lint ratchet applies an `identical_to` exception in an app that serves components from `fleet-helpers`.** The lint judged the throwaway copy, where no sibling repo and no commit exist, so the finding came back and the gate was red on an unchanged tree. Such an exception is now judged on the real checkout. **Migration:** none.
+
 ## 7.2.0 (minor)
 
 - **The design lint ratchet gains `row-pencil`**, an opt-in contract it reads itself: a text row on a settings page without its pencil, a pencil in an edit sheet, and an edit sheet's group that mixes editable and fixed values ([the rule](../web/design-lint-ratchet.md#row-pencil)). **Migration:** none until a repo adds `row-pencil` to `switch_on`, with the new `row-control`; its findings are printed as `not enabled here`.
