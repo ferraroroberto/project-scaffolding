@@ -181,14 +181,16 @@ def test_not_enabled_passes_and_refuses_the_baseline_modes(repo: Path) -> None:
     assert run_mode(repo, init=True) == ct.EXIT_CONFIG
 
 
-@pytest.mark.parametrize(("body", "says"), [
-    ("raise SystemExit(4)", "the smoke exited 4"),
-    ("import time; time.sleep(30)", "did not finish within 1s"),
+# A case that expects an exit code gets a limit no slow interpreter start can reach; only a case that
+# must time out gets a short one.
+@pytest.mark.parametrize(("body", "timeout_s", "says"), [
+    ("raise SystemExit(4)", 60, "the smoke exited 4"),
+    ("import time; time.sleep(30)", 1, "did not finish within 1s"),
 ])
 def test_a_smoke_that_fails_is_not_confirmed(
-    repo: Path, body: str, says: str, capsys: pytest.CaptureFixture[str]
+    repo: Path, body: str, timeout_s: int, says: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    write(repo, ".fleet.toml", FINITE.replace("settle_s = 0", "settle_s = 0\ntimeout_s = 1"))
+    write(repo, ".fleet.toml", FINITE.replace("settle_s = 0", f"settle_s = 0\ntimeout_s = {timeout_s}"))
     smoke(repo, body)
     assert run_mode(repo, init=True) == ct.EXIT_NOT_CONFIRMED
     assert says in capsys.readouterr().out
@@ -207,14 +209,14 @@ def test_a_server_smoke_boots_disposably_and_its_write_is_caught(
     assert "src/boot.txt: [tree-write]" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize(("server", "says"), [
-    ("import sys; sys.exit(7)", "the smoke exited 7 before"),
-    ("import time; time.sleep(30)", "did not answer 200 within 1s"),
+@pytest.mark.parametrize(("server", "timeout_s", "says"), [
+    ("import sys; sys.exit(7)", 60, "the smoke exited 7 before"),
+    ("import time; time.sleep(30)", 1, "did not answer 200 within 1s"),
 ])
 def test_a_server_that_dies_or_never_answers_is_not_confirmed(
-    repo: Path, server: str, says: str, capsys: pytest.CaptureFixture[str]
+    repo: Path, server: str, timeout_s: int, says: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    write(repo, ".fleet.toml", SERVER.replace("timeout_s = 20", "timeout_s = 1"))
+    write(repo, ".fleet.toml", SERVER.replace("timeout_s = 20", f"timeout_s = {timeout_s}"))
     write(repo, "server.py", server + "\n")
     assert run_mode(repo, init=True) == ct.EXIT_NOT_CONFIRMED
     assert says in capsys.readouterr().out
