@@ -65,6 +65,7 @@ from tests.e2e.components._note_field_checks import run_note_field_cases
 from tests.e2e.components._option_list_checks import run_option_list_cases
 from tests.e2e.components._reference_link_checks import run_reference_link_cases
 from tests.e2e.components._settings_row_cases import run_settings_row_cases
+from tests.e2e.components._site_pen_checks import run_site_pen_cases
 from tests.e2e.components._toast_checks import (
     check_sheet_toast_contract,
     check_toast_contract,
@@ -831,6 +832,7 @@ def test_gallery_component_contracts(new_gallery: Callable[[], AbstractContextMa
         run_option_list_cases(c, new_gallery)
         run_detail_pane_cases(c, new_gallery, new_page, static_server)
         run_settings_row_cases(c, new_gallery, new_page, static_server)
+        run_site_pen_cases(c, new_page)
         with c.case("select_native_boundary_renders_in_webkit"):
             check_select_native_boundary_renders_in_webkit(playwright, static_server)
         with c.case("settings_group_long_select_value_keeps_its_row_in_webkit"):

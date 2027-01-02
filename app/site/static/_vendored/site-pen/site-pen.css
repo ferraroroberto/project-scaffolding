@@ -10,7 +10,8 @@
    circle is retired and draws the underline. */
 .hl { background: none; color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; background-repeat: no-repeat; }
 .hl-underline, .hl-circle { padding-bottom: 0.12em; background-image: var(--pen-underline); background-size: 100% 0.42em; background-position: 0 100%; transition: background-size 0.15s; }
-.hl-marker { padding: 0 0.15em; margin: 0 -0.15em; background-image: var(--pen-marker); background-size: 100% 62%; background-position: 0 82%; transition: background-size 0.15s; }
+/* No negative right margin: the next character, in its own colour, must not sit on the stroke. */
+.hl-marker { padding: 0 0.15em; margin: 0 0 0 -0.15em; background-image: var(--pen-marker); background-size: 100% 62%; background-position: 0 82%; transition: background-size 0.15s; }
 .hl-strike { background-image: var(--pen-strike); background-size: 100% 100%; }
 /* A highlighted link is shown by its pen stroke alone; hovering thickens the stroke. */
 .hl a, a .hl { text-decoration: none; }
