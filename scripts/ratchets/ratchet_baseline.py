@@ -37,6 +37,7 @@ import re
 import sys
 import tomllib
 from collections.abc import Callable, Collection, Iterable
+from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import NoReturn
 
@@ -48,6 +49,8 @@ HELPERS_PACKAGE = "fleet-helpers"
 _WEB_SUFFIXES = (".html", ".js", ".mjs", ".css")
 #: `<group>/<component>` in a path that goes through the component channel.
 _COMPONENT = re.compile(r"_vendored/([\w-]+/[\w-]+)/")
+#: A template statement or expression, where a page includes a part (`{% include "…" %}`).
+_TEMPLATE = re.compile(r"\{[%{].*?[%}]\}", re.DOTALL)
 _RELATIVE = re.compile(r"""['"](\.{1,2}/[\w\-./]+)['"]""")
 #: Rules each ratchet added after the package's 1.0.0, by table name. Until a repo switches one on, its
 #: hits are printed as a warning, kept out of the baseline, and never fail. Never holds `security_ratchet`.
@@ -122,10 +125,38 @@ def packaged_helpers(root: Path) -> frozenset[str]:
         p.stem for p in modules.iterdir() if p.suffix == ".py" or (p / "__init__.py").is_file())
 
 
+class _LoadingMarkup(HTMLParser):
+    """The parts of a page that can load a file: tag attributes, scripts, styles and template statements.
+
+    A link (`<a href>`), a comment and the page's text only mention a path.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag != "a":
+            self.parts += [value for _, value in attrs if value]
+
+    def handle_data(self, data: str) -> None:
+        self.parts += [data] if self.cdata_elem in ("script", "style") else _TEMPLATE.findall(data)
+
+
+def _loading_text(path: str, text: str) -> str:
+    """What of a web file can load a component: all of a script or style sheet, a page's loading markup."""
+    if not path.endswith(".html"):
+        return text
+    page = _LoadingMarkup()
+    page.feed(text)
+    page.close()
+    return "\n".join(page.parts)
+
+
 def packaged_components(root: Path, paths: Iterable[str]) -> dict[str, Path]:
     """The web component files this repo uses from the installed `fleet-helpers`, `_vendored/<path>` -> file.
 
-    Used means a web file among `paths` names the component, or a component so named imports it: the package
+    Used means a web file among `paths` loads the component, or a component so loaded imports it: the package
     holds every component, and one no page loads says nothing about the app.
     """
     modules = packaged_helpers_dir(root)
@@ -135,7 +166,8 @@ def packaged_components(root: Path, paths: Iterable[str]) -> dict[str, Path]:
     named: set[str] = set()
     for path in paths:
         if path.endswith(_WEB_SUFFIXES) and (root / path).is_file():
-            named |= set(_COMPONENT.findall((root / path).read_text(encoding="utf-8", errors="replace")))
+            text = (root / path).read_text(encoding="utf-8", errors="replace")
+            named |= set(_COMPONENT.findall(_loading_text(path, text)))
     found: dict[str, Path] = {}
     while named:
         folder = web / "_vendored" / named.pop()

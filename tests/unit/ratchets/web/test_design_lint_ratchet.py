@@ -467,6 +467,25 @@ def test_components_served_from_the_package_are_judged_where_a_copy_would_sit(
     assert not (fx.app / NAV).exists()
 
 
+@pytest.mark.parametrize("page, loads", [
+    ('<link rel="stylesheet" href="/static/{}nav-tabs.css">', True),
+    ('<script type="module">import "./{}nav-tabs.js";</script>', True),
+    ('<main>{{% include "{}nav-tabs.html" %}}</main>', True),
+    ('<a href="https://example.invalid/blob/main/static/{}nav-tabs.js">the source</a>', False),
+    ("<p>It lives in {}nav-tabs.js.</p>", False),
+    ('<pre><code>&lt;script src="/static/{}nav-tabs.js"&gt;</code></pre>', False),
+    ("<!-- pasted from {}nav-tabs.html -->", False),
+], ids=["stylesheet", "inline-script", "include", "link", "prose", "code-sample", "comment"])
+def test_a_page_uses_a_packaged_component_only_when_its_markup_loads_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, page: str, loads: bool
+) -> None:
+    install_fake_helpers(monkeypatch, tmp_path / "site", "build_info")
+    write(tmp_path / "site", "fleet_helpers/web/_vendored/shell/nav/nav-tabs.js", "// packaged\n", track=False)
+    write(tmp_path, "requirements.txt", "fleet-helpers==1.6.0\n", track=False)
+    write(tmp_path, "site/article.html", page.format("_vendored/shell/nav/"), track=False)
+    assert bool(dlr._baseline.packaged_components(tmp_path, ["site/article.html"])) is loads
+
+
 @needs_real_lint
 @pytest.mark.parametrize("sibling_icon, code", [("same", 0), ("other", 1), (None, 1)],
                          ids=["identical", "differs", "sibling-missing"])
