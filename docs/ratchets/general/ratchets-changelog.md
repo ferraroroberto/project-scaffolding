@@ -5,6 +5,7 @@ One entry per release, newest first. Each names its kind (major, minor or patch)
 ## Unreleased (patch)
 
 - **The design lint ratchet applies an `identical_to` exception in an app that serves components from `fleet-helpers`.** The lint judged the throwaway copy, where no sibling repo and no commit exist, so the finding came back and the gate was red on an unchanged tree. Such an exception is now judged on the real checkout. **Migration:** none.
+- **A page that only mentions a shared component no longer counts as loading it.** The design lint, UX surface and conventions ratchets took any `_vendored/<group>/<component>/` path in an HTML file as a loaded component, so a site whose article links to a component's source ended `NOT CONFIRMED`. Tag attributes, scripts, styles and template statements count; a link, the page's text and a comment do not. **Migration:** none.
 
 ## 7.2.0 (minor)
 

@@ -23,7 +23,7 @@ It needs a fleet machine. The config repo and `project-scaffolding` are found th
 
 ## The repo that publishes the components
 
-An app that serves the components from the installed `fleet-helpers` package is judged on a throwaway copy of its files with the ones it loads in place, so a contract such as `nav-contract` finds them. An app's contracts skip its `_vendored/` copies, because an app cannot fix them there. The component's own values are therefore judged where it is authored, in `project-scaffolding`, by the same stage in publisher mode:
+An app that serves the components from the installed `fleet-helpers` package is judged on a throwaway copy of its files with the ones it loads in place, so a contract such as `nav-contract` finds them. A page loads a component through a tag attribute, a script, a style or a template include; a link to it, the page's text or a comment only mentions it. An app's contracts skip its `_vendored/` copies, because an app cannot fix them there. The component's own values are therefore judged where it is authored, in `project-scaffolding`, by the same stage in publisher mode:
 
 ```toml
 [design_lint_ratchet]
