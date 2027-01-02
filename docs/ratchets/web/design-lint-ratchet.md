@@ -230,7 +230,7 @@ So a change to a component here does not turn every adopter's gate red, and an e
 
 ## Exceptions
 
-- A contract: a `[[design.accepted]]` entry in `.fleet.toml`, which `design_lint` itself applies.
+- A contract: a `[[design.accepted]]` entry in `.fleet.toml`, which `design_lint` itself applies. Where the app is judged on a throwaway copy (packaged components), an exception the lint cannot apply there is judged again on the real checkout, so `identical_to` finds the sibling repo and its committed files.
 - A deliberate vendored fork: `[vendored_forks]` ([components.md](https://github.com/ferraroroberto/project-scaffolding/blob/main/docs/shared-code/components.md)).
 
 - One line of an opt-in contract: a CSS, JS or HTML comment `<contract>-exempt: <reason>` on the line, or in a comment of its own that ends on the line above. A trailing comment covers its own line only. A marker with no reason exempts nothing and is itself a finding.
