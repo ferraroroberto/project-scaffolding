@@ -83,6 +83,25 @@ def test_a_host_with_no_forge_files_nothing_and_says_so(fake: FakeForge, tmp_pat
     assert fake.read()["issues"] == []
 
 
+@pytest.mark.parametrize("reachable", [True, False])
+def test_the_sweep_reads_its_checks_from_the_base_branch_not_the_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reachable: bool,
+) -> None:
+    remote = tmp_path / "remote.git"
+    init_repo(remote, bare=True)
+    root = _repo(tmp_path, str(remote))
+    (root / ".fleet.toml").write_text("[glossary_ratchet]\nenabled = true\n", encoding="utf-8")
+    git(root, "add", ".")
+    git(root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=none", "commit", "-q", "-m", "x")
+    git(root, "push", "-q", "origin", "main")
+    (root / ".fleet.toml").write_text("", encoding="utf-8")  # an old branch, from before the check was switched on
+    if not reachable:
+        remote.rename(tmp_path / "moved.git")
+    monkeypatch.setattr(weekly_sweep, "run_check", lambda *args: weekly_sweep.PASS)
+    state, _ = weekly_sweep.sweep_repo(root, tmp_path, tmp_path, False)
+    assert state == ("green" if reachable else "unknown")
+
+
 def test_a_red_sweep_with_no_forge_is_unfiled_and_names_the_log(fake: FakeForge, tmp_path: Path,
                                                                monkeypatch: pytest.MonkeyPatch) -> None:
     remote = tmp_path / "remote.git"

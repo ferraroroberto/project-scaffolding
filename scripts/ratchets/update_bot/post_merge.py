@@ -490,11 +490,11 @@ def check_repo(root: Path, options: Options, gated: Mapping[str, str], source: s
     ledger, rows = read_ledger(path), []
     broke = ledger.setdefault("broke", {})
     heads: dict[tuple[str, str], str] = {}
-    configs = [_bot.load_config(root, source, package) for package in _bot.PACKAGES]
-    for cfg in configs:
-        if (cfg.remote, cfg.base) not in heads:
-            _bot.run(["git", "fetch", "-q", cfg.remote, cfg.base], root, step="fetch base branch")
-            heads[cfg.remote, cfg.base] = _bot.run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
+    configs = []
+    for package in _bot.PACKAGES:
+        cfg, commit = _bot.load_config(root, source, package)
+        configs.append(cfg)
+        heads.setdefault((cfg.remote, cfg.base), commit)
     pins = [(cfg, pin) for cfg in configs if (pin := _pin_at(root, heads[cfg.remote, cfg.base], cfg))]
     for cfg in configs:
         name, head = cfg.package.name, heads[cfg.remote, cfg.base]

@@ -5,7 +5,7 @@ It serves both packages of project-scaffolding, `fleet-ratchets` (`[ratchets_upd
 exercise a helper). A repo with no `[helpers_update]` table is not checked for that package.
 
 Run from a repo that pins the package (or name it with `--repo`, repeatable). For each repo it reads the
-`[ratchets_update]` table of `.fleet.toml`, finds the pin line in the requirements file and lists the
+`[ratchets_update]` table of `.fleet.toml` on the remote's base branch, never from the checkout, finds the pin line in the requirements file and lists the
 release tags of the source (`with_source` says which) over plain git (`git ls-remote`, so any host works and no forge account is
 needed to read). When a newer `ratchets-v<X.Y.Z>` exists it:
 
@@ -53,7 +53,7 @@ import tomllib
 from dataclasses import dataclass, replace
 from pathlib import Path
 from types import ModuleType
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING or __package__:
     from . import forge as _forge
@@ -188,10 +188,66 @@ def stricter(a: str, b: str) -> str:
     return max(a, b, key=KINDS.index)
 
 
-def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> Config:
-    """The repo's update table for the package; ValueError on a bad value. A missing table is disabled."""
+@dataclass(frozen=True)
+class Base:
+    """The remote's base branch as just fetched, and the `.fleet.toml` committed on it."""
+
+    remote: str
+    branch: str
+    commit: str
+    tables: dict[str, Any]  # empty when the branch has no .fleet.toml
+
+
+def checkout_tables(root: Path) -> dict[str, Any]:
+    """The checkout's own `.fleet.toml`, empty when it has none; ValueError or OSError when it cannot be read.
+
+    The checkout may sit on any branch, so no setting is taken from it while the base branch can be read.
+    """
     path = root / ".fleet.toml"
-    table = tomllib.loads(path.read_text(encoding="utf-8")).get(package.table, {}) if path.is_file() else {}
+    return tomllib.loads(path.read_text(encoding="utf-8-sig")) if path.is_file() else {}
+
+
+def _tables_at(root: Path, remote: str, branch: str) -> Base:
+    run(["git", "fetch", "-q", remote, branch], root, step="fetch base branch")
+    commit = run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
+    if not run(["git", "ls-tree", "--name-only", commit, "--", ".fleet.toml"], root, step="look for .fleet.toml").strip():
+        return Base(remote, branch, commit, {})
+    text = run(["git", "show", f"{commit}:.fleet.toml"], root, step="read .fleet.toml")
+    return Base(remote, branch, commit, tomllib.loads(text.lstrip("\ufeff")))
+
+
+def read_base(root: Path, table: str) -> Base:
+    """The base branch `[table]` governs: the remote's default branch, or the `base` its own `.fleet.toml` names.
+
+    The checkout only says which remote to ask when it is not `origin`. Unconfirmed when the branch cannot be read,
+    so that is never taken for a missing table; ValueError when its `.fleet.toml` does not parse.
+    """
+    try:
+        local = checkout_tables(root).get(table)
+    except (ValueError, OSError):
+        local = None
+    remote = str(local.get("remote", "origin")) if isinstance(local, dict) else "origin"
+    try:
+        remotes = run(["git", "remote"], root, step="list remotes").split()
+        if remote not in remotes and len(remotes) == 1:
+            remote = remotes[0]
+        head = run(["git", "ls-remote", "--symref", remote, "HEAD"], root, step="read default branch")
+        named = re.search(r"^ref: refs/heads/(\S+)\s+HEAD$", head, re.MULTILINE)
+        base = _tables_at(root, remote, named[1] if named else "main")
+        own = base.tables.get(table)
+        if isinstance(own, dict):
+            wanted = str(own.get("remote", base.remote)), str(own.get("base", base.branch))
+            if wanted != (base.remote, base.branch):
+                base = _tables_at(root, *wanted)
+    except StepError as exc:
+        raise Unconfirmed(f"the base branch cannot be read: {exc}") from exc
+    return base
+
+
+def parse_config(tables: dict[str, Any], source: str | None, package: Package = RATCHETS,
+                 remote: str = "origin", base: str = "main") -> Config:
+    """The update table for the package; ValueError on a bad value. A missing table is disabled."""
+    table = tables.get(package.table, {})
     forge = table.get("forge", "")
     if "forge" in table and forge not in FORGES:
         raise ValueError(f"[{package.table}] forge must be one of {', '.join(FORGES)}")
@@ -208,8 +264,8 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
     return Config(
         enabled=table.get("enabled", False),
         forge=forge,
-        remote=str(table.get("remote", "origin")),
-        base=str(table.get("base", "main")),
+        remote=str(table.get("remote", remote)),
+        base=str(table.get("base", base)),
         requirements=str(table.get("requirements", "requirements.txt")),
         gate=tuple(gate),
         gate_timeout=int(table.get("gate_timeout", DEFAULT_GATE_TIMEOUT_S)),
@@ -217,6 +273,12 @@ def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> 
         package=package,
         wheel_sha256=digest,
     )
+
+
+def load_config(root: Path, source: str | None, package: Package = RATCHETS) -> tuple[Config, str]:
+    """(the repo's update settings on its base branch, the commit they were read from); see `read_base`."""
+    base = read_base(root, package.table)
+    return parse_config(base.tables, source, package, base.remote, base.branch), base.commit
 
 
 def pin_url(line: str) -> str:
@@ -617,15 +679,15 @@ def check_repo(root: Path, source: str | None, package: Package = RATCHETS,
                broke: frozenset[str] = frozenset()) -> Outcome:
     """One repo end to end: config, pin, newest release, then a bump when one is due and is not in `broke`."""
     try:
-        cfg = load_config(root, source, package)
+        # Settings and pin come from one commit of the remote base, whatever the checkout is on.
+        cfg, head = load_config(root, source, package)
     except (ValueError, OSError) as exc:  # a TOML or an encoding error is a ValueError
         return Outcome("error", 2, str(exc))
+    except StepError as exc:
+        return _stopped(exc)
     if not cfg.enabled:
         return Outcome("disabled", 0, f"[{package.table}] enabled is not true")
     try:
-        # The pin the pull request changes is the remote base's, which a local checkout may lag.
-        run(["git", "fetch", "-q", cfg.remote, cfg.base], root, step="fetch base branch")
-        head = run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
         text = run(["git", "show", f"{head}:{cfg.requirements}"], root, step=f"read {cfg.requirements} on {cfg.base}")
         try:
             old = pinned(text, package)
@@ -677,11 +739,10 @@ def _bump_if_due(root: Path, cfg: Config, head: str, old: str, broke: frozenset[
 
 def warn_retired(root: Path) -> None:
     """Say once that a leftover `auto_merge` key does nothing."""
-    path = root / ".fleet.toml"
     try:
-        tables = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    except (ValueError, OSError):
-        return  # check_repo reports a file that cannot be read
+        tables = read_base(root, RATCHETS.table).tables
+    except (ValueError, OSError, StepError):
+        return  # check_repo reports a file or a branch that cannot be read
     named = [f"[{p.table}]" for p in PACKAGES if "auto_merge" in tables.get(p.table, {})]
     if named:
         print(f"WARN repo={root.name} auto_merge in {', '.join(named)} is retired and ignored: remove it", flush=True)

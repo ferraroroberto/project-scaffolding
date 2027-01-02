@@ -2,7 +2,7 @@
 
 What breaks a consuming repo is a stricter rule, a new required file, a moved path or a changed output,
 and only that repo's own checks reveal it; so before `ratchets-v<version>` is tagged, every repo under the
-fleet root that pins the package, or has its update table switched on, runs its gate against the candidate.
+fleet root whose remote base pins the package, or has its update table switched on, runs its gate against the candidate.
 There is no hand-kept list: the pins are the list. For each adopter it:
 
 1. reads the adopter's `[ratchets_update]` table (its gate and timeout; a repo with no table runs the
@@ -55,6 +55,7 @@ import tomllib
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from fnmatch import fnmatch
 from pathlib import Path
 
 SCAFFOLD_ROOT = Path(__file__).resolve().parents[2]
@@ -106,14 +107,28 @@ class Verdict:
 
 
 def is_adopter(repo: Path, package: bot.Package) -> bool:
-    """Does the checkout pin the package, or have its update table switched on? A config nobody can read counts."""
+    """Does the remote base pin the package, or have its update table switched on? The checkout's branch is not asked.
+
+    A base or a config nobody can read counts. A repo with no remote has only its checkout to answer.
+    """
     try:
-        if bot.load_config(repo, None, package).enabled:
+        if not bot.run(["git", "remote"], repo, step="list remotes").strip():
+            return _checkout_adopts(repo, package)
+        cfg, head = bot.load_config(repo, None, package)
+        if cfg.enabled:
             return True
-        return any(bot.is_pinned(f.read_text(encoding="utf-8", errors="replace"), package)
-                   for f in repo.glob("requirements*.txt"))
-    except (ValueError, OSError):
+        names = bot.run(["git", "ls-tree", "--name-only", head], repo, step="list base files").splitlines()
+        return any(bot.is_pinned(bot.run(["git", "show", f"{head}:{name}"], repo, step="read pin lines"), package)
+                   for name in names if fnmatch(name, "requirements*.txt"))
+    except (ValueError, OSError, bot.StepError):
         return True  # the check reports it unknown; leaving it out would read as "nothing to break here"
+
+
+def _checkout_adopts(repo: Path, package: bot.Package) -> bool:
+    if bot.parse_config(bot.checkout_tables(repo), None, package).enabled:
+        return True
+    return any(bot.is_pinned(f.read_text(encoding="utf-8", errors="replace"), package)
+               for f in repo.glob("requirements*.txt"))
 
 
 def find_adopters(root: Path, package: bot.Package) -> list[str]:
@@ -239,16 +254,13 @@ def check_adopter(repo: str, path: Path, overlay: Path, pins: PinnedReleases, wo
         return Result(repo, state, time.monotonic() - start, detail)
 
     try:
-        cfg = bot.load_config(path, None, package)
+        cfg, head = bot.load_config(path, None, package)
     except (ValueError, OSError) as exc:  # a TOML or an encoding error is a ValueError
         return done("unknown", f"its [{package.table}] table is unusable: {type(exc).__name__}")
+    except bot.StepError:
+        return done("unknown", "unreachable: the base branch could not be read")
     if package is not bot.RATCHETS and not cfg.enabled:
         return done("unknown", f"it has no enabled [{package.table}] table, so no gate exercises the candidate")
-    try:
-        bot.run(["git", "fetch", "-q", cfg.remote, cfg.base], path, step="fetch base branch")
-        head = bot.run(["git", "rev-parse", "FETCH_HEAD"], path, step="read base").strip()
-    except bot.StepError as exc:
-        return done("unknown", f"unreachable: {exc.args[0].split(':', 1)[0]} did not complete")
     _say(f"  {repo}: gate on {cfg.base}@{head[:12]}")
     state, detail = gate_on(cfg, path, head, work / repo, overlay)
     if state != "fail":

@@ -40,7 +40,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
@@ -211,35 +210,18 @@ def file_issue(root: Path, remote: str, body: str, title: str = ISSUE_TITLE, tol
     return f"commented on #{issue.number}"
 
 
-def base_branch(root: Path, table: dict[str, Any]) -> tuple[str, str]:
-    """(remote, base branch): the update table's, else the remote's default branch, else `main`."""
-    remote = str(table.get("remote", "origin"))
-    if "base" in table:
-        return remote, str(table["base"])
-    head = _bot.run(["git", "symbolic-ref", "--short", "-q", f"refs/remotes/{remote}/HEAD"], root,
-                    step="read default branch", ok=(0, 1)).strip()
-    return remote, head.removeprefix(f"{remote}/") or "main"
-
-
 def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool, daily: bool = False) -> tuple[str, str]:
     """(state, detail) for one repo: none, green, filed, unfiled or unknown."""
     today = datetime.now(UTC).date().isoformat()
     log_path = log_dir / f"{today}-{root.name}{'-security' if daily else ''}.log"
     try:
-        own = tomllib.loads((root / ".fleet.toml").read_text(encoding="utf-8-sig"))
-        nothing = "the security ratchet is not enabled" if daily else "no weekly check is enabled"
-        if not enabled(own, daily):
-            return "none", nothing
-        remote, base = base_branch(root, own.get("ratchets_update", {}))
-        _bot.run(["git", "fetch", "-q", remote, base], root, step="fetch base branch")
-        commit = _bot.run(["git", "rev-parse", "FETCH_HEAD"], root, step="read base").strip()
-        text = _bot.run(["git", "show", f"{commit}:.fleet.toml"], root, step="read .fleet.toml")
-        data = tomllib.loads(text.lstrip("\ufeff"))
+        at = _bot.read_base(root, "ratchets_update")
     except (OSError, ValueError, _bot.StepError) as exc:
         return "unknown", str(exc)
+    remote, commit, data = at.remote, at.commit, at.tables
     names = enabled(data, daily)
     if not names:
-        return "none", nothing
+        return "none", "the security ratchet is not enabled" if daily else "no weekly check is enabled"
     work = Path(tempfile.mkdtemp(prefix="weekly_sweep_"))
     tree = work / root.name
     # runtime-write-exempt: the log folder the caller names, in its runtime state location
@@ -263,7 +245,7 @@ def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool, daily: bool =
         return "unfiled", f"{said} (--no-issue)"
     try:
         body = issue_body(results, commit, log_path.name, today, daily)
-        forge = str(own.get("ratchets_update", {}).get("forge", ""))
+        forge = str(data.get("ratchets_update", {}).get("forge", ""))
         where = (file_issue(root, remote, body, DAILY_ISSUE_TITLE, told=issue_rows(results), forge=forge) if daily
                  else file_issue(root, remote, body, forge=forge))
     except (ValueError, _bot.StepError) as exc:
@@ -273,7 +255,21 @@ def sweep_repo(root: Path, state: Path, log_dir: Path, file: bool, daily: bool =
 
 def checkouts(fleet_root: Path) -> list[Path]:
     """Primary checkouts directly under `fleet_root`: a worktree's `.git` is a file, not a folder."""
-    return sorted(p for p in fleet_root.iterdir() if (p / ".git").is_dir() and (p / ".fleet.toml").is_file())
+    return sorted(p for p in fleet_root.iterdir() if (p / ".git").is_dir() and _has_settings(p))
+
+
+def _has_settings(repo: Path) -> bool:
+    """A `.fleet.toml` in the checkout, or on a default branch already fetched: an old branch may predate it."""
+    if (repo / ".fleet.toml").is_file():
+        return True
+    for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main"):
+        try:
+            if _bot.run(["git", "ls-tree", "--name-only", ref, "--", ".fleet.toml"], repo, step="look for .fleet.toml",
+                        ok=(0, 128)).strip():
+                return True
+        except _bot.StepError:
+            return True  # the sweep of it reports what is wrong
+    return False
 
 
 def main(argv: list[str] | None = None) -> int:

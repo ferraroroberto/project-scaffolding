@@ -119,7 +119,7 @@ def test_a_red_sweep_files_one_issue_and_never_a_second(
     assert "glossary" in body and "structure" not in body
 
 
-def test_a_unit_is_not_counted_against_itself_and_a_repo_names_its_own_base(tmp_path: Path) -> None:
+def test_a_unit_is_not_counted_against_itself(tmp_path: Path) -> None:
     cfg = test_value_ratchet.Config()
     now = datetime.now(UTC)
     write(tmp_path, "map.json", json.dumps({
@@ -127,9 +127,6 @@ def test_a_unit_is_not_counted_against_itself_and_a_repo_names_its_own_base(tmp_
         "units": {"old": 1, "new": 2}, "covering": {"a:1": [0, 1], "a:2": [0]}}), track=False)
 
     assert test_value_ratchet.load_map(tmp_path / "map.json", cfg, now, ("new",))[0] == {"a:1"}
-    assert weekly_sweep.base_branch(tmp_path, {"base": "trunk"}) == ("origin", "trunk")
-    git(tmp_path, "init", "-q")
-    assert weekly_sweep.base_branch(tmp_path, {}) == ("origin", "main")
     assert weekly_sweep.check_command(tmp_path, tmp_path / "absent", "dead_code")[-2:] == ["--root", str(tmp_path)]
 
 

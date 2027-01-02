@@ -2,6 +2,10 @@
 
 One entry per release, newest first. Each names its kind (major, minor or patch) and why; the rule is in [ratchets-package.md](ratchets-package.md).
 
+## Unreleased (patch)
+
+- **The update bot, the weekly sweep, the daily security scan and the release step read `.fleet.toml` and the pin from the remote's base branch.** They read the local checkout's file, so a repo left on an older branch read as `disabled`, or was skipped. A base branch that cannot be read is now `unknown`. With no `base` key the base is the remote's default branch, not `main`. **Migration:** none; a repo that copies the scripts takes `bump.py`, `post_merge.py` and `weekly_sweep.py` together.
+
 ## 7.2.0 (minor)
 
 - **The design lint ratchet gains `row-pencil`**, an opt-in contract it reads itself: a text row on a settings page without its pencil, a pencil in an edit sheet, and an edit sheet's group that mixes editable and fixed values ([the rule](../web/design-lint-ratchet.md#row-pencil)). **Migration:** none until a repo adds `row-pencil` to `switch_on`, with the new `row-control`; its findings are printed as `not enabled here`.
