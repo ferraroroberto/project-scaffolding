@@ -258,13 +258,25 @@ def test_adopters_are_the_repos_that_pin_the_package(release: dict) -> None:
         rel.find_adopters(fleet / "no-pin", bot.RATCHETS)
 
 
+def test_an_adopter_is_found_and_gated_by_its_base_branch_not_its_checkout(release: dict) -> None:
+    repo = release["fleet"] / "good"
+    git(repo, "checkout", "-q", "-b", "cut-before-the-pin")
+    git(repo, "rm", "-q", ".fleet.toml", "requirements.txt")
+    git(repo, "commit", "-q", "-m", "as it was")
+    assert rel.find_adopters(release["fleet"], bot.RATCHETS) == ["bad", "good"]
+    assert _main(release) == 0
+    assert "| good | pass |" in _table(release)
+    (release["fleet"] / "good.git").rename(release["fleet"] / "moved.git")  # unreadable base, nothing local to go on
+    assert rel.find_adopters(release["fleet"], bot.RATCHETS) == ["bad", "good"]
+
+
 @pytest.mark.parametrize(("code", "state"), [(0, "pass"), (1, "fail"), (3, "unknown"), (124, "unknown"), (127, "unknown")])
 def test_the_gate_queues_through_the_slot_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, state: str) -> None:
     runner = tmp_path / "gate_evidence.py"
     runner.write_text(f"import sys\nassert sys.argv[1] == 'run' and '--' in sys.argv\nsys.exit({code})\n", encoding="utf-8")
     monkeypatch.setattr(rel, "SLOT_RUNNER", runner)
     monkeypatch.setattr(bot, "venv_python", lambda root: Path(sys.executable))
-    cfg = bot.load_config(tmp_path, None)
+    cfg = bot.parse_config({}, None)
     got, detail = rel.run_slotted_gate(cfg, tmp_path, tmp_path, tmp_path / "overlay")
     assert got == state and rel._PUBLIC_DETAIL.match(detail)
 

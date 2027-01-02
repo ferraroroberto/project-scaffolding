@@ -117,13 +117,14 @@ def test_only_a_passing_gate_with_a_changelog_entry_merges(gate: str, entry: boo
 
 
 def test_defaults_are_read_and_bad_values_are_rejected(tmp_path: Path) -> None:
-    assert bot.load_config(tmp_path, None).enabled is False
+    load = lambda: bot.parse_config(bot.checkout_tables(tmp_path), None)  # noqa: E731
+    assert load().enabled is False
     for bad in ('enabled = true\nforge = "bitbucket"\n', 'enabled = "yes"\n'):
         (tmp_path / ".fleet.toml").write_text("[ratchets_update]\n" + bad, encoding="utf-8")
         with pytest.raises(ValueError):
-            bot.load_config(tmp_path, None)
+            load()
     (tmp_path / ".fleet.toml").write_text("[ratchets_update]\nenabled = true\n", encoding="utf-8")
-    cfg = bot.load_config(tmp_path, None)
+    cfg = load()
     assert (cfg.forge, cfg.gate, cfg.source) == ("", bot.RATCHETS.default_gate, "")  # both are derived, never assumed
 
 
@@ -223,6 +224,39 @@ def test_the_pin_is_read_from_the_remote_base_not_the_local_checkout(fleet: dict
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
     assert "kind=major" in capsys.readouterr().out
     assert bot.pinned(_git_out(fleet["remote"], "show", "ratchets-bump/v2.0.0:requirements.txt")) == "2.0.0"
+
+
+@pytest.mark.parametrize("stale", ["", "[ratchets_update]\nenabled = false\n"])
+def test_a_checkout_on_an_old_branch_reads_the_base_branchs_settings(
+    fleet: dict, capsys: pytest.CaptureFixture[str], stale: str,
+) -> None:
+    git(fleet["repo"], "checkout", "-q", "-b", "cut-before-the-bot")
+    write(fleet["repo"], ".fleet.toml", stale)
+    _commit(fleet["repo"], "the settings as they were")
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
+    assert "BUMP=merged" in capsys.readouterr().out
+
+
+def test_a_base_branch_that_cannot_be_read_is_unknown_and_never_disabled(
+    fleet: dict, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write(fleet["repo"], ".fleet.toml", "[ratchets_update]\nenabled = false\n")
+    fleet["remote"].rename(fleet["remote"].with_name("moved.git"))
+    assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 3
+    out = capsys.readouterr().out
+    assert "BUMP=unknown repo=repo package=fleet-ratchets" in out and "disabled" not in out
+
+
+def test_the_base_is_the_remotes_default_branch_unless_its_table_names_another(fleet: dict) -> None:
+    repo, remote = fleet["repo"], fleet["remote"]
+    git(repo, "push", "-q", "origin", "main:trunk")
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/trunk")
+    assert bot.load_config(repo, None)[0].base == "trunk"
+    git(repo, "checkout", "-q", "-b", "named")
+    write(repo, ".fleet.toml", '[ratchets_update]\nenabled = true\nbase = "main"\n')
+    _commit(repo, "name the base")
+    git(repo, "push", "-q", "origin", "named:trunk")
+    assert bot.load_config(repo, None)[0].base == "main"
 
 
 def test_a_run_leaves_no_scratch_folder_behind(fleet: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -348,8 +382,13 @@ def test_a_repo_whose_config_cannot_be_decoded_does_not_stop_the_next_one(
     fleet: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     broken = tmp_path / "broken"
-    broken.mkdir()
+    _init(broken)
     (broken / ".fleet.toml").write_bytes(b"\xff\xfe")
+    git(broken, "add", ".fleet.toml")
+    _commit(broken, "undecodable")
+    init_repo(tmp_path / "broken.git", bare=True)
+    git(broken, "remote", "add", "origin", str(tmp_path / "broken.git"))
+    git(broken, "push", "-q", "origin", "main")
     assert bot.main(["--repo", str(broken), "--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 2
     out = capsys.readouterr().out
     assert "BUMP=error repo=broken" in out and "BUMP=merged repo=repo" in out
@@ -390,6 +429,8 @@ def test_an_up_to_date_or_disabled_repo_does_nothing(fleet: dict, capsys: pytest
     _set(fleet["repo"], "", pin="2.0.0")
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
     write(fleet["repo"], ".fleet.toml", "[ratchets_update]\nenabled = false\n")
+    _commit(fleet["repo"], "switch the bot off")
+    git(fleet["repo"], "push", "-q", "origin", "main")
     assert bot.main(["--repo", str(fleet["repo"]), "--source", str(fleet["src"])]) == 0
     out = capsys.readouterr().out
     assert "BUMP=none" in out and "BUMP=disabled" in out
@@ -460,7 +501,12 @@ def test_the_source_order_is_table_then_pin_then_machine_then_an_error(
     fleet: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo, wheel = fleet["repo"], "fleet-ratchets @ file:./w/fleet_ratchets-1.0.0-py3-none-any.whl\n"
-    source = lambda: bot.with_source(bot.load_config(repo, None), repo).source  # noqa: E731
+
+    def source() -> str:
+        git(repo, "push", "-q", "origin", "main")
+        cfg, head = bot.load_config(repo, None)
+        return bot.with_source(cfg, repo, head).source
+
     assert source() == "https://github.com/o/r"  # the release URL in the pin line
     write(repo, "requirements.txt", wheel)
     write(repo, "requirements-dev.txt", f"fleet-helpers @ git+{GITLAB}@helpers-v1.0.0\n")
@@ -473,9 +519,11 @@ def test_the_source_order_is_table_then_pin_then_machine_then_an_error(
     monkeypatch.setenv("FLEET_HOME", str(tmp_path / "home"))
     assert source() == "/clones/scaffold"
     write(repo, ".fleet.toml", '[ratchets_update]\nenabled = true\nsource = "/named"\n')
+    _commit(repo, "name the source")
     assert source() == "/named"
     monkeypatch.setenv("FLEET_HOME", str(tmp_path / "gone"))
     write(repo, ".fleet.toml", "[ratchets_update]\nenabled = true\n")
+    _commit(repo, "name no source")
     git(repo, "push", "-q", "origin", "main")
     assert bot.main(["--repo", str(repo)]) == 2
     assert "no package source configured" in capsys.readouterr().out

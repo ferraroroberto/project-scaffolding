@@ -128,8 +128,9 @@ def test_the_bot_moves_the_helpers_pin_and_leaves_the_ratchets_pin() -> None:
 
 
 def test_a_repo_on_the_bot_must_name_the_gate_that_exercises_its_helpers(tmp_path: Path) -> None:
+    load = lambda: bump.parse_config(bump.checkout_tables(tmp_path), None, bump.HELPERS)  # noqa: E731
     (tmp_path / ".fleet.toml").write_text("[helpers_update]\nenabled = true\n", encoding="utf-8")
     with pytest.raises(ValueError, match="helpers_update.*gate"):
-        bump.load_config(tmp_path, None, bump.HELPERS)
+        load()
     (tmp_path / ".fleet.toml").write_text("", encoding="utf-8")
-    assert bump.load_config(tmp_path, None, bump.HELPERS).enabled is False
+    assert load().enabled is False

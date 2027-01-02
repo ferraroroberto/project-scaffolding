@@ -99,7 +99,7 @@ Every release has an entry in [ratchets-changelog.md](ratchets-changelog.md) sta
 [ratchets_update]
 enabled    = true
 remote     = "origin"     # where the bump branch goes and the forge project is read from
-base       = "main"
+# base     = "main"       # only when the base is not the remote's default branch
 gate       = ["{python}", "-m", "fleet_ratchets.run_ratchets"]   # {python} is the repo's .venv interpreter
 # requirements = "requirements.txt"; gate_timeout = 1800 (seconds)
 # source = "<scaffold clone URL>"; forge = "github" (gh) | "gitlab" (glab) | "none" (push the branch only)
@@ -109,6 +109,8 @@ gate       = ["{python}", "-m", "fleet_ratchets.run_ratchets"]   # {python} is t
 **Where releases come from** (`source`), in this order: the key above; the repository a pin line names (this package's, else the other package's, since both are released from one repository); `scaffold_source` in this machine's `~/.fleet/fleet.toml`. When none answers, the repo is `BUMP=error` (exit 2) with "no package source configured". No host is assumed. A committed wheel or a `==` pin names no repository, so it needs one of the other two.
 
 **Which forge** (`forge`), when the key is absent, comes from the remote's host: a host with `github` or `gitlab` in its name; a host listed under `gitlab_hosts` in this machine's `~/.fleet/fleet.toml`; a host `glab` is logged in to. Any other host gets the branch and no request.
+
+**Which tree the settings come from.** The bot reads the table from `.fleet.toml` on the remote's base branch, the tree it reads the pin from, so a checkout left on an old branch gets the same verdict as one on `main`. The base is the remote's default branch, or the `base` the table there names. The checkout's own file is asked only for a `remote` other than `origin`. A base branch that cannot be read is `BUMP=unknown` (exit 3), never `disabled`. The weekly sweep, the daily scan, the post-merge check and the release step read the same way.
 
 Each run, for each repo named with `--repo` (default: the working folder):
 
@@ -140,7 +142,7 @@ The gate builds the new release from its tag, so a repo that pins the wheel's UR
 
 ## Release step
 
-Before `ratchets-v<version>` is tagged, the checks of all adopters run against the candidate, because what breaks an adopter (a stricter rule, a new required file, a moved path, a changed output) shows only in that adopter's own checks. The adopters are read from the fleet, not from a list: every repo under the fleet root that pins the package in a root `requirements*.txt` or has its update table switched on. A repo with no checkout on this machine cannot be seen, so read the `ADOPTERS=` line the run opens with.
+Before `ratchets-v<version>` is tagged, the checks of all adopters run against the candidate, because what breaks an adopter (a stricter rule, a new required file, a moved path, a changed output) shows only in that adopter's own checks. The adopters are read from the fleet, not from a list: every repo under the fleet root whose remote base pins the package in a root `requirements*.txt` or has its update table switched on. A repo with a remote whose base cannot be read counts, and is reported unknown; a repo with no remote is judged by its checkout. A repo with no checkout on this machine cannot be seen, so read the `ADOPTERS=` line the run opens with.
 
 <!-- bare-command-exempt: the maintainer's own environment, from a project-scaffolding checkout -->
 ```
